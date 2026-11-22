@@ -1,0 +1,267 @@
+-- hooks.lua: everything that depends on Crash 4's own classes and functions.
+--
+-- Found in the UE4SS header dump (Lava.hpp). The game keeps all progress in
+-- ULavaSaveManager and calls its Set* functions when something is earned, so we
+-- hook those instead of hunting through gameplay code:
+--
+--   SetLevelComplete(levelName, bIsComplete)             -> "<level> - Clear"
+--   SetBizarroLevelComplete(levelName, bIsComplete)      -> "<level> (N. Verted) - Clear"
+--   SetHasGem(levelName, bBizarro, GemType, bCollected)  -> gem objectives
+--   SetHasVHSFlashbackCollectible(levelName, bCollected) -> Flashback Tape
+--   ALavaGameMode:GameEvent_PlayerDied                   -> death (DeathLink)
+--
+-- STATUS: written from the headers, NOT yet run in game. The one thing still
+-- unknown is what the `levelName` strings look like (see "learn mode" below).
+
+local D = require("generated_data")
+local Hooks = {}
+
+local SAVE = "/Script/Lava.LavaSaveManager:"
+
+-- ELavaGemType values (Lava_enums.hpp) -> our objective names (data.py)
+local GEM_OBJECTIVE = {
+  [0] = "40% Fruit",        -- WumpaLowPct
+  [1] = "60% Fruit",        -- WumpaMediumPct
+  [2] = "80% Fruit",        -- WumpaHighPct
+  [3] = "All Crates",       -- AllCrates
+  [4] = "Deaths 3 or Fewer",-- LowDeaths
+  [5] = "Hidden Gem",       -- HiddenGem
+  -- 7 = ColorGem: not a check in v0.1
+}
+
+-- game's level key -> our level name. Fill in whatever learn mode shows that
+-- the automatic matching below can't work out.
+local KEY_OVERRIDES = {
+  -- ["SomeGameKey"] = "Rude Awakening",
+}
+
+local function norm(s) return (tostring(s):lower():gsub("[^%w]", "")) end
+local by_norm = {}
+for _, lv in ipairs(D.levels) do by_norm[norm(lv.name)] = lv.name end
+
+-- LEARN MODE: every distinct key the game passes in is appended to
+-- observed_keys.txt next to the bridge, so we can see the real strings.
+local seen = {}
+local function observe(AP, fn, key)
+  local id = fn .. "|" .. key
+  if seen[id] then return end
+  seen[id] = true
+  AP.log("saw " .. fn .. " key=" .. key)
+  local f = io.open(AP.root .. "observed_keys.txt", "a")
+  if f then f:write(id .. "\n"); f:close() end
+end
+
+local function resolve(key)
+  return KEY_OVERRIDES[key] or by_norm[norm(key)]
+end
+
+-- UE4SS hook params arrive wrapped; :get() unwraps them.
+local function unwrap(p)
+  local ok, v = pcall(function() return p:get() end)
+  if not ok then return nil end
+  if type(v) == "userdata" and v.ToString then
+    local ok2, s = pcall(function() return v:ToString() end)
+    if ok2 then return s end
+  end
+  return v
+end
+
+local function hook(path, fn)
+  local ok, err = pcall(RegisterHook, path, fn)
+  if not ok then print("[Crash4AP] could not hook " .. path .. ": " .. tostring(err) .. "\n") end
+end
+
+function Hooks.register(AP)
+  local okd, diag = pcall(require, "diagnostics")
+  if okd then diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
+
+  hook(SAVE .. "SetLevelComplete", function(self, levelName, done)
+    local key, complete = unwrap(levelName), unwrap(done)
+    if not key then return end
+    observe(AP, "SetLevelComplete", key)
+    local lv = resolve(key)
+    if lv and complete then
+      AP.check_clear(lv, false)
+      if lv == "The Past Unmasked" then AP.goal() end
+    end
+  end)
+
+  hook(SAVE .. "SetBizarroLevelComplete", function(self, levelName, done)
+    local key, complete = unwrap(levelName), unwrap(done)
+    if not key then return end
+    observe(AP, "SetBizarroLevelComplete", key)
+    local lv = resolve(key)
+    if lv and complete then AP.check_clear(lv, true) end
+  end)
+
+  hook(SAVE .. "SetHasGem", function(self, levelName, bizarro, gemType, collected)
+    local key, nv, gem, got = unwrap(levelName), unwrap(bizarro), unwrap(gemType), unwrap(collected)
+    if not key then return end
+    observe(AP, "SetHasGem", key)
+    local lv, objective = resolve(key), GEM_OBJECTIVE[gem]
+    if lv and objective and got then AP.check_gem(lv, objective, nv and true or false) end
+  end)
+
+  hook(SAVE .. "SetHasVHSFlashbackCollectible", function(self, levelName, collected)
+    local key, got = unwrap(levelName), unwrap(collected)
+    if not key then return end
+    observe(AP, "SetHasVHSFlashbackCollectible", key)
+    local lv = resolve(key)
+    if lv and got then AP.check_tape(lv) end
+  end)
+
+  -- The game may write a whole level result in one call instead of using the
+  -- individual setters above. FLevelCompletionData (Lava.hpp) has a bool per gem.
+  local COMPLETION_FLAGS = {
+    { "bHasWumpaLowPctGem", "40% Fruit", false },    { "bHasBZWumpaLowPctGem", "40% Fruit", true },
+    { "bHasWumpaMediumPctGem", "60% Fruit", false }, { "bHasBZWumpaMediumPctGem", "60% Fruit", true },
+    { "bHasWumpaHighPctGem", "80% Fruit", false },   { "bHasBZWumpaHighPctGem", "80% Fruit", true },
+    { "bHasCratesGem", "All Crates", false },        { "bHasBZCratesGem", "All Crates", true },
+    { "bHasLowDeathsGem", "Deaths 3 or Fewer", false }, { "bHasBZLowDeathsGem", "Deaths 3 or Fewer", true },
+    { "bHasHiddenGem", "Hidden Gem", false },        { "bHasBZHiddenGem", "Hidden Gem", true },
+  }
+  hook(SAVE .. "SetLevelCompletionData", function(self, levelName, data)
+    local key, d = unwrap(levelName), nil
+    pcall(function() d = data:get() end)
+    if not key or not d then return end
+    observe(AP, "SetLevelCompletionData", key)
+    local lv = resolve(key)
+    if not lv then return end
+    local function flag(name)
+      local ok, v = pcall(function() return d[name] end)
+      return ok and v == true
+    end
+    if flag("bCompleted") then
+      AP.check_clear(lv, false)
+      if lv == "The Past Unmasked" then AP.goal() end
+    end
+    if flag("bBizarroCompleted") then AP.check_clear(lv, true) end
+    for _, f in ipairs(COMPLETION_FLAGS) do
+      if flag(f[1]) then AP.check_gem(lv, f[2], f[3]) end
+    end
+    if flag("bHasVHSFlashbackCollectible") then AP.check_tape(lv) end
+  end)
+
+  -- PROBE: log every other save-manager setter so we can see which ones the
+  -- game really calls. Remove once the real ones are confirmed.
+  for _, fn in ipairs({
+    "SetNumCratesCollected", "SetLevelUnocked", "SetDeathCountInLevel", "SetHasNSaneSkull",
+    "SetHasFlashbackNotebook", "SetTimeTrialRelic", "SetNsaneRelic", "SetFlashbackRelic",
+    "SetBestTimeTrialTime", "SetRewardUnLocked", "SetHasSeenCinematic",
+  }) do
+    hook(SAVE .. fn, function(self, a, b)
+      local key = unwrap(a)
+      AP.log("probe: " .. fn .. "(" .. tostring(key) .. ", " .. tostring(unwrap(b)) .. ")")
+    end)
+  end
+  hook("/Script/Lava.LavaLevelTableFunctions:UpdateSlotTotals", function() AP.log("probe: UpdateSlotTotals") end)
+  hook("/Script/Lava.LavaFlashbackCollectible:OnCollectionSuccess", function() AP.log("probe: flashback collected") end)
+
+  -- ---------------------------------------------------------------- POLLING
+  -- The setters above never fired, so the game saves through direct C++ calls
+  -- that UE4SS can't see. Instead we look at the level-end actor (a Blueprint,
+  -- ALD_LevelEnd_C, which holds the level key in CurrentLevel) and then ask the
+  -- save manager what has been earned, using its Get* functions.
+  local logged = {}
+  local function once(msg)
+    if not logged[msg] then logged[msg] = true; AP.log(msg) end
+  end
+
+  -- Detection: the save stores one FLevelCompletionData per level key
+  -- ("1-1", "2-3B", "4-BOSS" ... see GAME_KEYS in data.py). We read all of them
+  -- with ULavaSaveManager:GetLevelCompletionData(key). That is 43 cheap calls and
+  -- the AP.check_* functions ignore anything already sent, so scanning often is safe.
+  local FLAGS = {
+    { "bHasWumpaLowPctGem",    "40% Fruit",         false },
+    { "bHasWumpaMediumPctGem", "60% Fruit",         false },
+    { "bHasWumpaHighPctGem",   "80% Fruit",         false },
+    { "bHasCratesGem",         "All Crates",        false },
+    { "bHasLowDeathsGem",      "Deaths 3 or Fewer", false },
+    { "bHasHiddenGem",         "Hidden Gem",        false },
+    { "bHasBZWumpaLowPctGem",    "40% Fruit",         true },
+    { "bHasBZWumpaMediumPctGem", "60% Fruit",         true },
+    { "bHasBZWumpaHighPctGem",   "80% Fruit",         true },
+    { "bHasBZCratesGem",         "All Crates",        true },
+    { "bHasBZLowDeathsGem",      "Deaths 3 or Fewer", true },
+    { "bHasBZHiddenGem",         "Hidden Gem",        true },
+  }
+  local sm_cache, last_summary = nil, ""
+
+  local function scan()
+    if not (sm_cache and sm_cache:IsValid()) then
+      sm_cache = FindFirstOf("LavaSaveManager")
+      if not (sm_cache and sm_cache:IsValid()) then once("no LavaSaveManager found yet"); return end
+      once("LavaSaveManager found")
+    end
+    local clears, gems, tapes = 0, 0, 0
+    for _, lv in ipairs(D.levels) do
+      local key = D.game_keys[lv.name]
+      local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
+      local alt = D.game_keys_alt and D.game_keys_alt[lv.name]
+      if alt and ok and r and not (r.bUnlocked or r.bCompleted) then
+        local ok2, r2 = pcall(function() return sm_cache:GetLevelCompletionData(alt) end)
+        if ok2 and r2 and (r2.bUnlocked or r2.bCompleted) then r = r2 end
+      end
+      if ok and r then
+        pcall(function()
+          if r.bCompleted then
+            clears = clears + 1
+            AP.check_clear(lv.name, false)
+            if lv.name == "The Past Unmasked" then AP.goal() end
+          end
+          if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true) end
+          if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; AP.check_tape(lv.name) end
+          for _, f in ipairs(FLAGS) do
+            if r[f[1]] then gems = gems + 1; AP.check_gem(lv.name, f[2], f[3]) end
+          end
+        end)
+      elseif not ok then
+        once("GetLevelCompletionData failed for " .. key .. ": " .. tostring(r))
+      end
+    end
+    local summary = clears .. " clears, " .. gems .. " gems, " .. tapes .. " tapes"
+    if summary ~= last_summary then
+      last_summary = summary
+      AP.log("save scan: " .. summary)
+    end
+  end
+  AP.scan = scan
+
+  -- Called by diagnostics.lua when a level finishes. The save may be written a
+  -- moment later, so scan a few times.
+  function AP.on_level_end()
+    for _, delay in ipairs({ 500, 3000, 8000 }) do
+      ExecuteWithDelay(delay, function() ExecuteInGameThread(function() pcall(scan) end) end)
+    end
+  end
+
+  -- F8 = scan right now (handy for testing).
+  pcall(RegisterKeyBind, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
+
+  hook("/Script/Lava.LavaGameMode:GameEvent_PlayerDied", function(self)
+    AP.log("player died (hook fired)")
+    AP.died()
+    AP.suppress_death_report = false
+  end)
+end
+
+-- Effects for received filler / traps. Runs on the game thread.
+function Hooks.apply_effect(item, AP)
+  if item.name == "Wumpa Bundle" then
+    local ps = FindFirstOf("LavaPlayerState")  -- ALavaPlayerState:AddWumpa(int32)
+    if ps and ps:IsValid() then pcall(function() ps:AddWumpa(10) end)
+    else AP.log("no player state yet (not in a level?)") end
+  elseif item.name == "Extra Life" then
+    AP.log("TODO: add a life (look at UObjectRules_PlayerLives / ULavaState_ExtraLifeCollected)")
+  elseif item.name == "Wumpa Drain Trap" then
+    AP.log("TODO: remove wumpa (ALavaPlayerState has CollectedWumpa / ScoredWumpa)")
+  elseif item.name == "Nitro Trap" then
+    AP.log("TODO: kill player")
+  end
+end
+
+function Hooks.kill_player(AP)
+  AP.log("TODO: kill player (DeathLink)")
+end
+
+return Hooks
