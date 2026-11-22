@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.zip
+*.apworld
+# game saves and logs never belong here (they contain a Steam id)
+*.sav
+UE4SS.log
+observed_keys.txt
+.DS_Store
