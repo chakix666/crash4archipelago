@@ -1,0 +1,212 @@
+"""Tiny stand-ins for the parts of Archipelago the apworld imports, so the world's
+logic can be tested without installing Archipelago. This is NOT the real thing:
+real generation (fill, entrance logic, option parsing) is more involved. A test
+passing here means "my code is self-consistent", not "Archipelago will accept it".
+Run the real generator (docs/TESTING.md) before trusting a seed.
+"""
+import enum
+import os
+import random
+import sys
+import types
+from dataclasses import dataclass, fields
+from typing import Callable, Dict, List, Optional
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class ItemClassification(enum.IntFlag):
+    filler = 0
+    progression = 1
+    useful = 2
+    trap = 4
+
+
+class Item:
+    def __init__(self, name, classification, code, player):
+        self.name, self.classification, self.code, self.player = name, classification, code, player
+        self.location = None
+
+    @property
+    def advancement(self):
+        return bool(self.classification & ItemClassification.progression)
+
+
+class Location:
+    def __init__(self, player, name="", address=None, parent=None):
+        self.player, self.name, self.address, self.parent_region = player, name, address, parent
+        self.item = None
+        self.access_rule: Callable = lambda state: True
+
+    def place_locked_item(self, item):
+        self.item = item
+        item.location = self
+
+
+class Entrance:
+    def __init__(self, player, name, parent):
+        self.player, self.name, self.parent_region = player, name, parent
+        self.connected_region = None
+        self.access_rule: Callable = lambda state: True
+
+
+class Region:
+    def __init__(self, name, player, multiworld):
+        self.name, self.player, self.multiworld = name, player, multiworld
+        self.locations: List[Location] = []
+        self.exits: List[Entrance] = []
+
+    def connect(self, region, name=None, rule=None):
+        ent = Entrance(self.player, name or f"{self.name}->{region.name}", self)
+        ent.connected_region = region
+        if rule:
+            ent.access_rule = rule
+        self.exits.append(ent)
+        return ent
+
+
+@dataclass
+class Tutorial:
+    tutorial_name: str
+    description: str
+    language: str
+    file_name: str
+    link: str
+    authors: list
+
+
+class MultiWorld:
+    def __init__(self):
+        self.regions: List[Region] = []
+        self.itempool: List[Item] = []
+        self.completion_condition: Dict[int, Callable] = {}
+
+    def get_locations(self, player):
+        return [l for r in self.regions if r.player == player for l in r.locations]
+
+    def get_location(self, name, player):
+        for l in self.get_locations(player):
+            if l.name == name:
+                return l
+        raise KeyError(name)
+
+
+class CollectionState:
+    def __init__(self, multiworld, owned=()):
+        self.multiworld = multiworld
+        self.owned = {}
+        for it in owned:
+            self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
+
+    def has(self, name, player, count=1):
+        return self.owned.get((name, player), 0) >= count
+
+    def _reachable_regions(self, player):
+        seen = set()
+        stack = [r for r in self.multiworld.regions if r.name == "Menu" and r.player == player]
+        while stack:
+            r = stack.pop()
+            if r.name in seen:
+                continue
+            seen.add(r.name)
+            for e in r.exits:
+                if e.access_rule(self):
+                    stack.append(e.connected_region)
+        return seen
+
+    def can_reach_region(self, name, player):
+        return name in self._reachable_regions(player)
+
+    def reachable_locations(self, player):
+        regs = self._reachable_regions(player)
+        return [l for l in self.multiworld.get_locations(player)
+                if l.parent_region.name in regs and l.access_rule(self)]
+
+    def has_victory(self, player):
+        # Victory is a locked event item; "collect" it if its location is reachable.
+        extra = [l.item for l in self.reachable_locations(player)
+                 if l.item is not None and l.address is None]
+        return any(i.name == "Victory" for i in extra)
+
+
+# ------------------------------------------------------------------ Options
+class _Opt:
+    default = 0
+
+    def __init__(self, value=None):
+        self.value = self.default if value is None else value
+
+    def __bool__(self):
+        return bool(self.value)
+
+
+class Toggle(_Opt):
+    default = 0
+
+
+class DefaultOnToggle(Toggle):
+    default = 1
+
+
+class DeathLink(Toggle):
+    pass
+
+
+class Range(_Opt):
+    range_start = 0
+    range_end = 1
+    default = 0
+
+
+@dataclass
+class PerGameCommonOptions:
+    pass
+
+
+class WebWorld:
+    pass
+
+
+class World:
+    options_dataclass = None
+
+    def __init__(self, multiworld, player):
+        self.multiworld, self.player = multiworld, player
+        self.random = random.Random(1234)
+        self.options = self.options_dataclass(
+            **{f.name: f.type() for f in fields(self.options_dataclass)})
+
+
+def set_rule(spot, rule):
+    spot.access_rule = rule
+
+
+def add_rule(spot, rule):
+    old = spot.access_rule
+    spot.access_rule = lambda state: old(state) and rule(state)
+
+
+def install():
+    """Register the stub modules so `import worlds.crash4` works."""
+    bc = types.ModuleType("BaseClasses")
+    for n in ("Item", "ItemClassification", "Location", "Region", "Entrance", "Tutorial",
+              "CollectionState", "MultiWorld"):
+        setattr(bc, n, globals()[n])
+    opts = types.ModuleType("Options")
+    for n in ("Toggle", "DefaultOnToggle", "DeathLink", "Range", "PerGameCommonOptions"):
+        setattr(opts, n, globals()[n])
+
+    worlds = types.ModuleType("worlds")
+    worlds.__path__ = [os.path.join(REPO, "worlds")]
+    auto = types.ModuleType("worlds.AutoWorld")
+    auto.World, auto.WebWorld = World, WebWorld
+    generic = types.ModuleType("worlds.generic")
+    generic.__path__ = []
+    rules = types.ModuleType("worlds.generic.Rules")
+    rules.set_rule, rules.add_rule = set_rule, add_rule
+
+    sys.modules.update({
+        "BaseClasses": bc, "Options": opts, "worlds": worlds, "worlds.AutoWorld": auto,
+        "worlds.generic": generic, "worlds.generic.Rules": rules,
+    })
+    sys.path.insert(0, REPO)
