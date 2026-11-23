@@ -70,8 +70,19 @@ Do these before designing the generator around them. One risky test per round.
       companion text file.
 - [x] **TEST C: Walk the map while locked.** Works: set `bUnlocked = true` on every
       `LavaOverlandMapPath` (F6). The game has no native lock check when entering a level.
-- [ ] **TEST D: Block entering a level.** Not found. Disabling controls does nothing;
-      `LevelSelect` is hookable but there is no known way to cancel it.
+- [x] **TEST D: Block entering a level. WORKS (blank-target trick).** The map reads the node's
+      `TargetLevel` once on arrival (inside `ArrivedAtLocation`, see TEST E2). If that row name is
+      not a real level (we use `"Locked"`), pressing Enter does nothing, walking is unaffected, and
+      the node is restored to its real level 600 ms later so the camera is fine. Side effect: the
+      info panel keeps showing the PREVIOUS node's text (it fails to read a row), so locked nodes
+      need their own panel text (next spike).
+      Dead ends (none blocks the select): `node.bUnlocked=false`, `node.bActive=false`, save
+      `bUnlocked`, `SetPlayerControlsEnabled(false)` (map input is UI events, not pawn input),
+      cancelling `LevelSelect` from a Lua hook (docs/behaviour: pre-hooks cannot cancel; the event
+      arrives through `TfbUIEventHandler:SignalEvent` BY VALUE so its `_key` cannot be read there;
+      inside `LevelSelect` the event reads fine: key `map-LevelSelect`).
+      Never read extra params in a hook (`function(self,a,b,c)` on a 1-param function crashed
+      the game at launch).
 - [x] **TEST E: Shuffle spike. WORKS.** Writing `node.TargetLevel.RowName` changes which
       level the info panel shows and which level loads, **but only if written before you arrive
       on the node** (the panel reads it on arrival via `RetrieveLevelRowNameFromOverlandMap`).

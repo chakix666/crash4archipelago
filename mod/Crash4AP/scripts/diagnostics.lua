@@ -353,6 +353,10 @@ Diag.uncull_target = true
 Diag.unlock_node = false
 Diag.arrive_node = false
 Diag.cull_activate = false
+Diag.lock_controls_test = false
+Diag.lock_active_test = false
+Diag.lock_invalid_test = true
+Diag.lock_levels = { ["1-2"] = true, ["2-1"] = true } -- TEST: pretend these shuffled levels are locked
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
 Diag.cam_delay_ms = 600
@@ -385,6 +389,11 @@ function Diag.hook_camera(AP)
         if not e then AP.log("[cam] " .. fn .. ": node not in shuffle list"); return end
         local show, rest = e.orig, e.new
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
+        if Diag.lock_invalid_test and Diag.lock_levels and Diag.lock_levels[e.new] then
+          Diag.last_locked_real = e.new
+          show = "Locked" -- not a real level row: panel and loader get nothing valid to read
+          AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
+        end
         e.node.TargetLevel.RowName = FName(show)
         -- The game refuses to load a level whose save entry is still locked (its dimension
         -- was never reached). Unlock the level we are about to show, in memory, via the game's
@@ -392,7 +401,7 @@ function Diag.hook_camera(AP)
         if Diag.cam_invert and Diag.unlock_shown then
           local oku, erru = pcall(function()
             local sm = FindFirstOf("LavaSaveManager")
-            sm:SetLevelUnocked(show, true)
+            if show ~= "Locked" then sm:SetLevelUnocked(show, true) end
           end)
           -- Reveal the dimension of the shown level: ask that level's REAL node to run its
           -- PreArrive (which un-culls the map section listed in its WorldsToUncull).
@@ -459,6 +468,39 @@ function Diag.hook_camera(AP)
           pcall(function() alive = e.node:IsValid() end)
           if alive and Diag.auto_shuffle then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
         end) end)
+        -- Lock experiment: after the game has finished arriving, set the node's own bUnlocked
+        -- according to whether the SHUFFLED level (show) is in our test lock list.
+        if Diag.cam_invert and Diag.lock_levels then
+          local locked = Diag.lock_levels[e.new] and true or false
+          ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+            local alive = false
+            pcall(function() alive = e.node:IsValid() end)
+            if not alive then return end
+            local okl = pcall(function() e.node.bUnlocked = not locked end)
+            local active_before = try(function() return e.node.bActive end)
+            if Diag.lock_active_test then
+              pcall(function() e.node.bActive = not locked end)
+              AP.log("[lock] node " .. e.orig .. " bActive " .. tostring(active_before) .. " -> " ..
+                tostring(try(function() return e.node.bActive end)))
+            end
+            AP.log("[lock] node " .. e.orig .. " shows " .. show .. ": bUnlocked set to " .. tostring(not locked) ..
+              " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
+            if locked and Diag.lock_controls_test then
+              local gf = FindFirstOf("LavaOverlandMapGameFlow")
+              local okc = pcall(function() gf:SetPlayerControlsEnabled(false) end)
+              AP.log("[lock] controls DISABLED ok=" .. tostring(okc) .. " (back on in 6 s)")
+              ExecuteWithDelay(6000, function() ExecuteInGameThread(function()
+                local gf2 = FindFirstOf("LavaOverlandMapGameFlow")
+                local alive = false
+                pcall(function() alive = gf2 ~= nil and gf2:IsValid() end)
+                if alive then
+                  local oke = pcall(function() gf2:SetPlayerControlsEnabled(true) end)
+                  AP.log("[lock] controls ENABLED again ok=" .. tostring(oke))
+                end
+              end) end)
+            end
+          end) end)
+        end
       end)
     end)
     AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
@@ -815,8 +857,61 @@ function Diag.widget_dump(AP)
   AP.log("[ui] ===== end =====")
 end
 
+
+
+-- Best-effort text of a UIEvent's _key (FName or FGameplayTag; API differs by UE4SS version).
+local function uievent_key(p)
+  local ok, v = pcall(function() return p:get() end)
+  if not ok then return "<get failed>" end
+  local ok2, k = pcall(function() return v._key end)
+  if not ok2 or k == nil then return "<no _key>" end
+  local parts = {}
+  local function try_(label, f)
+    local ok3, r = pcall(f)
+    if ok3 and r ~= nil then
+      local okn, nm = pcall(function() return r:ToString() end)
+      parts[#parts + 1] = label .. "=" .. ((okn and type(nm) == "string") and nm or tostring(r))
+    end
+  end
+  try_("key", function() return k end)
+  try_("TagName", function() return k.TagName end)
+  try_("name", function() return k.Name end)
+  return table.concat(parts, " ")
+end
+
+-- Try several ways of looking inside a UE struct parameter (UE4SS API differs by version).
+local function probe_struct(AP, tag, p)
+  local okg, v = pcall(function() return p:get() end)
+  if not okg then AP.log("[" .. tag .. "] get failed"); return end
+  local function t(label, f)
+    local ok, r = pcall(f)
+    if ok then
+      local okn, nm = pcall(function() return r:ToString() end)
+      AP.log("[" .. tag .. "] " .. label .. " = " .. ((okn and type(nm) == "string") and nm or tostring(r)))
+    else
+      AP.log("[" .. tag .. "] " .. label .. " FAILED")
+    end
+  end
+  t("type()", function() return type(v) end)
+  t("GetFullName", function() return v:GetFullName() end)
+  t("GetFName", function() return v:GetFName() end)
+  t("GetClass", function() return v:GetClass():GetFullName() end)
+  t("GetStruct", function() return v:GetStruct():GetFullName() end)
+  for _, nm in ipairs({ "EventName", "Name", "Key", "EventKey", "EventID", "EventId", "Id", "Type", "EventType", "Tag", "Action", "InputEvent", "Data", "Value" }) do
+    local ok, r = pcall(function() return v[nm] end)
+    if ok and r ~= nil then
+      local okn, s2 = pcall(function() return r:ToString() end)
+      AP.log("[" .. tag .. "] field " .. nm .. " = " .. ((okn and type(s2) == "string") and s2 or tostring(r)))
+    end
+  end
+  pcall(function()
+    v:ForEachProperty(function(pr) AP.log("[" .. tag .. "] struct prop " .. pr:GetFName():ToString()) end)
+  end)
+end
+
 local function hook_map_events(AP)
-  local ok = pcall(RegisterHook, "/Script/Lava.LavaOverlandMapGameFlow:LevelSelect", function(self)
+  local ok = pcall(RegisterHook, "/Script/Lava.LavaOverlandMapGameFlow:LevelSelect", function(self, ev)
+    do local okk, kk = pcall(uievent_key, ev); AP.log("[selkey] LevelSelect event key: " .. tostring(kk)) end
     pcall(function()
       local gf = self:get()
       local cur = gf:GetCurrentLocation()
@@ -839,6 +934,66 @@ local function hook_map_events(AP)
     AP.log("[map] LevelSelect finished (post)")
   end)
   AP.log("[map] hook LevelSelect: " .. tostring(ok))
+
+  -- Log-only hook on UI event signalling: does a press of Enter/X go through SignalEvent?
+  local sig_count = 0
+  local okS = pcall(RegisterHook, "/Script/TfbUI.TfbUIEventHandler:SignalEvent", function(self, a)
+    sig_count = sig_count + 1
+    if sig_count > 300 then return end
+    local okk, kk = pcall(uievent_key, a)
+    if sig_count <= 6 then
+      local oke, erre = pcall(function() local v = a:get(); return v._key end)
+      AP.log("[sigerr] #" .. sig_count .. " reading a:get()._key -> ok=" .. tostring(oke) .. " value/err=" .. tostring(erre))
+    end
+
+    pcall(function()
+      local h = self:get()
+      local hn = h:GetFullName():match("([^%.]+)$") or "?"
+      local function show(p)
+        local okp, v = pcall(function() return p:get() end)
+        if not okp then return "<?>" end
+        local okt, t = pcall(function() return tostring(v) end)
+        local tt = type(v)
+        if tt == "userdata" then
+          local oks, nm = pcall(function() return v:ToString() end)
+          if oks and type(nm) == "string" then return nm end
+          local okk, tbl = pcall(function() return v.EventName and v.EventName:ToString() end)
+          if okk and tbl then return tbl end
+        end
+        return okt and t or "<?>"
+      end
+      -- Read only SIMPLE fields of the event struct (names, strings, numbers, bools); never arrays/structs.
+      local simple = { NameProperty = true, StrProperty = true, IntProperty = true, BoolProperty = true,
+                       FloatProperty = true, ByteProperty = true, EnumProperty = true, UInt32Property = true }
+      local fields = {}
+      pcall(function()
+        local v = a:get()
+        local st = nil
+        pcall(function() st = v:GetStruct() end)
+        if st then
+          if not Diag._sig_struct_logged then
+            Diag._sig_struct_logged = true
+            AP.log("[sig] event struct type: " .. st:GetFullName())
+          end
+          st:ForEachProperty(function(p)
+            local pn = p:GetFName():ToString()
+            local pc = p:GetClass():GetFName():ToString()
+            if not Diag._sig_props_logged then AP.log("[sig] prop " .. pn .. " : " .. pc) end
+            if simple[pc] then
+              local okv, val = pcall(function() return v[pn] end)
+              if okv then
+                local okn, nm = pcall(function() return val:ToString() end)
+                fields[#fields + 1] = pn .. "=" .. ((okn and type(nm) == "string") and nm or tostring(val))
+              end
+            end
+          end)
+          Diag._sig_props_logged = true
+        end
+      end)
+      AP.log("[sig] #" .. sig_count .. " handler=" .. hn .. " key: " .. tostring(kk))
+    end)
+  end)
+  AP.log("[map] hook SignalEvent: " .. tostring(okS))
 
   -- Round 2: log-only hook on the game flow's LoadLevel(FName). Does it fire, and with
   -- which level name? If so, next round rewrites that parameter to redirect the load.
@@ -885,6 +1040,57 @@ function Diag.cull_probe(AP)
   AP.log("[cull] ===== end =====")
 end
 
+
+-- Read-only probe: names of functions/properties of the map state machine and UI event handlers.
+local function dump_class_chain(AP, tag, cls, stop_at)
+  local c, depth = cls, 0
+  while c and depth < 5 do
+    local full = c:GetFullName()
+    AP.log("[" .. tag .. "] --- class " .. full)
+    pcall(function() c:ForEachFunction(function(f) AP.log("[" .. tag .. "] fn  " .. f:GetFName():ToString()) end) end)
+    pcall(function() c:ForEachProperty(function(p) AP.log("[" .. tag .. "] prop " .. p:GetFName():ToString()) end) end)
+    if stop_at and full:find(stop_at, 1, true) then break end
+    c = c:GetSuperStruct()
+    depth = depth + 1
+  end
+end
+
+function Diag.input_probe(AP)
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
+  if gf and gf:IsValid() then
+    local sm = gf.StateMachine
+    if sm and sm:IsValid() then
+      AP.log("[sm] state machine: " .. sm:GetClass():GetFullName())
+      dump_class_chain(AP, "sm", sm:GetClass(), "/Script/CoreUObject.Object")
+    else
+      AP.log("[sm] no StateMachine")
+    end
+  else
+    AP.log("[sm] no game flow (not on the map?)")
+  end
+  for _, cn in ipairs({ "TfbUIScreenManager", "PlayerController" }) do
+    local o = FindFirstOf(cn)
+    if o and o:IsValid() then
+      AP.log("[inp] " .. cn .. " instance: " .. o:GetFullName())
+      dump_class_chain(AP, "inp", o:GetClass(), "/Script/Engine.Actor")
+    else
+      AP.log("[inp] no " .. cn)
+    end
+  end
+  local hs = FindAllOf("TfbUIEventHandler")
+  AP.log("[uiev] handlers alive: " .. tostring(hs and #hs or 0))
+  local seen = {}
+  for _, h in ipairs(hs or {}) do
+    if h:IsValid() then
+      local n = h:GetFullName()
+      AP.log("[uiev] instance " .. n)
+      local cn = h:GetClass():GetFullName()
+      seen[cn] = true
+    end
+  end
+  AP.log("[sm] ===== end =====")
+end
+
 function Diag.install(AP)
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
@@ -906,7 +1112,7 @@ function Diag.install(AP)
       if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
     end)
   end) end)
-  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.widget_dump, AP) end) end)
+  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.input_probe, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
