@@ -1635,6 +1635,7 @@ function Diag.install(AP)
     ExecuteInGameThread(function()
       if not level_end_hooked then pcall(hook_level_end, AP) end
       if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
+      pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
