@@ -704,10 +704,29 @@ function Diag.apply_level_overlay(AP, key)
         w:SetVisibility(1) -- not a check in this seed: no outline
       else
         w:SetVisibility(0)
-        -- red outline = still to do, green outline = done
+        -- A plain tint multiplies with the (blue) outline picture and makes it vanish, so reset the tint to white
+        -- and try to colour the outline through its material instead (red = still to do, green = done).
+        local white = { R = 1.0, G = 1.0, B = 1.0, A = 1.0 }
+        pcall(function() w:SetColorAndOpacity(white) end)
+        pcall(function() w:SetBrushTintColor({ SpecifiedColor = white, ColorUseRule = 0 }) end)
         local c = (state == "todo") and { R = 1.0, G = 0.1, B = 0.1, A = 1.0 } or { R = 0.1, G = 1.0, B = 0.2, A = 1.0 }
-        if pcall(function() w:SetColorAndOpacity(c) end) then tint_a = tint_a + 1 end
-        if pcall(function() w:SetBrushTintColor({ SpecifiedColor = c, ColorUseRule = 0 }) end) then tint_b = tint_b + 1 end
+        local okm, mat = pcall(function() return w:GetDynamicMaterial() end)
+        local matok = false
+        if okm and mat ~= nil then pcall(function() matok = mat:IsValid() end) end
+        if matok then
+          tint_a = tint_a + 1
+          for _, pname in ipairs({ "Color", "OutlineColor", "Tint", "Colour", "BaseColor", "Outline_Color", "EmissiveColor", "Outline" }) do
+            pcall(function() mat:SetVectorParameterValue(FName(pname), c) end)
+          end
+        end
+        if not Diag.overlay_class_logged then
+          Diag.overlay_class_logged = true
+          local res, cls, owner = "?", "?", "?"
+          pcall(function() res = w.Brush.ResourceObject:GetFullName() end)
+          pcall(function() cls = w.Brush.ResourceObject:GetClass():GetFullName() end)
+          pcall(function() owner = w:GetOuter():GetOuter():GetClass():GetFullName() end)
+          AP.log("[overlay] outline resource=" .. tostring(res) .. " class=" .. tostring(cls) .. " owner widget class=" .. tostring(owner) .. " dynamic material=" .. tostring(matok))
+        end
       end
       changed = changed + 1
     end)
@@ -730,7 +749,7 @@ function Diag.apply_level_overlay(AP, key)
       wrote = pcall(function() sw:SetText(FText("Left: " .. table.concat(left, ", "))) end)
     end
   end
-  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " tint(color)=" .. tint_a .. " tint(brush)=" .. tint_b .. " left-text=" .. tostring(wrote))
+  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " material(ok)=" .. tint_a .. " left-text=" .. tostring(wrote))
 end
 
 function Diag.hook_camera(AP)
