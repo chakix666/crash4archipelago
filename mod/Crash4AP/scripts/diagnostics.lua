@@ -455,6 +455,13 @@ function Diag.load_debug_state(AP)
   else
     Diag.sync_done_id = sid or Diag.sync_done_id
   end
+  local iid = st.iconprobe and st.iconprobe.id
+  if Diag.debug_loaded_once and iid and iid ~= Diag.iconprobe_done_id then
+    Diag.iconprobe_done_id = iid
+    pcall(Diag.icon_probe, AP)
+  else
+    Diag.iconprobe_done_id = iid or Diag.iconprobe_done_id
+  end
   local pid = st.probe and st.probe.id
   if Diag.debug_loaded_once and pid and pid ~= Diag.probe_done_id then
     Diag.probe_done_id = pid
@@ -562,6 +569,35 @@ function Diag.panel_probe(AP)
   AP.log("[probe] ---- end (" .. n .. " widgets)")
 end
 
+-- TEXT ICON PROBE (read-only): which image decorators exist, which table they use, and which on-screen rich texts
+-- already contain tags like <img id="..."/>. Triggered by the debug panel button.
+function Diag.icon_probe(AP)
+  AP.log("[icons] ---- text icon probe")
+  for _, cls in ipairs({ "LavaRichTextAndImageDecorator", "RichTextBlockImageDecorator" }) do
+    for _, d in ipairs(FindAllOf(cls) or {}) do
+      pcall(function()
+        if not d:IsValid() then return end
+        local tbl = "?"
+        pcall(function() tbl = d.ImageSet:GetFullName() end)
+        AP.log("[icons] decorator " .. cls .. " " .. d:GetFullName():sub(-80) .. " ImageSet=" .. tostring(tbl))
+      end)
+    end
+  end
+  local seen, n = {}, 0
+  for _, w in ipairs(FindAllOf("RichTextBlock") or {}) do
+    pcall(function()
+      if not w:IsValid() then return end
+      local txt = w:GetText():ToString()
+      if txt:find("<", 1, true) and not seen[txt] and n < 80 then
+        seen[txt] = true
+        n = n + 1
+        AP.log("[icons] tagged text from " .. w:GetFullName():sub(-70) .. " = [" .. txt:sub(1, 160) .. "]")
+      end
+    end)
+  end
+  AP.log("[icons] ---- end (" .. n .. " tagged texts)")
+end
+
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
 Diag.cam_delay_ms = 600
@@ -611,19 +647,29 @@ Diag.check_kinds = {
   { "clear", 0 }, { "nvclear", 11 },
   { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
   { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
-  { "tape", 30 },
+  { "tape", 30 }, { "nsane", -1 }, -- nsane: no location in the seed data yet, state comes from the debug panel only
 }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
 Diag.level_index_by_norm = {}
 for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
+-- Which levels have a flashback tape (from the game data) and which have an N. Sane relic (normal levels; bosses and B levels do not).
+Diag.tape_level_norm = {}
+for _, nm in pairs(D.tape_levels or {}) do Diag.tape_level_norm[norm_name(nm)] = true end
+function Diag.level_has_tape(key)
+  local name = Diag.key_to_name[key]
+  return name ~= nil and Diag.tape_level_norm[norm_name(name)] == true
+end
+function Diag.level_has_relic(key)
+  return tostring(key):match("^%d+%-%d$") ~= nil -- normal levels only (keys like 2-1), not 2-BOSS or 2-3B
+end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
 function Diag.check_state(key, ck)
   local p = Diag.panel_checks[key]
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if idx and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
+  if idx and ck[2] >= 0 and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
   return "todo"
 end
 
@@ -660,9 +706,13 @@ function Diag.apply_level_overlay(AP, key)
   end
   -- Non-gem checks still to do go into the TOP line (where the dimension name is).
   local left = {}
-  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "finish level" end
-  if Diag.check_state(key, Diag.check_kinds[2]) == "todo" then left[#left + 1] = "finish N. Verted" end
-  if Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "flashback tape" end
+  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then
+    left[#left + 1] = "Flashback Tape"
+  end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then
+    left[#left + 1] = "N. Sane Relic"
+  end
   local wrote = false
   if #left > 0 then
     local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)

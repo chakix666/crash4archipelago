@@ -22,9 +22,9 @@ import time
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
 COUNT_KINDS = ["gems", "relics", "tapes", "clears"]
-CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape"]
+CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane"]
 CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
-                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape"]
+                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic"]
 DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls",
              "Mosquito Marsh", "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit",
              "The Sn@xx Dimension", "Cortex Island"]
@@ -109,6 +109,9 @@ def to_lua(state):
         for k, e in sorted(checks.items()):
             lines.append("    [%s] = { %s }," % (_q(k), ", ".join("%s = %s" % (c, _q(v)) for c, v in sorted(e.items()))))
         lines.append("  },")
+    iconprobe = state.get("iconprobe")
+    if iconprobe:
+        lines.append("  iconprobe = { id = %d }," % int(iconprobe["id"]))
     probe = state.get("probe")
     if probe:
         lines.append("  probe = { id = %d }," % int(probe["id"]))
@@ -261,6 +264,13 @@ def run_window(scripts_dir):
         status.set("Probe requested. Look for [probe] lines in the UE4SS log.")
 
     ttk.Button(prb, text="Probe info panel", command=do_probe).grid(row=0, column=0)
+
+    def do_icon_probe():
+        state["iconprobe"] = {"id": int(time.time())}
+        save()
+        status.set("Icon probe requested. Look for [icons] lines in the UE4SS log.")
+
+    ttk.Button(prb, text="Probe text icons (can the text hold pictures?)", command=do_icon_probe).grid(row=0, column=1, padx=8)
 
     # --- per-level requirements ----------------------------------------------------------
     mid = ttk.Frame(root, padding=8)
