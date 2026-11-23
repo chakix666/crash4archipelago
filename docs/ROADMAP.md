@@ -227,3 +227,8 @@ of Phases 4 and 5.
 - Flashback nodes open the tape menu, not a level. Our arrival hook skips them ("node not in shuffle list") and writes nothing.
 - Crash hunt: the game crashed when opening / switching tapes in the flashback menu (log: "UFunction::FuncPtr hook ... no function map entry", then heap corruption). Disabling the SignalEvent logger and the level-end hooks (`Diag.log_signal_hook=false`, `Diag.level_end_hooks=false`) made it stop. After that, re-enabling the select-button hook (`LevelSelect`) and the death hook (`GameEvent_PlayerDied`) one at a time, and finally everything with F4 shuffle on, gave no crash in repeated runs. Treat these two hooks as possibly risky (the crash looked intermittent) and keep an eye on them; the safer death route is the `SetDeathCountInLevel` hook.
 - Test habit: when a crash appears, bisect by blocking hook groups with a wrapper around `RegisterHook` in hooks.lua (a `BLOCKED` list). The wrapper is still in hooks.lua with an empty list.
+
+### TEST H - locking bosses and B-levels (works)
+- Bosses (`N-BOSS`) and B-levels (names ending in `B`) are not in the shuffle list, so they get their own branch in the arrival hook (`Diag.lock_special`, `true` = lock all, or a table of level names). Same trick as normal levels: blank the node's `TargetLevel` row to `"Locked"` on arrival, restore after 600 ms, write the lock text at 1000 ms (`Diag.write_lock_text`: scramble `SetText("LOCKED")` plus the newest `RichTextBlock`).
+- User-verified: Enter does nothing on locked bosses and B-levels, normal levels still open, no camera/character oddities.
+- Still open for the real mod: drive `lock_special` / `lock_levels` from Archipelago slot data instead of the test lists.

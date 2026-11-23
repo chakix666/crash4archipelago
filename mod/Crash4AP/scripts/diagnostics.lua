@@ -358,6 +358,7 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
+Diag.lock_special = true -- TEST: lock every boss and B-level node (true = all)
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 Diag.lock_levels = { ["1-2"] = true, ["2-1"] = true } -- TEST: pretend these shuffled levels are locked
@@ -372,6 +373,38 @@ local function entry_for(node)
     if same then return e end
   end
 end
+-- Writes the lock message into the live level-info panel (top line + level name).
+function Diag.write_lock_text(AP)
+  pcall(function()
+    local live
+    for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
+      if w:IsValid() then
+        local fn = w:GetFullName()
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
+      end
+    end
+    if not live then AP.log("[lockui] no live panel found"); return end
+    local panelPath = live:GetFullName()
+    local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
+    local swv = false
+    if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
+    if swv then pcall(function() sw:SetText(FText("LOCKED")) end) end
+    local tail = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+    local lastRT
+    for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
+      pcall(function()
+        if w3:IsValid() then
+          local n3 = w3:GetFullName()
+          if tail and n3:find(tail, 1, true) and not n3:find("TextScramble", 1, true)
+             and not n3:find("WidgetArchetype", 1, true) then lastRT = w3 end
+        end
+      end)
+    end
+    if lastRT then pcall(function() lastRT:SetText(FText("Not yet available")) end) end
+    AP.log("[lockui] lock text written (scramble=" .. tostring(swv) .. " name=" .. tostring(lastRT ~= nil) .. ")")
+  end)
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -384,6 +417,30 @@ function Diag.hook_camera(AP)
         Diag.held = nil
         pcall(function() if h.node:IsValid() then h.node.TargetLevel.RowName = FName(h.orig) end end)
         AP.log("[shuffle] left " .. h.orig .. ": node back to its real level")
+      end
+      -- Bosses and B-levels are not in the shuffle list: lock them (test list) with the same blank-name trick.
+      if fn == "ArrivedAtLocation" and Diag.lock_special then
+        pcall(function()
+          local node = loc:get()
+          if not (node and node:IsValid()) then return end
+          if entry_for(node) then return end
+          local lvl = tostring(node_name(node))
+          local special = lvl:find("BOSS", 1, true) or lvl:match("%dB$")
+          if special and (Diag.lock_special == true or Diag.lock_special[lvl]) then
+            node.TargetLevel.RowName = FName("Locked")
+            AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
+            ExecuteWithDelay(600, function() ExecuteInGameThread(function()
+              local alive = false
+              pcall(function() alive = node:IsValid() end)
+              if alive then pcall(function() node.TargetLevel.RowName = FName(lvl) end) end
+            end) end)
+            ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+              local alive = false
+              pcall(function() alive = node:IsValid() end)
+              if alive then Diag.write_lock_text(AP) end
+            end) end)
+          end
+        end)
       end
       if not (Diag.cam_fix and Diag.auto_shuffle) then return end
       if Diag.cam_invert and fn ~= "ArrivedAtLocation" then return end
