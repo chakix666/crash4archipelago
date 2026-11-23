@@ -361,14 +361,24 @@ Diag.lock_text_test = true
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
+local Req = require("requirements")
+-- TEST: items "owned" for now (later these come from Archipelago). Everything else needing a mask/character is locked.
+Diag.held_masks = { ["Akano"] = true }
+Diag.held_chars = { ["Tawna"] = true }
 Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
-Diag.lock_dims = { [6] = true } -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
+Diag.lock_dims = {} -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if d ~= nil and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true then return true end
   if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
+  -- Mask / character requirement of the level that is shown on this node (placeholder data for now).
+  local r = shown_level and Req.by_level[shown_level]
+  if r then
+    if r.mask and not Diag.held_masks[r.mask] then return true end
+    if r.character and not Diag.held_chars[r.character] then return true end
+  end
   return false
 end
 Diag.depart_after_ms = 300
@@ -435,7 +445,7 @@ function Diag.hook_camera(AP)
           if entry_for(node) then return end
           local lvl = tostring(node_name(node))
           local special = lvl:find("BOSS", 1, true) or lvl:match("%dB$")
-          if special and (Diag.lock_special == true or Diag.lock_special[lvl] or Diag.is_node_locked(lvl, nil)) then
+          if special and (Diag.lock_special == true or Diag.lock_special[lvl] or Diag.is_node_locked(lvl, lvl)) then
             node.TargetLevel.RowName = FName("Locked")
             AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
             ExecuteWithDelay(600, function() ExecuteInGameThread(function()
