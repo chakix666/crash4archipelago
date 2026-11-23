@@ -628,7 +628,7 @@ function Diag.check_state(key, ck)
 end
 
 -- Gem icons follow the Archipelago state instead of the save: an icon looks "missing" only for a check that is
--- still to do. Everything else on the level that is still to do is added to the level-name line as text.
+-- still to do. Everything else on the level that is still to do is added to the top line (dimension name) as text.
 function Diag.apply_level_overlay(AP, key)
   local live
   for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
@@ -658,27 +658,18 @@ function Diag.apply_level_overlay(AP, key)
       changed = changed + 1
     end)
   end
-  -- Non-gem checks still to do go into the level-name line.
+  -- Non-gem checks still to do go into the TOP line (where the dimension name is).
   local left = {}
-  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "clear" end
-  if Diag.check_state(key, Diag.check_kinds[2]) == "todo" then left[#left + 1] = "N. Verted clear" end
-  if Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "tape" end
+  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "finish level" end
+  if Diag.check_state(key, Diag.check_kinds[2]) == "todo" then left[#left + 1] = "finish N. Verted" end
+  if Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "flashback tape" end
   local wrote = false
   if #left > 0 then
-    local lastRT
-    for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
-      pcall(function()
-        if w3:IsValid() then
-          local n3 = w3:GetFullName()
-          if n3:find(tail, 1, true) and not n3:find("TextScramble", 1, true) and not n3:find("WidgetArchetype", 1, true) then
-            lastRT = w3
-          end
-        end
-      end)
-    end
-    local name = Diag.key_to_name[key]
-    if lastRT and name then
-      wrote = pcall(function() lastRT:SetText(FText(string.upper(name) .. "  -  Left: " .. table.concat(left, ", "))) end)
+    local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
+    local swv = false
+    if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
+    if swv then
+      wrote = pcall(function() sw:SetText(FText("Left: " .. table.concat(left, ", "))) end)
     end
   end
   AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " left-text=" .. tostring(wrote))
