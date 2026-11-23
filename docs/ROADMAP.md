@@ -82,6 +82,26 @@ Do these before designing the generator around them. One risky test per round.
       Dead ends: hooking `LavaGameFlow:LoadLevel` (never called by the game; calling it
       crashes), hooking engine `OpenLevel`/`LoadStreamLevel` (crashes), rewriting hook
       return values on Blueprint functions (post-hooks never fire).
+- [x] **TEST E2: Full shuffle across dimensions, camera and exit. WORKS (tested on a fresh save).**
+      A node's TargetLevel is only read in a short window, so the mod shuffles it on a schedule:
+      1. Nodes rest on their REAL levels. On `BP_L111_CameraInfluencer_C:ArrivedAtLocation`
+         (pre-hook) the arrived node is set to its shuffled level; ~600 ms later it is put back,
+         so panel, confirmation and loader see the shuffled level but the camera controller
+         (which reads it later and flies to `CamLoc_<dimension>`) sees the real one.
+      2. After a level, the game places the player on the node whose TargetLevel equals the
+         played level, so at map start-up the shuffle is applied first, held ~1.5 s, then nodes
+         go back to real and the camera is nudged by calling `ArrivedAtLocation(nearest node)`
+         ourselves (our hook ignores it via a bypass flag).
+      3. The node the player lands on is re-set to its shuffled level and held until
+         `PlayerLeftLocation`, then put back to real.
+      4. Levels in dimensions you have not reached: the game refuses nothing, but the island
+         under the last node of each dimension (it sits on the NEXT dimension's island) stays
+         culled. Calling `node:PreArrive(false)` on the node being ARRIVED at reveals it.
+         `Arrive()` also reveals but drags the mover/camera to that node; `Unlock()`,
+         `PreArrive` on the target level's node and `CullComponent:ActivateCullVolumes()`
+         (always errors from Lua) did not help. `SetLevelUnocked(level, true)` (sic) on the
+         save manager marks the shuffled level unlocked in memory (the mod does this).
+      Notes: `F10` is a Windows system key (freezes input), never bind it.
 - [x] **Crash hunt (exit crashes).** Cause: the death-watcher polled `GetPlayerDeaths()` on a
       cached game-state object that can be half-destroyed during level teardown (all crash dumps
       show a fault inside UE4SS's Lua call). Polling is now off (`Diag.poll_deaths`); 4 exits, no

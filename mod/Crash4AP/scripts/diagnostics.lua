@@ -226,20 +226,16 @@ local node_name -- assigned further down
 -- skips bosses, B-levels and flashback nodes) by one position. Press again to undo.
 -- Walk onto nodes AFTER pressing: the info panel and the loader read the target on arrival.
 local shuffle_state = nil -- { {node=, orig=, new=}, ... }
-function Diag.map_load(AP)
+-- Apply the rotation to all live nodes (idempotent while the same nodes are alive).
+function Diag.shuffle_apply(AP, startup)
   if shuffle_state then
-    local n = 0
-    for _, e in ipairs(shuffle_state) do
-      local alive = false
-      pcall(function() alive = e.node:IsValid() end)
-      if alive then pcall(function() e.node.TargetLevel.RowName = FName(e.orig) end); n = n + 1 end
-    end
-    AP.log("[shuffle] restored " .. n .. " nodes")
+    local ok = false
+    pcall(function() ok = shuffle_state[1].node:IsValid() end)
+    if ok then return end -- already applied to these nodes
     shuffle_state = nil
-    return
   end
   local nodes = FindAllOf("LavaOverlandMapLocation")
-  if not nodes then AP.log("[shuffle] no map nodes (not on the world map?)"); return end
+  if not nodes then AP.log("[shuffle] no map nodes yet"); return end
   local list = {}
   for _, nd in ipairs(nodes) do
     if nd:IsValid() then
@@ -248,19 +244,410 @@ function Diag.map_load(AP)
     end
   end
   table.sort(list, function(x, y) return x.orig < y.orig end)
-  local count = #list
-  if count < 2 then AP.log("[shuffle] only " .. count .. " eligible nodes"); return end
-  for i, e in ipairs(list) do
-    e.new = list[(i % count) + 1].orig
-    pcall(function() e.node.TargetLevel.RowName = FName(e.new) end)
-    AP.log("[shuffle] node " .. e.orig .. " -> " .. e.new .. " (readback " .. node_name(e.node) .. ")")
+  -- Rotate within each dimension (key prefix before the dash) so the camera/world logic stays valid.
+  local groups, order = {}, {}
+  for _, e in ipairs(list) do
+    local w = (Diag.shuffle_mode == "world") and e.orig:match("^(%d+)%-") or "all"
+    if not groups[w] then groups[w] = {}; order[#order + 1] = w end
+    table.insert(groups[w], e)
   end
+  local count = 0
+  for _, w in ipairs(order) do
+    local g = groups[w]
+    if #g >= 2 then
+      for i, e in ipairs(g) do
+        e.new = g[(i % #g) + 1].orig
+        pcall(function() e.node.TargetLevel.RowName = FName(e.new) end)
+        count = count + 1
+      end
+    else
+      g[1].new = g[1].orig
+    end
+  end
+  if count < 2 then AP.log("[shuffle] only " .. count .. " eligible nodes"); return end
   shuffle_state = list
-  AP.log("[shuffle] applied to " .. count .. " nodes. Walk onto nodes now; press F3 again to undo.")
+  if Diag.cam_invert then
+    local function rest_all()
+      for _, e in ipairs(list) do
+        local alive = false
+        pcall(function() alive = e.node:IsValid() end)
+        if alive then pcall(function() e.node.TargetLevel.RowName = FName(e.orig) end) end
+      end
+    end
+    if startup then
+      -- keep the shuffled levels while the game places the player on the node it entered, then rest.
+      ExecuteWithDelay(Diag.startup_hold_ms or 1500, function() ExecuteInGameThread(function()
+        if Diag.auto_shuffle then
+          pcall(rest_all)
+          AP.log("[shuffle] start-up hold over, nodes resting on real levels")
+          -- Nudge the camera controller to recompute from the node the player stands on (now real).
+          pcall(function()
+            local mover = FindFirstOf("LavaOverlandMapMover")
+            local inf = FindFirstOf("BP_L111_CameraInfluencer_C")
+            if not (mover and mover:IsValid() and inf and inf:IsValid()) then AP.log("[cam] nudge: no mover/influencer"); return end
+            local p = mover:K2_GetActorLocation()
+            local best, bestd, beste
+            for _, e in ipairs(list) do
+              if e.node:IsValid() then
+                local q = e.node:K2_GetActorLocation()
+                local dd = (q.X - p.X) ^ 2 + (q.Y - p.Y) ^ 2 + (q.Z - p.Z) ^ 2
+                if not bestd or dd < bestd then best, bestd, beste = e.node, dd, e end
+              end
+            end
+            if best then
+              Diag.cam_bypass = true
+              local okn, errn = pcall(function() inf:ArrivedAtLocation(best) end)
+              Diag.cam_bypass = false
+              AP.log("[cam] nudge ArrivedAtLocation ok=" .. tostring(okn) .. " " .. tostring(errn))
+              -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
+              -- until the player leaves it. Wait for the camera to settle first.
+              ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
+                local alive = false
+                pcall(function() alive = beste.node:IsValid() end)
+                if alive and Diag.auto_shuffle then
+                  pcall(function() beste.node.TargetLevel.RowName = FName(beste.new) end)
+                  Diag.held = beste
+                  AP.log("[shuffle] standing on " .. beste.orig .. ": holding shuffled level " .. beste.new .. " until you move")
+                end
+              end) end)
+            end
+          end)
+        end
+      end) end)
+    else
+      rest_all()
+    end
+  end
+  AP.log("[shuffle] applied to " .. count .. " nodes" .. (Diag.cam_invert and " (resting on real levels)" or ""))
+end
+
+function Diag.shuffle_undo(AP)
+  local n = 0
+  for _, e in ipairs(shuffle_state or {}) do
+    local alive = false
+    pcall(function() alive = e.node:IsValid() end)
+    if alive then pcall(function() e.node.TargetLevel.RowName = FName(e.orig) end); n = n + 1 end
+  end
+  shuffle_state = nil
+  AP.log("[shuffle] restored " .. n .. " nodes")
+end
+
+-- Auto mode: whenever the map's UI widgets are built (map load) re-apply the shuffle.
+Diag.auto_shuffle = false
+-- "world": rotate within each dimension; "all": rotate across all dimensions (mixed hubs)
+Diag.shuffle_mode = "all"
+local auto_hooked = {}
+local AUTO_PATHS = {
+  "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_OverlandMapTooltipOverlay.UI_SP_OverlandMapTooltipOverlay_C:Construct",
+  "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:Construct",
+  -- earlier map start-up states (Blueprint); log when they fire relative to the shuffle
+  "/L111/Blueprints/State_OLMap_DefaultState.State_OLMap_DefaultState_C:BP_Enter",
+  "/L111/Blueprints/State_OLMap_GrabPlayer.State_OLMap_GrabPlayer_C:BP_Enter",
+}
+-- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
+-- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
+-- one back a moment later (the panel and loader read the target after that).
+Diag.cam_fix = true
+Diag.cam_invert = true
+Diag.uncull_target = true
+Diag.unlock_node = false
+Diag.arrive_node = false
+Diag.cull_activate = false
+Diag.depart_after_ms = 300
+Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
+Diag.cam_delay_ms = 600
+local cam_hooked = false
+local function entry_for(node)
+  for _, e in ipairs(shuffle_state or {}) do
+    local same = false
+    pcall(function() same = (e.node:GetFullName() == node:GetFullName()) end)
+    if same then return e end
+  end
+end
+function Diag.hook_camera(AP)
+  if cam_hooked then return end
+  local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
+  local any = false
+  for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
+    local ok = pcall(RegisterHook, base .. fn, function(self, loc)
+      if Diag.cam_bypass then return end
+      if fn == "PlayerLeftLocation" and Diag.held then
+        local h = Diag.held
+        Diag.held = nil
+        pcall(function() if h.node:IsValid() then h.node.TargetLevel.RowName = FName(h.orig) end end)
+        AP.log("[shuffle] left " .. h.orig .. ": node back to its real level")
+      end
+      if not (Diag.cam_fix and Diag.auto_shuffle) then return end
+      if Diag.cam_invert and fn ~= "ArrivedAtLocation" then return end
+      pcall(function()
+        local node = loc:get()
+        local e = node and node:IsValid() and entry_for(node)
+        if not e then AP.log("[cam] " .. fn .. ": node not in shuffle list"); return end
+        local show, rest = e.orig, e.new
+        if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
+        e.node.TargetLevel.RowName = FName(show)
+        -- The game refuses to load a level whose save entry is still locked (its dimension
+        -- was never reached). Unlock the level we are about to show, in memory, via the game's
+        -- own setter (spelled "SetLevelUnocked" in the game).
+        if Diag.cam_invert and Diag.unlock_shown then
+          local oku, erru = pcall(function()
+            local sm = FindFirstOf("LavaSaveManager")
+            sm:SetLevelUnocked(show, true)
+          end)
+          -- Reveal the dimension of the shown level: ask that level's REAL node to run its
+          -- PreArrive (which un-culls the map section listed in its WorldsToUncull).
+          if Diag.uncull_target then
+            -- The node that needs its island revealed is the one we ARRIVE at (the last node of a
+            -- dimension sits on the next dimension's island), not the shuffled level's real node.
+            local tn = e.node
+            if tn then
+              local function flags() return "unlocked=" .. tostring(tn.bUnlocked) .. " active=" .. tostring(tn.bActive) .. " completed=" .. tostring(tn.bCompleted) end
+              AP.log("[cam] real node " .. show .. " before: " .. flags())
+              AP.log("[cam] AdjacentWorld: arrive-node(" .. e.orig .. ")=" ..
+                try(function() return e.node.AdjacentWorld.RowName:ToString() end) ..
+                "  real-node(" .. show .. ")=" ..
+                try(function() return tn.AdjacentWorld.RowName:ToString() end) ..
+                "  PlayerFirstArrivesCutscene(real)=" ..
+                try(function() return tn.PlayerFirstArrivesCutscene:ToString() end))
+              if Diag.unlock_node then
+                local oku2, erru2 = pcall(function() tn:Unlock() end)
+                AP.log("[cam] Unlock() on real node " .. show .. " ok=" .. tostring(oku2) .. " " .. tostring(erru2) .. " now: " .. flags())
+              end
+              local okp, errp = pcall(function() tn:PreArrive(false) end)
+              if Diag.cull_activate then
+                local comp = tn.CullComponent
+                local variants = {
+                  { "()",      function() comp:ActivateCullVolumes() end },
+                  { "(true)",  function() comp:ActivateCullVolumes(true) end },
+                  { "(false)", function() comp:ActivateCullVolumes(false) end },
+                }
+                for _, v in ipairs(variants) do
+                  local okc, errc = pcall(v[2])
+                  AP.log("[cam] ActivateCullVolumes" .. v[1] .. " on real node " .. show .. " ok=" .. tostring(okc) ..
+                    " err=" .. (type(errc) == "string" and errc or type(errc)))
+                  if okc then break end
+                end
+                
+              end
+              if Diag.arrive_node then
+                Diag.cam_bypass = true
+                local oka, erra = pcall(function() tn:Arrive() end)
+                Diag.cam_bypass = false
+                AP.log("[cam] Arrive() on real node " .. show .. " ok=" .. tostring(oka) .. " " .. tostring(erra) .. " now: " .. flags())
+                if Diag.depart_after_ms then
+                  ExecuteWithDelay(Diag.depart_after_ms, function() ExecuteInGameThread(function()
+                    local alive = false
+                    pcall(function() alive = tn:IsValid() end)
+                    if not alive then return end
+                    Diag.cam_bypass = true
+                    local okd, errd = pcall(function() tn:Depart() end)
+                    Diag.cam_bypass = false
+                    AP.log("[cam] Depart() on real node " .. show .. " ok=" .. tostring(okd) .. " " .. tostring(errd) .. " now: " .. flags())
+                  end) end)
+                end
+              end
+              AP.log("[cam] PreArrive on real node " .. show .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
+            else
+              AP.log("[cam] no real node found for " .. show)
+            end
+          end
+          AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(oku) .. " " .. tostring(erru))
+        end
+        AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " .. Diag.cam_delay_ms .. "ms")
+        ExecuteWithDelay(Diag.cam_delay_ms, function() ExecuteInGameThread(function()
+          local alive = false
+          pcall(function() alive = e.node:IsValid() end)
+          if alive and Diag.auto_shuffle then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
+        end) end)
+      end)
+    end)
+    AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
+    any = any or ok
+  end
+  cam_hooked = any
+end
+
+function Diag.hook_auto_shuffle(AP)
+  Diag.hook_camera(AP)
+  for _, path in ipairs(AUTO_PATHS) do
+    if not auto_hooked[path] then
+      local ok = pcall(RegisterHook, path, function(self)
+        AP.log("[shuffle] trigger: " .. path:match("[^/]+$"))
+        if Diag.auto_shuffle then pcall(Diag.shuffle_apply, AP, true) end
+      end)
+      if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$")) end
+    end
+  end
+end
+
+-- F3: toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
+-- "Lazy" shuffle: node targets are left alone (camera/world logic stays happy). Instead the map's
+-- level-info panel has its own LevelRowName variable; just before it builds the panel
+-- (RetrieveLevelInfo) we swap that to the shuffled level.
+local LAZY_KEYS = { "1-1","1-2","2-1","2-2","2-3","3-1","3-2","3-3","4-1","4-2","4-3","5-1","5-2","5-3",
+  "6-1","6-2","6-3","7-1","7-2","7-3","8-1","8-2","8-3","9-1","9-2","10-1","10-2","10-3" }
+local lazy_map = {}
+for i, k in ipairs(LAZY_KEYS) do lazy_map[k] = LAZY_KEYS[(i % #LAZY_KEYS) + 1] end
+Diag.lazy = false
+local lazy_hooked = false
+Diag.lazy_orig = {}   -- node full name -> original level key (static; survives map reloads)
+local lazy_written = {} -- node full name -> node object, for nodes currently holding a shuffled target
+Diag.last_entered = nil -- { id = node full name, new = shuffled level key } of the node last selected
+
+local function lazy_restore_others(keep_id)
+  for id, nd in pairs(lazy_written) do
+    if id ~= keep_id then
+      local alive = false
+      pcall(function() alive = nd:IsValid() end)
+      if alive then pcall(function() nd.TargetLevel.RowName = FName(Diag.lazy_orig[id]) end) end
+      lazy_written[id] = nil
+    end
+  end
+end
+
+-- Lazy shuffle v3.
+--  * On arrival (RetrieveLevelRowNameFromOverlandMap PRE hook): put every other node back to its real
+--    level (so the camera never sees a cross-dimension target) and give the node you stand on its
+--    shuffled level (the panel and loader read it after this point).
+--  * At map start-up (BP_Enter hooks): re-apply the shuffled target of the node you last entered so the
+--    game places you on it when you return from the level.
+function Diag.map_load(AP)
+  Diag.lazy = not Diag.lazy
+  AP.log("[lazy] arrival-time shuffle " .. (Diag.lazy and "ON" or "OFF"))
+  if lazy_hooked then return end
+  local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
+  local ok = pcall(RegisterHook, base .. "RetrieveLevelRowNameFromOverlandMap", function(self)
+    if not Diag.lazy then return end
+    pcall(function()
+      local mover = FindFirstOf("LavaOverlandMapMover")
+      local nodes = FindAllOf("LavaOverlandMapLocation")
+      if not (mover and mover:IsValid() and nodes) then AP.log("[lazy] no mover/nodes"); return end
+      local p = mover:K2_GetActorLocation()
+      local best, bestd
+      for _, nd in ipairs(nodes) do
+        if nd:IsValid() then
+          local q = nd:K2_GetActorLocation()
+          local dx, dy, dz = q.X - p.X, q.Y - p.Y, q.Z - p.Z
+          local dd = dx * dx + dy * dy + dz * dz
+          if not bestd or dd < bestd then best, bestd = nd, dd end
+        end
+      end
+      if not best then AP.log("[lazy] no node found"); return end
+      local id = best:GetFullName()
+      lazy_restore_others(id)
+      local orig = Diag.lazy_orig[id]
+      if not orig then orig = node_name(best); Diag.lazy_orig[id] = orig end
+      local new = lazy_map[orig]
+      if new then
+        best.TargetLevel.RowName = FName(new)
+        lazy_written[id] = best
+        AP.log("[lazy] arrived at " .. id:match("[^.]+$") .. ": " .. orig .. " -> " .. node_name(best))
+      else
+        AP.log("[lazy] arrived at " .. id:match("[^.]+$") .. ": " .. orig .. " not shuffled")
+      end
+    end)
+  end)
+  AP.log("[lazy] hook RetrieveLevelRowNameFromOverlandMap: " .. tostring(ok))
+  lazy_hooked = ok
+
+  for _, path in ipairs({
+    "/L111/Blueprints/State_OLMap_DefaultState.State_OLMap_DefaultState_C:BP_Enter",
+    "/L111/Blueprints/State_OLMap_GrabPlayer.State_OLMap_GrabPlayer_C:BP_Enter",
+  }) do
+    local ok2 = pcall(RegisterHook, path, function(self)
+      if not (Diag.lazy and Diag.last_entered) then return end
+      pcall(function()
+        local want = Diag.last_entered
+        local nodes = FindAllOf("LavaOverlandMapLocation")
+        for _, nd in ipairs(nodes or {}) do
+          if nd:IsValid() and nd:GetFullName() == want.id then
+            nd.TargetLevel.RowName = FName(want.new)
+            lazy_written[want.id] = nd
+            AP.log("[lazy] start-up: " .. want.id:match("[^.]+$") .. " set to " .. want.new .. " (" .. path:match("[^:]+$") .. ")")
+          end
+        end
+      end)
+    end)
+    AP.log("[lazy] hook " .. path:match("[^/]+$") .. ": " .. tostring(ok2))
+  end
 end
 
 -- F2: log the current world / map name (read-only). Press on the world map and inside
 -- a level to learn the real map package names the game loads.
+-- Read-only property dump (incl. Blueprint-added variables) of the map's key objects.
+local function dump_props(AP, obj, label)
+  if not obj or not obj:IsValid() then AP.log("[props] " .. label .. ": none"); return end
+  AP.log("[props] === " .. label .. " = " .. tostring(obj:GetFullName()))
+  local cls, n = obj:GetClass(), 0
+  while cls and cls:IsValid() and n < 400 do
+    local cname = cls:GetFName():ToString()
+    if cname == "Actor" or cname == "Object" or cname == "UserWidget" or cname == "Widget" or cname == "Info" then break end
+    cls:ForEachProperty(function(prop)
+      n = n + 1
+      local pname = prop:GetFName():ToString()
+      local v = "<unread>"
+      pcall(function()
+        local x = obj[pname]
+        if type(x) == "userdata" then
+          local ok1, s1 = pcall(function() return x:ToString() end)
+          if ok1 and s1 then v = s1
+          else
+            local ok2, s2 = pcall(function() return "RowName=" .. x.RowName:ToString() end)
+            if ok2 then v = s2 else
+              local ok3, s3 = pcall(function() return x:GetFullName() end)
+              v = ok3 and s3 or "<userdata>"
+            end
+          end
+        else v = tostring(x) end
+      end)
+      AP.log("[props]   " .. cname .. "." .. pname .. " = " .. tostring(v):sub(1, 110))
+    end)
+    cls = cls:GetSuperStruct()
+  end
+end
+
+-- Names + types only (no value reads: reading values of some Blueprint properties crashed the game).
+local function dump_names(AP, obj, label)
+  if not obj or not obj:IsValid() then AP.log("[names] " .. label .. ": none"); return end
+  AP.log("[names] === " .. label .. " = " .. tostring(obj:GetFullName()))
+  local cls, n = obj:GetClass(), 0
+  while cls and cls:IsValid() and n < 300 do
+    local cname = cls:GetFName():ToString()
+    if cname == "Actor" or cname == "Object" or cname == "Info" then break end
+    cls:ForEachProperty(function(prop)
+      n = n + 1
+      local pname, ptype = "?", "?"
+      pcall(function() pname = prop:GetFName():ToString() end)
+      pcall(function() ptype = prop:GetClass():GetFName():ToString() end)
+      AP.log("[names]   " .. cname .. "." .. pname .. " : " .. ptype)
+    end)
+    cls = cls:GetSuperStruct()
+  end
+end
+
+function Diag.dump_map_objects(AP)
+  -- Simple values only (no arrays/structs: reading an array property crashed the game).
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
+  local cur = gf and gf:IsValid() and gf:GetCurrentLocation() or nil
+  if not cur then AP.log("[cam] no current node"); return end
+  local inf = nil
+  pcall(function() inf = cur.CamInfluencer end)
+  if not (inf and inf:IsValid()) then AP.log("[cam] no camera influencer"); return end
+  local parts = {}
+  for _, name in ipairs({ "Index", "Active", "AtLocation", "PathPosition", "SpeedMultiplier", "IsCrash_Saved", "PathSplineLength" }) do
+    local v = "?"
+    pcall(function() v = tostring(inf[name]) end)
+    parts[#parts + 1] = name .. "=" .. v
+  end
+  for _, name in ipairs({ "CurrentLoc", "NextLoc", "MapLocation" }) do
+    local v = "?"
+    pcall(function() local o = inf[name]; v = (o and o:IsValid()) and o:GetFullName():match("[^.]+$") or "nil" end)
+    parts[#parts + 1] = name .. "=" .. v
+  end
+  AP.log("[cam] node " .. cur:GetFullName():match("[^.]+$") .. " target=" .. node_name(cur) .. " | influencer " ..
+    inf:GetFullName():match("[^.]+$") .. " | " .. table.concat(parts, " "))
+end
+
 function Diag.world_name(AP)
   local gm = FindFirstOf("LavaGameMode")
   local names = {}
@@ -278,7 +665,8 @@ end
 -- F1: one-off read-only scan of all UObjects; writes names that look related to level
 -- selection / loading to Win64\\objscan.txt (may freeze a few seconds).
 function Diag.obj_scan(AP)
-  local pats = { "LevelSelect", "LevelConfirm", "ConfirmLevel", "LevelInfo", "LevelDetail", "LevelPreview",
+  local pats = { "CameraInfluencer", "CamLoc",
+    "LevelSelect", "LevelConfirm", "ConfirmLevel", "LevelInfo", "LevelDetail", "LevelPreview",
     "OLMap", "OverlandMap", "LevelLoad", "LoadLevel", "StartLevel", "EnterLevel", "PlayLevel",
     "OpenLevel", "TravelTo", "LevelButton", "LevelNode", "LevelPopup" }
   local out, n, total = {}, 0, 0
@@ -441,6 +829,10 @@ local function hook_map_events(AP)
       end)
       AP.log("[map] LevelSelect pressed at " .. key .. " node.bUnlocked=" ..
         try(function() return cur.bUnlocked end) .. " " .. saved .. " strategy=" .. STRATEGY_NAMES[Diag.strategy])
+      if Diag.lazy and Diag.lazy_orig then
+        local id = cur:GetFullName()
+        if Diag.lazy_orig[id] then Diag.last_entered = { id = id, new = node_name(cur) } end
+      end
       if is_locked_node(cur) then apply_strategy(AP, gf, cur) end
     end)
   end, function(self)
@@ -455,6 +847,44 @@ local function hook_map_events(AP)
   AP.log("[map] hook LoadLevel: " .. tostring(ok2))
 end
 
+
+-- F10: read-only probe of the cull component of the node the player stands on:
+-- logs the class and the NAMES of its functions and properties (no values).
+function Diag.cull_probe(AP)
+  local mover = FindFirstOf("LavaOverlandMapMover")
+  local nodes = FindAllOf("LavaOverlandMapLocation")
+  if not (mover and nodes) then AP.log("[cull] not on the map"); return end
+  local p = mover:K2_GetActorLocation()
+  local best, bd
+  for _, n in ipairs(nodes) do
+    if n:IsValid() then
+      local q = n:K2_GetActorLocation()
+      local d = (q.X-p.X)^2 + (q.Y-p.Y)^2 + (q.Z-p.Z)^2
+      if not bd or d < bd then best, bd = n, d end
+    end
+  end
+  AP.log("[cull] nearest node " .. node_name(best))
+  local comp = best.CullComponent
+  if not (comp and comp:IsValid()) then AP.log("[cull] no CullComponent"); return end
+  local cls = comp:GetClass()
+  AP.log("[cull] component class: " .. cls:GetFullName())
+  local c = cls
+  local depth = 0
+  while c and depth < 4 do
+    AP.log("[cull] --- class " .. c:GetFullName())
+    pcall(function()
+      c:ForEachFunction(function(f) AP.log("[cull] fn  " .. f:GetFName():ToString()) end)
+    end)
+    pcall(function()
+      c:ForEachProperty(function(pr) AP.log("[cull] prop " .. pr:GetFName():ToString()) end)
+    end)
+    c = c:GetSuperStruct()
+    depth = depth + 1
+    if c and c:GetFullName():find("ActorComponent") then break end
+  end
+  AP.log("[cull] ===== end =====")
+end
+
 function Diag.install(AP)
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
@@ -463,14 +893,19 @@ function Diag.install(AP)
     end)
   end)
   pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP) end) end)
+  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP) end) end)
   pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.map_load, AP) end) end)
   pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function() pcall(Diag.map_probe, AP) end) end)
   pcall(hook_map_events, AP)
-  pcall(RegisterKeyBind, Key.F4, function()
-    Diag.strategy = (Diag.strategy + 1) % 3
-    AP.log("[map] strategy -> " .. Diag.strategy .. " (" .. STRATEGY_NAMES[Diag.strategy] .. ")")
-  end)
+  -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
+  pcall(RegisterKeyBind, Key.F4, function() ExecuteInGameThread(function()
+    pcall(function()
+      Diag.hook_auto_shuffle(AP)
+      Diag.auto_shuffle = not Diag.auto_shuffle
+      AP.log("[shuffle] full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
+      if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
+    end)
+  end) end)
   pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.widget_dump, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
@@ -479,6 +914,7 @@ function Diag.install(AP)
   local ok2, err2 = pcall(LoopAsync, 2000, function()
     ExecuteInGameThread(function()
       if not level_end_hooked then pcall(hook_level_end, AP) end
+      if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
       Diag.tick = (Diag.tick or 0) + 1
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached

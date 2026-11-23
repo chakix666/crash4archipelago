@@ -204,6 +204,15 @@ function Hooks.register(AP)
       end
       if ok and r then
         pcall(function()
+          -- Log every change per save key (used to see which key the game marks after a shuffled level).
+          local sig = tostring(r.bCompleted) .. "/" .. tostring(r.bBizarroCompleted) .. "/" ..
+            tostring(r.bHasHiddenGem) .. "/" .. tostring(r.bHasCratesGem) .. "/" .. tostring(r.bHasLowDeathsGem) ..
+            "/crates=" .. tostring(r.NumCratesCollected) .. "/deaths=" .. tostring(r.DeathCount)
+          AP.sigs = AP.sigs or {}
+          if AP.sigs[key] ~= sig then
+            if AP.sigs[key] ~= nil then AP.log("[scan] CHANGE " .. key .. ": " .. AP.sigs[key] .. " -> " .. sig) end
+            AP.sigs[key] = sig
+          end
           if r.bCompleted then
             clears = clears + 1
             AP.check_clear(lv.name, false)
