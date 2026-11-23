@@ -63,24 +63,33 @@ at one thing.
 
 Do these before designing the generator around them. One risky test per round.
 
-- [ ] **TEST A: Read the level table safely.** Find a way to list level rows
-      without crashing (the `GetDataTableRowNames` out-parameter crashed the
-      game). Candidates: `ULavaLevelTableFunctions::GetUnlockedLevelsForWorld`,
-      reading `RowMap`, or skip it, since we already know the keys.
-- [ ] **TEST B: Display lock text.** Can the mod change a level row's
-      `UnlockHint` / `UnlockRequirements` at runtime and have the map show it?
-      If not, try a message on screen (`PrintString`, a widget, a HUD text).
-- [ ] **TEST C: Walk the map while locked.** Which of `IsLevelUnlocked`,
-      `AreLevelRequirementsMet`, the save's `bUnlocked` flag actually controls
-      map travel? Can we leave travel open and block only entering a level?
-- [ ] **TEST D: Block entering a level.** Intercept the "enter level" step and
-      show our message instead of loading.
-- [ ] **TEST E: Shuffle spike.** Can a map node load a different level (change
-      `LevelAsset` on the row, or redirect the open-level call)?
-      Check what breaks (cutscenes, mask/character setup, save keys, boss
-      arenas).
-- [ ] Decide from E: full shuffle, shuffle within a hub only, or the fallback
-      (fixed positions, shuffled locks and suggested order).
+- [x] **TEST A: Read the level table safely.** Skipped: we already know the 43 keys
+      (`GAME_KEYS`). `GetDataTableRowNames` with an out-param crashed the game; don't retry.
+- [ ] **TEST B: Display lock text.** Not done. Leads: `UI_SP_OverlandMapTooltipOverlay`
+      ("Show Level Tooltip") and `UI_SP_Map_Level_Info` are Blueprint widgets (hookable). Fallback:
+      companion text file.
+- [x] **TEST C: Walk the map while locked.** Works: set `bUnlocked = true` on every
+      `LavaOverlandMapPath` (F6). The game has no native lock check when entering a level.
+- [ ] **TEST D: Block entering a level.** Not found. Disabling controls does nothing;
+      `LevelSelect` is hookable but there is no known way to cancel it.
+- [x] **TEST E: Shuffle spike. WORKS.** Writing `node.TargetLevel.RowName` changes which
+      level the info panel shows and which level loads, **but only if written before you arrive
+      on the node** (the panel reads it on arrival via `RetrieveLevelRowNameFromOverlandMap`).
+      Rotating all 28 normal nodes by one worked and loaded the right levels. Writes made
+      after arrival or at select time have no effect. Needs re-applying every time the map loads.
+      Not yet checked: bosses, B-levels, flashback nodes, character/mask setup, completion
+      saved under the shuffled key.
+      Dead ends: hooking `LavaGameFlow:LoadLevel` (never called by the game; calling it
+      crashes), hooking engine `OpenLevel`/`LoadStreamLevel` (crashes), rewriting hook
+      return values on Blueprint functions (post-hooks never fire).
+- [x] **Crash hunt (exit crashes).** Cause: the death-watcher polled `GetPlayerDeaths()` on a
+      cached game-state object that can be half-destroyed during level teardown (all crash dumps
+      show a fault inside UE4SS's Lua call). Polling is now off (`Diag.poll_deaths`); 4 exits, no
+      crash. Death detection must be rebuilt without touching objects during transitions.
+      Also: never write to a cached actor after the map unloads (check `IsValid`; still unsafe if
+      freed) and `UE4SS.log` is wiped on relaunch, so read it before restarting after a crash.
+- [ ] Decide from E: full shuffle (now feasible), shuffle within a hub only, or the fallback.
+      Remaining open problem: blocking entry to a locked level.
 - **Exit:** a written decision for shuffle, lock display and map travel, with
   what each test showed, added to `DESIGN.md`.
 
