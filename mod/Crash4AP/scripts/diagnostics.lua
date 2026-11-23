@@ -688,7 +688,7 @@ function Diag.apply_level_overlay(AP, key)
   if not live then return end
   local tail = live:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
   if not tail then return end
-  local changed = 0
+  local changed, tint_a, tint_b = 0, 0, 0
   for _, w in ipairs(FindAllOf("Image") or {}) do
     pcall(function()
       if not w:IsValid() then return end
@@ -700,7 +700,15 @@ function Diag.apply_level_overlay(AP, key)
       num = tonumber(num)
       if not num or num < 1 or num > 6 then return end
       local state = Diag.check_state(key, Diag.check_kinds[base + num])
-      w:SetVisibility(state == "todo" and 0 or 1) -- 0 = visible outline (still to get), 1 = collapsed (done)
+      if state == "off" then
+        w:SetVisibility(1) -- not a check in this seed: no outline
+      else
+        w:SetVisibility(0)
+        -- red outline = still to do, green outline = done
+        local c = (state == "todo") and { R = 1.0, G = 0.1, B = 0.1, A = 1.0 } or { R = 0.1, G = 1.0, B = 0.2, A = 1.0 }
+        if pcall(function() w:SetColorAndOpacity(c) end) then tint_a = tint_a + 1 end
+        if pcall(function() w:SetBrushTintColor({ SpecifiedColor = c, ColorUseRule = 0 }) end) then tint_b = tint_b + 1 end
+      end
       changed = changed + 1
     end)
   end
@@ -722,7 +730,7 @@ function Diag.apply_level_overlay(AP, key)
       wrote = pcall(function() sw:SetText(FText("Left: " .. table.concat(left, ", "))) end)
     end
   end
-  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " left-text=" .. tostring(wrote))
+  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " tint(color)=" .. tint_a .. " tint(brush)=" .. tint_b .. " left-text=" .. tostring(wrote))
 end
 
 function Diag.hook_camera(AP)
