@@ -98,6 +98,9 @@ def to_lua(state):
     fake = state.get("fake")
     if fake is not None:
         lines.append("  fake = { " + ", ".join("%s = %d" % (k, int(fake.get(k, 0))) for k in COUNT_KINDS) + " },")
+    probe = state.get("probe")
+    if probe:
+        lines.append("  probe = { id = %d }," % int(probe["id"]))
     sync = state.get("sync")
     if sync:
         lines.append("  sync = { gems = %d, id = %d }," % (int(sync["gems"]), int(sync["id"])))
@@ -236,6 +239,17 @@ def run_window(scripts_dir):
         status.set("Sync requested: %d gems. Watch the UE4SS log for [sync] lines." % state["sync"]["gems"])
 
     ttk.Button(syn, text="Apply to save", command=do_sync).grid(row=0, column=3, padx=10)
+
+    # --- info panel probe ----------------------------------------------------------------
+    prb = ttk.LabelFrame(root, text="Info panel probe (read-only): hover a map node in the game first, then press", padding=6)
+    prb.pack(fill="x", padx=8, pady=(0, 4))
+
+    def do_probe():
+        state["probe"] = {"id": int(time.time())}
+        save()
+        status.set("Probe requested. Look for [probe] lines in the UE4SS log.")
+
+    ttk.Button(prb, text="Probe info panel", command=do_probe).grid(row=0, column=0)
 
     # --- per-level requirements ----------------------------------------------------------
     mid = ttk.Frame(root, padding=8)

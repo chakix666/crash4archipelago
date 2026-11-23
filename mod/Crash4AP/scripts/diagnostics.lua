@@ -455,6 +455,13 @@ function Diag.load_debug_state(AP)
   else
     Diag.sync_done_id = sid or Diag.sync_done_id
   end
+  local pid = st.probe and st.probe.id
+  if Diag.debug_loaded_once and pid and pid ~= Diag.probe_done_id then
+    Diag.probe_done_id = pid
+    pcall(Diag.panel_probe, AP)
+  else
+    Diag.probe_done_id = pid or Diag.probe_done_id
+  end
   Diag.debug_loaded_once = true
   local function set_of(list, num)
     local out = {}
@@ -507,6 +514,51 @@ function Diag.sync_gems(AP, n)
     if AP.scan then pcall(AP.scan) end
     AP.log("[sync] gems before=" .. tostring(before) .. " after=" .. tostring(AP.counts and AP.counts.gems))
   end) end)
+end
+
+-- PANEL PROBE (read-only): lists every Image / TextBlock / RichTextBlock under the live map info panel, with
+-- visibility, the texture an image shows, and the text a text block holds. Triggered by the debug panel button.
+function Diag.panel_probe(AP)
+  local live
+  for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
+    pcall(function()
+      if w:IsValid() then
+        local fn = w:GetFullName()
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
+      end
+    end)
+  end
+  if not live then AP.log("[probe] no live info panel (hover a node on the map first)"); return end
+  local tail = live:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+  if not tail then AP.log("[probe] could not work out the panel path"); return end
+  AP.log("[probe] ---- info panel probe, path tail: " .. tail)
+  local n = 0
+  for _, cls in ipairs({ "Image", "TextBlock", "RichTextBlock" }) do
+    for _, w in ipairs(FindAllOf(cls) or {}) do
+      pcall(function()
+        if not w:IsValid() then return end
+        local full = w:GetFullName()
+        if not full:find(tail, 1, true) or full:find("WidgetArchetype", 1, true) then return end
+        n = n + 1
+        if n > 160 then return end
+        local rest = full:match(tail .. "(.*)$") or full
+        local vis = "?"
+        pcall(function() vis = tostring(w.Visibility) end)
+        local extra = ""
+        if cls == "Image" then
+          local tex = "?"
+          pcall(function() tex = w.Brush.ResourceObject:GetFullName() end)
+          extra = " texture=" .. tostring(tex):sub(-70)
+        else
+          local txt = "?"
+          pcall(function() txt = w:GetText():ToString() end)
+          extra = " text=[" .. tostring(txt):sub(1, 60) .. "]"
+        end
+        AP.log("[probe] " .. cls .. " vis=" .. vis .. " " .. rest:sub(-90) .. extra)
+      end)
+    end
+  end
+  AP.log("[probe] ---- end (" .. n .. " widgets)")
 end
 
 Diag.depart_after_ms = 300
