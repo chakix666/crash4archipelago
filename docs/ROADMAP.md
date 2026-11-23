@@ -221,3 +221,9 @@ of Phases 4 and 5.
 - The level name is drawn by the NEWEST `RichTextBlock` inside the panel (the game creates a new one on each refresh, so the count grows). Setting the named `levelName`/`WorldName` widgets does nothing visible. Write the lock text into the last RichTextBlock found under the live panel path.
 - Do it in the 1000 ms lock block, after the arrival window.
 - Deploy gotcha: after editing a file, wait a few seconds before device_commit_files and re-stage the device copy to check its byte size (an early commit pushed the old file).
+
+### TEST G - map node survey and the flashback-tape crash hunt
+- All 53 map nodes are `BP_MapLocation_C`: 28 normal levels (`1-1`), 5 bosses (`2-BOSS`,`4-BOSS`,`6-BOSS`,`8-BOSS`,`10-BOSS`), B-levels / N. Verted (`3-1B`,`4-1B`,`5-3B`,... names end in `B`) and 10 flashback nodes (`FBNode_01`..`FBNode_10`). F2 now lists them with `[nodes]`.
+- Flashback nodes open the tape menu, not a level. Our arrival hook skips them ("node not in shuffle list") and writes nothing.
+- Crash hunt: the game crashed when opening / switching tapes in the flashback menu (log: "UFunction::FuncPtr hook ... no function map entry", then heap corruption). Disabling the SignalEvent logger and the level-end hooks (`Diag.log_signal_hook=false`, `Diag.level_end_hooks=false`) made it stop. After that, re-enabling the select-button hook (`LevelSelect`) and the death hook (`GameEvent_PlayerDied`) one at a time, and finally everything with F4 shuffle on, gave no crash in repeated runs. Treat these two hooks as possibly risky (the crash looked intermittent) and keep an eye on them; the safer death route is the `SetDeathCountInLevel` hook.
+- Test habit: when a crash appears, bisect by blocking hook groups with a wrapper around `RegisterHook` in hooks.lua (a `BLOCKED` list). The wrapper is still in hooks.lua with an empty list.

@@ -124,6 +124,7 @@ local function read_level(self)
 end
 local function hook_level_end(AP)
   if level_end_hooked then return end
+  if Diag.level_end_hooks == false then return end -- OFF: suspect in the flashback-menu crash
   local okc = 0
   for _, fn in ipairs(LEVEL_END_FUNCS) do
     local quiet = (fn == "UpdateCrateCounts" or fn == "Show All Crate Gem?")
@@ -357,6 +358,8 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
+Diag.level_end_hooks = false
+Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 Diag.lock_levels = { ["1-2"] = true, ["2-1"] = true } -- TEST: pretend these shuffled levels are locked
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
@@ -801,6 +804,32 @@ function Diag.dump_map_objects(AP)
     inf:GetFullName():match("[^.]+$") .. " | " .. table.concat(parts, " "))
 end
 
+function Diag.node_list(AP)
+  -- READ-ONLY: list every map node with its level and simple flags (no arrays/structs).
+  local n = 0
+  for _, cname in ipairs({ "BP_MapLocation_C" }) do
+    for _, node in ipairs(FindAllOf(cname) or {}) do
+      pcall(function()
+        if node:IsValid() then
+          local full = node:GetFullName()
+          if full:find("Default__", 1, true) or full:find("WidgetArchetype", 1, true) then return end
+          n = n + 1
+          local flags = {}
+          for _, f in ipairs({ "bUnlocked", "bCompleted", "bActive" }) do
+            local v = "?"
+            pcall(function() v = tostring(node[f]) end)
+            flags[#flags + 1] = f .. "=" .. v
+          end
+          local cls = "?"
+          pcall(function() cls = node:GetClass():GetFName():ToString() end)
+          AP.log("[nodes] " .. n .. " " .. full:match("[^.]+$") .. " (" .. cls .. ") level=" .. tostring(node_name(node)) .. " " .. table.concat(flags, " "))
+        end
+      end)
+    end
+  end
+  AP.log("[nodes] total " .. n)
+end
+
 function Diag.world_name(AP)
   local gm = FindFirstOf("LavaGameMode")
   local names = {}
@@ -1048,7 +1077,7 @@ local function hook_map_events(AP)
 
   -- Log-only hook on UI event signalling: does a press of Enter/X go through SignalEvent?
   local sig_count = 0
-  local okS = pcall(RegisterHook, "/Script/TfbUI.TfbUIEventHandler:SignalEvent", function(self, a)
+  local okS = Diag.log_signal_hook == false and "disabled" or pcall(RegisterHook, "/Script/TfbUI.TfbUIEventHandler:SignalEvent", function(self, a)
     sig_count = sig_count + 1
     if sig_count > 300 then return end
     local okk, kk = pcall(uievent_key, a)
@@ -1230,7 +1259,7 @@ function Diag.install(AP)
     end)
   end)
   pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP) end) end)
+  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP); pcall(Diag.node_list, AP) end) end)
   pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.map_load, AP) end) end)
   pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function() pcall(Diag.map_probe, AP) end) end)
   pcall(hook_map_events, AP)

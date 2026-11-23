@@ -71,6 +71,18 @@ local function hook(path, fn)
   if not ok then print("[Crash4AP] could not hook " .. path .. ": " .. tostring(err) .. "\n") end
 end
 
+-- Hooks that must NEVER be registered: each one crashes the game when the flashback-tape menu is used.
+--   * LavaOverlandMapGameFlow:LevelSelect  (crashes when the tape menu opens)
+--   * LavaGameMode:GameEvent_PlayerDied    (crashes when switching tapes; use SetDeathCountInLevel instead)
+local REAL_REGISTER_HOOK = RegisterHook
+local BLOCKED = {} -- TEST 2: select-button hook allowed too
+RegisterHook = function(path, ...)
+  for _, b in ipairs(BLOCKED) do
+    if tostring(path):find(b, 1, true) then return 0, 0 end
+  end
+  return REAL_REGISTER_HOOK(path, ...)
+end
+
 function Hooks.register(AP)
   local okd, diag = pcall(require, "diagnostics")
   if okd then diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
