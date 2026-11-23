@@ -366,7 +366,7 @@ local Req = require("requirements")
 Diag.held_masks = { ["Akano"] = true }
 Diag.held_chars = { ["Tawna"] = true }
 Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
-Diag.lock_dims = {} -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
+Diag.lock_dims = { [6] = true } -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
@@ -395,7 +395,10 @@ function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if d ~= nil and Diag.lock_dims and Diag.lock_dims[d] == true then
-    parts[#parts + 1] = (Diag.dim_names[d] or ("Dimension " .. d)) .. " pass"
+    -- A locked dimension hides every other requirement: only the pass is shown.
+    Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
+    Diag.cur_lock_name = "Dimension Locked"
+    return Diag.cur_lock_name
   end
   local r = shown_level and Req.by_level[shown_level]
   if r then
