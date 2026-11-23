@@ -543,7 +543,7 @@ function Diag.hook_camera(AP)
                         if tail and n2:find(tail, 1, true) and not n2:find("WidgetArchetype", 1, true) then
                           idx = idx + 1
                           AP.log("[lockui] scramble #" .. idx .. " = " .. n2:sub(-110))
-                          local okx = pcall(function() w2:SetText(FText("LOCKED " .. idx)) end)
+                          local okx = pcall(function() w2:SetText(FText("LOCKED")) end)
                           AP.log("[lockui] scramble #" .. idx .. " SetText ok=" .. tostring(okx))
                         end
                       end
@@ -565,10 +565,31 @@ function Diag.hook_camera(AP)
                     end)
                   end
                   if lastRT then
-                    local okt = pcall(function() lastRT:SetText(FText("LOCKED - not yet available")) end)
+                    local okt = pcall(function() lastRT:SetText(FText("Not yet available")) end)
                     AP.log("[lockui] newest of " .. count .. " rich-text blocks set ok=" .. tostring(okt))
                   else
                     AP.log("[lockui] no rich-text block found")
+                  end
+                  -- READ-ONLY: what text does each block on the whole map screen hold? (find the "Play Level" prompt)
+                  local screen = panelPath:match("^(.-UI_SP_Map_Screen_C_%d+)")
+                  if screen and not Diag._screen_text_done then
+                    Diag._screen_text_done = true
+                    local n = 0
+                    for _, cls in ipairs({ "RichTextBlock", "TextBlock" }) do
+                      for _, w4 in ipairs(FindAllOf(cls) or {}) do
+                        pcall(function()
+                          if w4:IsValid() and n < 60 then
+                            local n4 = w4:GetFullName()
+                            if n4:find(screen, 1, true) and not n4:find("TextScramble", 1, true) then
+                              local txt = "?"
+                              pcall(function() txt = w4:GetText():ToString() end)
+                              n = n + 1
+                              AP.log("[screentext] " .. cls .. " | " .. n4:sub(-70) .. " | '" .. tostring(txt):sub(1, 40) .. "'")
+                            end
+                          end
+                        end)
+                      end
+                    end
                   end
                 else
                   AP.log("[lockui] scramble widget invalid")
