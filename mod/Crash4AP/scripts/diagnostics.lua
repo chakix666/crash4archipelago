@@ -381,7 +381,7 @@ function Diag.is_node_locked(node_key, shown_level)
   end
   local c = shown_level and Req.counts[shown_level]
   if c then
-    local have = (Diag.AP and Diag.AP.counts) or {}
+    local have = Diag.counts_now()
     for kind, need in pairs(c) do if (have[kind] or 0) < need then return true end end
   end
   return false
@@ -412,7 +412,7 @@ function Diag.lock_message(node_key, shown_level)
   end
   local c = shown_level and Req.counts[shown_level]
   if c then
-    local have = (Diag.AP and Diag.AP.counts) or {}
+    local have = Diag.counts_now()
     for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
       local need = c[kind]
       if need and (have[kind] or 0) < need then
@@ -424,6 +424,48 @@ function Diag.lock_message(node_key, shown_level)
   Diag.cur_lock_top = "Requires: " .. table.concat(parts, ", ")
   Diag.cur_lock_name = "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
   return Diag.cur_lock_name
+end
+-- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
+function Diag.counts_now()
+  if Diag.fake_counts then return Diag.fake_counts end
+  return (Diag.AP and Diag.AP.counts) or {}
+end
+
+-- DEBUG PANEL: debug_panel.py writes %LOCALAPPDATA%\Crash4AP\debug_state.lua. We re-read it every 2 s and,
+-- when its text changed, replace the test values (owned items, locked dimensions, fake counts, requirements).
+Diag.debug_last_text = nil
+function Diag.load_debug_state(AP)
+  local f = io.open(AP.root .. "debug_state.lua", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if not text or text == "" or text == Diag.debug_last_text then return end
+  local chunk, err = load(text, "debug_state", "t", {})
+  if not chunk then AP.log("[debug] debug_state.lua does not parse: " .. tostring(err)); return end
+  local ok, st = pcall(chunk)
+  if not ok or type(st) ~= "table" then AP.log("[debug] debug_state.lua did not return a table"); return end
+  Diag.debug_last_text = text
+  local function set_of(list, num)
+    local out = {}
+    for _, v in ipairs(list or {}) do out[num and tonumber(v) or v] = true end
+    return out
+  end
+  Diag.held_masks = set_of(st.masks)
+  Diag.held_chars = set_of(st.chars)
+  Diag.lock_dims = set_of(st.dims, true)
+  Diag.fake_counts = st.fake
+  local by_level, counts = {}, {}
+  for key, e in pairs(st.reqs or {}) do
+    if e.mask or e.character then by_level[key] = { mask = e.mask, character = e.character } end
+    local c
+    for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
+      if e[kind] and e[kind] > 0 then c = c or {}; c[kind] = e[kind] end
+    end
+    if c then counts[key] = c end
+  end
+  Req.by_level = by_level
+  Req.counts = counts
+  AP.log("[debug] debug panel state loaded (fake counts: " .. tostring(st.fake ~= nil) .. ")")
 end
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
@@ -1405,6 +1447,7 @@ function Diag.install(AP)
       if not level_end_hooked then pcall(hook_level_end, AP) end
       if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
       Diag.tick = (Diag.tick or 0) + 1
+      pcall(Diag.load_debug_state, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
