@@ -22,6 +22,9 @@ import time
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
 COUNT_KINDS = ["gems", "relics", "tapes", "clears"]
+CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape"]
+CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
+                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape"]
 DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls",
              "Mosquito Marsh", "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit",
              "The Sn@xx Dimension", "Cortex Island"]
@@ -98,6 +101,14 @@ def to_lua(state):
     fake = state.get("fake")
     if fake is not None:
         lines.append("  fake = { " + ", ".join("%s = %d" % (k, int(fake.get(k, 0))) for k in COUNT_KINDS) + " },")
+    checks = {k: {c: v for c, v in e.items() if v in ("off", "done") and c in CHECK_KEYS}
+              for k, e in state.get("checks", {}).items()}
+    checks = {k: e for k, e in checks.items() if e}
+    if checks:
+        lines.append("  checks = {")
+        for k, e in sorted(checks.items()):
+            lines.append("    [%s] = { %s }," % (_q(k), ", ".join("%s = %s" % (c, _q(v)) for c, v in sorted(e.items()))))
+        lines.append("  },")
     probe = state.get("probe")
     if probe:
         lines.append("  probe = { id = %d }," % int(probe["id"]))
@@ -165,9 +176,9 @@ def run_window(scripts_dir):
 
     root = tk.Tk()
     root.title("Crash 4 AP - debug panel")
-    root.geometry("860x600")
+    root.geometry("900x760")
 
-    state = {"masks": {"Akano"}, "chars": {"Tawna"}, "dims": set(), "fake": None, "reqs": reqs}
+    state = {"masks": {"Akano"}, "chars": {"Tawna"}, "dims": set(), "fake": None, "reqs": reqs, "checks": {}}
     status = tk.StringVar(value="")
 
     def save(*_):
@@ -286,6 +297,18 @@ def run_window(scripts_dir):
         sb.configure(command=lambda: apply_edit())
     ttk.Label(edit, text="(0 / blank = no requirement)").grid(row=1, column=0, columnspan=6, sticky="w", pady=(4, 0))
 
+    chk = ttk.LabelFrame(root, text="Archipelago checks of the selected level (blank = still to do, done = already sent, off = not in the seed)", padding=6)
+    chk.pack(fill="x", padx=8, pady=(0, 4))
+    chk_vars = {}
+    for i, (ck, label) in enumerate(zip(CHECK_KEYS, CHECK_LABELS)):
+        v = tk.StringVar(value="")
+        chk_vars[ck] = v
+        r, c = divmod(i, 8)
+        ttk.Label(chk, text=label).grid(row=r * 2, column=c, sticky="w", padx=2)
+        cb = ttk.Combobox(chk, textvariable=v, values=["", "done", "off"], width=6, state="readonly")
+        cb.grid(row=r * 2 + 1, column=c, padx=2, pady=(0, 4))
+        cb.bind("<<ComboboxSelected>>", lambda e: apply_checks())
+
     loading = {"on": False}
 
     def selected_key():
@@ -302,6 +325,9 @@ def run_window(scripts_dir):
         char_var.set(e.get("character", ""))
         for k in COUNT_KINDS:
             num_vars[k].set(str(e.get(k, 0)))
+        ce = state["checks"].get(key, {})
+        for ck in CHECK_KEYS:
+            chk_vars[ck].set(ce.get(ck, ""))
         loading["on"] = False
 
     def apply_edit(_=None):
@@ -319,6 +345,19 @@ def run_window(scripts_dir):
         else:
             state["reqs"].pop(key, None)
         tree.set(key, "req", describe(state["reqs"].get(key)))
+        save()
+
+    def apply_checks(_=None):
+        if loading["on"]:
+            return
+        key = selected_key()
+        if not key:
+            return
+        ce = {ck: chk_vars[ck].get() for ck in CHECK_KEYS if chk_vars[ck].get() in ("done", "off")}
+        if ce:
+            state["checks"][key] = ce
+        else:
+            state["checks"].pop(key, None)
         save()
 
     tree.bind("<<TreeviewSelect>>", load_edit)

@@ -481,6 +481,7 @@ function Diag.load_debug_state(AP)
     end
     if c then counts[key] = c end
   end
+  Diag.panel_checks = st.checks or {}
   Req.by_level = by_level
   Req.counts = counts
   AP.log("[debug] debug panel state loaded (fake counts: " .. tostring(st.fake ~= nil) .. ")")
@@ -604,6 +605,85 @@ function Diag.write_lock_text(AP)
   end)
 end
 
+-- ARCHIPELAGO CHECK STATE per level (what is still "to do"), shown on the info panel of an unlocked level.
+-- check kinds: key used by the debug panel, and the location kind number (see generated_data.lua D.kind)
+Diag.check_kinds = {
+  { "clear", 0 }, { "nvclear", 11 },
+  { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
+  { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
+  { "tape", 30 },
+}
+Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
+local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
+Diag.level_index_by_norm = {}
+for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
+-- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
+function Diag.check_state(key, ck)
+  local p = Diag.panel_checks[key]
+  if p and p[ck[1]] then return p[ck[1]] end
+  local name = Diag.key_to_name[key]
+  local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  if idx and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
+  return "todo"
+end
+
+-- Gem icons follow the Archipelago state instead of the save: an icon looks "missing" only for a check that is
+-- still to do. Everything else on the level that is still to do is added to the level-name line as text.
+function Diag.apply_level_overlay(AP, key)
+  local live
+  for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
+    pcall(function()
+      if w:IsValid() then
+        local fn = w:GetFullName()
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
+      end
+    end)
+  end
+  if not live then return end
+  local tail = live:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+  if not tail then return end
+  local changed = 0
+  for _, w in ipairs(FindAllOf("Image") or {}) do
+    pcall(function()
+      if not w:IsValid() then return end
+      local full = w:GetFullName()
+      if not full:find(tail, 1, true) or full:find("WidgetArchetype", 1, true) then return end
+      local num = full:match("%.Normal_Gem_(%d+)%.WidgetTree_0%.OutlineColor$")
+      local base = 2
+      if not num then num = full:match("%.Nverted_Gem_(%d+)%.WidgetTree_0%.OutlineColor$"); base = 8 end
+      num = tonumber(num)
+      if not num or num < 1 or num > 6 then return end
+      local state = Diag.check_state(key, Diag.check_kinds[base + num])
+      w:SetVisibility(state == "todo" and 0 or 1) -- 0 = visible outline (still to get), 1 = collapsed (done)
+      changed = changed + 1
+    end)
+  end
+  -- Non-gem checks still to do go into the level-name line.
+  local left = {}
+  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "clear" end
+  if Diag.check_state(key, Diag.check_kinds[2]) == "todo" then left[#left + 1] = "N. Verted clear" end
+  if Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "tape" end
+  local wrote = false
+  if #left > 0 then
+    local lastRT
+    for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
+      pcall(function()
+        if w3:IsValid() then
+          local n3 = w3:GetFullName()
+          if n3:find(tail, 1, true) and not n3:find("TextScramble", 1, true) and not n3:find("WidgetArchetype", 1, true) then
+            lastRT = w3
+          end
+        end
+      end)
+    end
+    local name = Diag.key_to_name[key]
+    if lastRT and name then
+      wrote = pcall(function() lastRT:SetText(FText(string.upper(name) .. "  -  Left: " .. table.concat(left, ", "))) end)
+    end
+  end
+  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " left-text=" .. tostring(wrote))
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -640,6 +720,21 @@ function Diag.hook_camera(AP)
               if alive then Diag.write_lock_text(AP) end
             end) end)
           end
+        end)
+      end
+      -- Unlocked node: after the game has filled the panel, show the Archipelago check state on it.
+      if fn == "ArrivedAtLocation" then
+        pcall(function()
+          local node = loc:get()
+          if not (node and node:IsValid()) then return end
+          local nodekey = tostring(node_name(node))
+          if not nodekey:match("^%d+%-") then return end -- skip the flashback tape nodes
+          local e0 = entry_for(node)
+          local shown = e0 and e0.new or nodekey
+          if Diag.is_node_locked(nodekey, shown) then return end
+          ExecuteWithDelay(900, function() ExecuteInGameThread(function()
+            pcall(Diag.apply_level_overlay, AP, shown)
+          end) end)
         end)
       end
       if not (Diag.cam_fix and Diag.auto_shuffle) then return end
