@@ -381,6 +381,23 @@ function Diag.is_node_locked(node_key, shown_level)
   end
   return false
 end
+Diag.dim_names = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh",
+  "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit", "The Sn@xx Dimension", "Cortex Island" }
+-- Text for the level-name line of a locked node: says what is missing.
+function Diag.lock_message(node_key, shown_level)
+  local parts = {}
+  local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
+  if d ~= nil and Diag.lock_dims and Diag.lock_dims[d] == true then
+    parts[#parts + 1] = (Diag.dim_names[d] or ("Dimension " .. d)) .. " pass"
+  end
+  local r = shown_level and Req.by_level[shown_level]
+  if r then
+    if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask .. " mask" end
+    if r.character and not Diag.held_chars[r.character] then parts[#parts + 1] = r.character end
+  end
+  if #parts == 0 then return "Not yet available" end
+  return "Needs: " .. table.concat(parts, ", ")
+end
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
 Diag.cam_delay_ms = 600
@@ -419,7 +436,7 @@ function Diag.write_lock_text(AP)
         end
       end)
     end
-    if lastRT then pcall(function() lastRT:SetText(FText("Not yet available")) end) end
+    if lastRT then pcall(function() lastRT:SetText(FText(Diag.cur_lock_msg or "Not yet available")) end) end
     AP.log("[lockui] lock text written (scramble=" .. tostring(swv) .. " name=" .. tostring(lastRT ~= nil) .. ")")
   end)
 end
@@ -453,6 +470,7 @@ function Diag.hook_camera(AP)
               pcall(function() alive = node:IsValid() end)
               if alive then pcall(function() node.TargetLevel.RowName = FName(lvl) end) end
             end) end)
+            Diag.cur_lock_msg = Diag.lock_message(lvl, lvl)
             ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
               local alive = false
               pcall(function() alive = node:IsValid() end)
@@ -566,6 +584,7 @@ function Diag.hook_camera(AP)
             AP.log("[lock] node " .. e.orig .. " shows " .. show .. ": bUnlocked set to " .. tostring(not locked) ..
               " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
             if locked and Diag.lock_text_test then
+              Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new)
               -- Pick the LIVE panel (inside the running map screen), not a WidgetArchetype template.
               pcall(function()
                 local live
@@ -644,7 +663,7 @@ function Diag.hook_camera(AP)
                     end)
                   end
                   if lastRT then
-                    local okt = pcall(function() lastRT:SetText(FText("Not yet available")) end)
+                    local okt = pcall(function() lastRT:SetText(FText(Diag.cur_lock_msg or "Not yet available")) end)
                     AP.log("[lockui] newest of " .. count .. " rich-text blocks set ok=" .. tostring(okt))
                   else
                     AP.log("[lockui] no rich-text block found")
