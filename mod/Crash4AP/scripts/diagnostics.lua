@@ -358,10 +358,19 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
-Diag.lock_special = true -- TEST: lock every boss and B-level node (true = all)
+Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
-Diag.lock_levels = { ["1-2"] = true, ["2-1"] = true } -- TEST: pretend these shuffled levels are locked
+Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
+Diag.lock_dims = { [6] = true } -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
+-- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
+-- level shown on it is individually listed in lock_levels.
+function Diag.is_node_locked(node_key, shown_level)
+  local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
+  if d ~= nil and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true then return true end
+  if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
+  return false
+end
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
 Diag.cam_delay_ms = 600
@@ -426,7 +435,7 @@ function Diag.hook_camera(AP)
           if entry_for(node) then return end
           local lvl = tostring(node_name(node))
           local special = lvl:find("BOSS", 1, true) or lvl:match("%dB$")
-          if special and (Diag.lock_special == true or Diag.lock_special[lvl]) then
+          if special and (Diag.lock_special == true or Diag.lock_special[lvl] or Diag.is_node_locked(lvl, nil)) then
             node.TargetLevel.RowName = FName("Locked")
             AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
             ExecuteWithDelay(600, function() ExecuteInGameThread(function()
@@ -450,7 +459,7 @@ function Diag.hook_camera(AP)
         if not e then AP.log("[cam] " .. fn .. ": node not in shuffle list"); return end
         local show, rest = e.orig, e.new
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
-        if Diag.lock_invalid_test and Diag.lock_levels and Diag.lock_levels[e.new] then
+        if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
           Diag.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
           AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
@@ -532,7 +541,7 @@ function Diag.hook_camera(AP)
         -- Lock experiment: after the game has finished arriving, set the node's own bUnlocked
         -- according to whether the SHUFFLED level (show) is in our test lock list.
         if Diag.cam_invert and Diag.lock_levels then
-          local locked = Diag.lock_levels[e.new] and true or false
+          local locked = Diag.is_node_locked(e.orig, e.new)
           ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
             local alive = false
             pcall(function() alive = e.node:IsValid() end)

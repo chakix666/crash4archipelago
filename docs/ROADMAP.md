@@ -232,3 +232,10 @@ of Phases 4 and 5.
 - Bosses (`N-BOSS`) and B-levels (names ending in `B`) are not in the shuffle list, so they get their own branch in the arrival hook (`Diag.lock_special`, `true` = lock all, or a table of level names). Same trick as normal levels: blank the node's `TargetLevel` row to `"Locked"` on arrival, restore after 600 ms, write the lock text at 1000 ms (`Diag.write_lock_text`: scramble `SetText("LOCKED")` plus the newest `RichTextBlock`).
 - User-verified: Enter does nothing on locked bosses and B-levels, normal levels still open, no camera/character oddities.
 - Still open for the real mod: drive `lock_special` / `lock_levels` from Archipelago slot data instead of the test lists.
+
+### TEST I - the menu crashes (skins + flashback tapes): found and fixed
+- Symptom: the game crashed when the skins menu (Space Bar) or the flashback tape menu opened or was used. Log: "UFunction::FuncPtr hook ... no function map entry" then heap corruption.
+- Method: block-list / isolation switch in `hooks.lua` (`ONLY` = register just these hooks, `NEVER` = never register these). Bisected: all hooks off = fine; first 8 save-manager hooks fine; the 6 others (skull, notebook, 3 relics, best time) fine; `SetHasSeenCinematic` fine; `UpdateSlotTotals`, `OnCollectionSuccess`, `GameEvent_PlayerDied`, `LevelSelect` fine; **`LavaSaveManager:SetRewardUnLocked` crashes the skins menu**. Everything else on + F4 shuffle/lock = no crashes in repeated runs.
+- Cause (best understanding): a Blueprint menu calls that native function; hooking it with UE4SS breaks when called that way. Only HOOKING crashes; calling the function ourselves should be fine.
+- Rule: do not hook game functions that Blueprint menus call; poll or call them instead (death detection: use `SetDeathCountInLevel` or polling, not a hook on the menu path). `SetRewardUnLocked` is on the `NEVER` list and is not needed by the design (rewards/skins are not checks).
+- Earlier crashes in the flashback menu probably had other causes that we removed along the way (SignalEvent logger, level-end hooks). Intermittent behaviour: a crash does not always reproduce.

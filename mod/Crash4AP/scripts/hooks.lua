@@ -66,19 +66,37 @@ local function unwrap(p)
   return v
 end
 
+-- Native hooks on game functions that Blueprint menus also call (skins, flashback tapes) crash the game
+-- ("no function map entry"). Our progress tracking uses the polling scan instead, so these stay OFF.
+local USE_NATIVE_HOOKS = true
 local function hook(path, fn)
+  if not USE_NATIVE_HOOKS then return end
   local ok, err = pcall(RegisterHook, path, fn)
   if not ok then print("[Crash4AP] could not hook " .. path .. ": " .. tostring(err) .. "\n") end
 end
 
--- Hooks that must NEVER be registered: each one crashes the game when the flashback-tape menu is used.
---   * LavaOverlandMapGameFlow:LevelSelect  (crashes when the tape menu opens)
---   * LavaGameMode:GameEvent_PlayerDied    (crashes when switching tapes; use SetDeathCountInLevel instead)
+-- Hook block-list (for bisecting crashes): any hook whose path contains one of these strings is skipped.
+-- Empty = everything on. Lesson learnt: never declare more hook parameters than the game function really has.
 local REAL_REGISTER_HOOK = RegisterHook
-local BLOCKED = {} -- TEST 2: select-button hook allowed too
+-- HOOK FILTER (for crash hunting).
+--   ONLY = list  -> register just the hooks whose path contains one of these strings (isolation test)
+--   ONLY = nil   -> register everything except the paths listed in NEVER
+-- NEVER holds hooks proven to crash the game:
+--   * LavaSaveManager:SetRewardUnLocked  (crashes the skins menu: a Blueprint menu calls it)
+local ONLY = nil
+local NEVER = { "LavaSaveManager:SetRewardUnLocked" }
 RegisterHook = function(path, ...)
-  for _, b in ipairs(BLOCKED) do
-    if tostring(path):find(b, 1, true) then return 0, 0 end
+  local p = tostring(path)
+  if ONLY then
+    local allowed = false
+    for _, o in ipairs(ONLY) do
+      if p:find(o, 1, true) then allowed = true end
+    end
+    if not allowed then return 0, 0 end
+  else
+    for _, n in ipairs(NEVER) do
+      if p:find(n, 1, true) then return 0, 0 end
+    end
   end
   return REAL_REGISTER_HOOK(path, ...)
 end
@@ -161,9 +179,10 @@ function Hooks.register(AP)
     "SetHasFlashbackNotebook", "SetTimeTrialRelic", "SetNsaneRelic", "SetFlashbackRelic",
     "SetBestTimeTrialTime", "SetRewardUnLocked", "SetHasSeenCinematic",
   }) do
-    hook(SAVE .. fn, function(self, a, b)
-      local key = unwrap(a)
-      AP.log("probe: " .. fn .. "(" .. tostring(key) .. ", " .. tostring(unwrap(b)) .. ")")
+    -- NO extra parameters: declaring more than the game function really has corrupts memory and
+    -- crashed the skins / flashback menus. We only log that the setter ran.
+    hook(SAVE .. fn, function(self)
+      AP.log("probe: " .. fn)
     end)
   end
   hook("/Script/Lava.LavaLevelTableFunctions:UpdateSlotTotals", function() AP.log("probe: UpdateSlotTotals") end)
