@@ -22,4 +22,13 @@ R.by_level = {
   ["9-3B"] = { character = "Dingodile" },
   ["10-3B"] = { character = "Cortex" },
 }
+-- PLACEHOLDER count requirements: how many of something you must have to enter the level.
+-- Change the numbers freely to test. Kinds: gems, relics, tapes, clears.
+R.counts = {
+  ["5-1"] = { gems = 3 },
+  ["6-2"] = { gems = 6 },
+  ["7-1"] = { relics = 1 },
+  ["9-2"] = { gems = 10, relics = 2 },
+  ["10-1"] = { tapes = 1 },
+}
 return R

@@ -366,7 +366,7 @@ local Req = require("requirements")
 Diag.held_masks = { ["Akano"] = true }
 Diag.held_chars = { ["Tawna"] = true }
 Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
-Diag.lock_dims = { [6] = true } -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
+Diag.lock_dims = {} -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
@@ -378,6 +378,11 @@ function Diag.is_node_locked(node_key, shown_level)
   if r then
     if r.mask and not Diag.held_masks[r.mask] then return true end
     if r.character and not Diag.held_chars[r.character] then return true end
+  end
+  local c = shown_level and Req.counts[shown_level]
+  if c then
+    local have = (Diag.AP and Diag.AP.counts) or {}
+    for kind, need in pairs(c) do if (have[kind] or 0) < need then return true end end
   end
   return false
 end
@@ -404,6 +409,16 @@ function Diag.lock_message(node_key, shown_level)
   if r then
     if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask .. " mask" end
     if r.character and not Diag.held_chars[r.character] then parts[#parts + 1] = r.character end
+  end
+  local c = shown_level and Req.counts[shown_level]
+  if c then
+    local have = (Diag.AP and Diag.AP.counts) or {}
+    for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
+      local need = c[kind]
+      if need and (have[kind] or 0) < need then
+        parts[#parts + 1] = need .. " " .. kind .. " (have " .. (have[kind] or 0) .. ")"
+      end
+    end
   end
   if #parts == 0 then parts[1] = "an item" end
   Diag.cur_lock_top = "Requires: " .. table.concat(parts, ", ")
@@ -1359,6 +1374,7 @@ function Diag.input_probe(AP)
 end
 
 function Diag.install(AP)
+  Diag.AP = AP
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
       pcall(hook_level_end, AP)

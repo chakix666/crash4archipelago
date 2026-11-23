@@ -224,7 +224,7 @@ function Hooks.register(AP)
       if not (sm_cache and sm_cache:IsValid()) then once("no LavaSaveManager found yet"); return end
       once("LavaSaveManager found")
     end
-    local clears, gems, tapes = 0, 0, 0
+    local clears, gems, tapes, relics = 0, 0, 0, 0
     for _, lv in ipairs(D.levels) do
       local key = D.game_keys[lv.name]
       local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
@@ -251,6 +251,8 @@ function Hooks.register(AP)
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true) end
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; AP.check_tape(lv.name) end
+          if (r.TimeTrialRelic or 0) > 0 then relics = relics + 1 end
+          if (r.FlashbackRelic or 0) > 0 then relics = relics + 1 end
           for _, f in ipairs(FLAGS) do
             if r[f[1]] then gems = gems + 1; AP.check_gem(lv.name, f[2], f[3]) end
           end
@@ -259,7 +261,8 @@ function Hooks.register(AP)
         once("GetLevelCompletionData failed for " .. key .. ": " .. tostring(r))
       end
     end
-    local summary = clears .. " clears, " .. gems .. " gems, " .. tapes .. " tapes"
+    AP.counts = { clears = clears, gems = gems, tapes = tapes, relics = relics }
+    local summary = clears .. " clears, " .. gems .. " gems, " .. tapes .. " tapes, " .. relics .. " relics"
     if summary ~= last_summary then
       last_summary = summary
       AP.log("save scan: " .. summary)
