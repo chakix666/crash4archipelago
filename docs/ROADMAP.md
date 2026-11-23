@@ -214,3 +214,10 @@ One risky call per round.
 Phase 0 done. Next up: Phase 1 (relic fields) and Phase 3 tests B, C and E in
 parallel with Phase 2 data gathering, since the shuffle spike decides the shape
 of Phases 4 and 5.
+
+
+### TEST F - lock text in the level info panel (works)
+- The panel (`UI_SP_Map_Level_Info_C`, the live one with `Crash_C_` in its path) has ONE scramble widget (`UI_SP_TextScramble_Widget`); it draws the top (dimension) line. `scramble:SetText(FText("..."))` changes it. Passing a plain Lua string to SetText crashes the game, always pass FText.
+- The level name is drawn by the NEWEST `RichTextBlock` inside the panel (the game creates a new one on each refresh, so the count grows). Setting the named `levelName`/`WorldName` widgets does nothing visible. Write the lock text into the last RichTextBlock found under the live panel path.
+- Do it in the 1000 ms lock block, after the arrival window.
+- Deploy gotcha: after editing a file, wait a few seconds before device_commit_files and re-stage the device copy to check its byte size (an early commit pushed the old file).
