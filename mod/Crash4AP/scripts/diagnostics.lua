@@ -416,7 +416,7 @@ function Diag.lock_message(node_key, shown_level)
     for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
       local need = c[kind]
       if need and (have[kind] or 0) < need then
-        parts[#parts + 1] = need .. " " .. kind .. " (have " .. (have[kind] or 0) .. ")"
+        parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. kind
       end
     end
   end
