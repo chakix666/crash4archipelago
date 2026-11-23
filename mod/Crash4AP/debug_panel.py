@@ -98,6 +98,9 @@ def to_lua(state):
     fake = state.get("fake")
     if fake is not None:
         lines.append("  fake = { " + ", ".join("%s = %d" % (k, int(fake.get(k, 0))) for k in COUNT_KINDS) + " },")
+    sync = state.get("sync")
+    if sync:
+        lines.append("  sync = { gems = %d, id = %d }," % (int(sync["gems"]), int(sync["id"])))
     lines.append("  reqs = {")
     for key, e in sorted(clean_reqs(state["reqs"]).items()):
         bits = []
@@ -218,6 +221,21 @@ def run_window(scripts_dir):
         sb = ttk.Spinbox(cnt, from_=0, to=999, width=6, textvariable=v, command=save)
         sb.grid(row=i + 1, column=1, sticky="w")
         sb.bind("<KeyRelease>", save)
+
+    # --- save sync experiment ------------------------------------------------------------
+    syn = ttk.LabelFrame(root, text="Save sync experiment - USE A SPARE SAVE SLOT (changes the real save's gem flags)", padding=6)
+    syn.pack(fill="x", padx=8, pady=(0, 4))
+    sync_gems = tk.StringVar(value="12")
+    ttk.Label(syn, text="Make the save hold exactly").grid(row=0, column=0)
+    ttk.Spinbox(syn, from_=0, to=336, width=6, textvariable=sync_gems).grid(row=0, column=1, padx=4)
+    ttk.Label(syn, text="gems").grid(row=0, column=2)
+
+    def do_sync():
+        state["sync"] = {"gems": _int(sync_gems.get()), "id": int(time.time())}
+        save()
+        status.set("Sync requested: %d gems. Watch the UE4SS log for [sync] lines." % state["sync"]["gems"])
+
+    ttk.Button(syn, text="Apply to save", command=do_sync).grid(row=0, column=3, padx=10)
 
     # --- per-level requirements ----------------------------------------------------------
     mid = ttk.Frame(root, padding=8)

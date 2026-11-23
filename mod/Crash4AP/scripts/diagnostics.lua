@@ -445,6 +445,17 @@ function Diag.load_debug_state(AP)
   local ok, st = pcall(chunk)
   if not ok or type(st) ~= "table" then AP.log("[debug] debug_state.lua did not return a table"); return end
   Diag.debug_last_text = text
+  -- A sync request is carried out only when its id CHANGES while the game runs (never from an old file at start-up).
+  local sid = st.sync and st.sync.id
+  if Diag.debug_loaded_once and sid and sid ~= Diag.sync_done_id then
+    Diag.sync_done_id = sid
+    local n = tonumber(st.sync.gems) or 0
+    AP.log("[sync] request: " .. n .. " gems")
+    Diag.sync_gems(AP, n)
+  else
+    Diag.sync_done_id = sid or Diag.sync_done_id
+  end
+  Diag.debug_loaded_once = true
   local function set_of(list, num)
     local out = {}
     for _, v in ipairs(list or {}) do out[num and tonumber(v) or v] = true end
@@ -467,6 +478,37 @@ function Diag.load_debug_state(AP)
   Req.counts = counts
   AP.log("[debug] debug panel state loaded (fake counts: " .. tostring(st.fake ~= nil) .. ")")
 end
+-- SAVE SYNC EXPERIMENT (debug panel button): make the save hold exactly N gem flags, so the game's own screens
+-- show N gems. Sets the first N flags (normal levels, normal-mode gems first, then Bizarro) to true and the rest to
+-- false. Sending of Archipelago checks is paused for the rest of this game session so these are not reported.
+function Diag.sync_gems(AP, n)
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then AP.log("[sync] no LavaSaveManager"); return end
+  AP.suppress_checks = true
+  if AP.scan then pcall(AP.scan) end
+  local before = AP.counts and AP.counts.gems or -1
+  local slots = {}
+  for _, bz in ipairs({ false, true }) do
+    for _, lv in ipairs(D.levels) do
+      local key = D.game_keys[lv.name]
+      if key and not lv.boss and not key:match("B$") then
+        for gt = 0, 5 do slots[#slots + 1] = { key = key, bz = bz, gt = gt } end
+      end
+    end
+  end
+  local okc, failc = 0, 0
+  for i, sl in ipairs(slots) do
+    local want = i <= n
+    local ok = pcall(function() sm:SetHasGem(sl.key, sl.bz, sl.gt, want) end)
+    if ok then okc = okc + 1 else failc = failc + 1 end
+  end
+  AP.log("[sync] set " .. #slots .. " gem flags (first " .. n .. " true): ok=" .. okc .. " failed=" .. failc)
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+    if AP.scan then pcall(AP.scan) end
+    AP.log("[sync] gems before=" .. tostring(before) .. " after=" .. tostring(AP.counts and AP.counts.gems))
+  end) end)
+end
+
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
 Diag.cam_delay_ms = 600

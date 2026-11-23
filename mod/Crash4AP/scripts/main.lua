@@ -70,7 +70,7 @@ local level_by_name = {}
 for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 local function send_location(id)
-  if not AP.dir or AP.sent[id] then return end
+  if not AP.dir or AP.sent[id] or AP.suppress_checks then return end
   AP.sent[id] = true
   append_line(AP.dir .. "outbox.txt", "LOC " .. id)
   save_state()
