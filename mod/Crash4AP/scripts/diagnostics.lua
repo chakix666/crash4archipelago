@@ -384,6 +384,13 @@ end
 Diag.dim_names = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh",
   "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit", "The Sn@xx Dimension", "Cortex Island" }
 -- Text for the level-name line of a locked node: says what is missing.
+local GD = require("generated_data")
+Diag.key_to_name = {}
+for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
+for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] then Diag.key_to_name[key] = name end end
+-- Sets the two lines written on the info panel of a locked node:
+--   top (dimension line):  "Requires: <what is missing>"
+--   name (level name line): "Locked: <name of the locked level>"
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
@@ -395,8 +402,10 @@ function Diag.lock_message(node_key, shown_level)
     if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask .. " mask" end
     if r.character and not Diag.held_chars[r.character] then parts[#parts + 1] = r.character end
   end
-  if #parts == 0 then return "Not yet available" end
-  return "Needs: " .. table.concat(parts, ", ")
+  if #parts == 0 then parts[1] = "an item" end
+  Diag.cur_lock_top = "Requires: " .. table.concat(parts, ", ")
+  Diag.cur_lock_name = "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
+  return Diag.cur_lock_name
 end
 Diag.depart_after_ms = 300
 Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
@@ -424,7 +433,7 @@ function Diag.write_lock_text(AP)
     local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
     local swv = false
     if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
-    if swv then pcall(function() sw:SetText(FText("LOCKED")) end) end
+    if swv then pcall(function() sw:SetText(FText(Diag.cur_lock_top or "LOCKED")) end) end
     local tail = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
     local lastRT
     for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
@@ -436,7 +445,7 @@ function Diag.write_lock_text(AP)
         end
       end)
     end
-    if lastRT then pcall(function() lastRT:SetText(FText(Diag.cur_lock_msg or "Not yet available")) end) end
+    if lastRT then pcall(function() lastRT:SetText(FText(Diag.cur_lock_name or "Locked")) end) end
     AP.log("[lockui] lock text written (scramble=" .. tostring(swv) .. " name=" .. tostring(lastRT ~= nil) .. ")")
   end)
 end
@@ -641,7 +650,7 @@ function Diag.hook_camera(AP)
                         if tail and n2:find(tail, 1, true) and not n2:find("WidgetArchetype", 1, true) then
                           idx = idx + 1
                           AP.log("[lockui] scramble #" .. idx .. " = " .. n2:sub(-110))
-                          local okx = pcall(function() w2:SetText(FText("LOCKED")) end)
+                          local okx = pcall(function() w2:SetText(FText(Diag.cur_lock_top or "LOCKED")) end)
                           AP.log("[lockui] scramble #" .. idx .. " SetText ok=" .. tostring(okx))
                         end
                       end
@@ -663,7 +672,7 @@ function Diag.hook_camera(AP)
                     end)
                   end
                   if lastRT then
-                    local okt = pcall(function() lastRT:SetText(FText(Diag.cur_lock_msg or "Not yet available")) end)
+                    local okt = pcall(function() lastRT:SetText(FText(Diag.cur_lock_name or "Locked")) end)
                     AP.log("[lockui] newest of " .. count .. " rich-text blocks set ok=" .. tostring(okt))
                   else
                     AP.log("[lockui] no rich-text block found")
