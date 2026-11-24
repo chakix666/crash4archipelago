@@ -1184,7 +1184,7 @@ function Diag.on_panel_update(AP, self)
   pcall(function() key = self.LevelRowName:ToString() end)
   if not key then return end
   if key == "Locked" then
-    if Diag.lock_pending or Diag.cur_lock_top then pcall(Diag.write_lock_text, AP) end
+    if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
     return
   end
   if not key:match("^%d+%-") then return end
@@ -1228,7 +1228,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       if Diag.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; pcall(Diag.clear_top, AP) end
+      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
@@ -1277,9 +1277,10 @@ function Diag.hook_camera(AP)
           pcall(Diag.apply_level_overlay, AP, shown, true)
           -- The panel hook (DataUpdate) applies it as soon as the game has filled the panel; these re-applies
           -- catch anything the game's own intro animation rewrites afterwards.
+          local g2 = Diag.node_gen
           for _, ms in ipairs({ 250, 700 }) do
             ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-              if Diag.overlay_key == shown then pcall(Diag.apply_level_overlay, AP, shown, true) end
+              if Diag.overlay_key == shown and Diag.node_gen == g2 then pcall(Diag.apply_level_overlay, AP, shown, true) end
             end) end)
           end
         end)
@@ -1383,7 +1384,9 @@ function Diag.hook_camera(AP)
         -- according to whether the SHUFFLED level (show) is in our test lock list.
         if Diag.cam_invert and Diag.lock_levels then
           local locked = Diag.is_node_locked(e.orig, e.new)
+          local my_gen = Diag.node_gen
           ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+            if Diag.node_gen ~= my_gen then return end -- player already left this node: do nothing
             local alive = false
             pcall(function() alive = e.node:IsValid() end)
             if not alive then return end
