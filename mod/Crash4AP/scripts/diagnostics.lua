@@ -912,6 +912,29 @@ function Diag.text_test(AP)
   end
 end
 
+-- DECORATOR PROBE (one-shot, risky: reads TArray of classes). Logs before each step so a crash shows where.
+-- For every TfbUISingleLineRichText wrapper under the open panel: how many DecoratorClasses, and which.
+function Diag.decorator_probe(AP)
+  local c = Diag.ov_cache
+  if not (c and c.panel) or Diag.deco_probed then return end
+  Diag.deco_probed = true
+  local tail = c.panel:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+  for _, w in ipairs(FindAllOf("TfbUISingleLineRichText") or {}) do
+    pcall(function()
+      if not (w:IsValid() and tail and w:GetFullName():find(tail, 1, true)) then return end
+      local short = w:GetFullName():match("[^%.]+%.[^%.]+$")
+      AP.log("[deco] reading " .. short .. " ...")
+      local arr = w.DecoratorClasses
+      local n = #arr
+      AP.log("[deco] " .. short .. " DecoratorClasses count=" .. tostring(n))
+      for i = 1, n do
+        pcall(function() AP.log("[deco]   [" .. i .. "] " .. tostring(arr[i]:GetFullName())) end)
+      end
+    end)
+  end
+  AP.log("[deco] probe finished")
+end
+
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -1940,6 +1963,7 @@ function Diag.install(AP)
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
+      pcall(Diag.decorator_probe, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
