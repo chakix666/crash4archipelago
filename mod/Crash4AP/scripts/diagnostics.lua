@@ -851,7 +851,7 @@ end
 Diag.outline_colors = {
   todo = { 3.0, 0.1, 0.1 }, done = { 0.2, 3.0, 0.4 }, off = { 1.8, 0.4, 3.0 }, -- >1 = extra bright (the outline glows additively)
 }
-Diag.outline_scale = 1.22 -- outline drawn slightly larger so it sits outside the white gem fill
+Diag.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside the white gem fill
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
