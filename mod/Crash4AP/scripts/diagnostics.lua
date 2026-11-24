@@ -1011,31 +1011,42 @@ Diag.mask_textures = {
 }
 -- READ-ONLY probe (runs once): can we reach the rows of the rich-text icon table from Lua?
 function Diag.table_probe(AP)
-  if Diag.table_probed then return end
-  Diag.table_probed = true
-  local paths = {
-    "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable.RichTextBlockControlImageTable",
-    "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable_PC.RichTextBlockControlImageTable_PC",
-  }
-  for _, path in ipairs(paths) do
-    local ok, dt = pcall(StaticFindObject, path)
-    AP.log("[tbl] " .. path:match("[^/]+$") .. " found=" .. tostring(ok and dt ~= nil and dt:IsValid()))
-    if ok and dt and dt:IsValid() then
-      pcall(function() AP.log("[tbl]   class " .. dt:GetClass():GetFullName()) end)
-      local okm, err = pcall(function()
-        local n = 0
-        dt.RowMap:ForEach(function(k, v)
-          n = n + 1
-          if n <= 3 or k:get():ToString() == "WUMPA" then
-            local brushinfo = "?"
-            pcall(function() brushinfo = tostring(v:get().Brush.ResourceObject:GetFullName()) end)
-            AP.log("[tbl]   row " .. k:get():ToString() .. " brush=" .. brushinfo)
-          end
-        end)
-        AP.log("[tbl]   rows=" .. n)
+  if Diag.table_probed2 then return end
+  Diag.table_probed2 = true
+  local ok, dt = pcall(StaticFindObject, "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable.RichTextBlockControlImageTable")
+  if not (ok and dt and dt:IsValid()) then AP.log("[tbl2] table not found"); return end
+  local function try(label, f)
+    local ok1, r = pcall(f)
+    AP.log("[tbl2] " .. label .. " ok=" .. tostring(ok1) .. " type=" .. type(r) .. " val=" .. tostring(r))
+    return ok1, r
+  end
+  local _, rm = try("dt.RowMap", function() return dt.RowMap end)
+  if type(rm) == "userdata" then
+    try("RowMap:GetArrayNum", function() return rm:GetArrayNum() end)
+    local n = 0
+    try("RowMap:ForEach", function()
+      rm:ForEach(function(k, v)
+        n = n + 1
+        if n <= 2 then
+          AP.log("[tbl2]   k type=" .. type(k) .. " v type=" .. type(v))
+          pcall(function() AP.log("[tbl2]   key=" .. tostring(k:get():ToString())) end)
+          pcall(function() AP.log("[tbl2]   val=" .. tostring(v:get())) end)
+        end
       end)
-      AP.log("[tbl]   RowMap read ok=" .. tostring(okm) .. " " .. tostring(okm and "" or err))
-    end
+      return n
+    end)
+  end
+  -- Blueprint function library: row names
+  local okl, lib = pcall(StaticFindObject, "/Script/Engine.Default__DataTableFunctionLibrary")
+  AP.log("[tbl2] DataTableFunctionLibrary found=" .. tostring(okl and lib ~= nil and lib:IsValid()))
+  if okl and lib and lib:IsValid() then
+    try("GetDataTableRowNames", function()
+      local names = {}
+      lib:GetDataTableRowNames(dt, names)
+      local out = {}
+      for i = 1, math.min(#names, 8) do out[#out + 1] = names[i]:ToString() end
+      return #names .. ": " .. table.concat(out, ",")
+    end)
   end
 end
 
