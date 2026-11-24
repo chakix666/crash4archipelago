@@ -1098,7 +1098,7 @@ function Diag.apply_level_overlay(AP, key, force)
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
   if not force and valid and c.sig == sig then return end
-  if force or not valid then
+  if not valid then -- (force only redraws; it reuses the cached widgets instead of scanning every widget again)
     c = { gems = {} }
     for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
       pcall(function()
@@ -1213,8 +1213,9 @@ function Diag.hook_panel(AP)
     Diag.top_last = nil; Diag.title_last = nil
     pcall(Diag.apply_top_text, AP)
   end
+  -- (ScrambleToNewTextIfDifferent is NOT hooked: it takes FText params, which spams errors and is slow)
   local res = {}
-  for _, fnname in ipairs({ "SetRichTextNames", "ScrambleToNewTextIfDifferent", "PlayIntro", "PlayIntroSubtitle" }) do
+  for _, fnname in ipairs({ "SetRichTextNames", "PlayIntro", "PlayIntroSubtitle" }) do
     res[#res + 1] = fnname .. "=" .. tostring(pcall(RegisterHook, base .. fnname, function(self) end, reassert))
   end
   if ok1 and ok2 then Diag.panel_hooked = true end
