@@ -668,7 +668,7 @@ Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, D
 Diag.nverted_enabled = true -- N. Verted clear is a check in this seed (later: from slot data)
 Diag.clear_icon = "Crash"     -- icon id for "Level Clear" (nil = the words)
 Diag.nv_clear_icon = "BERRY" -- icon id for "N. Verted Clear" (nil = the words)
-Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { nil, "Developer" } }
+Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { "TFB", "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
 Diag.level_index_by_norm = {}
