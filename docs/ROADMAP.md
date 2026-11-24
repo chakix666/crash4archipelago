@@ -216,6 +216,7 @@ One risky call per round.
 - [ ] Time Trial and N. Sane runs as their own check types.
 - [ ] Colour gems.
 - [ ] Skins: unlocking a skin is a location, skins are items (one option, default off; see DESIGN.md). Detect via the save, never hook SetRewardUnLocked.
+- [ ] Skin locks: option (default off) letting level locks require specific skins or a number of skins. Needs skins as items first.
 - [ ] Co-op / second-player awareness.
 
 ---
