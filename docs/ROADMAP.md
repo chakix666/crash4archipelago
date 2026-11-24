@@ -215,7 +215,7 @@ One risky call per round.
 - [ ] Flashback levels as extra levels (21).
 - [ ] Time Trial and N. Sane runs as their own check types.
 - [ ] Colour gems.
-- [ ] Skins and cosmetics as items.
+- [ ] Skins: unlocking a skin is a location, skins are items (one option, default off; see DESIGN.md). Detect via the save, never hook SetRewardUnLocked.
 - [ ] Co-op / second-player awareness.
 
 ---

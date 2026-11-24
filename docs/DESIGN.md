@@ -28,6 +28,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 | Time Trial relics | the 28 normal levels | one choice: none / Sapphire / **Sapphire + Gold** / + Platinum / + Developer | [built] |
 | N. Sane relic (N. Sanely Perfect) | the 28 normal levels | off | [built] |
 | N. Verted clear and N. Verted gems | every level that has N. Verted | off | [built] |
+| Skin unlocks: each skin the game unlocks (e.g. for collecting gems) | game-wide | off | [planned] |
 
 * With everything on there are 698 locations.
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked.
@@ -44,6 +45,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 | **Quantum Mask**: Lani-Loli, Akano, Kupuna-Wa, Ika-Ika | 4 | levels that need a mask need the item | [built in apworld], lock display in mod [built] |
 | **Character**: Tawna, Dingodile, Cortex | 3 | levels played as that character need the item | lock display in mod [built], apworld item [planned] |
 | **Progress tokens**: Gem, Relic, Tape | many | counted by level locks ("12 gems") | [planned] |
+| **Skins** (cosmetic) | one per unlockable skin | received skins become wearable; they are not counted by locks | [planned], option default off |
 | Filler: Extra Life, Wumpa Bundle | rest of pool | | [built in apworld], effect in game [planned] |
 | Traps: Wumpa Drain, Nitro | Trap Percentage option (default 10%) | | [built in apworld], effect in game [planned] |
 
@@ -60,6 +62,11 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   give you any item, including a token), but there is no "Level Clear" item and
   locks do not count clears. The mod's test "clears" lock kind will be removed.
   Later the mod also fills the game's own gem display from received gems.
+* **Skins (option, default off).** One option turns on both halves: unlocking a skin in
+  game becomes a location, and the skins themselves go into the item pool. When off,
+  skins work as in the normal game. Technical warning: hooking
+  `LavaSaveManager:SetRewardUnLocked` crashes the skins menu (ROADMAP TEST I), so the mod
+  must detect skin unlocks by reading the save, and give skins by *calling* that function, not hooking it.
 * DeathLink is an option [built in apworld]; the death effects are left for later.
 
 ## 4. Progression
@@ -123,7 +130,7 @@ which mask, are still to be filled in. Test values are used until then.
 
 ## 7. Open questions
 
-None right now. Decided on 2026-11-24: separate Wumpa gem toggle (default on);
+None right now. Decided on 2026-11-24: skins as locations and items (option, default off); separate Wumpa gem toggle (default on);
 bosses are just checks; shuffle moves all non-boss levels incl. B levels, bosses
 stay put; mask/character data stays placeholder for now; Level Clear is a
 location, not a token.
