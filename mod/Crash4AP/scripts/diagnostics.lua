@@ -681,6 +681,7 @@ end
 -- Gem icons follow the Archipelago state instead of the save: an icon looks "missing" only for a check that is
 -- still to do. Everything else on the level that is still to do is added to the top line (dimension name) as text.
 -- One-time probe: what is the gem outline picture made of, and which colour parameters does its material have?
+Diag.outline_probed = true -- probe finished; answers are in docs
 function Diag.outline_probe(AP, gem)
   if Diag.outline_probed then return end
   Diag.outline_probed = true
@@ -786,6 +787,46 @@ function Diag.outline_probe(AP, gem)
     end
     AP.log("[outline] probe finished")
   end)
+end
+
+-- LIVE OUTLINE TEST: reads %LOCALAPPDATA%\Crash4AP\outline_test.lua every tick and applies it to the 6+6 gem outlines of the
+-- open info panel through a per-image dynamic material. Format: return { vec = { MenuColor5 = {1,0,0,1}, ... }, scal = { UseGlobal = 0 } }
+function Diag.outline_test(AP)
+  local c = Diag.ov_cache
+  if not (c and c.panel) then return end
+  local ok = false
+  pcall(function() ok = c.panel:IsValid() end)
+  if not ok then return end
+  local f = io.open(AP.root .. "outline_test.lua", "r")
+  if not f then return end
+  local text = f:read("*a"); f:close()
+  if text == Diag.outline_test_last then return end
+  local chunk = load(text)
+  if not chunk then AP.log("[otest] file does not parse"); return end
+  local okc, cfg = pcall(chunk)
+  if not okc or type(cfg) ~= "table" then AP.log("[otest] file did not return a table"); return end
+  Diag.outline_test_last = text
+  Diag.outline_mids = Diag.outline_mids or {}
+  local applied = 0
+  for i = 1, 12 do
+    pcall(function()
+      local g = c.gems[i]
+      if not (g and g:IsValid()) then return end
+      local img = g.OutlineColor
+      local mid = Diag.outline_mids[img:GetFullName()]
+      if not (mid and mid:IsValid()) then
+        mid = img:GetDynamicMaterial()
+        Diag.outline_mids[img:GetFullName()] = mid
+      end
+      if not (mid and mid:IsValid()) then return end
+      for name, col in pairs(cfg.vec or {}) do
+        mid:SetVectorParameterValue(FName(name), { R = col[1], G = col[2], B = col[3], A = col[4] or 1 })
+      end
+      for name, v in pairs(cfg.scal or {}) do mid:SetScalarParameterValue(FName(name), v) end
+      applied = applied + 1
+    end)
+  end
+  AP.log("[otest] applied to " .. applied .. " outlines")
 end
 
 function Diag.apply_level_overlay(AP, key, force)
@@ -1798,6 +1839,7 @@ function Diag.install(AP)
       pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
+      pcall(Diag.outline_test, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
