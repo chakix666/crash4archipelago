@@ -680,86 +680,57 @@ end
 
 -- Gem icons follow the Archipelago state instead of the save: an icon looks "missing" only for a check that is
 -- still to do. Everything else on the level that is still to do is added to the top line (dimension name) as text.
-function Diag.apply_level_overlay(AP, key)
-  local live
-  for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
-    pcall(function()
-      if w:IsValid() then
-        local fn = w:GetFullName()
-        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
-      end
-    end)
-  end
-  if not live then return end
-  local tail = live:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
-  if not tail then return end
-  local changed, tint_a, tint_b = 0, 0, 0
-  local matok_count = 0
-  for _, w in ipairs(FindAllOf("Image") or {}) do
-    pcall(function()
-      if not w:IsValid() then return end
-      local full = w:GetFullName()
-      if not full:find(tail, 1, true) or full:find("WidgetArchetype", 1, true) then return end
-      local num = full:match("%.Normal_Gem_(%d+)%.WidgetTree_0%.OutlineColor$")
-      local base = 2
-      if not num then num = full:match("%.Nverted_Gem_(%d+)%.WidgetTree_0%.OutlineColor$"); base = 8 end
-      num = tonumber(num)
-      if not num or num < 1 or num > 6 then return end
-      local state = Diag.check_state(key, Diag.check_kinds[base + num])
-      if state == "off" then
-        w:SetVisibility(1) -- not a check in this seed: no outline
-      else
-        w:SetVisibility(0) -- outline shown (the game's own blue one). Recolouring it is on hold: see docs/ROADMAP.md
-        if not Diag.overlay_class_logged then
-          Diag.overlay_class_logged = true
-          local owner = "?"
-          pcall(function() owner = w:GetOuter():GetOuter():GetClass():GetFullName() end)
-          AP.log("[overlay] gem widget class=" .. tostring(owner))
-        end
-        matok_count = (matok_count or 0)
-      end
-      changed = changed + 1
-    end)
-  end
-  -- The game's own gem widgets have SetValue(bool): on = collected look, off = empty look. Drive them from the AP state.
-  local setv = 0
-  for _, cls in ipairs({ "UI_SP_Journal_Gem_C", "UI_SP_Journal_Gem_Nverted_C" }) do
-    for _, w in ipairs(FindAllOf(cls) or {}) do
+function Diag.apply_level_overlay(AP, key, force)
+  -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
+  local sig = tostring(key)
+  for i = 1, 16 do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
+  local c = Diag.ov_cache
+  local valid = false
+  if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
+  if not force and valid and c.sig == sig then return end
+  if force or not valid then
+    c = { gems = {} }
+    for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
       pcall(function()
-        if not w:IsValid() then return end
-        local full = w:GetFullName()
-        if not full:find(tail, 1, true) or full:find("WidgetArchetype", 1, true) then return end
-        local num = full:match("%.Normal_Gem_(%d+)$")
-        local base = 2
-        if not num then num = full:match("%.Nverted_Gem_(%d+)$"); base = 8 end
-        num = tonumber(num)
-        if not num or num < 1 or num > 6 then return end
-        local state = Diag.check_state(key, Diag.check_kinds[base + num])
-        w:SetValue(state == "done")
-        setv = setv + 1
+        if w:IsValid() then
+          local fn = w:GetFullName()
+          if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then c.panel = w end
+        end
       end)
     end
+    if not c.panel then Diag.ov_cache = nil; return end
+    local p = c.panel
+    for n = 1, 6 do
+      pcall(function() c.gems[n] = p["Normal_Gem_00" .. n] end)
+      pcall(function() c.gems[6 + n] = p["Nverted_Gem_00" .. n] end)
+    end
+    Diag.ov_cache = c
   end
-  AP.log("[overlay] gem widgets SetValue calls=" .. setv)
-  -- Non-gem checks still to do go into the TOP line (where the dimension name is).
+  local setv = 0
+  for i = 1, 12 do
+    local w = c.gems[i]
+    pcall(function()
+      if w and w:IsValid() then
+        local state = Diag.check_state(key, Diag.check_kinds[i + 2])
+        if state == "off" then w:SetVisibility(1) else w:SetVisibility(4); w:SetValue(state == "done") end
+        setv = setv + 1
+      end
+    end)
+  end
   local left = {}
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then
-    left[#left + 1] = "Flashback Tape"
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "Flashback Tape" end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = "N. Sane Relic" end
+  local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
+  if text and text ~= c.text then
+    pcall(function()
+      local sw = c.panel.UI_SP_TextScramble_Widget
+      if sw and sw:IsValid() then sw:SetText(FText(text)) end
+    end)
   end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then
-    left[#left + 1] = "N. Sane Relic"
-  end
-  local wrote = false
-  if #left > 0 then
-    local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
-    local swv = false
-    if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
-    if swv then
-      wrote = pcall(function() sw:SetText(FText("Left: " .. table.concat(left, ", "))) end)
-    end
-  end
-  AP.log("[overlay] " .. tostring(key) .. ": gem icons set=" .. changed .. " material(ok)=" .. tint_a .. " left-text=" .. tostring(wrote))
+  c.text = text
+  c.sig = sig
+  AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
 function Diag.hook_camera(AP)
@@ -813,7 +784,7 @@ function Diag.hook_camera(AP)
           if Diag.is_node_locked(nodekey, shown) then return end
           Diag.overlay_key = shown
           ExecuteWithDelay(900, function() ExecuteInGameThread(function()
-            pcall(Diag.apply_level_overlay, AP, shown)
+            pcall(Diag.apply_level_overlay, AP, shown, true)
           end) end)
         end)
       end
