@@ -396,6 +396,9 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 -- Sets the two lines written on the info panel of a locked node:
 --   top (dimension line):  "Requires: <what is missing>"
 --   name (level name line): "Locked: <name of the locked level>"
+-- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
+-- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
+Diag.use_text_icons = false
 Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" } -- clears: no icon, stays as the word
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
@@ -418,7 +421,7 @@ function Diag.lock_message(node_key, shown_level)
       local need = c[kind]
       if need and (have[kind] or 0) < need then
         -- The game's rich text has these icons (RichTextBlockControlImageTable): <img id="Gem"/> etc.
-        local icon = Diag.text_icons[kind]
+        local icon = Diag.use_text_icons and Diag.text_icons[kind] or nil
         parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. (icon and ('<img id="' .. icon .. '"/>') or kind)
       end
     end
@@ -966,8 +969,8 @@ function Diag.apply_level_overlay(AP, key, force)
   end
   local left = {}
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = '<img id="VHS"/>' end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = '<img id="Nsane"/>' end
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
   if text and text ~= c.text then
     pcall(function()
