@@ -420,12 +420,32 @@ function Diag.lock_message(node_key, shown_level)
   local c = shown_level and Req.counts[shown_level]
   if c then
     local have = Diag.counts_now()
-    for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
+    for _, kind in ipairs(Diag.count_kinds) do
       local need = c[kind]
       if need and (have[kind] or 0) < need then
         -- The game's rich text has these icons (RichTextBlockControlImageTable): <img id="Gem"/> etc.
-        local icon = Diag.use_text_icons and Diag.text_icons[kind] or nil
-        parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. (icon and ('<img id="' .. icon .. '"/>') or kind)
+        local label
+        if kind == "relics" then
+          -- any relic: the tiers that are checks in this seed, e.g.  0/5 [Sapphire]/[Gold]
+          local ics, names = {}, {}
+          for t = 1, 4 do
+            if Diag.relic_enabled[t] then
+              local ic = Diag.relic_tiers[t][1]
+              ics[#ics + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or Diag.relic_tiers[t][2]
+              names[#names + 1] = Diag.relic_tiers[t][2]
+            end
+          end
+          label = #ics > 0 and table.concat(ics, "/") or "relics"
+        elseif kind:match("^relics_") then
+          local t
+          for i = 1, 4 do if Diag.tier_kinds[i] == kind then t = i end end
+          local ic = Diag.relic_tiers[t][1]
+          label = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or Diag.relic_tiers[t][2]
+        else
+          local icon = Diag.use_text_icons and Diag.text_icons[kind] or nil
+          label = icon and ('<img id="' .. icon .. '"/>') or kind
+        end
+        parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. label
       end
     end
   end
@@ -435,9 +455,21 @@ function Diag.lock_message(node_key, shown_level)
   return Diag.cur_lock_name
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
+Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes", "clears" }
+Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end
-  return (Diag.AP and Diag.AP.counts) or {}
+  local c = (Diag.AP and Diag.AP.counts) or {}
+  -- "any relic" = the relics of every tier that is a check in this seed, added up (a level with Sapphire and Gold counts 2)
+  local out = {}
+  for k, v in pairs(c) do out[k] = v end
+  local any, have_tiers = 0, false
+  for t = 1, 4 do
+    if c[Diag.tier_kinds[t]] ~= nil then have_tiers = true end
+    if Diag.relic_enabled[t] then any = any + (c[Diag.tier_kinds[t]] or 0) end
+  end
+  if have_tiers then out.relics = any end
+  return out
 end
 
 -- DEBUG PANEL: debug_panel.py writes %LOCALAPPDATA%\Crash4AP\debug_state.lua. We re-read it every 2 s and,
@@ -492,7 +524,7 @@ function Diag.load_debug_state(AP)
   for key, e in pairs(st.reqs or {}) do
     if e.mask or e.character then by_level[key] = { mask = e.mask, character = e.character } end
     local c
-    for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
+    for _, kind in ipairs(Diag.count_kinds) do
       if e[kind] and e[kind] > 0 then c = c or {}; c[kind] = e[kind] end
     end
     if c then counts[key] = c end

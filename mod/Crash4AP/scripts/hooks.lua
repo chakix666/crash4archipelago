@@ -225,6 +225,7 @@ function Hooks.register(AP)
       once("LavaSaveManager found")
     end
     local clears, gems, tapes, relics = 0, 0, 0, 0
+    local tiers = { 0, 0, 0, 0 } -- time-trial relics per tier: Sapphire, Gold, Platinum, Developer
     for _, lv in ipairs(D.levels) do
       local key = D.game_keys[lv.name]
       local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
@@ -238,7 +239,7 @@ function Hooks.register(AP)
           -- Log every change per save key (used to see which key the game marks after a shuffled level).
           local sig = tostring(r.bCompleted) .. "/" .. tostring(r.bBizarroCompleted) .. "/" ..
             tostring(r.bHasHiddenGem) .. "/" .. tostring(r.bHasCratesGem) .. "/" .. tostring(r.bHasLowDeathsGem) ..
-            "/crates=" .. tostring(r.NumCratesCollected) .. "/deaths=" .. tostring(r.DeathCount)
+            "/tt=" .. tostring(r.TimeTrialRelic) .. "/crates=" .. tostring(r.NumCratesCollected) .. "/deaths=" .. tostring(r.DeathCount)
           AP.sigs = AP.sigs or {}
           if AP.sigs[key] ~= sig then
             if AP.sigs[key] ~= nil then AP.log("[scan] CHANGE " .. key .. ": " .. AP.sigs[key] .. " -> " .. sig) end
@@ -252,6 +253,10 @@ function Hooks.register(AP)
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true) end
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; AP.check_tape(lv.name) end
           if (r.TimeTrialRelic or 0) > 0 then relics = relics + 1 end
+          -- per tier: ASSUMPTION (to verify with a save that has relics): TimeTrialRelic = best tier earned
+          -- (1 Sapphire, 2 Gold, 3 Platinum, 4 Developer), so a Gold relic also counts for Sapphire.
+          local tt = tonumber(r.TimeTrialRelic) or 0
+          for t = 1, 4 do if tt >= t then tiers[t] = tiers[t] + 1 end end
           if (r.FlashbackRelic or 0) > 0 then relics = relics + 1 end
           for _, f in ipairs(FLAGS) do
             if r[f[1]] then gems = gems + 1; AP.check_gem(lv.name, f[2], f[3]) end
@@ -261,7 +266,8 @@ function Hooks.register(AP)
         once("GetLevelCompletionData failed for " .. key .. ": " .. tostring(r))
       end
     end
-    AP.counts = { clears = clears, gems = gems, tapes = tapes, relics = relics }
+    AP.counts = { clears = clears, gems = gems, tapes = tapes, relics = relics,
+                  relics_sapphire = tiers[1], relics_gold = tiers[2], relics_platinum = tiers[3], relics_developer = tiers[4] }
     local summary = clears .. " clears, " .. gems .. " gems, " .. tapes .. " tapes, " .. relics .. " relics"
     if summary ~= last_summary then
       last_summary = summary

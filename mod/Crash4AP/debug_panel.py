@@ -21,7 +21,7 @@ import time
 
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
-COUNT_KINDS = ["gems", "relics", "tapes", "clears"]
+COUNT_KINDS = ["gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes", "clears"]  # "relics" = any relic
 CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane", "r1", "r2", "r3", "r4"]
 CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
                 "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic", "Sapphire", "Gold", "Platinum", "Developer"]
@@ -67,7 +67,7 @@ def parse_requirements(text):
         entry = reqs.setdefault(key, {})
         for s in re.finditer(r'(mask|character)\s*=\s*"([^"]+)"', body):
             entry[s.group(1)] = s.group(2)
-        for n in re.finditer(r"(gems|relics|tapes|clears)\s*=\s*(\d+)", body):
+        for n in re.finditer(r"(gems|relics_sapphire|relics_gold|relics_platinum|relics_developer|relics|tapes|clears)\s*=\s*(\d+)", body):
             entry[n.group(1)] = int(n.group(2))
     return {k: v for k, v in reqs.items() if v}
 
