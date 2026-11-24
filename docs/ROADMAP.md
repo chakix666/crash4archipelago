@@ -197,6 +197,13 @@ One risky call per round.
 - [x] Relic defaults decided: one choice option (none / Sapphire / Sapphire+Gold (default) / +Platinum / +Developer). N. Sane relic and N. Verted checks are off by default.
 - [ ] POSSIBLE ISSUE (looked at later): on the level info panel the six N. Verted gem outlines look dimmer and greyer than the normal six
       (which are clearly red/green). Check whether our outline recolour is applied to them, or whether it is the game's own look.
+- [ ] LATER: mask icons in the "Requires:" line. For now masks stay as words ("Akano mask"); characters already use game icons (Tawna, Dingo, Cortex).
+      Findings: the four mask pictures are UI_OptionsMasks_001..004 (Lani-Loli, Kupuna-Wa, Akano, Ika-Ika; confirmed by the user) but they are NOT in the
+      rich-text icon table (RichTextBlockControlImageTable), and the table's rows cannot be read or changed from Lua (RowMap is not iterable;
+      calling DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game: never call it).
+      Options: (1) draw the masks as separate Image widgets next to the line (all Lua, ships with the mod, positioning is fixed);
+      (2) a patch pak replacing the icon table with extra rows (proper inline icons, reusable for more icons, but needs UAssetGUI, an extra file
+      for every player, and breaks on game updates). Preferred: do (1) if wanted soon, revisit (2) if many extra icons are needed.
 - [ ] Mod test settings in diagnostics.lua (Diag.nverted_enabled, nsane_enabled, relic_enabled) are all ON for testing; replace with slot data.
 
 ---
