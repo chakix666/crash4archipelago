@@ -1387,8 +1387,16 @@ function Diag.hook_camera(AP)
         -- own setter (spelled "SetLevelUnocked" in the game).
         if Diag.cam_invert and Diag.unlock_shown then
           local oku, erru = pcall(function()
-            local sm = FindFirstOf("LavaSaveManager")
-            if show ~= "Locked" then sm:SetLevelUnocked(show, true) end
+            -- Costly (~28 ms): only once per level per session; the save manager is cached.
+            Diag.unlocked_rows = Diag.unlocked_rows or {}
+            if show ~= "Locked" and not Diag.unlocked_rows[show] then
+              local sm = Diag.save_mgr
+              local okv = false
+              pcall(function() okv = sm ~= nil and sm:IsValid() end)
+              if not okv then sm = FindFirstOf("LavaSaveManager"); Diag.save_mgr = sm end
+              sm:SetLevelUnocked(show, true)
+              Diag.unlocked_rows[show] = true
+            end
           end)
           Diag.tmark(AP, "after SetLevelUnocked")
           -- Reveal the dimension of the shown level: ask that level's REAL node to run its
