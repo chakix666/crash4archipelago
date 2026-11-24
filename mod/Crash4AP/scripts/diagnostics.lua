@@ -411,7 +411,7 @@ function Diag.lock_message(node_key, shown_level)
   end
   local r = shown_level and Req.by_level[shown_level]
   if r then
-    if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask .. " mask" end
+    if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask end
     if r.character and not Diag.held_chars[r.character] then
       local ic = Diag.use_text_icons and Diag.char_icons[r.character]
       parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or r.character
