@@ -698,17 +698,35 @@ function Diag.outline_probe(AP, gem)
     local names = { "Color", "Colour", "Tint", "TintColor", "OutlineColor", "Outline", "BaseColor", "Color_1", "Colour_1",
       "Color1", "Color2", "Emissive", "Glow", "GemColor", "Gem_Color", "Fill", "Rim", "Edge", "Param", "Blue", "Mask",
       "Opacity", "Brightness", "Intensity", "Hue", "Saturation" }
-    for _, n in ipairs(names) do
-      pcall(function()
-        local out = {}
-        local ok = res:K2_GetVectorParameterValue(FName(n), out)
-        AP.log("[outline] vector '" .. n .. "' -> " .. tostring(ok) .. " " .. tostring(out.R) .. "," .. tostring(out.G) .. "," .. tostring(out.B))
-      end)
-      pcall(function()
-        local v = res:K2_GetScalarParameterValue(FName(n))
-        AP.log("[outline] scalar '" .. n .. "' -> " .. tostring(v))
-      end)
+    local more = { "Outline_Color", "OutlineColour", "Outline Color", "Color_Outline", "Glow_Color", "Emissive_Color",
+      "Gem_Colour", "Colour_Outline", "Base_Color", "Main_Color", "MainColor", "Color A", "Color B", "ColorA", "ColorB",
+      "Tint_Color", "Tint Color", "Border", "BorderColor", "Border_Color", "Light", "Dark", "Primary", "Secondary" }
+    for _, n in ipairs(more) do names[#names + 1] = n end
+    local mats = { res }
+    pcall(function()
+      local par = res.Parent
+      if par and par:IsValid() then
+        AP.log("[outline] parent=" .. par:GetFullName())
+        mats[#mats + 1] = par
+        local gp = par.Parent
+        if gp and gp:IsValid() then AP.log("[outline] grandparent=" .. gp:GetFullName()); mats[#mats + 1] = gp end
+      end
+    end)
+    for mi, m in ipairs(mats) do
+      for _, n in ipairs(names) do
+        pcall(function()
+          local c = m:K2_GetVectorParameterValue(FName(n))
+          if c and (c.R ~= 0 or c.G ~= 0 or c.B ~= 0 or c.A ~= 0) then
+            AP.log(string.format("[outline] FOUND vector (level %d) '%s' = %.2f,%.2f,%.2f,%.2f", mi, n, c.R, c.G, c.B, c.A))
+          end
+        end)
+        pcall(function()
+          local v = m:K2_GetScalarParameterValue(FName(n))
+          if v and v ~= 0 then AP.log(string.format("[outline] FOUND scalar (level %d) '%s' = %.3f", mi, n, v)) end
+        end)
+      end
     end
+    AP.log("[outline] probe finished")
   end)
 end
 
