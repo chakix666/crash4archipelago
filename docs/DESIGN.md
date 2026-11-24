@@ -20,10 +20,10 @@ Per level (43 levels, plus the optional N. Verted version of each):
 | Hidden gem | on |
 | Deaths 3 or Fewer gem | on |
 | Wumpa gems 40% / 60% / 80% | **off** (YAML toggle, implemented) |
-| Time Trial relic, per tier (sapphire / gold / platinum) | per tier is the working default; YAML can switch to one check (default to be decided later) |
-| N. Sanely Perfect relic | on |
+| Time Trial relic, per tier (Sapphire / Gold / Platinum / Developer) | one option: none / Sapphire / Sapphire+Gold (**default**) / +Platinum / +Developer (implemented) |
+| N. Sanely Perfect relic | **off** (toggle, implemented) |
 | Flashback Tape (21 levels) | on |
-| N. Verted version of all of the above | off |
+| N. Verted clear and N. Verted gems | off (only shown in game once N. Verted is unlocked) |
 
 Stretch goal, later: crate checks (every N crates, or each crate).
 
@@ -53,6 +53,12 @@ Stretch goal, later: crate checks (every N crates, or each crate).
 * The first reachable level has no lock.
 
 ## 5. In-game behaviour (mod)
+
+**Built and working (see ROADMAP TEST J):** the level info panel shows the Archipelago state of the level you
+stand on: gem outlines (red = to do, green = done, purple = not a check), a "Left:" line with icons for the
+checks still to do, and on locked nodes a "Locked: <name>" title plus a "Requires:" line (masks as names,
+characters and counts as game icons; relic locks are "any relic" or one tier). The notes below are the
+original plan, kept for history.
 
 * The mod already detects clears, gems, tapes and deaths from the save (working
   in the real game).

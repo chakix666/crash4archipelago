@@ -358,8 +358,7 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
-Diag.speed_title_on = false -- experiment (did not help): show the game's own level name at once
-Diag.timing_on = true -- TIMING LOG: '[time]' lines measure each step in milliseconds
+Diag.timing_on = false -- TIMING LOG: set true to get '[time]' lines measuring each node move in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
@@ -1198,21 +1197,8 @@ function Diag.on_panel_update(AP, self)
   Diag.overlay_key = key
   AP.log("[panel] DataUpdate for " .. key .. (Diag.arrive_clock and (" +" .. math.floor((os.clock() - Diag.arrive_clock) * 1000) .. "ms after arrival") or " (no arrival event: map load)"))
   pcall(Diag.apply_level_overlay, AP, key, true)
-  Diag.speed_title(AP, self)
 end
 
--- SPEED TEST: the game reveals the big level name with a slow animation. Read the text it just set and
--- write it straight back with SetTextAndRebuild (the same call that shows our top line instantly).
-function Diag.speed_title(AP, panel)
-  if not Diag.speed_title_on then return end
-  pcall(function()
-    local ln = panel.levelName
-    if not (ln and ln:IsValid()) then return end
-    local txt = ln:GetText():ToString()
-    if Diag.speed_logged ~= txt then Diag.speed_logged = txt; AP.log("[speed] levelName text = '" .. tostring(txt) .. "'") end
-    if txt and txt ~= "" then ln:SetTextAndRebuild(FText(txt)) end
-  end)
-end
 
 -- TIMING HELPERS -------------------------------------------------------------------------------
 function Diag.now_ms() return os.clock() * 1000 end
@@ -1281,7 +1267,6 @@ function Diag.hook_panel(AP)
   local function reassert(self)
     Diag.top_last = nil; Diag.title_last = nil
     pcall(Diag.apply_top_text, AP)
-    if not Diag.lock_title then pcall(function() Diag.speed_title(AP, self:get()) end) end
   end
   -- (ScrambleToNewTextIfDifferent is NOT hooked: it takes FText params, which spams errors and is slow)
   local res = {}

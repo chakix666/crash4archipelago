@@ -190,14 +190,15 @@ One risky call per round.
 
 ## Phase 8: Polish
 
-- [ ] Remove or gate the diagnostic hooks (lag, log noise); keep a debug flag.
+- [~] Remove or gate the diagnostic hooks (lag, log noise); keep a debug flag. Partly done: `AP.quiet` (main.lua) mutes the chatty per-move
+      log tags, `Diag.timing_on` gates the timing log, the old lock-UI probes are gone. Still to do: remove the remaining spike code paths.
 - [ ] Setup guide for other players (UE4SS install, mod install, client).
 - [ ] Tracker support (Universal Tracker or a simple in-client list).
 - [ ] Handle game updates breaking keys or hooks (version check at startup).
 - [x] Relic defaults decided: one choice option (none / Sapphire / Sapphire+Gold (default) / +Platinum / +Developer). N. Sane relic and N. Verted checks are off by default.
 - [ ] POSSIBLE ISSUE (looked at later): on the level info panel the six N. Verted gem outlines look dimmer and greyer than the normal six
       (which are clearly red/green). Check whether our outline recolour is applied to them, or whether it is the game's own look.
-- [ ] LATER: mask icons in the "Requires:" line. For now masks stay as words ("Akano mask"); characters already use game icons (Tawna, Dingo, Cortex).
+- [ ] LATER: mask icons in the "Requires:" line. For now masks stay as plain names ("Akano", no word "mask"); characters already use game icons (Tawna, Dingo, Cortex).
       Findings: the four mask pictures are UI_OptionsMasks_001..004 (Lani-Loli, Kupuna-Wa, Akano, Ika-Ika; confirmed by the user) but they are NOT in the
       rich-text icon table (RichTextBlockControlImageTable), and the table's rows cannot be read or changed from Lua (RowMap is not iterable;
       calling DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game: never call it).
@@ -221,12 +222,19 @@ One risky call per round.
 
 ## Current position
 
-Phase 0 done. Next up: Phase 1 (relic fields) and Phase 3 tests B, C and E in
-parallel with Phase 2 data gathering, since the shuffle spike decides the shape
-of Phases 4 and 5.
+(Updated 2026-11-24.) Map spikes work: level shuffle, locks on nodes, check state and lock requirements
+shown on the level info panel with game icons, fast and in sync (TEST J). Relic tiers, N. Sane relic and
+N. Verted clear/gems exist as locations (698 total, tests pass).
+
+Next up, in order:
+1. Drive the mod from Archipelago slot data instead of test switches (`Diag.nverted_enabled`, `nsane_enabled`,
+   `relic_enabled`, the test locks in `requirements.lua` / `debug_state.lua`).
+2. Client bridge: send checks, receive items (masks, characters, tokens).
+3. Generator rules for locks (Phase 4).
+4. First end-to-end test with a real seed.
 
 
-### TEST F - lock text in the level info panel (works)
+### TEST F - lock text in the level info panel (works; SUPERSEDED by TEST J for how text is written)
 - The panel (`UI_SP_Map_Level_Info_C`, the live one with `Crash_C_` in its path) has ONE scramble widget (`UI_SP_TextScramble_Widget`); it draws the top (dimension) line. `scramble:SetText(FText("..."))` changes it. Passing a plain Lua string to SetText crashes the game, always pass FText.
 - The level name is drawn by the NEWEST `RichTextBlock` inside the panel (the game creates a new one on each refresh, so the count grows). Setting the named `levelName`/`WorldName` widgets does nothing visible. Write the lock text into the last RichTextBlock found under the live panel path.
 - Do it in the 1000 ms lock block, after the arrival window.
@@ -249,3 +257,37 @@ of Phases 4 and 5.
 - Cause (best understanding): a Blueprint menu calls that native function; hooking it with UE4SS breaks when called that way. Only HOOKING crashes; calling the function ourselves should be fine.
 - Rule: do not hook game functions that Blueprint menus call; poll or call them instead (death detection: use `SetDeathCountInLevel` or polling, not a hook on the menu path). `SetRewardUnLocked` is on the `NEVER` list and is not needed by the design (rewards/skins are not checks).
 - Earlier crashes in the flashback menu probably had other causes that we removed along the way (SignalEvent logger, level-end hooks). Intermittent behaviour: a crash does not always reproduce.
+
+### TEST J - level info panel: text, icons, speed (works, user-verified 2026-11-24)
+**How the panel is written now**
+- Live panel = `UI_SP_Map_Level_Info_C` whose path contains `Crash_C_` (cached in `Diag.live_panel()`).
+- Big title: the `levelName` wrapper. Top line: the `WorldName` wrapper (rich text, can draw icons). Both via
+  `SetTextAndRebuild(FText(..))`. The plain scramble widget (`UI_SP_TextScramble_Widget`) is collapsed (`SetVisibility(1)`).
+- Inline icons: `<img id="Gem"/>`. Known ids: Gem, GemNverted, RelicT1/T2/T3 (Sapphire/Gold/Platinum), TFB (Developer),
+  VHS, Nsane, WUMPA, Crash, Coco, Cortex, Dingo, Tawna, BERRY, Crate, TimeTrials, Death. Masks have NO icon id (see Phase 8).
+- Panel Blueprint hooks (post): `DataUpdate` (game filled the panel; write our text, also covers the first node on map load),
+  `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle` (re-assert our text), and `PlayOutro` (pre: hide our top line).
+- Do NOT hook `ScrambleToNewTextIfDifferent`: it has FText parameters, UE4SS logs
+  "[push_textproperty] Operation::GetParam is not supported" on every call and it costs fps.
+- Rule: hooks on functions with FText parameters are slow and noisy; hook the neighbouring functions instead.
+
+**Lessons from the speed work (measured with the `[time]` log)**
+- The game sets the level name about 30 ms after arrival; a 1 s delay we saw was OUR bug: we cached "last text written"
+  and skipped writing, but the game had overwritten the widget. Fix: compare against the widget's real text (`GetText()`).
+- Delayed callbacks (`ExecuteWithDelay`) must check they still belong to the current node: `Diag.node_gen` is bumped on
+  `PlayerLeftLocation`, callbacks compare it, otherwise old text reappears after you moved on.
+- Costs found per node move: log lines (UE4SS console is slow, ~1-3 ms each; `AP.quiet` mutes them), `FindAllOf` scans
+  (cache widgets), `GetFullName` in loops (cache names), `LavaSaveManager:SetLevelUnocked` (~28 ms: call once per level per
+  session). Result: our code takes about 1-2 ms per move (was ~31 ms), fps back to normal.
+- Timing tool: set `Diag.timing_on = true` and restart. It logs our code time per move, sub-steps (`Diag.tmark`), when each
+  panel Blueprint function starts, and when the title text changes.
+
+**Other findings this session**
+- N. Verted unlock: the game's own `IsAnyBZModeUnlocked` tells whether N. Verted is unlocked (default: after N. Brio, `2-BOSS`).
+  N. Verted checks are only shown once it is unlocked.
+- Relic tiers per level are read from the save, assuming `TimeTrialRelic >= tier` (still to verify on a save with relics).
+- Never call `DataTableFunctionLibrary:GetDataTableRowNames` (crashed the game). DataTable rows cannot be read from Lua.
+- Asset browsing: FModel exports live under `D:\Downloads\0b91b3ee7f8cb266fa022533170cc62e6a43900c\Output\Exports\Lava\`.
+- Lua syntax check without the game: `texlua` (a small script that calls `loadfile` on each file) catches typos before deploy.
+- Debug state: `debug_panel.py` writes `%LOCALAPPDATA%\Crash4AP\debug_state.lua` (re-read every 2 s); its lock requirements
+  OVERRIDE `requirements.lua`.
