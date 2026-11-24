@@ -715,6 +715,30 @@ function Diag.outline_probe(AP, gem)
     pcall(dump_params, "VectorParameterValues", "vectors")
     pcall(dump_params, "ScalarParameterValues", "scalars")
     AP.log("[outline] param lists done")
+    -- Other materials built from the same master: their parameter names/values show which settings set the colour.
+    local shown = 0
+    for _, m in ipairs(FindAllOf("MaterialInstanceConstant") or {}) do
+      if shown >= 25 then break end
+      pcall(function()
+        if not m:IsValid() then return end
+        local par = m.Parent
+        if not (par and par:IsValid()) then return end
+        if not par:GetFullName():find("UI_MC_Gradient_C6_C5_Container", 1, true) then return end
+        local arr = m.VectorParameterValues
+        if #arr == 0 then return end
+        shown = shown + 1
+        local parts = {}
+        for i = 1, #arr do
+          local e = arr[i]
+          local nm = "?"
+          pcall(function() nm = e.ParameterInfo.Name:ToString() end)
+          local v = e.ParameterValue
+          parts[#parts + 1] = string.format("%s=%.2f,%.2f,%.2f", nm, v.R, v.G, v.B)
+        end
+        AP.log("[outline] sibling " .. m:GetName() .. ": " .. table.concat(parts, " | "))
+      end)
+    end
+    AP.log("[outline] siblings listed=" .. shown)
     if true then return end
     local names = { "Color", "Colour", "Tint", "TintColor", "OutlineColor", "Outline", "BaseColor", "Color_1", "Colour_1",
       "Color1", "Color2", "Emissive", "Glow", "GemColor", "Gem_Color", "Fill", "Rim", "Edge", "Param", "Blue", "Mask",
