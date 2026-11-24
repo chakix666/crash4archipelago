@@ -658,38 +658,11 @@ end
 -- Writes the lock message into the live level-info panel (top line + level name).
 function Diag.write_lock_text(AP)
   pcall(function()
-    local live
-    for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
-      if w:IsValid() then
-        local fn = w:GetFullName()
-        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
-      end
-    end
-    if not live then AP.log("[lockui] no live panel found"); return end
-    local panelPath = live:GetFullName()
-    local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
-    local swv = false
-    if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
+    if not Diag.live_panel() then return end
+    -- top line: "Requires: ..." (rich WorldName, can draw icons); big title: "Locked: <name>" (levelName wrapper)
     Diag.top_text = Diag.cur_lock_top or "LOCKED"
-    Diag.top_last = nil
+    Diag.lock_title = Diag.cur_lock_name or "Locked"
     pcall(Diag.apply_top_text, AP)
-    local tail = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
-    local lastRT
-    for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
-      pcall(function()
-        if w3:IsValid() then
-          local n3 = w3:GetFullName()
-          if tail and n3:find(tail, 1, true) and not n3:find("TextScramble", 1, true)
-             and not n3:find("WidgetArchetype", 1, true) then lastRT = w3 end
-        end
-      end)
-    end
-    if lastRT then
-      Diag.lock_title = Diag.cur_lock_name or "Locked"
-      Diag.title_last = nil
-      pcall(Diag.apply_top_text, AP)
-    end
-    AP.log("[lockui] lock text written (scramble=" .. tostring(swv) .. " name=" .. tostring(lastRT ~= nil) .. ")")
   end)
 end
 
@@ -1048,26 +1021,45 @@ Diag.mask_textures = {
 --  DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game. Do not call it again.)
 Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
 
-function Diag.apply_top_text(AP)
-  local text = Diag.top_text
-  -- icon preview: if icon_preview.txt exists in the Crash4AP folder, its first line replaces the top text (for choosing icons)
-  pcall(function()
-    local f = io.open(AP.root .. "icon_preview.txt", "r")
-    if f then
-      local l = f:read("*l"); f:close()
-      if l and #l > 0 then text = l end
-    end
-  end)
-  if not text then return end
-  local live
+-- The live level-info panel, cached (a full FindAllOf scan every call was slow).
+Diag.panel_cache = nil
+function Diag.live_panel()
+  local p = Diag.panel_cache
+  if p then
+    local ok = false
+    pcall(function() ok = p:IsValid() end)
+    if ok then return p end
+    Diag.panel_cache = nil
+  end
   for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
     pcall(function()
       if w:IsValid() then
         local fn = w:GetFullName()
-        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then Diag.panel_cache = w end
       end
     end)
   end
+  return Diag.panel_cache
+end
+
+-- Leaving a node: hide our top line and forget our text at once (called straight from the "player left" hook).
+function Diag.clear_top(AP)
+  Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil; Diag.title_last = nil
+  local live = Diag.live_panel()
+  if not live then return end
+  pcall(function()
+    local wn = live.WorldName
+    if wn and wn:IsValid() then
+      wn:SetTextAndRebuild(FText(""))
+      wn:SetVisibility(1)
+    end
+  end)
+end
+
+function Diag.apply_top_text(AP)
+  local text = Diag.top_text
+  if not text then return end
+  local live = Diag.live_panel()
   if not live then return end
   if Diag.lock_title then
     pcall(function()
@@ -1171,6 +1163,8 @@ function Diag.apply_level_overlay(AP, key, force)
     end
   end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
+  Diag.overlay_done_key = key
+  Diag.lock_pending = false
   Diag.top_text = text
   Diag.lock_title = nil -- unlocked level: the game draws the real name
   Diag.top_last = nil -- force a rewrite
@@ -1180,6 +1174,44 @@ function Diag.apply_level_overlay(AP, key, force)
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
+-- PANEL HOOKS (speed + polish). The level-info panel is a Blueprint with its own functions:
+--   DataUpdate  = the game has (re)filled the panel for the node you stand on  -> write our text right after it
+--   PlayOutro   = the panel is going away -> hide our top line at once (it used to stay up with no title under it)
+-- LevelRowName on the panel is the level key it shows ("1-2", or our blank "Locked" row), so this also covers the
+-- first node when the map loads (no "arrived" event happens then).
+function Diag.on_panel_update(AP, self)
+  local key
+  pcall(function() key = self.LevelRowName:ToString() end)
+  if not key then return end
+  if key == "Locked" then
+    if Diag.lock_pending or Diag.cur_lock_top then pcall(Diag.write_lock_text, AP) end
+    return
+  end
+  if not key:match("^%d+%-") then return end
+  if Diag.overlay_done_key == key then return end
+  if Diag.is_node_locked(key, key) then return end
+  Diag.overlay_key = key
+  AP.log("[panel] DataUpdate for " .. key .. (Diag.arrive_clock and (" +" .. math.floor((os.clock() - Diag.arrive_clock) * 1000) .. "ms after arrival") or " (no arrival event: map load)"))
+  pcall(Diag.apply_level_overlay, AP, key, true)
+end
+
+function Diag.hook_panel(AP)
+  if Diag.panel_hooked then return end
+  local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
+  local ok1 = pcall(RegisterHook, base .. "DataUpdate", function(self) end, function(self)
+    pcall(Diag.on_panel_update, AP, self:get())
+  end)
+  local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)
+    pcall(function()
+      local live = Diag.live_panel()
+      local wn = live and live.WorldName
+      if wn and wn:IsValid() then wn:SetVisibility(1) end
+    end)
+  end)
+  if ok1 and ok2 then Diag.panel_hooked = true end
+  AP.log("[panel] hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2))
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -1187,7 +1219,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       if Diag.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil end
+      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; pcall(Diag.clear_top, AP) end
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
@@ -1230,9 +1262,15 @@ function Diag.hook_camera(AP)
           local shown = e0 and e0.new or nodekey
           if Diag.is_node_locked(nodekey, shown) then return end
           Diag.overlay_key = shown
-          ExecuteWithDelay(900, function() ExecuteInGameThread(function()
-            pcall(Diag.apply_level_overlay, AP, shown, true)
-          end) end)
+          Diag.overlay_done_key = nil
+          Diag.arrive_clock = os.clock()
+          -- The panel hook (DataUpdate) applies it as soon as the game has filled the panel; these re-applies
+          -- catch anything the game's own intro animation rewrites afterwards.
+          for _, ms in ipairs({ 250, 700 }) do
+            ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+              if Diag.overlay_key == shown then pcall(Diag.apply_level_overlay, AP, shown, true) end
+            end) end)
+          end
         end)
       end
       if not (Diag.cam_fix and Diag.auto_shuffle) then return end
@@ -1246,6 +1284,13 @@ function Diag.hook_camera(AP)
         if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
           Diag.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
+          Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new) -- prepared now so the panel hook can write it at once
+          Diag.lock_pending = true
+          for _, ms in ipairs({ 250, 700 }) do
+            ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+              if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
+            end) end)
+          end
           AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
         end
         e.node.TargetLevel.RowName = FName(show)
@@ -2140,9 +2185,11 @@ function Diag.install(AP)
       if not level_end_hooked then pcall(hook_level_end, AP) end
       if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
       pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
+      if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
+      Diag.top_last = nil -- re-assert the top line every tick in case the game rewrote it
       pcall(Diag.apply_top_text, AP)
       pcall(Diag.poll_bz, AP)
 
