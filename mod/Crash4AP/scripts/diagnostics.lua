@@ -884,11 +884,12 @@ function Diag.text_test(AP)
   local f = io.open(AP.root .. "text_test.lua", "r")
   if not f then return end
   local text = f:read("*a"); f:close()
-  if text == Diag.text_test_last then return end
   local chunk = load(text)
-  if not chunk then AP.log("[ttest] file does not parse"); return end
+  if not chunk then return end
   local okc, cfg = pcall(chunk)
   if not okc or type(cfg) ~= "table" then return end
+  if next(cfg) == nil then return end
+  local first = (text ~= Diag.text_test_last)
   Diag.text_test_last = text
   for name, str in pairs(cfg) do
     local ok2, e2 = pcall(function()
@@ -905,10 +906,12 @@ function Diag.text_test(AP)
         end
         last:SetText(FText(str))
       else
-        c.panel[name]:SetText(FText(str))
+        local w = c.panel[name]
+        local okr = pcall(function() w:SetTextAndRebuild(FText(str)) end)
+        if not okr then w:SetText(FText(str)) end
       end
     end)
-    AP.log("[ttest] set " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2))
+    if first then AP.log("[ttest] set " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2)) end
   end
 end
 
