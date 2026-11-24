@@ -1,6 +1,7 @@
 -- PLACEHOLDER requirements (random, fixed seed 4) for testing only. Replace with real data later.
 local R = {}
 R.by_level = {
+  ["1-2"] = { mask = "Ika-Ika", character = "Tawna" }, -- TEST: shows the mask word + a character icon on the Requires: line
   ["2-1"] = { mask = "Lani-Loli" },
   ["2-3B"] = { character = "Tawna" },
   ["3-1"] = { mask = "Ika-Ika" },
