@@ -649,10 +649,13 @@ Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only 
 Diag.cam_delay_ms = 600
 local cam_hooked = false
 local function entry_for(node)
+  -- Each shuffle entry remembers its node's full name (computed once), so a lookup is one string compare per entry.
+  local nm
+  pcall(function() nm = node:GetFullName() end)
+  if not nm then return end
   for _, e in ipairs(shuffle_state or {}) do
-    local same = false
-    pcall(function() same = (e.node:GetFullName() == node:GetFullName()) end)
-    if same then return e end
+    if not e.fname then pcall(function() e.fname = e.node:GetFullName() end) end
+    if e.fname == nm then return e end
   end
 end
 -- Writes the lock message into the live level-info panel (top line + level name).
