@@ -1068,7 +1068,7 @@ function Diag.apply_top_text(AP)
         ln:SetTextAndRebuild(FText(Diag.lock_title))
         Diag.title_last = Diag.lock_title
         Diag.title_widget = ln:GetFullName()
-        AP.log("[title] " .. Diag.lock_title)
+        if Diag.title_logged ~= Diag.lock_title then Diag.title_logged = Diag.lock_title; AP.log("[title] " .. Diag.lock_title) end
       end
     end)
   end
@@ -1084,7 +1084,7 @@ function Diag.apply_top_text(AP)
         wn:SetTextAndRebuild(FText(text))
         Diag.top_last = text
         Diag.top_widget = wn:GetFullName()
-        AP.log("[top] " .. text)
+        if Diag.top_logged ~= text then Diag.top_logged = text; AP.log("[top] " .. text) end
       end
     end
   end)
@@ -1208,8 +1208,17 @@ function Diag.hook_panel(AP)
       if wn and wn:IsValid() then wn:SetVisibility(1) end
     end)
   end)
+  -- Right after the game writes its own world/level names, or starts its intro, put our top line back on top.
+  local function reassert(self)
+    Diag.top_last = nil; Diag.title_last = nil
+    pcall(Diag.apply_top_text, AP)
+  end
+  local res = {}
+  for _, fnname in ipairs({ "SetRichTextNames", "ScrambleToNewTextIfDifferent", "PlayIntro", "PlayIntroSubtitle" }) do
+    res[#res + 1] = fnname .. "=" .. tostring(pcall(RegisterHook, base .. fnname, function(self) end, reassert))
+  end
   if ok1 and ok2 then Diag.panel_hooked = true end
-  AP.log("[panel] hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2))
+  AP.log("[panel] hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2) .. " " .. table.concat(res, " "))
 end
 
 function Diag.hook_camera(AP)
@@ -1264,6 +1273,8 @@ function Diag.hook_camera(AP)
           Diag.overlay_key = shown
           Diag.overlay_done_key = nil
           Diag.arrive_clock = os.clock()
+          -- Prepare our top line NOW (before the game fills the panel), so it is ready the moment the panel appears.
+          pcall(Diag.apply_level_overlay, AP, shown, true)
           -- The panel hook (DataUpdate) applies it as soon as the game has filled the panel; these re-applies
           -- catch anything the game's own intro animation rewrites afterwards.
           for _, ms in ipairs({ 250, 700 }) do
@@ -1286,6 +1297,7 @@ function Diag.hook_camera(AP)
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
           Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new) -- prepared now so the panel hook can write it at once
           Diag.lock_pending = true
+          pcall(Diag.write_lock_text, AP)
           for _, ms in ipairs({ 250, 700 }) do
             ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
               if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
