@@ -695,6 +695,27 @@ function Diag.outline_probe(AP, gem)
     AP.log("[outline] brush tint=" .. tint .. " colorAndOpacity=" .. cc)
     if not (res and res:IsValid()) then AP.log("[outline] no resource object"); return end
     AP.log("[outline] resource=" .. res:GetFullName())
+    -- Read the instance's own parameter lists (names + values). Log before each step so a crash shows where.
+    local function dump_params(prop, label)
+      AP.log("[outline] reading " .. label .. " ...")
+      local arr = res[prop]
+      AP.log("[outline] " .. label .. " count=" .. tostring(#arr))
+      for i = 1, #arr do
+        local e = arr[i]
+        local nm = "?"
+        pcall(function() nm = e.ParameterInfo.Name:ToString() end)
+        local val = "?"
+        pcall(function()
+          local v = e.ParameterValue
+          if type(v) == "number" then val = tostring(v) else val = string.format("%.3f,%.3f,%.3f,%.3f", v.R, v.G, v.B, v.A) end
+        end)
+        AP.log("[outline] " .. label .. "[" .. i .. "] " .. nm .. " = " .. val)
+      end
+    end
+    pcall(dump_params, "VectorParameterValues", "vectors")
+    pcall(dump_params, "ScalarParameterValues", "scalars")
+    AP.log("[outline] param lists done")
+    if true then return end
     local names = { "Color", "Colour", "Tint", "TintColor", "OutlineColor", "Outline", "BaseColor", "Color_1", "Colour_1",
       "Color1", "Color2", "Emissive", "Glow", "GemColor", "Gem_Color", "Fill", "Rim", "Edge", "Param", "Blue", "Mask",
       "Opacity", "Brightness", "Intensity", "Hue", "Saturation" }
