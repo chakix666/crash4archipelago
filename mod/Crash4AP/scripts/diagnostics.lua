@@ -680,6 +680,38 @@ end
 
 -- Gem icons follow the Archipelago state instead of the save: an icon looks "missing" only for a check that is
 -- still to do. Everything else on the level that is still to do is added to the top line (dimension name) as text.
+-- One-time probe: what is the gem outline picture made of, and which colour parameters does its material have?
+function Diag.outline_probe(AP, gem)
+  if Diag.outline_probed then return end
+  Diag.outline_probed = true
+  pcall(function()
+    local img = gem.OutlineColor
+    local res
+    pcall(function() res = img.Brush.ResourceObject end)
+    local tint = "?"
+    pcall(function() local t = img.Brush.TintColor.SpecifiedColor; tint = string.format("%.2f,%.2f,%.2f,%.2f", t.R, t.G, t.B, t.A) end)
+    local cc = "?"
+    pcall(function() local t = img.ColorAndOpacity; cc = string.format("%.2f,%.2f,%.2f,%.2f", t.R, t.G, t.B, t.A) end)
+    AP.log("[outline] brush tint=" .. tint .. " colorAndOpacity=" .. cc)
+    if not (res and res:IsValid()) then AP.log("[outline] no resource object"); return end
+    AP.log("[outline] resource=" .. res:GetFullName())
+    local names = { "Color", "Colour", "Tint", "TintColor", "OutlineColor", "Outline", "BaseColor", "Color_1", "Colour_1",
+      "Color1", "Color2", "Emissive", "Glow", "GemColor", "Gem_Color", "Fill", "Rim", "Edge", "Param", "Blue", "Mask",
+      "Opacity", "Brightness", "Intensity", "Hue", "Saturation" }
+    for _, n in ipairs(names) do
+      pcall(function()
+        local out = {}
+        local ok = res:K2_GetVectorParameterValue(FName(n), out)
+        AP.log("[outline] vector '" .. n .. "' -> " .. tostring(ok) .. " " .. tostring(out.R) .. "," .. tostring(out.G) .. "," .. tostring(out.B))
+      end)
+      pcall(function()
+        local v = res:K2_GetScalarParameterValue(FName(n))
+        AP.log("[outline] scalar '" .. n .. "' -> " .. tostring(v))
+      end)
+    end
+  end)
+end
+
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -705,6 +737,7 @@ function Diag.apply_level_overlay(AP, key, force)
       pcall(function() c.gems[6 + n] = p["Nverted_Gem_00" .. n] end)
     end
     Diag.ov_cache = c
+    if c.gems[1] then Diag.outline_probe(AP, c.gems[1]) end
   end
   local setv = 0
   for i = 1, 12 do
