@@ -194,7 +194,10 @@ One risky call per round.
 - [ ] Setup guide for other players (UE4SS install, mod install, client).
 - [ ] Tracker support (Universal Tracker or a simple in-client list).
 - [ ] Handle game updates breaking keys or hooks (version check at startup).
-- [ ] Decide the defaults left open (relic checks per tier or single).
+- [x] Relic defaults decided: one choice option (none / Sapphire / Sapphire+Gold (default) / +Platinum / +Developer). N. Sane relic and N. Verted checks are off by default.
+- [ ] POSSIBLE ISSUE (looked at later): on the level info panel the six N. Verted gem outlines look dimmer and greyer than the normal six
+      (which are clearly red/green). Check whether our outline recolour is applied to them, or whether it is the game's own look.
+- [ ] Mod test settings in diagnostics.lua (Diag.nverted_enabled, nsane_enabled, relic_enabled) are all ON for testing; replace with slot data.
 
 ---
 
