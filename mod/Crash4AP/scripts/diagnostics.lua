@@ -492,6 +492,11 @@ function Diag.load_debug_state(AP)
   Req.by_level = by_level
   Req.counts = counts
   AP.log("[debug] debug panel state loaded (fake counts: " .. tostring(st.fake ~= nil) .. ")")
+  -- Redraw the level panel right away if the player is standing on a level.
+  if Diag.overlay_key then
+    local k = Diag.overlay_key
+    ExecuteInGameThread(function() pcall(Diag.apply_level_overlay, AP, k) end)
+  end
 end
 -- SAVE SYNC EXPERIMENT (debug panel button): make the save hold exactly N gem flags, so the game's own screens
 -- show N gems. Sets the first N flags (normal levels, normal-mode gems first, then Bizarro) to true and the rest to
@@ -764,6 +769,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       if Diag.cam_bypass then return end
+      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil end
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
@@ -805,6 +811,7 @@ function Diag.hook_camera(AP)
           local e0 = entry_for(node)
           local shown = e0 and e0.new or nodekey
           if Diag.is_node_locked(nodekey, shown) then return end
+          Diag.overlay_key = shown
           ExecuteWithDelay(900, function() ExecuteInGameThread(function()
             pcall(Diag.apply_level_overlay, AP, shown)
           end) end)
