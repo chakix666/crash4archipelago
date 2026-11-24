@@ -398,7 +398,7 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 --   name (level name line): "Locked: <name of the locked level>"
 -- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
 -- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
-Diag.use_text_icons = false
+Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
 Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" } -- clears: no icon, stays as the word
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
@@ -635,7 +635,9 @@ function Diag.write_lock_text(AP)
     local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
     local swv = false
     if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
-    if swv then pcall(function() sw:SetText(FText(Diag.cur_lock_top or "LOCKED")) end) end
+    Diag.top_text = Diag.cur_lock_top or "LOCKED"
+    Diag.top_last = nil
+    pcall(Diag.apply_top_text, AP)
     local tail = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
     local lastRT
     for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
@@ -955,6 +957,40 @@ function Diag.decorator_probe(AP)
   AP.log("[deco] probe finished")
 end
 
+-- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
+-- We write our text (with <img id=".."/> icons) into WorldName and hide the plain scramble text.
+Diag.top_text = nil
+function Diag.apply_top_text(AP)
+  local text = Diag.top_text
+  if not text then return end
+  local live
+  for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
+    pcall(function()
+      if w:IsValid() then
+        local fn = w:GetFullName()
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
+      end
+    end)
+  end
+  if not live then return end
+  pcall(function()
+    local sw = live.UI_SP_TextScramble_Widget
+    if sw and sw:IsValid() then sw:SetVisibility(1) end
+  end)
+  pcall(function()
+    local wn = live.WorldName
+    if wn and wn:IsValid() then
+      wn:SetVisibility(4)
+      if Diag.top_last ~= text or Diag.top_widget ~= wn:GetFullName() then
+        wn:SetTextAndRebuild(FText(text))
+        Diag.top_last = text
+        Diag.top_widget = wn:GetFullName()
+        AP.log("[top] " .. text)
+      end
+    end
+  end)
+end
+
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -1015,12 +1051,9 @@ function Diag.apply_level_overlay(AP, key, force)
   if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
   if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
-  if text and text ~= c.text then
-    pcall(function()
-      local sw = c.panel.UI_SP_TextScramble_Widget
-      if sw and sw:IsValid() then sw:SetText(FText(text)) end
-    end)
-  end
+  Diag.top_text = text
+  Diag.top_last = nil -- force a rewrite
+  pcall(Diag.apply_top_text, AP)
   c.text = text
   c.sig = sig
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
@@ -1033,7 +1066,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       if Diag.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil end
+      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.top_text = nil; Diag.top_last = nil end
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
@@ -1983,7 +2016,8 @@ function Diag.install(AP)
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
-      pcall(Diag.decorator_probe, AP)
+      pcall(Diag.apply_top_text, AP)
+
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
