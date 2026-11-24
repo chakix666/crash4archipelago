@@ -358,7 +358,8 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
-Diag.speed_title_on = true -- experiment: show the game's own level name at once
+Diag.speed_title_on = false -- experiment (did not help): show the game's own level name at once
+Diag.timing_on = true -- TIMING LOG: '[time]' lines measure each step in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
@@ -1213,11 +1214,58 @@ function Diag.speed_title(AP, panel)
   end)
 end
 
+-- TIMING HELPERS -------------------------------------------------------------------------------
+function Diag.now_ms() return os.clock() * 1000 end
+function Diag.since_arrive()
+  if not Diag.t_arrive then return "(no arrival yet)" end
+  return string.format("+%.0f ms after arrival", Diag.now_ms() - Diag.t_arrive)
+end
+-- Read the big level name a few times after arrival, to see exactly WHEN its text changes.
+function Diag.watch_title(AP)
+  local gen = Diag.node_gen
+  local last = nil
+  for _, ms in ipairs({ 0, 100, 200, 300, 400, 500, 600, 800, 1000, 1300, 1600, 2000 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      if Diag.node_gen ~= gen then return end
+      pcall(function()
+        local live = Diag.live_panel()
+        local ln = live and live.levelName
+        if not (ln and ln:IsValid()) then return end
+        local txt = ln:GetText():ToString()
+        local vis = ln:GetVisibility()
+        local key = tostring(txt) .. "|" .. tostring(vis)
+        if key ~= last then
+          last = key
+          AP.log(string.format("[time] title reads '%s' (visibility %s) %s", tostring(txt), tostring(vis), Diag.since_arrive()))
+        end
+      end)
+    end) end)
+  end
+end
+-- Log when each step of the game's own panel code happens (only functions without text parameters).
+function Diag.hook_panel_timing(AP)
+  if Diag.panel_timing_hooked then return end
+  local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
+  local res = {}
+  for _, fnname in ipairs({ "RetrieveLevelRowNameFromOverlandMap", "RetrieveLevelInfo", "DataUpdate", "SetRichTextNames",
+      "setNormalLayoutInfo", "FillGemInfo", "StartScramble", "PlayIntro", "PlayIntroSubtitle", "PlayOutro", "PlayOutroSubtitle" }) do
+    local ok = pcall(RegisterHook, base .. fnname, function(self)
+      if Diag.timing_on then AP.log("[time] game: " .. fnname .. " starts " .. Diag.since_arrive()) end
+    end, function(self) end)
+    res[#res + 1] = fnname .. "=" .. tostring(ok)
+    if ok then Diag.panel_timing_hooked = true end
+  end
+  AP.log("[time] panel timing hooks: " .. table.concat(res, " "))
+end
+
 function Diag.hook_panel(AP)
   if Diag.panel_hooked then return end
+  if Diag.timing_on then pcall(Diag.hook_panel_timing, AP) end
   local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
   local ok1 = pcall(RegisterHook, base .. "DataUpdate", function(self) end, function(self)
+    local t = Diag.now_ms()
     pcall(Diag.on_panel_update, AP, self:get())
+    if Diag.timing_on then AP.log(string.format("[time] our DataUpdate work took %.1f ms", Diag.now_ms() - t)) end
   end)
   local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)
     pcall(function()
@@ -1246,7 +1294,7 @@ function Diag.hook_camera(AP)
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
   local any = false
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
-    local ok = pcall(RegisterHook, base .. fn, function(self, loc)
+    local body = function(self, loc)
       if Diag.cam_bypass then return end
       if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
       if fn == "PlayerLeftLocation" and Diag.held then
@@ -1445,6 +1493,16 @@ function Diag.hook_camera(AP)
           end) end)
         end
       end)
+    end
+    local ok = pcall(RegisterHook, base .. fn, function(self, loc)
+      local t = Diag.now_ms()
+      if fn == "ArrivedAtLocation" then Diag.t_arrive = t; Diag.t_seen = {} end
+      if fn == "PlayerLeftLocation" then Diag.t_left = t end
+      body(self, loc)
+      if Diag.timing_on then
+        AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
+        if fn == "ArrivedAtLocation" then Diag.watch_title(AP) end
+      end
     end)
     AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
     any = any or ok
