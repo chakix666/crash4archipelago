@@ -663,6 +663,8 @@ Diag.check_kinds = {
   { "tape", 30 }, { "nsane", -1 }, -- nsane: no location in the seed data yet, state comes from the debug panel only
   { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 }, -- time-trial relics: Sapphire, Gold, Platinum, Developer
 }
+-- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
+Diag.relic_enabled = { false, true, false, false } -- Sapphire, Gold, Platinum, Developer
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { nil, "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
@@ -684,6 +686,8 @@ function Diag.check_state(key, ck)
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  local rt = ck[1]:match("^r(%d)$")
+  if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
   if idx and ck[2] >= 0 and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
   return "todo"
 end

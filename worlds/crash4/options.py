@@ -22,9 +22,18 @@ class IncludeTapes(DefaultOnToggle):
 
 
 class IncludeRelics(DefaultOnToggle):
-    """Each time-trial relic tier (Sapphire, Gold, Platinum, Developer) becomes a location on
-    every normal level (not bosses or B levels)."""
-    display_name = "Time Trial Relic Checks"
+    """The Gold time-trial relic of every normal level (not bosses or B levels) becomes a location."""
+    display_name = "Gold Relic Checks"
+
+
+class IncludePlatinumRelics(Toggle):
+    """The Platinum time-trial relic of every normal level becomes an extra location."""
+    display_name = "Platinum Relic Checks"
+
+
+class IncludeDeveloperRelics(Toggle):
+    """The Developer time-trial relic of every normal level becomes an extra location (very hard)."""
+    display_name = "Developer Relic Checks"
 
 
 class ShuffleDimensions(DefaultOnToggle):
@@ -53,6 +62,8 @@ class Crash4Options(PerGameCommonOptions):
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
     include_relics: IncludeRelics
+    include_platinum_relics: IncludePlatinumRelics
+    include_developer_relics: IncludeDeveloperRelics
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
     trap_percentage: TrapPercentage

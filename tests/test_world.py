@@ -36,7 +36,7 @@ check(len(loc_ids) == len(set(loc_ids)), "location ids unique")
 item_ids = list(item_mod.ITEM_NAME_TO_ID.values())
 check(len(item_ids) == len(set(item_ids)), "item ids unique")
 check(not set(loc_ids) & set(item_ids), "item and location ids don't overlap")
-check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 4, "total location count 670")
+check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 4, "total location count 670 (all tiers exist)")
 
 
 # -------------------------------------------------------------- generation

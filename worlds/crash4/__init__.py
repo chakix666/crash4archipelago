@@ -83,6 +83,11 @@ class Crash4World(World):
             return self.random.choice(list(TRAP_ITEMS))
         return self.random.choice(list(FILLER_ITEMS))
 
+    def _relic_tiers(self):
+        o = self.options
+        return tuple(t for t, on in (("Gold", o.include_relics), ("Platinum", o.include_platinum_relics),
+                                     ("Developer", o.include_developer_relics)) if on)
+
     def create_regions(self) -> None:
         player = self.player
         opts = self.options
@@ -95,7 +100,7 @@ class Crash4World(World):
             region = Region(lv.name, player, self.multiworld)
             names = locations_for_level(lv, bool(opts.include_gems),
                                         bool(opts.include_nverted), bool(opts.include_tapes),
-                                        bool(opts.include_relics))
+                                        self._relic_tiers())
             for loc_name in names:
                 loc = Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region)
                 region.locations.append(loc)
@@ -138,7 +143,7 @@ class Crash4World(World):
             for loc_name in locations_for_level(lv, bool(opts.include_gems),
                                                 bool(opts.include_nverted),
                                                 bool(opts.include_tapes),
-                                                bool(opts.include_relics)):
+                                                self._relic_tiers()):
                 loc = self.multiworld.get_location(loc_name, player)
                 set_rule(loc, mask_rule)
                 if "(N. Verted)" in loc_name:
@@ -170,6 +175,8 @@ class Crash4World(World):
             "include_nverted": bool(o.include_nverted),
             "include_tapes": bool(o.include_tapes),
             "include_relics": bool(o.include_relics),
+            "include_platinum_relics": bool(o.include_platinum_relics),
+            "include_developer_relics": bool(o.include_developer_relics),
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),
         }
