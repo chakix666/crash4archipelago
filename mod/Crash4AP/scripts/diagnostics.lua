@@ -1069,7 +1069,7 @@ function Diag.apply_top_text(AP)
   if Diag.lock_title then
     pcall(function()
       local ln = live.levelName
-      if ln and ln:IsValid() and (Diag.title_last ~= Diag.lock_title or Diag.title_widget ~= ln:GetFullName()) then
+      if ln and ln:IsValid() and ln:GetText():ToString() ~= Diag.lock_title then
         ln:SetTextAndRebuild(FText(Diag.lock_title))
         Diag.title_last = Diag.lock_title
         Diag.title_widget = ln:GetFullName()
@@ -1188,7 +1188,7 @@ function Diag.on_panel_update(AP, self)
   local key
   pcall(function() key = self.LevelRowName:ToString() end)
   if not key then return end
-  if key == "Locked" then
+  if key == "Locked" or Diag.lock_pending then
     if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
     return
   end
@@ -1216,6 +1216,9 @@ end
 
 -- TIMING HELPERS -------------------------------------------------------------------------------
 function Diag.now_ms() return os.clock() * 1000 end
+function Diag.tmark(AP, label)
+  if Diag.timing_on and Diag.t_arrive then AP.log(string.format("[time]   step '%s' at %.1f ms", label, Diag.now_ms() - Diag.t_arrive)) end
+end
 function Diag.since_arrive()
   if not Diag.t_arrive then return "(no arrival yet)" end
   return string.format("+%.0f ms after arrival", Diag.now_ms() - Diag.t_arrive)
@@ -1328,6 +1331,7 @@ function Diag.hook_camera(AP)
           end
         end)
       end
+      if fn == "ArrivedAtLocation" then Diag.tmark(AP, "start") end
       -- Unlocked node: after the game has filled the panel, show the Archipelago check state on it.
       if fn == "ArrivedAtLocation" then
         pcall(function()
@@ -1353,6 +1357,7 @@ function Diag.hook_camera(AP)
           end
         end)
       end
+      if fn == "ArrivedAtLocation" then Diag.tmark(AP, "after overlay") end
       if not (Diag.cam_fix and Diag.auto_shuffle) then return end
       if Diag.cam_invert and fn ~= "ArrivedAtLocation" then return end
       pcall(function()
@@ -1375,6 +1380,8 @@ function Diag.hook_camera(AP)
           AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
         end
         e.node.TargetLevel.RowName = FName(show)
+
+        Diag.tmark(AP, "after lock text/row swap")
         -- The game refuses to load a level whose save entry is still locked (its dimension
         -- was never reached). Unlock the level we are about to show, in memory, via the game's
         -- own setter (spelled "SetLevelUnocked" in the game).
@@ -1383,6 +1390,7 @@ function Diag.hook_camera(AP)
             local sm = FindFirstOf("LavaSaveManager")
             if show ~= "Locked" then sm:SetLevelUnocked(show, true) end
           end)
+          Diag.tmark(AP, "after SetLevelUnocked")
           -- Reveal the dimension of the shown level: ask that level's REAL node to run its
           -- PreArrive (which un-culls the map section listed in its WorldsToUncull).
           if Diag.uncull_target then

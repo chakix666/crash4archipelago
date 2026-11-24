@@ -19,7 +19,19 @@ AP.received = { pass = {}, mask = {} }  -- what the player owns (for gating)
 AP.sent = {}              -- location ids already written to the outbox
 AP.last_active = nil
 
-local function log(msg) print("[Crash4AP] " .. tostring(msg) .. "\n") end
+-- QUIET MODE: writing a log line costs real time (the UE4SS console is slow), so the chatty per-move
+-- debug tags are skipped while AP.quiet is on. Errors and "[time]" lines are always written.
+AP.quiet = true
+local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "[lockspecial]", "[shuffle]", "probe:" }
+local function log(msg)
+  msg = tostring(msg)
+  if AP.quiet then
+    for _, tag in ipairs(noisy) do
+      if msg:sub(1, #tag) == tag then return end
+    end
+  end
+  print("[Crash4AP] " .. msg .. "\n")
+end
 AP.log = log
 
 local function read_lines(path)
