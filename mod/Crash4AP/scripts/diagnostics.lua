@@ -1337,8 +1337,11 @@ function Diag.hook_camera(AP)
                         if tail and n2:find(tail, 1, true) and not n2:find("WidgetArchetype", 1, true) then
                           idx = idx + 1
                           AP.log("[lockui] scramble #" .. idx .. " = " .. n2:sub(-110))
-                          local okx = pcall(function() w2:SetText(FText(Diag.cur_lock_top or "LOCKED")) end)
-                          AP.log("[lockui] scramble #" .. idx .. " SetText ok=" .. tostring(okx))
+                          -- the plain scramble text is hidden now; the top line is the rich WorldName (can draw icons)
+                          Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
+                          Diag.top_text = Diag.cur_lock_top or "LOCKED"
+                          Diag.top_last = nil
+                          pcall(Diag.apply_top_text, AP)
                         end
                       end
                     end)
