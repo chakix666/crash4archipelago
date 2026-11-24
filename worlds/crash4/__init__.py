@@ -94,7 +94,8 @@ class Crash4World(World):
         for lv in LEVELS:
             region = Region(lv.name, player, self.multiworld)
             names = locations_for_level(lv, bool(opts.include_gems),
-                                        bool(opts.include_nverted), bool(opts.include_tapes))
+                                        bool(opts.include_nverted), bool(opts.include_tapes),
+                                        bool(opts.include_relics))
             for loc_name in names:
                 loc = Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region)
                 region.locations.append(loc)
@@ -136,7 +137,8 @@ class Crash4World(World):
             mask_rule = self._mask_rule(lv.name)
             for loc_name in locations_for_level(lv, bool(opts.include_gems),
                                                 bool(opts.include_nverted),
-                                                bool(opts.include_tapes)):
+                                                bool(opts.include_tapes),
+                                                bool(opts.include_relics)):
                 loc = self.multiworld.get_location(loc_name, player)
                 set_rule(loc, mask_rule)
                 if "(N. Verted)" in loc_name:
@@ -167,6 +169,7 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_nverted": bool(o.include_nverted),
             "include_tapes": bool(o.include_tapes),
+            "include_relics": bool(o.include_relics),
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),
         }

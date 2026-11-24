@@ -21,6 +21,12 @@ class IncludeTapes(DefaultOnToggle):
     display_name = "Flashback Tape Checks"
 
 
+class IncludeRelics(DefaultOnToggle):
+    """Each time-trial relic tier (Sapphire, Gold, Platinum, Developer) becomes a location on
+    every normal level (not bosses or B levels)."""
+    display_name = "Time Trial Relic Checks"
+
+
 class ShuffleDimensions(DefaultOnToggle):
     """Each dimension after N. Sanity Island needs its own 'Pass' item before you can enter
     it. If off, dimensions open in story order and passes are not added."""
@@ -46,6 +52,7 @@ class Crash4Options(PerGameCommonOptions):
     include_gems: IncludeGems
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
+    include_relics: IncludeRelics
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
     trap_percentage: TrapPercentage

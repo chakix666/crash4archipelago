@@ -22,9 +22,9 @@ import time
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
 COUNT_KINDS = ["gems", "relics", "tapes", "clears"]
-CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane"]
+CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane", "r1", "r2", "r3", "r4"]
 CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
-                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic"]
+                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic", "Sapphire", "Gold", "Platinum", "Developer"]
 DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls",
              "Mosquito Marsh", "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit",
              "The Sn@xx Dimension", "Cortex Island"]

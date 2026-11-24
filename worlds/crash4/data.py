@@ -137,13 +137,25 @@ TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1}
 
 def location_id(level: Level, kind: int) -> int:
     """kind 0 = clear, 1..6 = normal gems, 11 = N. Verted clear,
-    12..17 = N. Verted gems, 30 = flashback tape.
+    12..17 = N. Verted gems, 30 = flashback tape,
+    40..43 = time-trial relics (Sapphire, Gold, Platinum, Developer).
     One block of 100 ids per level, so adding kinds later never shifts ids."""
     return BASE_ID + 1000 + level.index * 100 + kind
 
 
 def levels_in_dimension(dimension: str) -> List[Level]:
     return [lv for lv in LEVELS if lv.dimension == dimension]
+
+
+# Time-trial relic tiers. Location kind = RELIC_KIND_BASE + tier index (40..43).
+RELIC_TIERS = ["Sapphire", "Gold", "Platinum", "Developer"]
+RELIC_KIND_BASE = 40
+
+
+def has_relic(level: Level) -> bool:
+    """Time-trial relics exist on normal levels only (game keys like 2-1), not on
+    bosses or the B levels of a hub (keys ending in B / BOSS)."""
+    return not level.is_boss and not GAME_KEYS[level.name].endswith("B")
 
 
 def tape_for_level(level_name: str) -> Optional[int]:

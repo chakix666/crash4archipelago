@@ -661,7 +661,9 @@ Diag.check_kinds = {
   { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
   { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
   { "tape", 30 }, { "nsane", -1 }, -- nsane: no location in the seed data yet, state comes from the debug panel only
+  { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 }, -- time-trial relics: Sapphire, Gold, Platinum, Developer
 }
+Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { nil, "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
 Diag.level_index_by_norm = {}
@@ -994,7 +996,7 @@ end
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
-  for i = 1, 16 do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
+  for i = 1, 20 do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
@@ -1050,6 +1052,14 @@ function Diag.apply_level_overlay(AP, key, force)
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
   if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
   if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
+  if Diag.level_has_relic(key) then
+    for t = 1, 4 do
+      if Diag.check_state(key, Diag.check_kinds[16 + t]) == "todo" then
+        local ic = Diag.relic_tiers[t][1]
+        left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
+      end
+    end
+  end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
   Diag.top_text = text
   Diag.top_last = nil -- force a rewrite

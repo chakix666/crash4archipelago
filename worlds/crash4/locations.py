@@ -2,7 +2,8 @@ from typing import Dict, List, NamedTuple
 
 from BaseClasses import Location
 
-from .data import GEM_OBJECTIVES, LEVELS, Level, location_id, tape_for_level
+from .data import (GEM_OBJECTIVES, LEVELS, RELIC_KIND_BASE, RELIC_TIERS, Level, has_relic,
+                   location_id, tape_for_level)
 
 
 class Crash4Location(Location):
@@ -12,7 +13,7 @@ class Crash4Location(Location):
 class LocData(NamedTuple):
     code: int
     level: str
-    kind: str   # "clear", "gem", "nv_clear", "nv_gem", "tape"
+    kind: str   # "clear", "gem", "nv_clear", "nv_gem", "tape", "relic"
 
 
 def _build_all() -> Dict[str, LocData]:
@@ -31,6 +32,10 @@ def _build_all() -> Dict[str, LocData]:
                 location_id(lv, 12 + i), lv.name, "nv_gem")
         if tape_for_level(lv.name) is not None:
             table[f"{lv.name} - Flashback Tape"] = LocData(location_id(lv, 30), lv.name, "tape")
+        if has_relic(lv):
+            for i, tier in enumerate(RELIC_TIERS):
+                table[f"{lv.name} - {tier} Relic"] = LocData(
+                    location_id(lv, RELIC_KIND_BASE + i), lv.name, "relic")
     return table
 
 
@@ -39,7 +44,7 @@ LOCATION_NAME_TO_ID: Dict[str, int] = {n: d.code for n, d in ALL_LOCATIONS.items
 
 
 def locations_for_level(level: Level, include_gems: bool, include_nverted: bool,
-                        include_tapes: bool) -> List[str]:
+                        include_tapes: bool, include_relics: bool = False) -> List[str]:
     """Names of the locations that live in this level for the given options."""
     names = [f"{level.name} - Clear"]
     if level.is_boss:
@@ -52,4 +57,6 @@ def locations_for_level(level: Level, include_gems: bool, include_nverted: bool,
             names += [f"{level.name} (N. Verted) - {o}" for o in GEM_OBJECTIVES]
     if include_tapes and tape_for_level(level.name) is not None:
         names.append(f"{level.name} - Flashback Tape")
+    if include_relics and has_relic(level):
+        names += [f"{level.name} - {t} Relic" for t in RELIC_TIERS]
     return names
