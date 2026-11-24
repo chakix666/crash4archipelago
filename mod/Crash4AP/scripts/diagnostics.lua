@@ -716,6 +716,26 @@ function Diag.apply_level_overlay(AP, key)
       changed = changed + 1
     end)
   end
+  -- The game's own gem widgets have SetValue(bool): on = collected look, off = empty look. Drive them from the AP state.
+  local setv = 0
+  for _, cls in ipairs({ "UI_SP_Journal_Gem_C", "UI_SP_Journal_Gem_Nverted_C" }) do
+    for _, w in ipairs(FindAllOf(cls) or {}) do
+      pcall(function()
+        if not w:IsValid() then return end
+        local full = w:GetFullName()
+        if not full:find(tail, 1, true) or full:find("WidgetArchetype", 1, true) then return end
+        local num = full:match("%.Normal_Gem_(%d+)$")
+        local base = 2
+        if not num then num = full:match("%.Nverted_Gem_(%d+)$"); base = 8 end
+        num = tonumber(num)
+        if not num or num < 1 or num > 6 then return end
+        local state = Diag.check_state(key, Diag.check_kinds[base + num])
+        w:SetValue(state == "done")
+        setv = setv + 1
+      end)
+    end
+  end
+  AP.log("[overlay] gem widgets SetValue calls=" .. setv)
   -- Non-gem checks still to do go into the TOP line (where the dimension name is).
   local left = {}
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
