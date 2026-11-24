@@ -702,6 +702,19 @@ function Diag.outline_probe(AP, gem)
       "Gem_Colour", "Colour_Outline", "Base_Color", "Main_Color", "MainColor", "Color A", "Color B", "ColorA", "ColorB",
       "Tint_Color", "Tint Color", "Border", "BorderColor", "Border_Color", "Light", "Dark", "Primary", "Secondary" }
     for _, n in ipairs(more) do names[#names + 1] = n end
+    -- Master material is "Gradient_C6_C5_Container": try names built around C1..C9
+    for i = 1, 9 do
+      for _, pat in ipairs({ "C%d", "c%d", "Color%d", "Color %d", "Color_%d", "Colour%d", "Colour %d", "Colour_%d",
+        "Color_C%d", "Colour_C%d", "Color C%d", "Colour C%d", "Gradient_C%d", "Gradient C%d", "Gradient Color %d",
+        "Gradient_Color_%d", "GradientColor%d", "Gradient%d", "Col%d", "Col_%d", "Tint%d", "Tint_%d" }) do
+        names[#names + 1] = string.format(pat, i)
+      end
+    end
+    for _, n in ipairs({ "Gradient", "Gradient_Color", "GradientColor", "Gradient Color", "Gradient_Colour", "Color_Top",
+      "Color_Bottom", "Top", "Bottom", "Top_Color", "Bottom_Color", "ColorTop", "ColorBottom", "Color_Start", "Color_End",
+      "Start", "End", "Start_Color", "End_Color", "Container", "Container_Color", "Container Color", "Fill_Color" }) do
+      names[#names + 1] = n
+    end
     local mats = { res }
     pcall(function()
       local par = res.Parent
@@ -716,7 +729,7 @@ function Diag.outline_probe(AP, gem)
       for _, n in ipairs(names) do
         pcall(function()
           local c = m:K2_GetVectorParameterValue(FName(n))
-          if c and (c.R ~= 0 or c.G ~= 0 or c.B ~= 0 or c.A ~= 0) then
+          if c and not (c.R == 0 and c.G == 0 and c.B == 0 and c.A == 1) and (c.R ~= 0 or c.G ~= 0 or c.B ~= 0 or c.A ~= 0) then
             AP.log(string.format("[outline] FOUND vector (level %d) '%s' = %.2f,%.2f,%.2f,%.2f", mi, n, c.R, c.G, c.B, c.A))
           end
         end)
