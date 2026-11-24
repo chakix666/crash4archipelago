@@ -855,6 +855,44 @@ Diag.outline_colors = {
   todo = { 3.0, 0.1, 0.1 }, done = { 0.2, 3.0, 0.4 }, off = { 1.8, 0.4, 3.0 }, -- >1 = extra bright (the outline glows additively)
 }
 Diag.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside the white gem fill
+-- LIVE TEXT TEST: %LOCALAPPDATA%\Crash4AP\text_test.lua = return { levelName = "text", worldName = "text" } ; applied to the
+-- open info panel's own text boxes. Also logs once which text boxes exist under the panel.
+function Diag.text_test(AP)
+  local c = Diag.ov_cache
+  if not (c and c.panel) then return end
+  local ok = false
+  pcall(function() ok = c.panel:IsValid() end)
+  if not ok then return end
+  if not Diag.text_listed then
+    Diag.text_listed = true
+    local tail = c.panel:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+    for _, cls in ipairs({ "TextBlock", "RichTextBlock", "TfbUISingleLineRichText", "TfbUIRichTextBlock" }) do
+      for _, w in ipairs(FindAllOf(cls) or {}) do
+        pcall(function()
+          if w:IsValid() and tail and w:GetFullName():find(tail, 1, true) and not w:GetFullName():find("WidgetArchetype", 1, true) then
+            local t = "?"
+            pcall(function() t = w:GetText():ToString() end)
+            AP.log("[ttest] " .. cls .. " " .. w:GetFullName():match("[^%.]+%.[^%.]+$") .. " text=" .. t)
+          end
+        end)
+      end
+    end
+  end
+  local f = io.open(AP.root .. "text_test.lua", "r")
+  if not f then return end
+  local text = f:read("*a"); f:close()
+  if text == Diag.text_test_last then return end
+  local chunk = load(text)
+  if not chunk then AP.log("[ttest] file does not parse"); return end
+  local okc, cfg = pcall(chunk)
+  if not okc or type(cfg) ~= "table" then return end
+  Diag.text_test_last = text
+  for name, str in pairs(cfg) do
+    local ok2, e2 = pcall(function() c.panel[name]:SetText(FText(str)) end)
+    AP.log("[ttest] set " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2))
+  end
+end
+
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -1882,6 +1920,7 @@ function Diag.install(AP)
       pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
+      pcall(Diag.text_test, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
