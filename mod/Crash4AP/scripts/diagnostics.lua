@@ -665,6 +665,9 @@ Diag.check_kinds = {
 }
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
 Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer (default: Sapphire + Gold)
+Diag.nverted_enabled = true -- N. Verted clear is a check in this seed (later: from slot data)
+Diag.clear_icon = nil    -- icon id for "Level Clear" (nil = the words)
+Diag.nv_clear_icon = nil -- icon id for "N. Verted Clear" (nil = the words)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { nil, "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
@@ -686,6 +689,7 @@ function Diag.check_state(key, ck)
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   local rt = ck[1]:match("^r(%d)$")
   if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
   if idx and ck[2] >= 0 and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
@@ -968,6 +972,14 @@ end
 Diag.top_text = nil
 function Diag.apply_top_text(AP)
   local text = Diag.top_text
+  -- icon preview: if icon_preview.txt exists in the Crash4AP folder, its first line replaces the top text (for choosing icons)
+  pcall(function()
+    local f = io.open(AP.root .. "icon_preview.txt", "r")
+    if f then
+      local l = f:read("*l"); f:close()
+      if l and #l > 0 then text = l end
+    end
+  end)
   if not text then return end
   local live
   for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
@@ -1053,7 +1065,12 @@ function Diag.apply_level_overlay(AP, key, force)
     end)
   end
   local left = {}
-  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
+  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
+  end
+  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kinds[2]) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
+  end
   if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
   if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
   if Diag.level_has_relic(key) then
