@@ -686,12 +686,21 @@ end
 function Diag.level_has_relic(key)
   return tostring(key):match("^%d+%-%d$") ~= nil -- normal levels only (keys like 2-1), not 2-BOSS or 2-3B
 end
+-- N. VERTED unlock: by default N. Verted opens once N. Brio (Stage Dive, key 2-BOSS) is beaten.
+-- Until then its checks (clear + gems) are "off": nothing "left", outlines purple.
+Diag.nverted_unlock_key = "2-BOSS"
+Diag.nverted_force = true -- TEST: pretend N. Verted is unlocked. Set to nil to use the real rule (Stage Dive clear sent).
+function Diag.nverted_unlocked()
+  if Diag.nverted_force ~= nil then return Diag.nverted_force end
+  return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kinds[1]) == "done"
+end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
 function Diag.check_state(key, ck)
   local p = Diag.panel_checks[key]
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not Diag.nverted_unlocked() then return "off" end
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
   if ck[1]:match("^n%d$") and not Diag.nverted_enabled and not (p and p[ck[1]]) then return "off" end
