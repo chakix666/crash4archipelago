@@ -809,22 +809,41 @@ function Diag.outline_test(AP)
   Diag.outline_mids = Diag.outline_mids or {}
   local applied = 0
   for i = 1, 12 do
-    pcall(function()
+    local okall, err = pcall(function()
       local g = c.gems[i]
-      if not (g and g:IsValid()) then return end
+      if not (g and g:IsValid()) then error("gem widget invalid") end
       local img = g.OutlineColor
-      local mid = Diag.outline_mids[img:GetFullName()]
+      local key = img:GetFullName()
+      local mid = Diag.outline_mids[key]
       if not (mid and mid:IsValid()) then
         mid = img:GetDynamicMaterial()
-        Diag.outline_mids[img:GetFullName()] = mid
+        Diag.outline_mids[key] = mid
+        if i == 1 then AP.log("[otest] new dynamic material: " .. tostring(mid and mid:IsValid() and mid:GetFullName())) end
       end
-      if not (mid and mid:IsValid()) then return end
+      if not (mid and mid:IsValid()) then error("no dynamic material") end
       for name, col in pairs(cfg.vec or {}) do
-        mid:SetVectorParameterValue(FName(name), { R = col[1], G = col[2], B = col[3], A = col[4] or 1 })
+        local ok1, e1 = pcall(function() mid:SetVectorParameterValue(FName(name), { R = col[1], G = col[2], B = col[3], A = col[4] or 1 }) end)
+        if i == 1 then
+          local back = "?"
+          pcall(function() local v = mid:K2_GetVectorParameterValue(FName(name)); back = string.format("%.2f,%.2f,%.2f", v.R, v.G, v.B) end)
+          AP.log("[otest] set vec " .. name .. " ok=" .. tostring(ok1) .. " err=" .. tostring(e1) .. " readback=" .. back)
+        end
       end
-      for name, v in pairs(cfg.scal or {}) do mid:SetScalarParameterValue(FName(name), v) end
-      applied = applied + 1
+      for name, v in pairs(cfg.scal or {}) do
+        local ok2, e2 = pcall(function() mid:SetScalarParameterValue(FName(name), v) end)
+        if i == 1 then
+          local back = "?"
+          pcall(function() back = tostring(mid:K2_GetScalarParameterValue(FName(name))) end)
+          AP.log("[otest] set scalar " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2) .. " readback=" .. back)
+        end
+      end
+      if i == 1 then
+        local still = "?"
+        pcall(function() still = tostring(img.Brush.ResourceObject:GetFullName()) end)
+        AP.log("[otest] image brush resource now: " .. still)
+      end
     end)
+    if okall then applied = applied + 1 elseif i == 1 then AP.log("[otest] gem 1 error: " .. tostring(err)) end
   end
   AP.log("[otest] applied to " .. applied .. " outlines")
 end
