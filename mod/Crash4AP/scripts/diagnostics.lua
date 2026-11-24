@@ -891,7 +891,23 @@ function Diag.text_test(AP)
   if next(cfg) == nil then return end
   local first = (text ~= Diag.text_test_last)
   Diag.text_test_last = text
+  if cfg._vis then
+    -- visibility of text wrappers anywhere under the panel: { RichText = 4, richTextnew = 4 }  (0 visible, 1 collapsed, 2 hidden, 4 self-hit-test-invisible)
+    local tail = c.panel:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+    for _, w in ipairs(FindAllOf("TfbUISingleLineRichText") or {}) do
+      pcall(function()
+        if not (w:IsValid() and tail and w:GetFullName():find(tail, 1, true) and not w:GetFullName():find("WidgetArchetype", 1, true)) then return end
+        local short = w:GetFullName():match("([^%.]+)$"):gsub("_%d+$", "")
+        local v = cfg._vis[short]
+        if v then
+          w:SetVisibility(v)
+          if first then AP.log("[ttest] visibility " .. w:GetFullName():match("[^%.]+%.[^%.]+$") .. " -> " .. v) end
+        end
+      end)
+    end
+  end
   for name, str in pairs(cfg) do
+    if name == "_vis" then goto continue end
     local ok2, e2 = pcall(function()
       if name == "_title" then
         -- the inner rich text box that really draws the big level name (newest RichTextBlock under the panel)
@@ -912,6 +928,7 @@ function Diag.text_test(AP)
       end
     end)
     if first then AP.log("[ttest] set " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2)) end
+    ::continue::
   end
 end
 
