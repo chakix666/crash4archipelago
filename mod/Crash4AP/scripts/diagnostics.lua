@@ -689,9 +689,25 @@ end
 -- N. VERTED unlock: by default N. Verted opens once N. Brio (Stage Dive, key 2-BOSS) is beaten.
 -- Until then its checks (clear + gems) are "off": nothing "left", outlines purple.
 Diag.nverted_unlock_key = "2-BOSS"
-Diag.nverted_force = true -- TEST: pretend N. Verted is unlocked. Set to nil to use the real rule (Stage Dive clear sent).
+Diag.nverted_force = nil -- set to true/false to pretend (testing); nil = use the game's own answer
+-- The game's own answer: ULavaLevelTableFunctions:IsAnyBZModeUnlocked() ("BZ" = Bizarro = N. Verted). Polled every 2 s.
+function Diag.poll_bz(AP)
+  local ok, res = pcall(function()
+    local cdo = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions")
+    if not (cdo and cdo:IsValid()) then error("no CDO") end
+    return cdo:IsAnyBZModeUnlocked()
+  end)
+  local v = nil
+  if ok and type(res) == "boolean" then v = res end
+  if ok and v == nil then pcall(function() v = res:get() end) end -- some UE4SS versions return a wrapper
+  if v ~= Diag.bz_real then
+    AP.log("[bz] IsAnyBZModeUnlocked -> " .. tostring(v) .. " (call ok=" .. tostring(ok) .. ", raw=" .. tostring(res) .. ")")
+    Diag.bz_real = v
+  end
+end
 function Diag.nverted_unlocked()
   if Diag.nverted_force ~= nil then return Diag.nverted_force end
+  if Diag.bz_real ~= nil then return Diag.bz_real end
   return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kinds[1]) == "done"
 end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
@@ -2062,6 +2078,7 @@ function Diag.install(AP)
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
       pcall(Diag.apply_top_text, AP)
+      pcall(Diag.poll_bz, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
