@@ -1004,6 +1004,41 @@ end
 -- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
 -- We write our text (with <img id=".."/> icons) into WorldName and hide the plain scramble text.
 Diag.top_text = nil
+-- MASK ICON PICTURES (exported from the game, checked by eye): texture file -> mask. Confirmed by the user.
+Diag.mask_textures = {
+  ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
+  ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004",
+}
+-- READ-ONLY probe (runs once): can we reach the rows of the rich-text icon table from Lua?
+function Diag.table_probe(AP)
+  if Diag.table_probed then return end
+  Diag.table_probed = true
+  local paths = {
+    "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable.RichTextBlockControlImageTable",
+    "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable_PC.RichTextBlockControlImageTable_PC",
+  }
+  for _, path in ipairs(paths) do
+    local ok, dt = pcall(StaticFindObject, path)
+    AP.log("[tbl] " .. path:match("[^/]+$") .. " found=" .. tostring(ok and dt ~= nil and dt:IsValid()))
+    if ok and dt and dt:IsValid() then
+      pcall(function() AP.log("[tbl]   class " .. dt:GetClass():GetFullName()) end)
+      local okm, err = pcall(function()
+        local n = 0
+        dt.RowMap:ForEach(function(k, v)
+          n = n + 1
+          if n <= 3 or k:get():ToString() == "WUMPA" then
+            local brushinfo = "?"
+            pcall(function() brushinfo = tostring(v:get().Brush.ResourceObject:GetFullName()) end)
+            AP.log("[tbl]   row " .. k:get():ToString() .. " brush=" .. brushinfo)
+          end
+        end)
+        AP.log("[tbl]   rows=" .. n)
+      end)
+      AP.log("[tbl]   RowMap read ok=" .. tostring(okm) .. " " .. tostring(okm and "" or err))
+    end
+  end
+end
+
 function Diag.apply_top_text(AP)
   local text = Diag.top_text
   -- icon preview: if icon_preview.txt exists in the Crash4AP folder, its first line replaces the top text (for choosing icons)
@@ -2101,6 +2136,7 @@ function Diag.install(AP)
       pcall(Diag.text_test, AP)
       pcall(Diag.apply_top_text, AP)
       pcall(Diag.poll_bz, AP)
+      pcall(Diag.table_probe, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
