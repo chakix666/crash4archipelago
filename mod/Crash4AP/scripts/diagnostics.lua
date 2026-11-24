@@ -849,8 +849,9 @@ function Diag.outline_test(AP)
 end
 
 Diag.outline_colors = {
-  todo = { 1.0, 0.15, 0.15 }, done = { 0.2, 1.0, 0.3 }, off = { 0.65, 0.3, 1.0 },
+  todo = { 3.0, 0.1, 0.1 }, done = { 0.2, 3.0, 0.4 }, off = { 1.8, 0.4, 3.0 }, -- >1 = extra bright (the outline glows additively)
 }
+Diag.outline_scale = 1.22 -- outline drawn slightly larger so it sits outside the white gem fill
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -890,6 +891,7 @@ function Diag.apply_level_overlay(AP, key, force)
         -- Outline colour: red = check still to do, green = done, purple = not in logic / not a check in this seed.
         local col = Diag.outline_colors[state] or Diag.outline_colors.todo
         local img = w.OutlineColor
+        pcall(function() img:SetRenderScale({ X = Diag.outline_scale, Y = Diag.outline_scale }) end)
         img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
         local mid = c.mids and c.mids[i]
         if not (mid and mid:IsValid()) then
