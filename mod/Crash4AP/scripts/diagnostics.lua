@@ -412,7 +412,10 @@ function Diag.lock_message(node_key, shown_level)
   local r = shown_level and Req.by_level[shown_level]
   if r then
     if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask .. " mask" end
-    if r.character and not Diag.held_chars[r.character] then parts[#parts + 1] = r.character end
+    if r.character and not Diag.held_chars[r.character] then
+      local ic = Diag.use_text_icons and Diag.char_icons[r.character]
+      parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or r.character
+    end
   end
   local c = shown_level and Req.counts[shown_level]
   if c then
@@ -1009,46 +1012,9 @@ Diag.mask_textures = {
   ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
   ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004",
 }
--- READ-ONLY probe (runs once): can we reach the rows of the rich-text icon table from Lua?
-function Diag.table_probe(AP)
-  if Diag.table_probed2 then return end
-  Diag.table_probed2 = true
-  local ok, dt = pcall(StaticFindObject, "/UserInterfaceArtProduction/Data/RichTextBlockControlImageTable.RichTextBlockControlImageTable")
-  if not (ok and dt and dt:IsValid()) then AP.log("[tbl2] table not found"); return end
-  local function try(label, f)
-    local ok1, r = pcall(f)
-    AP.log("[tbl2] " .. label .. " ok=" .. tostring(ok1) .. " type=" .. type(r) .. " val=" .. tostring(r))
-    return ok1, r
-  end
-  local _, rm = try("dt.RowMap", function() return dt.RowMap end)
-  if type(rm) == "userdata" then
-    try("RowMap:GetArrayNum", function() return rm:GetArrayNum() end)
-    local n = 0
-    try("RowMap:ForEach", function()
-      rm:ForEach(function(k, v)
-        n = n + 1
-        if n <= 2 then
-          AP.log("[tbl2]   k type=" .. type(k) .. " v type=" .. type(v))
-          pcall(function() AP.log("[tbl2]   key=" .. tostring(k:get():ToString())) end)
-          pcall(function() AP.log("[tbl2]   val=" .. tostring(v:get())) end)
-        end
-      end)
-      return n
-    end)
-  end
-  -- Blueprint function library: row names
-  local okl, lib = pcall(StaticFindObject, "/Script/Engine.Default__DataTableFunctionLibrary")
-  AP.log("[tbl2] DataTableFunctionLibrary found=" .. tostring(okl and lib ~= nil and lib:IsValid()))
-  if okl and lib and lib:IsValid() then
-    try("GetDataTableRowNames", function()
-      local names = {}
-      lib:GetDataTableRowNames(dt, names)
-      local out = {}
-      for i = 1, math.min(#names, 8) do out[#out + 1] = names[i]:ToString() end
-      return #names .. ": " .. table.concat(out, ",")
-    end)
-  end
-end
+-- (The icon-table probe was removed: reading DataTable rows from Lua is not possible here, and calling
+--  DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game. Do not call it again.)
+Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
 
 function Diag.apply_top_text(AP)
   local text = Diag.top_text
@@ -2147,7 +2113,6 @@ function Diag.install(AP)
       pcall(Diag.text_test, AP)
       pcall(Diag.apply_top_text, AP)
       pcall(Diag.poll_bz, AP)
-      pcall(Diag.table_probe, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
