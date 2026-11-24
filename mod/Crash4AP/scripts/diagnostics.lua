@@ -396,6 +396,7 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 -- Sets the two lines written on the info panel of a locked node:
 --   top (dimension line):  "Requires: <what is missing>"
 --   name (level name line): "Locked: <name of the locked level>"
+Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" } -- clears: no icon, stays as the word
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
@@ -416,7 +417,9 @@ function Diag.lock_message(node_key, shown_level)
     for _, kind in ipairs({ "gems", "relics", "tapes", "clears" }) do
       local need = c[kind]
       if need and (have[kind] or 0) < need then
-        parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. kind
+        -- The game's rich text has these icons (RichTextBlockControlImageTable): <img id="Gem"/> etc.
+        local icon = Diag.text_icons[kind]
+        parts[#parts + 1] = (have[kind] or 0) .. "/" .. need .. " " .. (icon and ('<img id="' .. icon .. '"/>') or kind)
       end
     end
   end
@@ -909,8 +912,8 @@ function Diag.apply_level_overlay(AP, key, force)
   end
   local left = {}
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then left[#left + 1] = "Level Clear" end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = "Flashback Tape" end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = "N. Sane Relic" end
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = '<img id="VHS"/>' end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = '<img id="Nsane"/>' end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
   if text and text ~= c.text then
     pcall(function()
