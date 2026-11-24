@@ -22,7 +22,8 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 | Check | Where | Default | Status |
 |---|---|---|---|
 | Level clear | every level | always on | [built] |
-| Six gems: 40% / 60% / 80% Wumpa, All Crates, Deaths 3 or Fewer, Hidden Gem | every non-boss level | on (one toggle for all six) | [built] |
+| Three gems: All Crates, Deaths 3 or Fewer, Hidden Gem | every non-boss level | on | [built] |
+| Three Wumpa gems: 40% / 60% / 80% Wumpa | every non-boss level | on, **own toggle** | toggle [planned] (today one toggle covers all six gems) |
 | Flashback Tape | the 21 levels that have one | on | [built] |
 | Time Trial relics | the 28 normal levels | one choice: none / Sapphire / **Sapphire + Gold** / + Platinum / + Developer | [built] |
 | N. Sane relic (N. Sanely Perfect) | the 28 normal levels | off | [built] |
@@ -32,10 +33,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked.
   The game unlocks it after the first boss (N. Brio, Stage Dive). The mod asks the
   game directly (`IsAnyBZModeUnlocked`).
-* **OPEN:** should the three Wumpa gems (40/60/80%) get their own toggle, so the
-  other three gems can be on without them? (An older draft said yes; the code
-  has one toggle for all six right now.)
-* **Stretch, later:** crate checks (every N crates, or each crate), colour gems,
+* **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
   flashback levels as their own levels.
 
 ## 3. Items (what you receive)
@@ -45,7 +43,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 | **Dimension Pass** | one per dimension except N. Sanity Island (9) | opens that dimension | [built in apworld], mod side [planned] |
 | **Quantum Mask**: Lani-Loli, Akano, Kupuna-Wa, Ika-Ika | 4 | levels that need a mask need the item | [built in apworld], lock display in mod [built] |
 | **Character**: Tawna, Dingodile, Cortex | 3 | levels played as that character need the item | lock display in mod [built], apworld item [planned] |
-| **Progress tokens**: Gem, Relic, Tape (and maybe Level Clear) | many | counted by level locks ("12 gems") | [planned] |
+| **Progress tokens**: Gem, Relic, Tape | many | counted by level locks ("12 gems") | [planned] |
 | Filler: Extra Life, Wumpa Bundle | rest of pool | | [built in apworld], effect in game [planned] |
 | Traps: Wumpa Drain, Nitro | Trap Percentage option (default 10%) | | [built in apworld], effect in game [planned] |
 
@@ -58,29 +56,31 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 * **Progress tokens (Decision A).** A lock counts the tokens you have *received*,
   not what you picked up in your own game, so the generator can always guarantee
   a path. While testing, the mod counts from the save file instead (placeholder).
+* **Level Clear is a location, not a token.** Clearing a level is a check (it can
+  give you any item, including a token), but there is no "Level Clear" item and
+  locks do not count clears. The mod's test "clears" lock kind will be removed.
   Later the mod also fills the game's own gem display from received gems.
 * DeathLink is an option [built in apworld]; the death effects are left for later.
 
 ## 4. Progression
 
 * **Dimensions** open with their Dimension Pass. N. Sanity Island is open from the start.
-* **Levels are shuffled across dimensions** (Decision B): a map node can load any
-  level. [built in the mod as a test shuffle; the apworld does not model it yet]
+* **Levels are shuffled across dimensions** (Decision B): every non-boss level,
+  **including the 10 B levels**, can end up on any non-boss node. **Bosses stay on
+  their own nodes.** [built in the mod as a test shuffle of the 28 normal levels;
+  adding B levels and modelling it in the apworld are planned]
+* **Bosses are just checks.** Beating a boss sends its location checks; it does
+  not open anything. Dimension Passes alone decide which dimensions are open.
 * **Every level can have a lock** on top of its dimension pass [lock display built in the mod;
   generator rules planned]. A lock is any mix of:
   * a mask and/or a character item,
-  * counts: gems, relics (any tier, or one specific tier, e.g. "3 Gold"), tapes, level clears.
+  * counts of received tokens: gems, relics (any tier, or one specific tier, e.g. "3 Gold"), tapes.
 * Bosses and B levels can be locked the same way. [built in the mod]
 * The first reachable level has no lock.
 * The generator must keep the final boss always reachable, never need 100% of
   anything, and place progression items in reachable checks first (Decision F). [planned]
 * Inside a dimension the game opens paths node by node. Today the mod opens them
   with a test key (F6); this becomes automatic. [planned]
-* **OPEN:** does beating a boss still matter for progression (for example "the
-  boss must be beaten before the next dimension's pass counts"), or do passes
-  alone decide?
-* **OPEN:** how strict the shuffle is: any level anywhere, or keep bosses on boss nodes
-  (the mod's test shuffle only moves the 28 normal levels).
 
 ## 5. In-game behaviour (mod)
 
@@ -118,12 +118,12 @@ Dash). There is no per-level list of which levels *need* which mask, so
 `LEVEL_MASK_REQUIREMENTS` in `data.py` is still empty; fill it while playing.
 The 10 B levels are played as Tawna, Dingodile or Cortex.
 
-**OPEN:** which character plays which B level (to confirm in game).
+**Placeholder for now:** which character plays which B level, and which levels need
+which mask, are still to be filled in. Test values are used until then.
 
-## 7. Open questions (summary)
+## 7. Open questions
 
-1. Separate toggle for the three Wumpa gems?
-2. Do bosses still gate anything, or only Dimension Passes?
-3. Shuffle scope: all levels anywhere, or bosses stay on boss nodes?
-4. Which character plays which B level; which levels need which mask.
-5. Should "level clears" be a token item, or counted from the levels you have cleared?
+None right now. Decided on 2026-11-24: separate Wumpa gem toggle (default on);
+bosses are just checks; shuffle moves all non-boss levels incl. B levels, bosses
+stay put; mask/character data stays placeholder for now; Level Clear is a
+location, not a token.
