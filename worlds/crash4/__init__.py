@@ -84,9 +84,8 @@ class Crash4World(World):
         return self.random.choice(list(FILLER_ITEMS))
 
     def _relic_tiers(self):
-        o = self.options
-        return tuple(t for t, on in (("Gold", o.include_relics), ("Platinum", o.include_platinum_relics),
-                                     ("Developer", o.include_developer_relics)) if on)
+        from .data import RELIC_TIERS
+        return tuple(RELIC_TIERS[:int(self.options.relic_checks.value)])
 
     def create_regions(self) -> None:
         player = self.player
@@ -174,9 +173,7 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_nverted": bool(o.include_nverted),
             "include_tapes": bool(o.include_tapes),
-            "include_relics": bool(o.include_relics),
-            "include_platinum_relics": bool(o.include_platinum_relics),
-            "include_developer_relics": bool(o.include_developer_relics),
+            "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),
         }

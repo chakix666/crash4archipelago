@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
+from Options import Choice, DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
 
 
 class IncludeGems(DefaultOnToggle):
@@ -21,19 +21,16 @@ class IncludeTapes(DefaultOnToggle):
     display_name = "Flashback Tape Checks"
 
 
-class IncludeRelics(DefaultOnToggle):
-    """The Gold time-trial relic of every normal level (not bosses or B levels) becomes a location."""
-    display_name = "Gold Relic Checks"
-
-
-class IncludePlatinumRelics(Toggle):
-    """The Platinum time-trial relic of every normal level becomes an extra location."""
-    display_name = "Platinum Relic Checks"
-
-
-class IncludeDeveloperRelics(Toggle):
-    """The Developer time-trial relic of every normal level becomes an extra location (very hard)."""
-    display_name = "Developer Relic Checks"
+class RelicChecks(Choice):
+    """Which time-trial relic tiers become locations on every normal level (not bosses or B levels).
+    Each tier includes the ones below it."""
+    display_name = "Time Trial Relic Checks"
+    option_none = 0
+    option_sapphire = 1
+    option_sapphire_gold = 2
+    option_sapphire_gold_platinum = 3
+    option_all = 4          # Sapphire, Gold, Platinum and Developer
+    default = 2
 
 
 class ShuffleDimensions(DefaultOnToggle):
@@ -61,9 +58,7 @@ class Crash4Options(PerGameCommonOptions):
     include_gems: IncludeGems
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
-    include_relics: IncludeRelics
-    include_platinum_relics: IncludePlatinumRelics
-    include_developer_relics: IncludeDeveloperRelics
+    relic_checks: RelicChecks
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
     trap_percentage: TrapPercentage

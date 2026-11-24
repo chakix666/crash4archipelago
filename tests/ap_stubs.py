@@ -148,6 +148,10 @@ class DefaultOnToggle(Toggle):
     default = 1
 
 
+class Choice(_Opt):
+    pass
+
+
 class DeathLink(Toggle):
     pass
 
@@ -193,7 +197,7 @@ def install():
               "CollectionState", "MultiWorld"):
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
-    for n in ("Toggle", "DefaultOnToggle", "DeathLink", "Range", "PerGameCommonOptions"):
+    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions"):
         setattr(opts, n, globals()[n])
 
     worlds = types.ModuleType("worlds")

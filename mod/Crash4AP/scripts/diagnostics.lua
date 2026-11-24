@@ -664,7 +664,7 @@ Diag.check_kinds = {
   { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 }, -- time-trial relics: Sapphire, Gold, Platinum, Developer
 }
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
-Diag.relic_enabled = { false, true, false, false } -- Sapphire, Gold, Platinum, Developer
+Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer (default: Sapphire + Gold)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { nil, "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end

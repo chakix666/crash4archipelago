@@ -99,3 +99,12 @@ check("Crash Compactor - Clear" in {l.name for l in s.reachable_locations(1)}, "
 del data.LEVEL_MASK_REQUIREMENTS["A Real Grind"]
 
 print("\nall good")
+
+# --------------------------------------------------- relic option
+for val, per_level in {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}.items():
+    mw, w = build(relic_checks=val)
+    n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic"))
+    check(n == 28 * per_level, f"relic_checks={val}: {n} relic locations")
+mw, w = build()
+check(sum(1 for l in mw.get_locations(1) if l.name.endswith(" Gold Relic")) == 28, "default includes Sapphire and Gold")
+check(not any(l.name.endswith(" Platinum Relic") for l in mw.get_locations(1)), "default has no Platinum")
