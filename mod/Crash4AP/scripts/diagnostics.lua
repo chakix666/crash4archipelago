@@ -649,7 +649,11 @@ function Diag.write_lock_text(AP)
         end
       end)
     end
-    if lastRT then pcall(function() lastRT:SetText(FText(Diag.cur_lock_name or "Locked")) end) end
+    if lastRT then
+      Diag.lock_title = Diag.cur_lock_name or "Locked"
+      Diag.title_last = nil
+      pcall(Diag.apply_top_text, AP)
+    end
     AP.log("[lockui] lock text written (scramble=" .. tostring(swv) .. " name=" .. tostring(lastRT ~= nil) .. ")")
   end)
 end
@@ -1021,6 +1025,17 @@ function Diag.apply_top_text(AP)
     end)
   end
   if not live then return end
+  if Diag.lock_title then
+    pcall(function()
+      local ln = live.levelName
+      if ln and ln:IsValid() and (Diag.title_last ~= Diag.lock_title or Diag.title_widget ~= ln:GetFullName()) then
+        ln:SetTextAndRebuild(FText(Diag.lock_title))
+        Diag.title_last = Diag.lock_title
+        Diag.title_widget = ln:GetFullName()
+        AP.log("[title] " .. Diag.lock_title)
+      end
+    end)
+  end
   pcall(function()
     local sw = live.UI_SP_TextScramble_Widget
     if sw and sw:IsValid() then sw:SetVisibility(1) end
@@ -1113,6 +1128,7 @@ function Diag.apply_level_overlay(AP, key, force)
   end
   local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
   Diag.top_text = text
+  Diag.lock_title = nil -- unlocked level: the game draws the real name
   Diag.top_last = nil -- force a rewrite
   pcall(Diag.apply_top_text, AP)
   c.text = text
@@ -1127,7 +1143,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       if Diag.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.top_text = nil; Diag.top_last = nil end
+      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil end
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
@@ -1362,8 +1378,11 @@ function Diag.hook_camera(AP)
                     end)
                   end
                   if lastRT then
-                    local okt = pcall(function() lastRT:SetText(FText(Diag.cur_lock_name or "Locked")) end)
-                    AP.log("[lockui] newest of " .. count .. " rich-text blocks set ok=" .. tostring(okt))
+                    -- NOT the newest rich-text block any more: that is now the top line (WorldName). The big title is levelName.
+                    Diag.lock_title = Diag.cur_lock_name or "Locked"
+                    Diag.title_last = nil
+                    pcall(Diag.apply_top_text, AP)
+                    AP.log("[lockui] big title set via levelName (" .. count .. " rich-text blocks)")
                   else
                     AP.log("[lockui] no rich-text block found")
                   end
