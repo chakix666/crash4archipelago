@@ -1397,121 +1397,13 @@ function Diag.hook_camera(AP)
             AP.log("[lock] node " .. e.orig .. " shows " .. show .. ": bUnlocked set to " .. tostring(not locked) ..
               " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
             if locked and Diag.lock_text_test then
+              -- Slim path: no panel/widget scans. The panel hooks do the drawing; we only supply the text.
               Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new)
-              -- Pick the LIVE panel (inside the running map screen), not a WidgetArchetype template.
-              pcall(function()
-                local live
-                for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
-                  if w:IsValid() then
-                    local fn = w:GetFullName()
-                    if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then live = w end
-                  end
-                end
-                if not live then AP.log("[lockui] no live panel found"); return end
-                AP.log("[lockui] live panel: " .. live:GetFullName():sub(-120))
-                for _, prop in ipairs({ "levelName", "WorldName", "UI_SP_TextScramble_Widget", "IntroSubtitle" }) do
-                  local ok, o = pcall(function() return live[prop] end)
-                  local valid = false
-                  if ok and o ~= nil then pcall(function() valid = o:IsValid() end) end
-                  if valid then
-                    AP.log("[lockui] " .. prop .. " -> valid, class " .. o:GetClass():GetFullName() .. " | " .. o:GetFullName():sub(-90))
-                    if not Diag["_lockui_fn_" .. prop] then
-                      Diag["_lockui_fn_" .. prop] = true
-                      pcall(function() o:GetClass():ForEachFunction(function(f)
-                        AP.log("[lockui]   fn " .. f:GetFName():ToString()) end) end)
-                    end
-                  else
-                    AP.log("[lockui] " .. prop .. " -> not valid (ok=" .. tostring(ok) .. ")")
-                  end
-                end
-                -- WRITE test: live panel, one change per target, each pcall'd and logged.
-                local function setit(prop, txt)
-                  local ok, o = pcall(function() return live[prop] end)
-                  if not ok or o == nil then return end
-                  local v = false
-                  pcall(function() v = o:IsValid() end)
-                  if not v then return end
-                  local ok1, e1 = pcall(function() o:SetText(FText(txt)) end)
-                  AP.log("[lockui] " .. prop .. ":SetText(FText) ok=" .. tostring(ok1) .. " " .. tostring(type(e1)))
-                end
-                -- Scramble widget: try its own functions, each variant logged separately.
-                local okS, sw = pcall(function() return live.UI_SP_TextScramble_Widget end)
-                local swv = false
-                if okS and sw ~= nil then pcall(function() swv = sw:IsValid() end) end
-                if swv then
-                  local function tryfn(label, f)
-                    local ok1, e1 = pcall(f)
-                    AP.log("[lockui] scramble " .. label .. " ok=" .. tostring(ok1) .. " " .. tostring(ok1 and "" or type(e1)))
-                  end
-                  -- Find EVERY scramble widget inside this live panel and label each one.
-                  local panelPath = live:GetFullName()
-                  local idx = 0
-                  for _, w2 in ipairs(FindAllOf("UI_SP_TextScramble_Widget_C") or {}) do
-                    pcall(function()
-                      if w2:IsValid() then
-                        local n2 = w2:GetFullName()
-                        local tail = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
-                        if tail and n2:find(tail, 1, true) and not n2:find("WidgetArchetype", 1, true) then
-                          idx = idx + 1
-                          AP.log("[lockui] scramble #" .. idx .. " = " .. n2:sub(-110))
-                          -- the plain scramble text is hidden now; the top line is the rich WorldName (can draw icons)
-                          Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
-                          Diag.top_text = Diag.cur_lock_top or "LOCKED"
-                          Diag.top_last = nil
-                          pcall(Diag.apply_top_text, AP)
-                        end
-                      end
-                    end)
-                  end
-                  AP.log("[lockui] scramble widgets labelled: " .. idx)
-                  -- The visible level name is the NEWEST RichTextBlock in the panel (the game makes a new one per refresh).
-                  local tail2 = panelPath:match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
-                  local lastRT, count = nil, 0
-                  for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
-                    pcall(function()
-                      if w3:IsValid() then
-                        local n3 = w3:GetFullName()
-                        if tail2 and n3:find(tail2, 1, true) and not n3:find("TextScramble", 1, true)
-                           and not n3:find("WidgetArchetype", 1, true) then
-                          lastRT = w3; count = count + 1
-                        end
-                      end
-                    end)
-                  end
-                  if lastRT then
-                    -- NOT the newest rich-text block any more: that is now the top line (WorldName). The big title is levelName.
-                    Diag.lock_title = Diag.cur_lock_name or "Locked"
-                    Diag.title_last = nil
-                    pcall(Diag.apply_top_text, AP)
-                    AP.log("[lockui] big title set via levelName (" .. count .. " rich-text blocks)")
-                  else
-                    AP.log("[lockui] no rich-text block found")
-                  end
-                  -- READ-ONLY: what text does each block on the whole map screen hold? (find the "Play Level" prompt)
-                  local screen = panelPath:match("^(.-UI_SP_Map_Screen_C_%d+)")
-                  if screen and not Diag._screen_text_done then
-                    Diag._screen_text_done = true
-                    local n = 0
-                    for _, cls in ipairs({ "RichTextBlock", "TextBlock" }) do
-                      for _, w4 in ipairs(FindAllOf(cls) or {}) do
-                        pcall(function()
-                          if w4:IsValid() and n < 60 then
-                            local n4 = w4:GetFullName()
-                            if n4:find(screen, 1, true) and not n4:find("TextScramble", 1, true) then
-                              local txt = "?"
-                              pcall(function() txt = w4:GetText():ToString() end)
-                              n = n + 1
-                              AP.log("[screentext] " .. cls .. " | " .. n4:sub(-70) .. " | '" .. tostring(txt):sub(1, 40) .. "'")
-                            end
-                          end
-                        end)
-                      end
-                    end
-                  end
-                else
-                  AP.log("[lockui] scramble widget invalid")
-                end
-              end)
+              Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
+              Diag.top_text = Diag.cur_lock_top or "LOCKED"
+              Diag.lock_title = Diag.cur_lock_name or "Locked"
+              Diag.top_last = nil; Diag.title_last = nil
+              pcall(Diag.apply_top_text, AP)
             end
             if locked and Diag.lock_controls_test then
               local gf = FindFirstOf("LavaOverlandMapGameFlow")
@@ -2201,8 +2093,7 @@ function Diag.install(AP)
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
-      Diag.top_last = nil -- re-assert the top line every tick in case the game rewrote it
-      pcall(Diag.apply_top_text, AP)
+      if Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only (hooks do the real work)
       pcall(Diag.poll_bz, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
