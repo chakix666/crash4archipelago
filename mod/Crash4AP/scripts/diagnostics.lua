@@ -888,7 +888,23 @@ function Diag.text_test(AP)
   if not okc or type(cfg) ~= "table" then return end
   Diag.text_test_last = text
   for name, str in pairs(cfg) do
-    local ok2, e2 = pcall(function() c.panel[name]:SetText(FText(str)) end)
+    local ok2, e2 = pcall(function()
+      if name == "_title" then
+        -- the inner rich text box that really draws the big level name (newest RichTextBlock under the panel)
+        local tail = c.panel:GetFullName():match("(UI_SP_Map_Screen_C_%d+%.WidgetTree_0%.UI_SP_Map_Level_Info)")
+        local last
+        for _, w3 in ipairs(FindAllOf("RichTextBlock") or {}) do
+          pcall(function()
+            local n3 = w3:GetFullName()
+            if w3:IsValid() and tail and n3:find(tail, 1, true) and not n3:find("TextScramble", 1, true)
+               and not n3:find("WidgetArchetype", 1, true) then last = w3 end
+          end)
+        end
+        last:SetText(FText(str))
+      else
+        c.panel[name]:SetText(FText(str))
+      end
+    end)
     AP.log("[ttest] set " .. name .. " ok=" .. tostring(ok2) .. " err=" .. tostring(e2))
   end
 end
