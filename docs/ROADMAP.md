@@ -226,6 +226,13 @@ One risky call per round.
 shown on the level info panel with game icons, fast and in sync (TEST J). Relic tiers, N. Sane relic and
 N. Verted clear/gems exist as locations (698 total, tests pass).
 
+Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
+- [ ] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
+- [ ] apworld: character items (Tawna, Dingodile, Cortex).
+- [ ] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
+- [ ] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token).
+- [ ] apworld: model the level shuffle and level locks in the generator.
+
 Next up, in order:
 1. Drive the mod from Archipelago slot data instead of test switches (`Diag.nverted_enabled`, `nsane_enabled`,
    `relic_enabled`, the test locks in `requirements.lua` / `debug_state.lua`).
