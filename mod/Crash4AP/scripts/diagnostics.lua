@@ -848,6 +848,9 @@ function Diag.outline_test(AP)
   AP.log("[otest] applied to " .. applied .. " outlines")
 end
 
+Diag.outline_colors = {
+  todo = { 1.0, 0.15, 0.15 }, done = { 0.2, 1.0, 0.3 }, off = { 0.65, 0.3, 1.0 },
+}
 function Diag.apply_level_overlay(AP, key, force)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -881,7 +884,23 @@ function Diag.apply_level_overlay(AP, key, force)
     pcall(function()
       if w and w:IsValid() then
         local state = Diag.check_state(key, Diag.check_kinds[i + 2])
-        if state == "off" then w:SetVisibility(1) else w:SetVisibility(4); w:SetValue(state == "done") end
+        w:SetVisibility(4)
+        -- The gem fill is left to the game (real save, later synced from received multiworld gems).
+        -- Only the OUTLINE shows the location check.
+        -- Outline colour: red = check still to do, green = done, purple = not in logic / not a check in this seed.
+        local col = Diag.outline_colors[state] or Diag.outline_colors.todo
+        local img = w.OutlineColor
+        img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
+        local mid = c.mids and c.mids[i]
+        if not (mid and mid:IsValid()) then
+          mid = img:GetDynamicMaterial()
+          c.mids = c.mids or {}
+          c.mids[i] = mid
+        end
+        mid:SetScalarParameterValue(FName("UseGlobal"), 1)
+        mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
+        mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
+        mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
         setv = setv + 1
       end
     end)
@@ -1858,7 +1877,6 @@ function Diag.install(AP)
       pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
-      pcall(Diag.outline_test, AP)
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
