@@ -31,7 +31,7 @@ lines.append("")
 
 lines.append("-- location id = base + index*100 + kind")
 lines.append(f"D.location_base = {data.BASE_ID + 1000}")
-lines.append("D.kind = { clear = 0, nv_clear = 11, tape = 30, relic_base = 40 }")
+lines.append("D.kind = { clear = 0, nv_clear = 11, tape = 30, nsane = 31, relic_base = 40 }")
 lines.append("D.gem_kinds = { " + ", ".join(
     f"[{q(o)}] = {i + 1}" for i, o in enumerate(data.GEM_OBJECTIVES)) + " }")
 lines.append("D.nv_gem_offset = 11 -- N. Verted gem kind = 11 + gem kind")

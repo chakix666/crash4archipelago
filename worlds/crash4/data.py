@@ -138,7 +138,7 @@ TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1}
 def location_id(level: Level, kind: int) -> int:
     """kind 0 = clear, 1..6 = normal gems, 11 = N. Verted clear,
     12..17 = N. Verted gems, 30 = flashback tape,
-    40..43 = time-trial relics (Sapphire, Gold, Platinum, Developer).
+    31 = N. Sane relic, 40..43 = time-trial relics (Sapphire, Gold, Platinum, Developer).
     One block of 100 ids per level, so adding kinds later never shifts ids."""
     return BASE_ID + 1000 + level.index * 100 + kind
 

@@ -21,6 +21,11 @@ class IncludeTapes(DefaultOnToggle):
     display_name = "Flashback Tape Checks"
 
 
+class IncludeNSaneRelics(Toggle):
+    """The N. Sane relic (N. Sanely Perfect run) of every normal level becomes a location."""
+    display_name = "N. Sane Relic Checks"
+
+
 class RelicChecks(Choice):
     """Which time-trial relic tiers become locations on every normal level (not bosses or B levels).
     Each tier includes the ones below it."""
@@ -59,6 +64,7 @@ class Crash4Options(PerGameCommonOptions):
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
     relic_checks: RelicChecks
+    include_nsane: IncludeNSaneRelics
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
     trap_percentage: TrapPercentage

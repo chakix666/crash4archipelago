@@ -99,7 +99,7 @@ class Crash4World(World):
             region = Region(lv.name, player, self.multiworld)
             names = locations_for_level(lv, bool(opts.include_gems),
                                         bool(opts.include_nverted), bool(opts.include_tapes),
-                                        self._relic_tiers())
+                                        self._relic_tiers(), bool(opts.include_nsane))
             for loc_name in names:
                 loc = Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region)
                 region.locations.append(loc)
@@ -142,7 +142,7 @@ class Crash4World(World):
             for loc_name in locations_for_level(lv, bool(opts.include_gems),
                                                 bool(opts.include_nverted),
                                                 bool(opts.include_tapes),
-                                                self._relic_tiers()):
+                                                self._relic_tiers(), bool(opts.include_nsane)):
                 loc = self.multiworld.get_location(loc_name, player)
                 set_rule(loc, mask_rule)
                 if "(N. Verted)" in loc_name:
@@ -173,6 +173,7 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_nverted": bool(o.include_nverted),
             "include_tapes": bool(o.include_tapes),
+            "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),

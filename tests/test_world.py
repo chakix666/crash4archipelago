@@ -36,7 +36,7 @@ check(len(loc_ids) == len(set(loc_ids)), "location ids unique")
 item_ids = list(item_mod.ITEM_NAME_TO_ID.values())
 check(len(item_ids) == len(set(item_ids)), "item ids unique")
 check(not set(loc_ids) & set(item_ids), "item and location ids don't overlap")
-check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 4, "total location count 670 (all tiers exist)")
+check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 5, "total location count 698 (all tiers + N. Sane exist)")
 
 
 # -------------------------------------------------------------- generation
@@ -105,6 +105,10 @@ for val, per_level in {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}.items():
     mw, w = build(relic_checks=val)
     n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic"))
     check(n == 28 * per_level, f"relic_checks={val}: {n} relic locations")
+for val, n_exp in {0: 0, 1: 28}.items():
+    mw, w = build(include_nsane=val)
+    n = sum(1 for l in mw.get_locations(1) if l.name.endswith("N. Sane Relic"))
+    check(n == n_exp, f"include_nsane={val}: {n} N. Sane relic locations")
 mw, w = build()
 check(sum(1 for l in mw.get_locations(1) if l.name.endswith(" Gold Relic")) == 28, "default includes Sapphire and Gold")
 check(not any(l.name.endswith(" Platinum Relic") for l in mw.get_locations(1)), "default has no Platinum")

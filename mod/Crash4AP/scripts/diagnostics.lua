@@ -660,12 +660,15 @@ Diag.check_kinds = {
   { "clear", 0 }, { "nvclear", 11 },
   { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
   { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
-  { "tape", 30 }, { "nsane", -1 }, -- nsane: no location in the seed data yet, state comes from the debug panel only
+  { "tape", 30 }, { "nsane", 31 },
   { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 }, -- time-trial relics: Sapphire, Gold, Platinum, Developer
 }
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
-Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer (default: Sapphire + Gold)
-Diag.nverted_enabled = true -- N. Verted clear is a check in this seed (later: from slot data)
+Diag.relic_enabled = { true, true, true, true } -- Sapphire, Gold, Platinum, Developer (TEST: all on; default is Sapphire + Gold)
+-- WHICH CHECKS EXIST in this seed. The real defaults (apworld) are: N. Verted OFF, N. Sane relic OFF, relics Sapphire+Gold.
+-- ALL ON FOR TESTING. Later these come from the slot data.
+Diag.nverted_enabled = true -- N. Verted clear + N. Verted gems
+Diag.nsane_enabled = true   -- N. Sane relic
 Diag.clear_icon = "Crash"     -- icon id for "Level Clear" (nil = the words)
 Diag.nv_clear_icon = "BERRY" -- icon id for "N. Verted Clear" (nil = the words)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { "TFB", "Developer" } }
@@ -690,6 +693,8 @@ function Diag.check_state(key, ck)
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
+  if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
+  if ck[1]:match("^n%d$") and not Diag.nverted_enabled and not (p and p[ck[1]]) then return "off" end
   local rt = ck[1]:match("^r(%d)$")
   if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
   if idx and ck[2] >= 0 and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end

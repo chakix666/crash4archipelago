@@ -33,6 +33,7 @@ def _build_all() -> Dict[str, LocData]:
         if tape_for_level(lv.name) is not None:
             table[f"{lv.name} - Flashback Tape"] = LocData(location_id(lv, 30), lv.name, "tape")
         if has_relic(lv):
+            table[f"{lv.name} - N. Sane Relic"] = LocData(location_id(lv, 31), lv.name, "nsane")
             for i, tier in enumerate(RELIC_TIERS):
                 table[f"{lv.name} - {tier} Relic"] = LocData(
                     location_id(lv, RELIC_KIND_BASE + i), lv.name, "relic")
@@ -44,7 +45,7 @@ LOCATION_NAME_TO_ID: Dict[str, int] = {n: d.code for n, d in ALL_LOCATIONS.items
 
 
 def locations_for_level(level: Level, include_gems: bool, include_nverted: bool,
-                        include_tapes: bool, relic_tiers: tuple = ()) -> List[str]:
+                        include_tapes: bool, relic_tiers: tuple = (), include_nsane: bool = False) -> List[str]:
     """Names of the locations that live in this level for the given options."""
     names = [f"{level.name} - Clear"]
     if level.is_boss:
@@ -57,6 +58,8 @@ def locations_for_level(level: Level, include_gems: bool, include_nverted: bool,
             names += [f"{level.name} (N. Verted) - {o}" for o in GEM_OBJECTIVES]
     if include_tapes and tape_for_level(level.name) is not None:
         names.append(f"{level.name} - Flashback Tape")
+    if include_nsane and has_relic(level):
+        names.append(f"{level.name} - N. Sane Relic")
     if has_relic(level):
         names += [f"{level.name} - {t} Relic" for t in RELIC_TIERS if t in relic_tiers]
     return names

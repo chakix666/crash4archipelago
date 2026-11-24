@@ -50,7 +50,7 @@ D.levels = {
 
 -- location id = base + index*100 + kind
 D.location_base = 4941000
-D.kind = { clear = 0, nv_clear = 11, tape = 30, relic_base = 40 }
+D.kind = { clear = 0, nv_clear = 11, tape = 30, nsane = 31, relic_base = 40 }
 D.gem_kinds = { ["40% Fruit"] = 1, ["60% Fruit"] = 2, ["80% Fruit"] = 3, ["All Crates"] = 4, ["Deaths 3 or Fewer"] = 5, ["Hidden Gem"] = 6 }
 D.nv_gem_offset = 11 -- N. Verted gem kind = 11 + gem kind
 D.tape_levels = { [1] = "Crash Compactor", [2] = "Hit the Road", [3] = "Booty Calls", [4] = "Jetboard Jetty", [5] = "Give It a Spin", [6] = "Draggin' On", [7] = "Off-Balance", [8] = "Off Beat", [9] = "Run It Bayou", [10] = "Snow Way Out", [11] = "Stay Frosty", [12] = "Bears Repeating", [13] = "Blast to the Past", [14] = "Dino Dash", [15] = "Out for Launch", [16] = "Stowing Away", [17] = "Crash Landed", [18] = "Food Run", [19] = "Nitro Processing", [20] = "Toxic Tunnels", [21] = "Cortex Castle" }
