@@ -81,9 +81,13 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 ## 4. Progression
 
 * **Dimensions** open with their Dimension Pass. N. Sanity Island is open from the start.
-* **Levels are shuffled across dimensions** (Decision B): every non-boss level,
-  **including the 10 B levels**, can end up on any non-boss node. **Bosses stay on
-  their own nodes.** [built in the mod as a test shuffle of the 28 normal levels;
+* **Levels are shuffled across dimensions** (Decision B), **always on (no option), decided by the seed**
+  (the generator picks the node -> level list, the client passes it in slot data, the mod applies it).
+  Every non-boss level, **including the 10 B levels**, can end up on any non-boss node, fully mixed (normal
+  and B nodes alike), also the two starting nodes on N. Sanity Island. **Bosses and the 10 flashback-tape
+  nodes stay where they are.** N. Verted needs nothing extra (same node, N. Verted version of its level).
+  A B level on a starting node is allowed but weighted to be rare, and the generator must then give its
+  character early, so nobody is soft-locked. [built in the mod as a test shuffle of the 28 normal levels;
   adding B levels and modelling it in the apworld are planned]
 * **Bosses are just checks.** Beating a boss sends its location checks; it does
   not open anything. Dimension Passes alone decide which dimensions are open.
