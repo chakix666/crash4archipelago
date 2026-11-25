@@ -2067,7 +2067,7 @@ end
 --      are done by our own blank-row trick, not by the game's path locks);
 --   2. load every island, so moving between dimensions never shows unloaded scenery;
 --   3. then load the island of the node you stand on last, so the camera is right.
-function Diag.open_everything(AP)
+function Diag.open_everything(AP, force_draw)
   local np, nv, nn = 0, 0, 0
   -- Nodes first (flag only: calling the node's Unlock() could play unlock cutscenes). Remember which ones we opened.
   local opened = {}
@@ -2087,7 +2087,7 @@ function Diag.open_everything(AP)
       local touches = false
       pcall(function() touches = opened[p.StartMapLocation:GetFullName()] or opened[p.EndMapLocation:GetFullName()] end)
       if not p.bUnlocked then p.bUnlocked = true; np = np + 1; touches = true end
-      if touches and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+      if (touches or force_draw) and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
     end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
@@ -2714,6 +2714,16 @@ function Diag.install(AP)
     end) end)
     -- once the player has been placed on the map: open everything and load every island
     ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
+    -- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
+    -- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
+    for _, ms in ipairs({ 4000, 8000 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+        if not Diag.on_map() then return end
+        pcall(Diag.open_everything, AP, true)
+        if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+        AP.log("[mapready] repeat pass at " .. ms .. " ms done")
+      end) end)
+    end
   end)
   Diag.map_notify_ok = okn
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
@@ -2767,7 +2777,19 @@ function Diag.install(AP)
     end)
   end)
   pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP); pcall(Diag.node_list, AP) end) end)
+  -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
+  -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
+  -- 2nd press: both completed again, skip back on.
+  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
+    local sm = FindFirstOf("LavaSaveManager")
+    if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
+    Diag.intro_test = not Diag.intro_test
+    local done = not Diag.intro_test
+    pcall(function() sm:SetLevelComplete("1-1", done) end)
+    pcall(function() sm:SetLevelComplete("1-2", done) end)
+    Diag.auto_skip_intro = done
+    AP.log("[keys] F2: intro levels completed=" .. tostring(done) .. ", automatic skip " .. (done and "ON" or "OFF"))
+  end) end)
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
   -- Each press tries the next way of naming the map.
   pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
