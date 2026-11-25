@@ -767,6 +767,31 @@ function Diag.poll_bz(AP)
     Diag.bz_real = v
   end
 end
+-- TURN N. VERTED OFF when the seed does not use it. The game's settings object (ULavaGameSettings) names the
+-- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 2-BOSS). Pointing it at a level that does
+-- not exist should make the game treat N. Verted as never unlocked. Restored when the seed uses N. Verted.
+Diag.nverted_block_row = "AP_NVerted_Off"
+function Diag.apply_nverted_block(AP)
+  local want_block = Diag.seed_mode() and not Diag.nverted_enabled
+  local ok, err = pcall(function()
+    local gs = StaticFindObject("/Script/Lava.Default__LavaGameSettings")
+    if not (gs and gs:IsValid()) then error("no LavaGameSettings") end
+    local cur = gs.BZUnlockLevel.RowName:ToString()
+    if Diag.nverted_orig_row == nil and cur ~= Diag.nverted_block_row then Diag.nverted_orig_row = cur end
+    local target = want_block and Diag.nverted_block_row or Diag.nverted_orig_row
+    if target and cur ~= target then
+      gs.BZUnlockLevel.RowName = FName(target)
+      local now = gs.BZUnlockLevel.RowName:ToString()
+      AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. (want_block and " (N. Verted OFF for this seed)" or " (restored)"))
+      Diag.bz_real = nil -- ask the game again
+      pcall(Diag.poll_bz, AP)
+    end
+  end)
+  if not ok and not Diag.nverted_block_err then
+    Diag.nverted_block_err = true
+    AP.log("[nverted] could not change the unlock level: " .. tostring(err))
+  end
+end
 function Diag.nverted_unlocked()
   if Diag.nverted_force ~= nil then return Diag.nverted_force end
   if Diag.bz_real ~= nil then return Diag.bz_real end
@@ -1325,7 +1350,12 @@ function Diag.hook_panel(AP)
   for _, fnname in ipairs({ "SetRichTextNames", "PlayIntro", "PlayIntroSubtitle" }) do
     res[#res + 1] = fnname .. "=" .. tostring(pcall(RegisterHook, base .. fnname, function(self) end, reassert))
   end
-  if ok1 and ok2 then Diag.panel_hooked = true end
+  if ok1 and ok2 then
+    Diag.panel_hooked = true
+    -- The panel of the first node may already be on screen (no "arrived" event when the map loads): fill it now.
+    local live = Diag.live_panel()
+    if live then pcall(Diag.on_panel_update, AP, live) end
+  end
   AP.log("[panel] hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2) .. " " .. table.concat(res, " "))
 end
 
@@ -1343,15 +1373,18 @@ function Diag.hook_camera(AP)
         pcall(function() if h.node:IsValid() then h.node.TargetLevel.RowName = FName(h.orig) end end)
         AP.log("[shuffle] left " .. h.orig .. ": node back to its real level")
       end
-      -- Bosses and B-levels are not in the shuffle list: lock them (test list) with the same blank-name trick.
-      if fn == "ArrivedAtLocation" and Diag.lock_special then
+      -- Nodes NOT in the shuffle list (bosses, B levels, and every node while the shuffle is off):
+      -- lock them with the same blank-name trick. (Before, only bosses/B levels were handled here, so with the
+      -- shuffle off nothing was ever locked.)
+      if fn == "ArrivedAtLocation" then
         pcall(function()
           local node = loc:get()
           if not (node and node:IsValid()) then return end
           if entry_for(node) then return end
           local lvl = tostring(node_name(node))
-          local special = lvl:find("BOSS", 1, true) or lvl:match("%dB$")
-          if special and (Diag.lock_special == true or Diag.lock_special[lvl] or Diag.is_node_locked(lvl, lvl)) then
+          if not lvl:match("^%d+%-") then return end -- flashback tape nodes and others: never locked
+          local listed = Diag.lock_special == true or (type(Diag.lock_special) == "table" and Diag.lock_special[lvl])
+          if listed or Diag.is_node_locked(lvl, lvl) then
             node.TargetLevel.RowName = FName("Locked")
             AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
             ExecuteWithDelay(600, function() ExecuteInGameThread(function()
@@ -1360,11 +1393,8 @@ function Diag.hook_camera(AP)
               if alive then pcall(function() node.TargetLevel.RowName = FName(lvl) end) end
             end) end)
             Diag.cur_lock_msg = Diag.lock_message(lvl, lvl)
-            ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-              local alive = false
-              pcall(function() alive = node:IsValid() end)
-              if alive then Diag.write_lock_text(AP) end
-            end) end)
+            Diag.lock_pending = true -- the panel hook (DataUpdate) writes the text as soon as the panel is filled
+            pcall(Diag.write_lock_text, AP)
           end
         end)
       end
@@ -2198,6 +2228,7 @@ function Diag.install(AP)
     AP.on_slot[#AP.on_slot + 1] = function(slot)
       Diag.apply_slot(slot)
       ExecuteInGameThread(function()
+        pcall(Diag.apply_nverted_block, AP)
         if Diag.overlay_key then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true) end
       end)
     end
@@ -2238,6 +2269,15 @@ function Diag.install(AP)
       pcall(Diag.load_debug_state, AP)
       pcall(Diag.text_test, AP)
       if Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only (hooks do the real work)
+      -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
+      -- Cheap: apply_level_overlay returns at once when nothing changed.
+      -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
+      if Diag.overlay_key and not Diag.lock_pending then
+        local pc, alive = Diag.panel_cache, false
+        if pc then pcall(function() alive = pc:IsValid() end) end
+        if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
+      end
+      pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
       pcall(Diag.poll_bz, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
