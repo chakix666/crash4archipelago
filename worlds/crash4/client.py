@@ -7,6 +7,7 @@ folder, the "bridge":
     <bridge_root>/active.txt                 name of the current seed folder
     <bridge_root>/<seed>/inbox.txt           client -> game (rewritten atomically)
     <bridge_root>/<seed>/outbox.txt          game -> client (game only appends)
+    <bridge_root>/<seed>/slot_data.lua       the seed's settings, as a Lua table (rewritten on connect)
 
 inbox.txt lines:
     SEED <seed_name> <slot>
@@ -27,6 +28,8 @@ import Utils
 from CommonClient import (ClientCommandProcessor, CommonContext, get_base_parser, gui_enabled,
                           logger, server_loop)
 from NetUtils import ClientStatus
+
+from .bridge_format import slot_data_file
 
 
 def default_bridge_root() -> str:
@@ -111,6 +114,9 @@ class Crash4Context(CommonContext):
         open(outbox, "a").close()
         self.outbox_lines_done = 0  # re-read everything; the server de-duplicates
         self.goal_sent = False
+        # Settings first, then active.txt: when the game sees the new seed, its settings are already there.
+        _atomic_write(os.path.join(self.bridge_dir, "slot_data.lua"),
+                      slot_data_file(self.slot_data, seed, self.slot))
         _atomic_write(os.path.join(self.bridge_root, "active.txt"), name)
         logger.info(f"Bridge ready at {self.bridge_dir}. Start Crash 4 with the Crash4AP mod.")
 
