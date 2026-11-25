@@ -299,7 +299,11 @@ function Diag.shuffle_apply(AP, startup)
               Diag.cam_bypass = true
               local okn, errn = pcall(function() inf:ArrivedAtLocation(best) end)
               Diag.cam_bypass = false
-              AP.log("[cam] nudge ArrivedAtLocation ok=" .. tostring(okn) .. " " .. tostring(errn))
+              AP.log("[camfix] nudge ArrivedAtLocation on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okn) .. " " .. tostring(errn))
+              -- Also ask that node to load ("un-cull") its own island: after coming back from a shuffled level
+              -- the island of the node you stand on sometimes stayed unloaded.
+              local okp, errp = pcall(function() best:PreArrive(false) end)
+              AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
               -- until the player leaves it. Wait for the camera to settle first.
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
@@ -717,13 +721,16 @@ function Diag.restore_blanked(AP)
   pcall(function() alive = b.node:IsValid() end)
   if alive then pcall(function() b.node.TargetLevel.RowName = FName(b.row) end) end
 end
--- Are we on the world map? Uses the cached map object; searches for it at most every 10 s.
+-- Are we on the world map? The game TELLS us when the map object is created (NotifyOnNewObject, set up in
+-- install), so normally no search is needed at all. Searching for it cost ~50 ms inside a level (the
+-- lag spike every 10 s). The search below is only a fallback if that notification could not be set up.
 function Diag.on_map()
   local gf = Diag.gameflow
   local ok = false
   if gf then pcall(function() ok = gf:IsValid() end) end
   if ok then return true end
   Diag.gameflow = nil
+  if Diag.map_notify_ok then return false end
   Diag.on_map_tick = (Diag.on_map_tick or 0) + 1
   if Diag.on_map_tick % 5 ~= 1 then return false end
   gf = FindFirstOf("LavaOverlandMapGameFlow")
@@ -2386,8 +2393,19 @@ function Diag.reset_arrival_cutscenes(AP)
       end
     end)
   end
-  if #names == 0 then AP.log("[keys] F5: no first-arrival cutscenes found (are you on the world map?)"); return end
+  -- Dimension entry / unlock cutscenes are stored per level instead ("has seen unlock cinematic").
+  local unl = {}
+  for _, key in pairs(D.game_keys) do
+    pcall(function()
+      if sm:GetHasSeenUnlockCinematic(FName(key)) then
+        sm:SetHasSeenUnlockCinematic(FName(key), false)
+        unl[#unl + 1] = key
+      end
+    end)
+  end
+  table.sort(unl)
   AP.log("[keys] F5: first-arrival cutscenes reset (" .. #names .. "): " .. table.concat(names, ", "))
+  AP.log("[keys] F5: unlock cutscenes reset (" .. #unl .. "): " .. table.concat(unl, ", "))
 end
 
 function Diag.install(AP)
@@ -2403,6 +2421,17 @@ function Diag.install(AP)
     end
   end
   if AP.slot then pcall(Diag.apply_slot, AP.slot) end
+  -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
+  local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
+    Diag.gameflow = obj
+    ExecuteWithDelay(500, function() ExecuteInGameThread(function()
+      pcall(Diag.hook_camera, AP)
+      if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
+      if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
+    end) end)
+  end)
+  Diag.map_notify_ok = okn
+  AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
   local oks, sync = pcall(require, "sync")
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
@@ -2439,11 +2468,15 @@ function Diag.install(AP)
   local ok2, err2 = pcall(LoopAsync, 2000, function()
     ExecuteInGameThread(function()
       local t0 = Diag.now_ms()
-      if not level_end_hooked then pcall(hook_level_end, AP) end
-      if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
-      pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
-      if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       Diag.tick = (Diag.tick or 0) + 1
+      -- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
+      -- map, or every 10 s as a fallback. The map notification also triggers them at once.
+      if Diag.on_map() or Diag.tick % 5 == 0 then
+        if not level_end_hooked then pcall(hook_level_end, AP) end
+        if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
+        pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
+        if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
+      end
       pcall(Diag.load_debug_state, AP)
       -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
