@@ -1745,6 +1745,9 @@ function Diag.hook_camera(AP)
       end
       if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Diag.restore_blanked, AP) end
       body(self, loc)
+      if fn == "ArrivedAtLocation" and Diag.uncull_all and not Diag.cam_bypass then
+        ExecuteWithDelay(400, function() ExecuteInGameThread(function() pcall(Diag.reload_islands_spread, AP) end) end)
+      end
       if Diag.timing_on then
         AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
         if fn == "ArrivedAtLocation" then Diag.watch_title(AP) end
@@ -2052,20 +2055,26 @@ end
 --   3. then load the island of the node you stand on last, so the camera is right.
 function Diag.open_everything(AP)
   local np, nv, nn = 0, 0, 0
-  for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+  -- Nodes first (flag only: calling the node's Unlock() could play unlock cutscenes). Remember which ones we opened.
+  local opened = {}
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
     pcall(function()
-      if p:IsValid() and not p.bUnlocked then
-        p.bUnlocked = true
-        np = np + 1
-        -- the game's own "path unlocked" visual event, so the path is DRAWN (setting the flag alone left
-        -- some paths invisible)
-        if pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+      if nd:IsValid() and not nd.bUnlocked then
+        nd.bUnlocked = true; nn = nn + 1
+        opened[nd:GetFullName()] = true
       end
     end)
   end
-  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
-    -- flag only: calling the node's Unlock() could play unlock cutscenes
-    pcall(function() if nd:IsValid() and not nd.bUnlocked then nd.bUnlocked = true; nn = nn + 1 end end)
+  -- Paths: the game draws a path when the map loads if its nodes are open, so paths next to nodes we just opened
+  -- stayed invisible until the next map load. Fire the game's own "path unlocked" visual event for those.
+  for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+    pcall(function()
+      if not p:IsValid() then return end
+      local touches = false
+      pcall(function() touches = opened[p.StartMapLocation:GetFullName()] or opened[p.EndMapLocation:GetFullName()] end)
+      if not p.bUnlocked then p.bUnlocked = true; np = np + 1; touches = true end
+      if touches and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+    end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
 end
@@ -2077,7 +2086,30 @@ function Diag.load_all_islands(AP, standing)
   if standing then pcall(function() standing:PreArrive(false) end) end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
+-- Re-load every island, ONE node per frame (no hitch), then the node you stand on last. Used after every
+-- arrival: the game's own arrival code unloads the islands it thinks you do not need, so other
+-- dimensions disappeared when moving between them.
+function Diag.reload_islands_spread(AP)
+  local nodes = Diag.map_nodes
+  local ok = false
+  if nodes and nodes[1] then pcall(function() ok = nodes[1]:IsValid() end) end
+  if not ok then nodes = FindAllOf("LavaOverlandMapLocation") or {}; Diag.map_nodes = nodes end
+  Diag.island_gen = (Diag.island_gen or 0) + 1
+  local g = Diag.island_gen
+  for i, nd in ipairs(nodes) do
+    ExecuteWithDelay(i * 7, function() ExecuteInGameThread(function()
+      if Diag.island_gen ~= g then return end -- a newer reload started (player moved again)
+      pcall(function() if nd:IsValid() then nd:PreArrive(false) end end)
+      if i == #nodes then
+        local cur = Diag.current_node()
+        if cur then pcall(function() cur:PreArrive(false) end) end
+      end
+    end) end)
+  end
+end
 function Diag.map_ready(AP)
+  -- PROBE (new-save skip): the map's full object name tells us the map's level name.
+  pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_everything, AP) end
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
@@ -2503,6 +2535,23 @@ function Diag.install(AP)
     ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
   end)
   Diag.map_notify_ok = okn
+  -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
+  -- save state of the first levels at that moment. Read-only.
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
+    ExecuteWithDelay(300, function() ExecuteInGameThread(function()
+      local name = "?"
+      pcall(function() name = obj:GetFullName() end)
+      local st = {}
+      pcall(function()
+        local sm = FindFirstOf("LavaSaveManager")
+        for _, k in ipairs({ "1-1", "1-2", "2-1" }) do
+          local r = sm:GetLevelCompletionData(k)
+          st[#st + 1] = k .. " unlocked=" .. tostring(r.bUnlocked) .. " completed=" .. tostring(r.bCompleted)
+        end
+      end)
+      AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+    end) end)
+  end)
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
   local oks, sync = pcall(require, "sync")
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
