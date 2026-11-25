@@ -98,6 +98,11 @@ end
 
 local function send_location(id)
   if not AP.dir or AP.sent[id] or AP.suppress_checks or AP.sync_pending() then return end
+  local srv = AP.server
+  if srv and (next(srv.missing) or next(srv.checked)) then
+    if srv.checked[id] then AP.sent[id] = true; return end -- the server already has it: nothing to send
+    if not srv.missing[id] then return end -- not a location of this seed (e.g. Wumpa gems switched off)
+  end
   AP.sent[id] = true
   append_line(AP.dir .. "outbox.txt", "LOC " .. id)
   save_state()
