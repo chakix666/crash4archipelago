@@ -2757,10 +2757,13 @@ function Diag.install(AP)
   -- (LD_LevelEnd_C) whose LevelEnded flag turns true when you finish. The game tells us when it is created;
   -- the 2 s watcher then only reads one flag. Used for the two intro levels, whose "completed" save flag the
   -- mod sets itself (see AP.intro_levels).
-  pcall(NotifyOnNewObject, "/GP_LevelMechanics/Blueprints/LD_LevelEnd.LD_LevelEnd_C", function(obj)
+  -- (registered on the game's own C++ class: the Blueprint class is not loaded yet when the mod starts, and a
+  --  notification on it never fired)
+  local okle = pcall(NotifyOnNewObject, "/Script/Lava.LavaLevelEnd", function(obj)
     Diag.level_end_actor = obj
     Diag.level_end_reported = false
   end)
+  AP.log("[diag] level-end notification: " .. tostring(okle))
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
   -- save state of the first levels at that moment. Read-only.
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
@@ -2856,7 +2859,9 @@ function Diag.install(AP)
       Diag.tick = (Diag.tick or 0) + 1
       -- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
       -- map, or every 10 s as a fallback. The map notification also triggers them at once.
-      if Diag.on_map() or Diag.tick % 5 == 0 then
+      -- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
+      --  the map notification sets the hooks up as soon as the map exists)
+      if Diag.on_map() or (not Diag.map_notify_ok and Diag.tick % 5 == 0) then
         if not level_end_hooked then pcall(hook_level_end, AP) end
         if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
         pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
