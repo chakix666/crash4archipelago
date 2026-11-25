@@ -2080,11 +2080,42 @@ function Diag.open_everything(AP)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
 end
+-- PROBE (dimensions 3 and 4 do not load): once, list for every node which islands ("worlds") it asks the
+-- game to load, and its neighbouring world. Read-only.
+function Diag.island_probe(AP, nodes)
+  if Diag.island_probed then return end
+  Diag.island_probed = true
+  local rows = {}
+  for i, nd in ipairs(nodes) do
+    pcall(function()
+      if not nd:IsValid() then return end
+      local keys = {}
+      local okf, errf = pcall(function()
+        nd.WorldsToUncull:ForEach(function(k, v)
+          local ks = "?"
+          pcall(function() ks = k:get():ToString() end)
+          if ks == "?" then pcall(function() ks = tostring(k:ToString()) end) end
+          keys[#keys + 1] = ks
+        end)
+      end)
+      local adj = "?"
+      pcall(function() adj = nd.AdjacentWorld.RowName:ToString() end)
+      rows[#rows + 1] = string.format("#%02d %-8s worlds=[%s]%s adjacent=%s unlocked=%s", i, node_name(nd),
+        table.concat(keys, ","), okf and "" or (" (map not readable: " .. tostring(errf) .. ")"), adj, tostring(nd.bUnlocked))
+    end)
+  end
+  table.sort(rows)
+  for _, r in ipairs(rows) do AP.log("[islands] " .. r) end
+end
 function Diag.load_all_islands(AP, standing)
   local t0, n = Diag.now_ms(), 0
-  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
-    pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1 end end)
+  local nodes = FindAllOf("LavaOverlandMapLocation") or {}
+  pcall(Diag.island_probe, AP, nodes)
+  local order = {}
+  for _, nd in ipairs(nodes) do
+    pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
   end
+  AP.log("[islands] load order: " .. table.concat(order, " "))
   if standing then pcall(function() standing:PreArrive(false) end) end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
