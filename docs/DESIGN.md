@@ -44,7 +44,9 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 | **Dimension Pass** | one per dimension except N. Sanity Island (9) | opens that dimension | [built in apworld], mod side [planned] |
 | **Quantum Mask**: Lani-Loli, Akano, Kupuna-Wa, Ika-Ika | 4 | levels that need a mask need the item | [built in apworld], lock display in mod [built] |
 | **Character**: Tawna, Dingodile, Cortex | 3 | levels played as that character need the item | lock display in mod [built], apworld item [planned] |
-| **Progress tokens**: Gem, Relic, Tape | many | counted by level locks ("12 gems") | [planned] |
+| **Gem items**, one per gem location, tied to its level and gem type (e.g. "Rude Awakening – Deaths 3 or Fewer Gem") | 3, 6 or 12 per level, matching the gem options | fills that gem in the game; counted by gem locks | [planned] |
+| **Relic items**, one per relic location, per level and tier (e.g. "Rude Awakening – Gold Relic"); N. Sane relics the same | matching the relic options | fills that relic in the game; counted by relic locks | [planned] |
+| **Flashback Tape items**, one per tape (e.g. "Flashback Tape 7") | 21 | unlocks that flashback level in the game; counted by tape locks | [planned] |
 | **Skins** (cosmetic) | one per unlockable skin | received skins become wearable | **stretch**, option default off |
 | Filler: Extra Life, Wumpa Bundle | rest of pool | | [built in apworld], effect in game [planned] |
 | Traps: Wumpa Drain, Nitro | Trap Percentage option (default 10%) | | [built in apworld], effect in game [planned] |
@@ -55,6 +57,10 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   open in story order and no passes are added.
 * **Masks and characters are Archipelago-only items.** The game does not store
   them, so the mod keeps track of what you have received.
+* **Gems, relics and tapes are items (decided 2026-11-25).** The game only shows a gem, relic or tape as
+  collected when its ITEM has been received, from any player. Collecting one yourself sends the check; the mod
+  then removes it from the save again unless its item was received (kept as brief as possible so it does not
+  confuse). Tapes unlock their flashback level natively. Stretch: a check for beating a flashback level.
 * **Progress tokens (Decision A).** A lock counts the tokens you have *received*,
   not what you picked up in your own game, so the generator can always guarantee
   a path. While testing, the mod counts from the save file instead (placeholder).
@@ -81,6 +87,8 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   adding B levels and modelling it in the apworld are planned]
 * **Bosses are just checks.** Beating a boss sends its location checks; it does
   not open anything. Dimension Passes alone decide which dimensions are open.
+* **Locks are randomised per seed**, with YAML options for how strict they are (algorithm to design so it is
+  never too bothersome).
 * **Every level can have a lock** on top of its dimension pass [lock display built in the mod;
   generator rules planned]. A lock is any mix of:
   * a mask and/or a character item,
