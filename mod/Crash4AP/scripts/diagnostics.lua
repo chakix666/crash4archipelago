@@ -2446,6 +2446,7 @@ local function hook_map_events(AP)
       end
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
+      if key ~= "Locked" then Diag.entered_level = key end -- remembered for the level-end check
       local orig, shown = Diag.node_keys(cur)
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
@@ -2655,6 +2656,9 @@ function Diag.poll_level_end(AP)
   if not ended then return end
   Diag.level_end_reported = true
   pcall(function() key = a.CurrentLevel:ToString() end)
+  -- CurrentLevel came back EMPTY in the test, so fall back to the level the player entered from the map
+  -- (remembered when Enter was pressed on a node: that is the level actually loaded, also with the shuffle on).
+  if (not key or key == "") and Diag.entered_level then key = Diag.entered_level end
   local name = key and Diag.key_to_name[key]
   local bz = false
   pcall(function()
