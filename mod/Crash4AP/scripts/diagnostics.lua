@@ -361,6 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
 Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
@@ -1480,7 +1481,9 @@ end
 
 function Diag.hook_panel(AP)
   if Diag.panel_hooked then return end
-  if Diag.timing_on then pcall(Diag.hook_panel_timing, AP) end
+  -- (panel timing hooks OFF: registering a second hook on DataUpdate / PlayIntro / SetRichTextNames stopped OUR
+  --  hooks on those functions from running, which is why the 5-1 title was not fixed after its cutscene)
+  if Diag.panel_timing then pcall(Diag.hook_panel_timing, AP) end
   local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
   local ok1 = pcall(RegisterHook, base .. "DataUpdate", function(self) end, function(self)
     local t = Diag.now_ms()
@@ -2218,7 +2221,35 @@ function Diag.load_worlds_via_camera(AP)
   AP.log(string.format("[islands] camera trick: loaded %d worlds via the camera controller in %.0f ms (back on %s)",
     n, Diag.now_ms() - t0, real))
 end
+-- NEW SAVES: the map only keeps the islands of dimensions whose levels the save calls "unlocked". Unlock every
+-- level in the save (in memory; kept when the game saves). This does NOT mark anything completed. The game call
+-- is slow (~28 ms), so it is spread out, one level every 40 ms, and only levels still locked are touched.
+-- Afterwards the island loading and path drawing are run again.
+function Diag.unlock_all_levels(AP)
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local todo = {}
+  for _, lv in ipairs(D.levels) do
+    local key = D.game_keys[lv.name]
+    pcall(function()
+      if key and not sm:GetLevelCompletionData(key).bUnlocked then todo[#todo + 1] = key end
+    end)
+  end
+  if #todo == 0 then return end
+  AP.log("[mapready] unlocking " .. #todo .. " levels in the save: " .. table.concat(todo, " "))
+  for i, key in ipairs(todo) do
+    ExecuteWithDelay(i * 40, function() ExecuteInGameThread(function()
+      pcall(function() sm:SetLevelUnocked(key, true) end)
+      if i == #todo then
+        pcall(Diag.open_everything, AP)
+        if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+        AP.log("[mapready] all levels unlocked; islands and paths refreshed")
+      end
+    end) end)
+  end
+end
 function Diag.map_ready(AP)
+  if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_everything, AP) end
@@ -2575,6 +2606,15 @@ function Diag.input_probe(AP)
   AP.log("[sm] ===== end =====")
 end
 
+Diag.map_names = { "L111_MASTER", "/L111/Maps/L111_MASTER", "L111" }
+function Diag.try_load_map(AP)
+  local gf = FindFirstOf("LavaSPGameFlow")
+  if not (gf and gf:IsValid()) then AP.log("[keys] F3: no level game flow (are you inside a level?)"); return end
+  Diag.map_try = ((Diag.map_try or 0) % #Diag.map_names) + 1
+  local nm = Diag.map_names[Diag.map_try]
+  local ok, err = pcall(function() gf:LoadLevel(FName(nm)) end)
+  AP.log("[keys] F3: LoadLevel('" .. nm .. "') ok=" .. tostring(ok) .. " " .. tostring(err))
+end
 function Diag.reset_arrival_cutscenes(AP)
   local sm = FindFirstOf("LavaSaveManager")
   if not (sm and sm:IsValid()) then AP.log("[keys] F5: no save manager (load a save first)"); return end
@@ -2675,7 +2715,9 @@ function Diag.install(AP)
   end)
   pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
   pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP); pcall(Diag.node_list, AP) end) end)
-  pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.map_load, AP) end) end)
+  -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
+  -- Each press tries the next way of naming the map.
+  pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
   pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function()
     Diag.locks_off = not Diag.locks_off
