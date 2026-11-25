@@ -361,6 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
 Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
 Diag.unlock_node = false
@@ -2191,12 +2192,39 @@ function Diag.reload_islands_spread(AP)
     end) end)
   end
 end
+-- KEEP ISLANDS, attempt 3 (based on the user's finding): an island STAYED loaded when the map started while the
+-- node you stand on pointed (shuffle) at a level of that island. At that moment the map's camera controller
+-- (BP_L111_CameraInfluencer) "arrives" at the node and loads the world of the node's level. So: point the node
+-- you stand on at one level of each dimension in turn, let the camera controller "arrive" each time, then put
+-- the real level back and arrive once more so the camera ends up in the right place.
+Diag.world_keys = { "1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1", "8-1", "9-1", "10-1" }
+function Diag.load_worlds_via_camera(AP)
+  local inf = FindFirstOf("BP_L111_CameraInfluencer_C")
+  local node = Diag.current_node()
+  if not (inf and inf:IsValid() and node) then AP.log("[islands] camera trick: no camera controller or node"); return end
+  local real = node_name(node)
+  local t0, n = Diag.now_ms(), 0
+  Diag.cam_bypass = true -- our own arrival hook must ignore these calls
+  for _, key in ipairs(Diag.world_keys) do
+    pcall(function()
+      node.TargetLevel.RowName = FName(key)
+      inf:ArrivedAtLocation(node)
+      n = n + 1
+    end)
+  end
+  pcall(function() node.TargetLevel.RowName = FName(real) end)
+  pcall(function() inf:ArrivedAtLocation(node) end)
+  Diag.cam_bypass = false
+  AP.log(string.format("[islands] camera trick: loaded %d worlds via the camera controller in %.0f ms (back on %s)",
+    n, Diag.now_ms() - t0, real))
+end
 function Diag.map_ready(AP)
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_everything, AP) end
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
+  if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
 end
 
 function Diag.map_open_paths(AP)
