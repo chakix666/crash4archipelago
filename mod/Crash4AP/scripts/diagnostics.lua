@@ -2510,6 +2510,10 @@ local function hook_map_events(AP)
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
       if key ~= "Locked" then Diag.entered_level = key end -- remembered for the level-end check
+      -- with a seed: clear this level's collectible flags so pickups in this run can be detected
+      if key ~= "Locked" and AP.slot and Diag.sync and Diag.sync.prepare_level and key:match("^%d+%-") then
+        pcall(Diag.sync.prepare_level, AP, key)
+      end
       local orig, shown = Diag.node_keys(cur)
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
@@ -2957,8 +2961,15 @@ function Diag.install(AP)
       if on_map and (Diag.tick % 5 == 0 or Diag.scan_on_map_return) and AP.scan then
         Diag.scan_on_map_return = false
         pcall(AP.scan)
-        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks)
-        if Diag.sync and Diag.sync.enforce then pcall(Diag.sync.enforce, AP) end
+        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks).
+        -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
+        local nrec = 0
+        for _ in pairs((AP.received and AP.received.collect) or {}) do nrec = nrec + 1 end
+        if Diag.sync and Diag.sync.enforce and (AP.played_key or nrec ~= Diag.enforced_count) then
+          pcall(Diag.sync.enforce, AP)
+          Diag.enforced_count = nrec
+          AP.played_key = nil -- the level just played has been checked
+        end
       end
       if not on_map then Diag.scan_on_map_return = true end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached

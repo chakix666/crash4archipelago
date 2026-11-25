@@ -252,7 +252,11 @@ function Hooks.register(AP)
             if lv.name == "The Past Unmasked" then AP.goal() end
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true) end
-          if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; AP.check_tape(lv.name) end
+          -- With a seed, gems / tapes in the save also come from RECEIVED items, so a flag only means "collected
+          -- by the player" for the level just played (its flags were cleared when it was entered, see
+          -- Sync.prepare_level). Everywhere else they are ignored for sending checks.
+          local collect_ok = not AP.slot or AP.played_key == key
+          if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name) end end
           if (r.TimeTrialRelic or 0) > 0 then relics = relics + 1 end
           -- per tier: ASSUMPTION (to verify with a save that has relics): TimeTrialRelic = best tier earned
           -- (1 Sapphire, 2 Gold, 3 Platinum, 4 Developer), so a Gold relic also counts for Sapphire.
@@ -260,7 +264,7 @@ function Hooks.register(AP)
           for t = 1, 4 do if tt >= t then tiers[t] = tiers[t] + 1 end end
           if (r.FlashbackRelic or 0) > 0 then relics = relics + 1 end
           for _, f in ipairs(FLAGS) do
-            if r[f[1]] then gems = gems + 1; AP.check_gem(lv.name, f[2], f[3]) end
+            if r[f[1]] then gems = gems + 1; if collect_ok then AP.check_gem(lv.name, f[2], f[3]) end end
           end
         end)
       elseif not ok then

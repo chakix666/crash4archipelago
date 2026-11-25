@@ -120,6 +120,25 @@ function Sync.enforce(AP)
   if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
 end
 
+-- ENTERING a level (Enter on a map node): clear that level's gem / tape / N. Sane flags in the save, so that
+-- whatever is in the save when you come back was collected by YOU in this run (check sent). Sync.enforce then
+-- puts back the ones whose items you have received. (Relic tiers are not handled yet.)
+function Sync.prepare_level(AP, key)
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local n = 0
+  for _, k in ipairs({ 1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17, 30, 31 }) do
+    for id, e in pairs(by_id) do
+      if e.key == key and e.kind == k then
+        if pcall(write, sm, e, false) then n = n + 1 end
+        break
+      end
+    end
+  end
+  AP.played_key = key
+  AP.log("[sync] entering " .. key .. ": its collectible flags cleared (" .. n .. ") so new pickups can be seen")
+end
+
 -- Called every 2 s on the game thread (diagnostics watcher).
 function Sync.tick(AP)
   if not AP.sync_pending or not AP.sync_pending() then return end
