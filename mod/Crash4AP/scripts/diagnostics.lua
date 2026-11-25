@@ -398,6 +398,7 @@ end
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
+  if Diag.locks_off then return false end -- F7 test switch
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if Diag.dim_locked(d) then return true end
   if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
@@ -716,6 +717,21 @@ function Diag.restore_blanked(AP)
   pcall(function() alive = b.node:IsValid() end)
   if alive then pcall(function() b.node.TargetLevel.RowName = FName(b.row) end) end
 end
+-- Are we on the world map? Uses the cached map object; searches for it at most every 10 s.
+function Diag.on_map()
+  local gf = Diag.gameflow
+  local ok = false
+  if gf then pcall(function() ok = gf:IsValid() end) end
+  if ok then return true end
+  Diag.gameflow = nil
+  Diag.on_map_tick = (Diag.on_map_tick or 0) + 1
+  if Diag.on_map_tick % 5 ~= 1 then return false end
+  gf = FindFirstOf("LavaOverlandMapGameFlow")
+  ok = false
+  if gf then pcall(function() ok = gf:IsValid() end) end
+  if ok then Diag.gameflow = gf end
+  return ok
+end
 function Diag.current_node()
   local gf = Diag.gameflow
   local ok = false
@@ -812,8 +828,12 @@ Diag.nverted_force = nil -- set to true/false to pretend (testing); nil = use th
 -- The game's own answer: ULavaLevelTableFunctions:IsAnyBZModeUnlocked() ("BZ" = Bizarro = N. Verted). Polled every 2 s.
 function Diag.poll_bz(AP)
   local ok, res = pcall(function()
-    local cdo = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions")
-    if not (cdo and cdo:IsValid()) then error("no CDO") end
+    local cdo = Diag.level_fns_cdo
+    if not (cdo and cdo:IsValid()) then
+      cdo = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions")
+      if not (cdo and cdo:IsValid()) then error("no CDO") end
+      Diag.level_fns_cdo = cdo
+    end
     return cdo:IsAnyBZModeUnlocked()
   end)
   local v = nil
@@ -831,8 +851,12 @@ Diag.nverted_block_row = "AP_NVerted_Off"
 function Diag.apply_nverted_block(AP)
   local want_block = Diag.seed_mode() and not Diag.nverted_enabled
   local ok, err = pcall(function()
-    local gs = StaticFindObject("/Script/Lava.Default__LavaGameSettings")
-    if not (gs and gs:IsValid()) then error("no LavaGameSettings") end
+    local gs = Diag.game_settings
+    if not (gs and gs:IsValid()) then
+      gs = StaticFindObject("/Script/Lava.Default__LavaGameSettings")
+      if not (gs and gs:IsValid()) then error("no LavaGameSettings") end
+      Diag.game_settings = gs
+    end
     local cur = gs.BZUnlockLevel.RowName:ToString()
     if Diag.nverted_orig_row == nil and cur ~= Diag.nverted_block_row then Diag.nverted_orig_row = cur end
     local target = want_block and Diag.nverted_block_row or Diag.nverted_orig_row
@@ -1548,9 +1572,12 @@ function Diag.hook_camera(AP)
         if not e then AP.log("[cam] " .. fn .. ": node not in shuffle list"); return end
         local show, rest = e.orig, e.new
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
+        local locked_here = false
         if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
           Diag.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
+          locked_here = true
+          Diag.blank_node(e.node, e.orig) -- stays blank until the player leaves (put back to the real level then)
           Diag.show_lock(AP, e.orig, e.new)
           AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
         end
@@ -1637,7 +1664,8 @@ function Diag.hook_camera(AP)
         ExecuteWithDelay(Diag.cam_delay_ms, function() ExecuteInGameThread(function()
           local alive = false
           pcall(function() alive = e.node:IsValid() end)
-          if alive and Diag.auto_shuffle then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
+          -- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
+          if alive and Diag.auto_shuffle and not locked_here then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
         end) end)
         -- Lock experiment: after the game has finished arriving, set the node's own bUnlocked
         -- according to whether the SHUFFLED level (show) is in our test lock list.
@@ -2365,14 +2393,18 @@ function Diag.install(AP)
   pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
   pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function() pcall(Diag.world_name, AP); pcall(Diag.dump_map_objects, AP); pcall(Diag.node_list, AP) end) end)
   pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.map_load, AP) end) end)
-  pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function() pcall(Diag.map_probe, AP) end) end)
+  -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
+  pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function()
+    Diag.locks_off = not Diag.locks_off
+    AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
+  end) end)
   pcall(hook_map_events, AP)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
   pcall(RegisterKeyBind, Key.F4, function() ExecuteInGameThread(function()
     pcall(function()
       Diag.hook_auto_shuffle(AP)
       Diag.auto_shuffle = not Diag.auto_shuffle
-      AP.log("[shuffle] full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
+      AP.log("[keys] F4: full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
       if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
     end)
   end) end)
@@ -2383,32 +2415,45 @@ function Diag.install(AP)
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
   local ok2, err2 = pcall(LoopAsync, 2000, function()
     ExecuteInGameThread(function()
+      local t0 = Diag.now_ms()
       if not level_end_hooked then pcall(hook_level_end, AP) end
       if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
       pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
       if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       Diag.tick = (Diag.tick or 0) + 1
       pcall(Diag.load_debug_state, AP)
-      pcall(Diag.text_test, AP)
-      if Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only (hooks do the real work)
+      -- (text_test removed: finished experiment that read a file every 2 s)
+      -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
+      -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
+      local on_map = Diag.on_map()
+      if on_map and Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only
       -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
       -- Cheap: apply_level_overlay returns at once when nothing changed.
       -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
-      if Diag.overlay_key and not Diag.lock_pending then
+      if on_map and Diag.overlay_key and not Diag.lock_pending then
         local pc, alive = Diag.panel_cache, false
         if pc then pcall(function() alive = pc:IsValid() end) end
         if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
-      if Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
+      if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 
-      if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
+      -- Save scan (43 save reads): on the map only. Level results are picked up as soon as you are back on the map.
+      if on_map and (Diag.tick % 5 == 0 or Diag.scan_on_map_return) and AP.scan then
+        Diag.scan_on_map_return = false
+        pcall(AP.scan)
+      end
+      if not on_map then Diag.scan_on_map_return = true end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
       if Diag.poll_deaths then
         local okd, e = pcall(check_deaths, AP)
         if not okd and not Diag.werr then Diag.werr = true; AP.log("[diag] death watcher error: " .. tostring(e)) end
+      end
+      local dt = Diag.now_ms() - t0
+      if Diag.timing_on and dt >= 4 then
+        AP.log(string.format("[time] background check took %.1f ms (%s)", dt, on_map and "on map" or "in a level"))
       end
     end)
     return false
