@@ -361,6 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
 Diag.unlock_node = false
 Diag.arrive_node = false
 Diag.cull_activate = false
@@ -1745,7 +1746,8 @@ function Diag.hook_camera(AP)
       end
       if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Diag.restore_blanked, AP) end
       body(self, loc)
-      if fn == "ArrivedAtLocation" and Diag.uncull_all and not Diag.cam_bypass then
+      -- (Re-loading every island after each arrival made islands flash: removed. Islands load once per map load.)
+      if fn == "ArrivedAtLocation" and Diag.reload_after_arrival and not Diag.cam_bypass then
         ExecuteWithDelay(400, function() ExecuteInGameThread(function() pcall(Diag.reload_islands_spread, AP) end) end)
       end
       if Diag.timing_on then
