@@ -18,6 +18,8 @@ AP.deaths_applied = 0
 AP.received = { pass = {}, mask = {}, character = {} }  -- what the player owns (for gating)
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
+AP.server = nil           -- { session = "...", checked = {id=true}, missing = {id=true} } from the inbox
+AP.synced_session = nil   -- the SESSION whose save re-sync has finished (see sync.lua)
 AP.on_slot = {}           -- functions called with (AP.slot) whenever new slot data is loaded
 AP.sent = {}              -- location ids already written to the outbox
 AP.last_active = nil
@@ -84,8 +86,14 @@ end
 local level_by_name = {}
 for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
+-- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
+-- progress from before (another seed, or no seed at all), and that must not count as checks.
+function AP.sync_pending()
+  return AP.slot ~= nil and AP.server ~= nil and AP.server.session ~= AP.synced_session
+end
+
 local function send_location(id)
-  if not AP.dir or AP.sent[id] or AP.suppress_checks then return end
+  if not AP.dir or AP.sent[id] or AP.suppress_checks or AP.sync_pending() then return end
   AP.sent[id] = true
   append_line(AP.dir .. "outbox.txt", "LOC " .. id)
   save_state()
@@ -190,7 +198,12 @@ local function poll()
   local changed = false
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = { pass = {}, mask = {}, character = {} }
+  local server = { session = "0", checked = {}, missing = {} }
   for _, line in ipairs(lines) do
+    local word, num = line:match("^(%u+) (%d+)$")
+    if word == "SESSION" then server.session = num
+    elseif word == "CHECKED" then server.checked[tonumber(num)] = true
+    elseif word == "MISSING" then server.missing[tonumber(num)] = true end
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
     if idx then own_item(owned, tonumber(code)) end
     if idx and tonumber(idx) >= AP.applied then
@@ -209,6 +222,7 @@ local function poll()
     end
   end
   AP.received = owned
+  AP.server = server
   if changed then save_state() end
 end
 

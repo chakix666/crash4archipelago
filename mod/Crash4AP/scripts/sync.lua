@@ -1,0 +1,108 @@
+-- SAVE RE-SYNC: make the game's save match Archipelago every time the client (re)connects.
+--
+-- Why: the save can hold progress that does not belong to this seed (another seed, normal play), or miss
+-- progress the server knows about (you played on another PC, or the save was reset). After a re-sync the save
+-- shows exactly what Archipelago says is checked, so you can load ANY save file and carry on.
+--
+-- How:
+--   1. The client writes SESSION / CHECKED / MISSING lines into inbox.txt (main.lua reads them into AP.server).
+--   2. While a session is not synced yet, main.lua sends no checks (AP.sync_pending).
+--   3. Once the map is loaded (so the save is loaded too), every location of this seed is compared with the save:
+--        should be done = checked on the server, or sent by this game and not yet seen by the server.
+--   4. STAGE 1 (now): DRY RUN. Only logs what would change ("[sync]" lines). Check sending stays paused.
+--      STAGE 2 (next): write the save with the game's own setters, scan again, then resume sending.
+local D = require("generated_data")
+
+local Sync = {}
+Sync.write = false -- STAGE 1: dry run only
+
+-- location kind -> how it is stored in the save (FLevelCompletionData field)
+local GEM_FIELDS = { "bHasWumpaLowPctGem", "bHasWumpaMediumPctGem", "bHasWumpaHighPctGem",
+                     "bHasCratesGem", "bHasLowDeathsGem", "bHasHiddenGem" }
+local BZ_GEM_FIELDS = { "bHasBZWumpaLowPctGem", "bHasBZWumpaMediumPctGem", "bHasBZWumpaHighPctGem",
+                        "bHasBZCratesGem", "bHasBZLowDeathsGem", "bHasBZHiddenGem" }
+local RELIC_NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
+
+-- id -> { level = level table, key = save key, kind = number }
+local by_id = {}
+for _, lv in ipairs(D.levels) do
+  for kind = 0, 99 do
+    by_id[D.location_base + lv.index * 100 + kind] = { level = lv, key = D.game_keys[lv.name], kind = kind }
+  end
+end
+
+-- Describe a location and read its current state from a FLevelCompletionData.
+-- Returns label, have (bool), or nil for kinds the sync does not handle.
+local function read(r, kind)
+  if kind == 0 then return "clear", r.bCompleted == true end
+  if kind == 11 then return "N. Verted clear", r.bBizarroCompleted == true end
+  if kind >= 1 and kind <= 6 then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
+  if kind >= 12 and kind <= 17 then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - 11], r[BZ_GEM_FIELDS[kind - 11]] == true end
+  if kind == 30 then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
+  if kind == 31 then return "N. Sane relic", r.bHasNSaneSkull == true end
+  if kind >= 40 and kind <= 43 then
+    local t = kind - 39
+    -- ASSUMPTION (unverified): TimeTrialRelic holds the best tier earned, 1 = Sapphire .. 4 = Developer.
+    return RELIC_NAMES[t] .. " relic", (tonumber(r.TimeTrialRelic) or 0) >= t
+  end
+  return nil
+end
+
+local function map_loaded()
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
+  local ok = false
+  pcall(function() ok = gf ~= nil and gf:IsValid() end)
+  return ok
+end
+
+-- Called every 2 s on the game thread (diagnostics watcher).
+function Sync.tick(AP)
+  if not AP.sync_pending or not AP.sync_pending() then return end
+  local session = AP.server.session
+  if Sync.dry_done == session then return end -- dry run already logged for this session
+  if not map_loaded() then return end
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+
+  local want, n_seed = {}, 0
+  for id in pairs(AP.server.checked) do want[id] = true; n_seed = n_seed + 1 end
+  for id in pairs(AP.server.missing) do n_seed = n_seed + 1 end
+  for id in pairs(AP.sent or {}) do if AP.server.missing[id] then want[id] = true end end
+
+  local cache = {}
+  local to_set, to_clear, skipped = 0, 0, 0
+  local lines = {}
+  local function consider(id)
+    local e = by_id[id]
+    if not (e and e.key) then skipped = skipped + 1; return end
+    if not cache[e.key] then
+      local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
+      cache[e.key] = ok and r or false
+    end
+    local r = cache[e.key]
+    if not r then skipped = skipped + 1; return end
+    local label, have = read(r, e.kind)
+    if not label then skipped = skipped + 1; return end
+    local should = want[id] == true
+    if have ~= should then
+      if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
+      lines[#lines + 1] = string.format("[sync]   %s %s (%s): save=%s, Archipelago=%s",
+        should and "SET  " or "CLEAR", e.level.name, label, tostring(have), tostring(should))
+    end
+  end
+  for id in pairs(AP.server.checked) do consider(id) end
+  for id in pairs(AP.server.missing) do consider(id) end
+
+  table.sort(lines)
+  AP.log(string.format("[sync] DRY RUN for session %s: %d locations in this seed, %d to set, %d to clear, %d skipped",
+    tostring(session), n_seed, to_set, to_clear, skipped))
+  for _, l in ipairs(lines) do AP.log(l) end
+  if Sync.write then
+    -- STAGE 2 goes here.
+  else
+    AP.log("[sync] dry run only: the save was NOT changed; check sending stays paused for this session")
+  end
+  Sync.dry_done = session
+end
+
+return Sync

@@ -13,6 +13,9 @@ inbox.txt lines:
     SEED <seed_name> <slot>
     ITEM <index> <item_code>        every item received so far, in order
     DEATHS <n>                      DeathLink counter (game applies when n grows)
+    SESSION <n>                     changes on every (re)connect: the game re-syncs its save then
+    CHECKED <location_code>         a location of this seed already checked on the server
+    MISSING <location_code>         a location of this seed not checked yet
 
 outbox.txt lines:
     LOC <location_code>             a check was made
@@ -21,6 +24,7 @@ outbox.txt lines:
 """
 import asyncio
 import os
+import time
 import tempfile
 from typing import List, Optional
 
@@ -70,6 +74,7 @@ class Crash4Context(CommonContext):
         self.outbox_lines_done = 0
         self.death_counter = 0
         self.goal_sent = False
+        self.session = 0
         os.makedirs(bridge_root, exist_ok=True)
 
     # --------------------------------------------------------- AP events
@@ -82,11 +87,12 @@ class Crash4Context(CommonContext):
     def on_package(self, cmd: str, args: dict) -> None:
         if cmd == "Connected":
             self.slot_data = args.get("slot_data", {})
+            self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
             self._open_bridge()
             if self.slot_data.get("death_link"):
                 asyncio.create_task(self.update_death_link(True))
             self._write_inbox()
-        elif cmd == "ReceivedItems":
+        elif cmd in ("ReceivedItems", "RoomUpdate"):
             self._write_inbox()
 
     def on_deathlink(self, data: dict) -> None:
@@ -127,6 +133,9 @@ class Crash4Context(CommonContext):
         for index, item in enumerate(self.items_received):
             lines.append(f"ITEM {index} {item.item}")
         lines.append(f"DEATHS {self.death_counter}")
+        lines.append(f"SESSION {self.session}")
+        lines += [f"CHECKED {loc}" for loc in sorted(self.checked_locations)]
+        lines += [f"MISSING {loc}" for loc in sorted(self.missing_locations)]
         _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n")
 
     async def poll_outbox(self) -> None:

@@ -815,7 +815,11 @@ function Diag.check_state(key, ck)
   if ck[1]:match("^n%d$") and not Diag.nverted_enabled and not (p and p[ck[1]]) then return "off" end
   local rt = ck[1]:match("^r(%d)$")
   if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
-  if idx and ck[2] >= 0 and Diag.AP and Diag.AP.sent and Diag.AP.sent[D.location_base + idx * 100 + ck[2]] then return "done" end
+  if idx and ck[2] >= 0 and Diag.AP then
+    local id = D.location_base + idx * 100 + ck[2]
+    if Diag.AP.sent and Diag.AP.sent[id] then return "done" end
+    if Diag.AP.server and Diag.AP.server.checked[id] then return "done" end -- checked on the server
+  end
   return "todo"
 end
 
@@ -2234,6 +2238,8 @@ function Diag.install(AP)
     end
   end
   if AP.slot then pcall(Diag.apply_slot, AP.slot) end
+  local oks, sync = pcall(require, "sync")
+  if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
       pcall(hook_level_end, AP)
@@ -2278,6 +2284,7 @@ function Diag.install(AP)
         if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
+      if Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 
       if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
