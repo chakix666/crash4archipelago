@@ -15,7 +15,10 @@ AP.root = (os.getenv("LOCALAPPDATA") or ".") .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {} }  -- what the player owns (for gating)
+AP.received = { pass = {}, mask = {}, character = {} }  -- what the player owns (for gating)
+AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
+AP.slot_text = nil
+AP.on_slot = {}           -- functions called with (AP.slot) whenever new slot data is loaded
 AP.sent = {}              -- location ids already written to the outbox
 AP.last_active = nil
 
@@ -56,7 +59,7 @@ local function state_path() return AP.dir .. "lua_state.txt" end
 
 local function load_state()
   AP.applied, AP.deaths_applied, AP.sent = 0, 0, {}
-  AP.received = { pass = {}, mask = {} }
+  AP.received = { pass = {}, mask = {}, character = {} }
   for _, line in ipairs(read_lines(state_path()) or {}) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
@@ -121,15 +124,48 @@ function AP.died()
 end
 
 -- ------------------------------------------------------------ AP -> game --
+-- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
+-- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
+local function own_item(owned, code)
+  local item = D.items[code]
+  if not item then return end
+  local set = owned[item.kind]
+  if set then set[item.name] = true end
+end
+
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item.name)
-  if item.kind == "pass" then AP.received.pass[item.name] = true
-  elseif item.kind == "mask" then AP.received.mask[item.name] = true
+  if AP.received[item.kind] then
+    -- pass / mask / character: ownership is handled by own_item
   else
     -- filler / trap: touches live game state, so it runs on the game thread
     ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
+  end
+end
+
+-- slot_data.lua is plain Lua written by the client: "return { relic_checks = 2, ... }".
+-- Loaded with an empty environment, so it can only build a table.
+local function load_slot()
+  local f = io.open(AP.dir .. "slot_data.lua", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if not text or text == "" or text == AP.slot_text then return end
+  local chunk, err = load(text, "slot_data", "t", {})
+  if not chunk then return log("slot_data.lua does not parse: " .. tostring(err)) end
+  local ok, t = pcall(chunk)
+  if not ok or type(t) ~= "table" then return log("slot_data.lua did not return a table") end
+  AP.slot_text = text
+  AP.slot = t
+  local keys = {}
+  for k, v in pairs(t) do if type(v) ~= "table" then keys[#keys + 1] = k .. "=" .. tostring(v) end end
+  table.sort(keys)
+  log("slot data loaded: " .. table.concat(keys, " "))
+  for _, fn in ipairs(AP.on_slot) do
+    local okf, e = pcall(fn, t)
+    if not okf then log("slot data handler error: " .. tostring(e)) end
   end
 end
 
@@ -140,16 +176,23 @@ local function poll()
   if active ~= AP.last_active then
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
+    AP.slot_text = nil -- new seed: read its settings again
     load_state()
     log("using seed folder " .. active .. " (already applied " .. AP.applied .. " items)")
   end
 
-  -- 2. apply new inbox lines
+  -- 2. the seed's settings (rewritten by the client on every connect)
+  load_slot()
+
+  -- 3. apply new inbox lines
   local lines = read_lines(AP.dir .. "inbox.txt")
   if not lines then return end
   local changed = false
+  -- built in a new table and swapped in at the end: the game thread never sees a half-built list
+  local owned = { pass = {}, mask = {}, character = {} }
   for _, line in ipairs(lines) do
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
+    if idx then own_item(owned, tonumber(code)) end
     if idx and tonumber(idx) >= AP.applied then
       apply_item(tonumber(code))
       AP.applied = tonumber(idx) + 1
@@ -165,6 +208,7 @@ local function poll()
       end)
     end
   end
+  AP.received = owned
   if changed then save_state() end
 end
 

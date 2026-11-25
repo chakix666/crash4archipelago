@@ -368,17 +368,44 @@ Diag.held_masks = { ["Akano"] = true }
 Diag.held_chars = { ["Tawna"] = true }
 Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
 Diag.lock_dims = {} -- TEST: locked dimensions, by NODE position (key number: nodes 6-1, 6-2, 6-3, 6-BOSS, 6-xB)
+-- SEED vs TEST MODE. Once the client has written slot_data.lua (AP.slot), owned masks, characters and
+-- dimension passes come from the items received from Archipelago. Before that (no seed), the test values
+-- above and the debug panel are used.
+function Diag.seed_mode() return Diag.AP ~= nil and Diag.AP.slot ~= nil end
+function Diag.has_mask(m)
+  if Diag.seed_mode() then
+    if Diag.AP.slot.shuffle_masks == false then return true end -- masks not shuffled: never a lock
+    return Diag.AP.received.mask[m] == true
+  end
+  return Diag.held_masks[m] == true
+end
+function Diag.has_char(c)
+  if Diag.seed_mode() then
+    if Diag.AP.slot.shuffle_characters == false then return true end
+    return Diag.AP.received.character[c] == true
+  end
+  return Diag.held_chars[c] == true
+end
+-- d = dimension number of the NODE (1 = N. Sanity Island, always open)
+function Diag.dim_locked(d)
+  if d == nil then return false end
+  if Diag.seed_mode() then
+    if d <= 1 or Diag.AP.slot.shuffle_dimensions == false then return false end
+    return not Diag.AP.received.pass[Diag.dim_names[d] or ""]
+  end
+  return Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
+end
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
-  if d ~= nil and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true then return true end
+  if Diag.dim_locked(d) then return true end
   if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
   -- Mask / character requirement of the level that is shown on this node (placeholder data for now).
   local r = shown_level and Req.by_level[shown_level]
   if r then
-    if r.mask and not Diag.held_masks[r.mask] then return true end
-    if r.character and not Diag.held_chars[r.character] then return true end
+    if r.mask and not Diag.has_mask(r.mask) then return true end
+    if r.character and not Diag.has_char(r.character) then return true end
   end
   local c = shown_level and Req.counts[shown_level]
   if c then
@@ -404,7 +431,7 @@ Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" } -- clears:
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
-  if d ~= nil and Diag.lock_dims and Diag.lock_dims[d] == true then
+  if Diag.dim_locked(d) then
     -- A locked dimension hides every other requirement: only the pass is shown.
     Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
     Diag.cur_lock_name = "Dimension Locked"
@@ -412,8 +439,8 @@ function Diag.lock_message(node_key, shown_level)
   end
   local r = shown_level and Req.by_level[shown_level]
   if r then
-    if r.mask and not Diag.held_masks[r.mask] then parts[#parts + 1] = r.mask end
-    if r.character and not Diag.held_chars[r.character] then
+    if r.mask and not Diag.has_mask(r.mask) then parts[#parts + 1] = r.mask end
+    if r.character and not Diag.has_char(r.character) then
       local ic = Diag.use_text_icons and Diag.char_icons[r.character]
       parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or r.character
     end
@@ -685,6 +712,25 @@ Diag.relic_enabled = { true, true, true, true } -- Sapphire, Gold, Platinum, Dev
 -- ALL ON FOR TESTING. Later these come from the slot data.
 Diag.nverted_enabled = true -- N. Verted clear + N. Verted gems
 Diag.nsane_enabled = true   -- N. Sane relic
+Diag.gems_enabled = true    -- the six gems (normal and N. Verted)
+Diag.wumpa_enabled = true   -- of those, the three Wumpa gems (40/60/80%): g1-g3 and n1-n3
+Diag.tapes_enabled = true   -- flashback tapes
+-- Replace the test values above with the seed's settings (called by main.lua when slot_data.lua is loaded).
+function Diag.apply_slot(slot)
+  local function on(v, default) if v == nil then return default end return v == true end
+  Diag.gems_enabled = on(slot.include_gems, true)
+  Diag.wumpa_enabled = on(slot.include_wumpa_gems, true)
+  Diag.tapes_enabled = on(slot.include_tapes, true)
+  Diag.nverted_enabled = on(slot.include_nverted, false)
+  Diag.nsane_enabled = on(slot.include_nsane, false)
+  local tiers = tonumber(slot.relic_checks) or 2
+  for t = 1, 4 do Diag.relic_enabled[t] = t <= tiers end
+  if Diag.AP then
+    Diag.AP.log(string.format("[slot] checks: gems=%s wumpa=%s tapes=%s nverted=%s nsane=%s relic tiers=%d",
+      tostring(Diag.gems_enabled), tostring(Diag.wumpa_enabled), tostring(Diag.tapes_enabled),
+      tostring(Diag.nverted_enabled), tostring(Diag.nsane_enabled), tiers))
+  end
+end
 Diag.clear_icon = "Crash"     -- icon id for "Level Clear" (nil = the words)
 Diag.nv_clear_icon = "BERRY" -- icon id for "N. Verted Clear" (nil = the words)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { "TFB", "Developer" } }
@@ -735,6 +781,12 @@ function Diag.check_state(key, ck)
   if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not Diag.nverted_unlocked() then return "off" end
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
+  local gn = tonumber(ck[1]:match("^[gn](%d)$"))
+  if gn and not (p and p[ck[1]]) then
+    if not Diag.gems_enabled then return "off" end
+    if gn <= 3 and not Diag.wumpa_enabled then return "off" end
+  end
+  if ck[1] == "tape" and not Diag.tapes_enabled and not (p and p.tape) then return "off" end
   if ck[1]:match("^n%d$") and not Diag.nverted_enabled and not (p and p[ck[1]]) then return "off" end
   local rt = ck[1]:match("^r(%d)$")
   if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
@@ -2141,6 +2193,16 @@ end
 
 function Diag.install(AP)
   Diag.AP = AP
+  -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
+  if AP.on_slot then
+    AP.on_slot[#AP.on_slot + 1] = function(slot)
+      Diag.apply_slot(slot)
+      ExecuteInGameThread(function()
+        if Diag.overlay_key then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true) end
+      end)
+    end
+  end
+  if AP.slot then pcall(Diag.apply_slot, AP.slot) end
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
       pcall(hook_level_end, AP)
