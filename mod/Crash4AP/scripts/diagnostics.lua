@@ -358,7 +358,7 @@ Diag.lock_controls_test = false
 Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
-Diag.timing_on = false -- TIMING LOG: set true to get '[time]' lines measuring each node move in milliseconds
+Diag.timing_on = true -- TIMING LOG: set true to get '[time]' lines measuring each node move in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
@@ -684,6 +684,46 @@ local function entry_for(node)
   for _, e in ipairs(shuffle_state or {}) do
     if not e.fname then pcall(function() e.fname = e.node:GetFullName() end) end
     if e.fname == nm then return e end
+  end
+end
+-- ONE place that answers "which node am I on, which level does it show, is it locked?".
+-- Used by the arrival hook, the panel hook (DataUpdate) and the Enter key (LevelSelect), so every path gives
+-- the same answer, including arrivals the arrival hook never sees (the Eggipus / Sn@xx entry cutscenes).
+Diag.blanked_orig = {} -- node full name -> its real level key, while we have blanked its row to "Locked"
+function Diag.node_keys(node)
+  local e = entry_for(node)
+  if e then return e.orig, e.new end
+  local k = node_name(node)
+  if k == "Locked" then
+    local fn
+    pcall(function() fn = node:GetFullName() end)
+    k = (fn and Diag.blanked_orig[fn]) or k
+  end
+  return k, k
+end
+function Diag.current_node()
+  local gf = Diag.gameflow
+  local ok = false
+  if gf then pcall(function() ok = gf:IsValid() end) end
+  if not ok then gf = FindFirstOf("LavaOverlandMapGameFlow"); Diag.gameflow = gf end
+  local node
+  pcall(function() node = gf:GetCurrentLocation() end)
+  local valid = false
+  if node then pcall(function() valid = node:IsValid() end) end
+  return valid and node or nil
+end
+-- Prepare and show the lock text for a node (title + "Requires:" line), with quick re-writes in case the
+-- game's own panel code overwrites it. Same code for dimension locks and level locks.
+function Diag.show_lock(AP, orig, shown)
+  Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+  Diag.overlay_key = nil
+  Diag.lock_pending = true
+  pcall(Diag.write_lock_text, AP)
+  local gen = Diag.node_gen
+  for _, ms in ipairs({ 100, 250, 500 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
+    end) end)
   end
 end
 -- Writes the lock message into the live level-info panel (top line + level name).
@@ -1151,6 +1191,7 @@ function Diag.apply_top_text(AP)
       local ln = live.levelName
       if ln and ln:IsValid() and ln:GetText():ToString() ~= Diag.lock_title then
         ln:SetTextAndRebuild(FText(Diag.lock_title))
+        if Diag.timing_on then AP.log("[time] we wrote title '" .. Diag.lock_title .. "' " .. Diag.since_arrive()) end
         Diag.title_last = Diag.lock_title
         Diag.title_widget = ln:GetFullName()
         if Diag.title_logged ~= Diag.lock_title then Diag.title_logged = Diag.lock_title; AP.log("[title] " .. Diag.lock_title) end
@@ -1167,6 +1208,7 @@ function Diag.apply_top_text(AP)
       wn:SetVisibility(4)
       if Diag.top_last ~= text or Diag.top_widget ~= wn:GetFullName() then
         wn:SetTextAndRebuild(FText(text))
+        if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " .. Diag.since_arrive()) end
         Diag.top_last = text
         Diag.top_widget = wn:GetFullName()
         if Diag.top_logged ~= text then Diag.top_logged = text; AP.log("[top] " .. text) end
@@ -1273,6 +1315,16 @@ function Diag.on_panel_update(AP, self)
     return
   end
   if not key:match("^%d+%-") then return end
+  -- Is the node we stand on locked? (Catches arrivals the arrival hook missed, e.g. entry cutscenes.)
+  local node = Diag.current_node()
+  if node then
+    local orig, shown = Diag.node_keys(node)
+    if orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
+      if Diag.timing_on then AP.log("[time] panel: node " .. orig .. " locked, lock text " .. Diag.since_arrive()) end
+      Diag.show_lock(AP, orig, shown)
+      return
+    end
+  end
   if Diag.overlay_done_key == key then return end
   if Diag.is_node_locked(key, key) then return end
   Diag.overlay_key = key
@@ -1294,7 +1346,7 @@ end
 function Diag.watch_title(AP)
   local gen = Diag.node_gen
   local last = nil
-  for _, ms in ipairs({ 0, 100, 200, 300, 400, 500, 600, 800, 1000, 1300, 1600, 2000 }) do
+  for _, ms in ipairs({ 0, 50, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 1300, 1600, 2000 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if Diag.node_gen ~= gen then return end
       pcall(function()
@@ -1303,10 +1355,15 @@ function Diag.watch_title(AP)
         if not (ln and ln:IsValid()) then return end
         local txt = ln:GetText():ToString()
         local vis = ln:GetVisibility()
-        local key = tostring(txt) .. "|" .. tostring(vis)
+        local top, topvis, op, lnop = "?", "?", "?", "?"
+        pcall(function() top = live.WorldName:GetText():ToString():sub(1, 30); topvis = tostring(live.WorldName:GetVisibility()) end)
+        pcall(function() op = string.format("%.2f", live:GetRenderOpacity()) end)       -- whole panel fade
+        pcall(function() lnop = string.format("%.2f", ln:GetRenderOpacity()) end)       -- title fade
+        local key = tostring(txt) .. "|" .. tostring(vis) .. "|" .. top .. "|" .. topvis .. "|" .. op .. "|" .. lnop
         if key ~= last then
           last = key
-          AP.log(string.format("[time] title reads '%s' (visibility %s) %s", tostring(txt), tostring(vis), Diag.since_arrive()))
+          AP.log(string.format("[time] title '%s' (vis %s, opacity %s) | top '%s' (vis %s) | panel opacity %s %s",
+            tostring(txt), tostring(vis), lnop, top, topvis, op, Diag.since_arrive()))
         end
       end)
     end) end)
@@ -1389,6 +1446,7 @@ function Diag.hook_camera(AP)
           if not lvl:match("^%d+%-") then return end -- flashback tape nodes and others: never locked
           local listed = Diag.lock_special == true or (type(Diag.lock_special) == "table" and Diag.lock_special[lvl])
           if listed or Diag.is_node_locked(lvl, lvl) then
+            pcall(function() Diag.blanked_orig[node:GetFullName()] = lvl end)
             node.TargetLevel.RowName = FName("Locked")
             AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
             ExecuteWithDelay(600, function() ExecuteInGameThread(function()
@@ -1396,9 +1454,7 @@ function Diag.hook_camera(AP)
               pcall(function() alive = node:IsValid() end)
               if alive then pcall(function() node.TargetLevel.RowName = FName(lvl) end) end
             end) end)
-            Diag.cur_lock_msg = Diag.lock_message(lvl, lvl)
-            Diag.lock_pending = true -- the panel hook (DataUpdate) writes the text as soon as the panel is filled
-            pcall(Diag.write_lock_text, AP)
+            Diag.show_lock(AP, lvl, lvl) -- the panel hook (DataUpdate) also writes it as soon as the panel is filled
           end
         end)
       end
@@ -1440,14 +1496,7 @@ function Diag.hook_camera(AP)
         if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
           Diag.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
-          Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new) -- prepared now so the panel hook can write it at once
-          Diag.lock_pending = true
-          pcall(Diag.write_lock_text, AP)
-          for _, ms in ipairs({ 250, 700 }) do
-            ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-              if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
-            end) end)
-          end
+          Diag.show_lock(AP, e.orig, e.new)
           AP.log("[lock] node " .. e.orig .. " would show " .. e.new .. " -> showing invalid row 'Locked' instead")
         end
         e.node.TargetLevel.RowName = FName(show)
@@ -2041,6 +2090,22 @@ local function hook_map_events(AP)
       if Diag.lazy and Diag.lazy_orig then
         local id = cur:GetFullName()
         if Diag.lazy_orig[id] then Diag.last_entered = { id = id, new = node_name(cur) } end
+      end
+      -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
+      -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
+      local orig, shown = Diag.node_keys(cur)
+      if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
+        local fn = cur:GetFullName()
+        Diag.blanked_orig[fn] = Diag.blanked_orig[fn] or key
+        cur.TargetLevel.RowName = FName("Locked")
+        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): blocked")
+        ExecuteWithDelay(1500, function() ExecuteInGameThread(function()
+          local alive = false
+          pcall(function() alive = cur:IsValid() end)
+          if alive then pcall(function() cur.TargetLevel.RowName = FName(key) end) end
+        end) end)
+        Diag.show_lock(AP, orig, shown)
+        return
       end
       if is_locked_node(cur) then apply_strategy(AP, gf, cur) end
     end)
