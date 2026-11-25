@@ -23,6 +23,13 @@ Crash Bandicoot 4:
   shuffle_masks: true
   # Tawna, Dingodile and Cortex as items
   shuffle_characters: true
+  # What the final boss needs: dimension_passes (all passes + Final Boss Pass) / gems_and_relics / both
+  final_boss_requirement: dimension_passes
+  # Used when the final boss needs gems and relics
+  final_boss_gems: 60
+  final_boss_relics: 10
+  # How strict the random level locks are: none / easy / medium / hard
+  lock_strictness: medium
   # Percentage of filler items that are traps (0-100)
   trap_percentage: 10
   death_link: false
