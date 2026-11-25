@@ -237,8 +237,14 @@ Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
       Automatic: on a new save with a seed, the mod marks 1-1 and 1-2 COMPLETED (otherwise the game keeps sending you
       back into Rude Awakening) and loads the map, retrying every 5 s. Consequence: those two "completed" flags mean
       nothing for Archipelago; their Level Clear checks need another detection (level-end screen). TODO.
-- [ ] Shuffle camera bug is back (user, 2026-11-25): after leaving 7-1 the player was put back on 6-3 and the island
-      did not load. To test with the shuffle on and all locks off (F7).
+- [~] Islands on the world map (2026-11-25). Cause: the game decides which island to keep from the level you just
+      played; islands of dimensions you never played a level in vanish when you walk off them. Works now after any
+      level quit/complete (mod: unlock all levels in the save + "camera trick" = point the standing node at one level
+      per dimension and call BP_L111_CameraInfluencer:ArrivedAtLocation). NOT solved when a save is loaded straight
+      from the menu. Tried without effect: PreArrive on all nodes, emptying CullVolumesToDeactivate / CullVolumes,
+      ActivateCullVolumes (needs 3 params), DisableCulling (no cheat manager), path OnUnlocked()/Unlock(), repeats at
+      4 s / 8 s. Decision (user): leave it; locked dimensions hide it and the first level played fixes it.
+      Fallback idea if needed: load + quit one level automatically on a new save.
 - [ ] LATER (not priority): "N. Verted Unlock" as an Archipelago item. Feasible: the mod already blocks N. Verted by pointing
       ULavaGameSettings.BZUnlockLevel at a non-existent row (works, 2026-11-25); restore it when the item is received.
 
