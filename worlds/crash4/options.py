@@ -17,7 +17,7 @@ class IncludeWumpaGems(DefaultOnToggle):
 
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem
-    checks if Gem Checks is on. N. Verted unlocks after beating the first boss (Stage Dive)."""
+    checks if Gem Checks is on. N. Verted unlocks after beating N. Brio (Trouble Brewing)."""
     display_name = "N. Verted Checks"
 
 

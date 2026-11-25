@@ -788,9 +788,9 @@ end
 function Diag.level_has_relic(key)
   return tostring(key):match("^%d+%-%d$") ~= nil -- normal levels only (keys like 2-1), not 2-BOSS or 2-3B
 end
--- N. VERTED unlock: by default N. Verted opens once N. Brio (Stage Dive, key 2-BOSS) is beaten.
+-- N. VERTED unlock: by default N. Verted opens once N. Brio (Trouble Brewing, key 4-BOSS) is beaten.
 -- Until then its checks (clear + gems) are "off": nothing "left", outlines purple.
-Diag.nverted_unlock_key = "2-BOSS"
+Diag.nverted_unlock_key = "4-BOSS"
 Diag.nverted_force = nil -- set to true/false to pretend (testing); nil = use the game's own answer
 -- The game's own answer: ULavaLevelTableFunctions:IsAnyBZModeUnlocked() ("BZ" = Bizarro = N. Verted). Polled every 2 s.
 function Diag.poll_bz(AP)

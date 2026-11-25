@@ -233,6 +233,8 @@ Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [ ] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
 - [ ] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token).
 - [ ] apworld: model the level shuffle and level locks in the generator.
+- [ ] LATER (not priority): "N. Verted Unlock" as an Archipelago item. Feasible: the mod already blocks N. Verted by pointing
+      ULavaGameSettings.BZUnlockLevel at a non-existent row (works, 2026-11-25); restore it when the item is received.
 
 Next up, in order:
 1. Drive the mod from Archipelago slot data instead of test switches (`Diag.nverted_enabled`, `nsane_enabled`,

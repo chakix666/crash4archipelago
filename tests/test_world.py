@@ -79,10 +79,14 @@ check(len(haz) == 1, "one Hazardous Wastes pass in the pool")
 s = ap_stubs.CollectionState(mw, haz)
 names = {l.name for l in s.reachable_locations(1)}
 check("Stage Dive - Clear" in names, "pass opens the dimension through to its boss")
-check("Rude Awakening (N. Verted) - Clear" in names, "N. Verted opens once Stage Dive is reachable")
+check("Rude Awakening (N. Verted) - Clear" not in names, "N. Verted still closed with only the Hazardous Wastes pass")
+tf = [i for i in mw.itempool if i.name == "Tranquility Falls Pass"]
+s2 = ap_stubs.CollectionState(mw, tf)
+check("Rude Awakening (N. Verted) - Clear" in {l.name for l in s2.reachable_locations(1)},
+      "N. Verted opens once Trouble Brewing (N. Brio) is reachable")
 s0 = ap_stubs.CollectionState(mw, [])
 check("Rude Awakening (N. Verted) - Clear" not in {l.name for l in s0.reachable_locations(1)},
-      "N. Verted locked before Stage Dive is reachable")
+      "N. Verted locked before Trouble Brewing is reachable")
 
 # mask logic: temporarily require a mask on one level, check it gates progress
 data.LEVEL_MASK_REQUIREMENTS["A Real Grind"] = ["Lani-Loli"]

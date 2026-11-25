@@ -61,8 +61,9 @@ LEVEL_BY_NAME: Dict[str, Level] = {lv.name: lv for lv in LEVELS}
 
 FINAL_LEVEL = "The Past Unmasked"
 
-# N. Verted mode unlocks after the first boss (N. Brio, "Stage Dive").
-NVERTED_UNLOCK_LEVEL = "Stage Dive"
+# N. Verted mode unlocks after the N. Brio boss, "Trouble Brewing" (save key 4-BOSS). Confirmed in game:
+# the game's own setting (ULavaGameSettings.BZUnlockLevel) is 4-BOSS.
+NVERTED_UNLOCK_LEVEL = "Trouble Brewing"
 
 # 21 Flashback Tapes, by the level each is hidden in (tape number -> level).
 # A tape only counts if you reach it without dying.

@@ -32,7 +32,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 
 * With everything on there are 698 locations.
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked.
-  The game unlocks it after the first boss (N. Brio, Stage Dive). The mod asks the
+  The game unlocks it after the N. Brio boss (Trouble Brewing, save key 4-BOSS). The mod asks the
   game directly (`IsAnyBZModeUnlocked`).
 * **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
   flashback levels as their own levels.
