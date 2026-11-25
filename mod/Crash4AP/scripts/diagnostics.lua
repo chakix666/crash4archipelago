@@ -305,13 +305,7 @@ function Diag.shuffle_apply(AP, startup)
               -- LOAD EVERY ISLAND: the game picks which island to show from the level you just played, so
               -- after a shuffled level the wrong island was loaded. Ask every node to load its island, then
               -- the node you stand on last.
-              if Diag.uncull_all then
-                local t0, n = Diag.now_ms(), 0
-                for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
-                  pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1 end end)
-                end
-                AP.log(string.format("[camfix] PreArrive on all %d nodes took %.0f ms", n, Diag.now_ms() - t0))
-              end
+              if Diag.uncull_all then pcall(Diag.load_all_islands, AP) end
               local okp, errp = pcall(function() best:PreArrive(false) end)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
@@ -365,7 +359,8 @@ local AUTO_PATHS = {
 Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_target = true
-Diag.uncull_all = true -- after map load with the shuffle on: load every island (experiment)
+Diag.uncull_all = true -- after every map load: load every island
+Diag.open_all = true    -- after every map load: open every path and node
 Diag.unlock_node = false
 Diag.arrive_node = false
 Diag.cull_activate = false
@@ -1372,7 +1367,17 @@ function Diag.on_panel_update(AP, self)
   pcall(function() key = self.LevelRowName:ToString() end)
   if not key then return end
   if key == "Locked" or Diag.lock_pending then
-    if Diag.lock_pending then pcall(Diag.write_lock_text, AP) end
+    if Diag.lock_pending then
+      pcall(Diag.write_lock_text, AP)
+      -- The game writes its own level name a frame or two AFTER this event (seen after entry cutscenes, where
+      -- the panel is refilled seconds after arriving): check again quickly. Writes only if the text is wrong.
+      local gen = Diag.node_gen
+      for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
+        ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+          if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
+        end) end)
+      end
+    end
     return
   end
   if not key:match("^%d+%-") then return end
@@ -2040,6 +2045,44 @@ node_name = function(n)
   return ok and v or "?"
 end
 
+-- MAP READY (runs once each time the world map loads, ~1.5 s after it appears):
+--   1. open every path and node, so every path is drawn and you can walk anywhere (Archipelago locks
+--      are done by our own blank-row trick, not by the game's path locks);
+--   2. load every island, so moving between dimensions never shows unloaded scenery;
+--   3. then load the island of the node you stand on last, so the camera is right.
+function Diag.open_everything(AP)
+  local np, nv, nn = 0, 0, 0
+  for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+    pcall(function()
+      if p:IsValid() and not p.bUnlocked then
+        p.bUnlocked = true
+        np = np + 1
+        -- the game's own "path unlocked" visual event, so the path is DRAWN (setting the flag alone left
+        -- some paths invisible)
+        if pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+      end
+    end)
+  end
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+    -- flag only: calling the node's Unlock() could play unlock cutscenes
+    pcall(function() if nd:IsValid() and not nd.bUnlocked then nd.bUnlocked = true; nn = nn + 1 end end)
+  end
+  AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
+end
+function Diag.load_all_islands(AP, standing)
+  local t0, n = Diag.now_ms(), 0
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+    pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1 end end)
+  end
+  if standing then pcall(function() standing:PreArrive(false) end) end
+  AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
+end
+function Diag.map_ready(AP)
+  if Diag.open_all then pcall(Diag.open_everything, AP) end
+  -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
+  if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
+end
+
 function Diag.map_open_paths(AP)
   local paths = FindAllOf("LavaOverlandMapPath")
   if not paths then AP.log("[map] no paths found (not on the world map?)"); return end
@@ -2456,6 +2499,8 @@ function Diag.install(AP)
       if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
     end) end)
+    -- once the player has been placed on the map: open everything and load every island
+    ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
   end)
   Diag.map_notify_ok = okn
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
