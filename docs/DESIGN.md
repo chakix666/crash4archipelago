@@ -91,6 +91,9 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   adding B levels and modelling it in the apworld are planned]
 * **Bosses are just checks.** Beating a boss sends its location checks; it does
   not open anything. Dimension Passes alone decide which dimensions are open.
+* **Final boss requirement (only The Past Unmasked; decided 2026-11-25), YAML choice:**
+  (1) all Dimension Passes + a new **Final Boss Pass** item; (2) X gem items + Y relic items received (numbers
+  to decide); (3) both. Default still OPEN. Other bosses get normal random locks like any level.
 * **Locks are randomised per seed**, with YAML options for how strict they are (algorithm to design so it is
   never too bothersome).
 * **Every level can have a lock** on top of its dimension pass [lock display built in the mod;
