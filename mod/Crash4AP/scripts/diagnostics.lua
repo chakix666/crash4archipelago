@@ -720,7 +720,9 @@ function Diag.show_lock(AP, orig, shown)
   Diag.lock_pending = true
   pcall(Diag.write_lock_text, AP)
   local gen = Diag.node_gen
-  for _, ms in ipairs({ 100, 250, 500 }) do
+  -- The game writes its own level name a frame or two AFTER us (~5-10 ms), so re-check quickly at first.
+  -- Each re-check only writes if the text on screen is wrong, so it costs almost nothing.
+  for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
     end) end)
@@ -1307,6 +1309,7 @@ end
 -- LevelRowName on the panel is the level key it shows ("1-2", or our blank "Locked" row), so this also covers the
 -- first node when the map loads (no "arrived" event happens then).
 function Diag.on_panel_update(AP, self)
+  if Diag.outro_active() then pcall(Diag.keep_outro_title, AP); return end -- fading out: nothing else to do
   local key
   pcall(function() key = self.LevelRowName:ToString() end)
   if not key then return end
@@ -1385,6 +1388,25 @@ function Diag.hook_panel_timing(AP)
   AP.log("[time] panel timing hooks: " .. table.concat(res, " "))
 end
 
+-- While a panel is fading out, put back the title that was on screen when the player left.
+-- An outro lasts at most 800 ms (safety: an arrival the hook misses, e.g. a cutscene, must not keep an old title).
+function Diag.outro_active()
+  if not Diag.outro_title then return false end
+  if Diag.now_ms() - (Diag.outro_t or 0) > 800 then Diag.outro_title = nil; return false end
+  return true
+end
+function Diag.keep_outro_title(AP)
+  if not Diag.outro_active() then return end
+  local t = Diag.outro_title
+  if not t or t == "" then return end
+  local live = Diag.live_panel()
+  local ln = live and live.levelName
+  if ln and ln:IsValid() and ln:GetText():ToString() ~= t then
+    ln:SetTextAndRebuild(FText(t))
+    if Diag.timing_on then AP.log("[time] kept outro title '" .. t .. "'") end
+  end
+end
+
 function Diag.hook_panel(AP)
   if Diag.panel_hooked then return end
   if Diag.timing_on then pcall(Diag.hook_panel_timing, AP) end
@@ -1399,10 +1421,25 @@ function Diag.hook_panel(AP)
       local live = Diag.live_panel()
       local wn = live and live.WorldName
       if wn and wn:IsValid() then wn:SetVisibility(1) end
+      -- LEAVING a node: the game refreshes the panel with the node's REAL level while it fades out, which flashed
+      -- the wrong name. Remember the title that is on screen now and keep it until the fade-out is over.
+      local ln = live and live.levelName
+      if ln and ln:IsValid() then
+        Diag.outro_title = ln:GetText():ToString()
+        Diag.outro_t = Diag.now_ms()
+        Diag.outro_gen = (Diag.outro_gen or 0) + 1
+        local g = Diag.outro_gen
+        for _, ms in ipairs({ 0, 8, 16, 33, 50, 75, 100, 150, 250, 400, 600 }) do
+          ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+            if Diag.outro_gen == g then pcall(Diag.keep_outro_title, AP) end
+          end) end)
+        end
+      end
     end)
   end)
   -- Right after the game writes its own world/level names, or starts its intro, put our top line back on top.
   local function reassert(self)
+    if Diag.outro_active() then pcall(Diag.keep_outro_title, AP); return end
     Diag.top_last = nil; Diag.title_last = nil
     pcall(Diag.apply_top_text, AP)
   end
@@ -1632,7 +1669,7 @@ function Diag.hook_camera(AP)
     end
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       local t = Diag.now_ms()
-      if fn == "ArrivedAtLocation" then Diag.t_arrive = t; Diag.t_seen = {} end
+      if fn == "ArrivedAtLocation" then Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil end
       if fn == "PlayerLeftLocation" then Diag.t_left = t end
       body(self, loc)
       if Diag.timing_on then
