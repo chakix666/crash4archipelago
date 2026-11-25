@@ -361,7 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
-Diag.activate_all_culls = true -- experiment: activate every node's island like a visit does
+Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
 Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
 Diag.unlock_node = false
 Diag.arrive_node = false
@@ -2083,6 +2083,7 @@ function Diag.open_everything(AP)
 end
 -- PROBE (dimensions 3 and 4 do not load): once, list for every node which islands ("worlds") it asks the
 -- game to load, and its neighbouring world. Read-only.
+Diag.island_probed = true -- probe done (2026-11-25: the TMap could not be read; not needed any more)
 function Diag.island_probe(AP, nodes)
   if Diag.island_probed then return end
   Diag.island_probed = true
@@ -2112,33 +2113,34 @@ function Diag.load_all_islands(AP, standing)
   local t0, n = Diag.now_ms(), 0
   local nodes = FindAllOf("LavaOverlandMapLocation") or {}
   pcall(Diag.island_probe, AP, nodes)
+  -- KEEP ISLANDS LOADED: each node's "cull activation" part has a list of islands to SWITCH OFF when you arrive
+  -- there (CullVolumesToDeactivate). That is why an island you were not on disappeared when you moved away.
+  -- Empty that list on every node, so arriving anywhere never unloads anything. (Only the map's own nodes are
+  -- changed, in memory; levels are not affected.)
+  if Diag.keep_islands then
+    local emptied, total, err = 0, 0, nil
+    for _, nd in ipairs(nodes) do
+      pcall(function()
+        if not nd:IsValid() then return end
+        local arr = nd.CullComponent.CullVolumesToDeactivate
+        local cnt = 0
+        pcall(function() cnt = arr:GetArrayNum() end)
+        total = total + cnt
+        if cnt > 0 then
+          local ok, e = pcall(function() arr:Empty() end)
+          if ok then emptied = emptied + 1 else err = e end
+        end
+      end)
+    end
+    AP.log(string.format("[islands] emptied the 'switch off' list on %d nodes (%d entries in total)%s",
+      emptied, total, err and (" error: " .. tostring(err)) or ""))
+  end
   local order = {}
   for _, nd in ipairs(nodes) do
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
   end
   AP.log("[islands] load order: " .. table.concat(order, " "))
-  -- EXPERIMENT: an island stays loaded once you have been on one of its nodes. Being on a node activates the
-  -- node's "cull activation" component, which seems to be what keeps its island loaded. Do that for every node.
-  if Diag.activate_all_culls then
-    local okn, used, lasterr = 0, nil, nil
-    for _, nd in ipairs(nodes) do
-      pcall(function()
-        if not nd:IsValid() then return end
-        local comp = nd.CullComponent
-        local tries = used and { used } or {
-          { "()", function(c) c:ActivateCullVolumes() end },
-          { "(false)", function(c) c:ActivateCullVolumes(false) end },
-          { "(true)", function(c) c:ActivateCullVolumes(true) end },
-        }
-        for _, t in ipairs(tries) do
-          local ok, err = pcall(t[2], comp)
-          if ok then okn = okn + 1; used = t; break else lasterr = err end
-        end
-      end)
-    end
-    AP.log(string.format("[islands] ActivateCullVolumes%s on %d of %d nodes%s", used and used[1] or "",
-      okn, #nodes, okn == 0 and (" (failed: " .. tostring(lasterr) .. ")") or ""))
-  end
+  -- (ActivateCullVolumes experiment removed: it needs 3 parameters and is not needed with the fix below.)
   if standing then pcall(function() standing:PreArrive(false) end) end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
