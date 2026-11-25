@@ -302,6 +302,16 @@ function Diag.shuffle_apply(AP, startup)
               AP.log("[camfix] nudge ArrivedAtLocation on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okn) .. " " .. tostring(errn))
               -- Also ask that node to load ("un-cull") its own island: after coming back from a shuffled level
               -- the island of the node you stand on sometimes stayed unloaded.
+              -- LOAD EVERY ISLAND: the game picks which island to show from the level you just played, so
+              -- after a shuffled level the wrong island was loaded. Ask every node to load its island, then
+              -- the node you stand on last.
+              if Diag.uncull_all then
+                local t0, n = Diag.now_ms(), 0
+                for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+                  pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1 end end)
+                end
+                AP.log(string.format("[camfix] PreArrive on all %d nodes took %.0f ms", n, Diag.now_ms() - t0))
+              end
               local okp, errp = pcall(function() best:PreArrive(false) end)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
@@ -355,6 +365,7 @@ local AUTO_PATHS = {
 Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_target = true
+Diag.uncull_all = true -- after map load with the shuffle on: load every island (experiment)
 Diag.unlock_node = false
 Diag.arrive_node = false
 Diag.cull_activate = false
@@ -2403,6 +2414,21 @@ function Diag.reset_arrival_cutscenes(AP)
       end
     end)
   end
+  -- Guess other cinematic names (only names the save marks as SEEN are reset and listed).
+  local guessed = {}
+  for _, key in pairs(D.game_keys) do
+    for _, pat in ipairs({ "Arrive%s", "Unlock%s", "Enter%s", "Intro%s", "%s", "Arrive_%s", "Unlock_%s", "OL_%s", "Map%s" }) do
+      local nm = string.format(pat, key)
+      pcall(function()
+        if sm:GetHasSeenCinematic(FName(nm)) == true then
+          sm:SetHasSeenCinematic(FName(nm), false)
+          guessed[#guessed + 1] = nm
+        end
+      end)
+    end
+  end
+  table.sort(guessed)
+  AP.log("[keys] F5: other seen cinematics reset (" .. #guessed .. "): " .. table.concat(guessed, ", "))
   table.sort(unl)
   AP.log("[keys] F5: first-arrival cutscenes reset (" .. #names .. "): " .. table.concat(names, ", "))
   AP.log("[keys] F5: unlock cutscenes reset (" .. #unl .. "): " .. table.concat(unl, ", "))
