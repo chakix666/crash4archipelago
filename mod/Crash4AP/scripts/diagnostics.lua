@@ -2142,6 +2142,32 @@ function Diag.load_all_islands(AP, standing)
   AP.log("[islands] load order: " .. table.concat(order, " "))
   -- (ActivateCullVolumes experiment removed: it needs 3 parameters and is not needed with the fix below.)
   if standing then pcall(function() standing:PreArrive(false) end) end
+  -- KEEP ISLANDS LOADED, step 2 (emptying the "switch off" lists alone was not enough): the node part also has a
+  -- master list of ALL islands it controls (CullVolumes); with its activation type it probably switches off
+  -- every listed island that is not its own. Now that every island has been switched on above, empty that
+  -- master list too, so later arrivals cannot switch anything off.
+  if Diag.keep_islands then
+    local emptied, total, types, err = 0, 0, {}, nil
+    for _, nd in ipairs(nodes) do
+      pcall(function()
+        if not nd:IsValid() then return end
+        local comp = nd.CullComponent
+        pcall(function() local t = tostring(comp.CullActivationType); types[t] = (types[t] or 0) + 1 end)
+        local arr = comp.CullVolumes
+        local cnt = 0
+        pcall(function() cnt = arr:GetArrayNum() end)
+        total = total + cnt
+        if cnt > 0 then
+          local ok, e = pcall(function() arr:Empty() end)
+          if ok then emptied = emptied + 1 else err = e end
+        end
+      end)
+    end
+    local tl = {}
+    for t, c in pairs(types) do tl[#tl + 1] = t .. " x" .. c end
+    AP.log(string.format("[islands] emptied the master island list on %d nodes (%d entries); activation types: %s%s",
+      emptied, total, table.concat(tl, ", "), err and (" error: " .. tostring(err)) or ""))
+  end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
 -- Re-load every island, ONE node per frame (no hitch), then the node you stand on last. Used after every
