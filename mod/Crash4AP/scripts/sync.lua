@@ -61,11 +61,63 @@ local function write(sm, e, value)
   return false -- relic tiers (40-43): not written yet
 end
 
+-- Gems, relics, N. Sane relics and tapes are ITEMS: the save shows one only once its item was received.
+-- Level clears are not items: the save shows a clear once its location is checked.
+local function item_backed(kind) return kind ~= 0 and kind ~= 11 end
+
 local function map_loaded()
   local gf = FindFirstOf("LavaOverlandMapGameFlow")
   local ok = false
   pcall(function() ok = gf ~= nil and gf:IsValid() end)
   return ok
+end
+
+-- What the save SHOULD show, per location id of this seed.
+function Sync.wanted(AP)
+  local want = {}
+  local collect = (AP.received and AP.received.collect) or {}
+  local function decide(id)
+    local e = by_id[id]
+    if not e then return end
+    if item_backed(e.kind) then
+      want[id] = collect[id] == true
+    else
+      want[id] = AP.server.checked[id] == true or (AP.sent or {})[id] == true
+    end
+  end
+  for id in pairs(AP.server.checked) do decide(id) end
+  for id in pairs(AP.server.missing) do decide(id) end
+  return want
+end
+
+-- AFTER the re-sync, every save scan: a gem / relic / tape that is in the save but whose ITEM was not
+-- received was just collected by the player. Its check has been sent by the scan; now take it out of the
+-- save again. And an item received since the last scan is put into the save.
+function Sync.enforce(AP)
+  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local want = Sync.wanted(AP)
+  local cache, removed, added = {}, {}, {}
+  for id, should in pairs(want) do
+    local e = by_id[id]
+    if e and e.key and item_backed(e.kind) and e.kind < 40 then -- relic tiers: not written yet
+      if cache[e.key] == nil then
+        local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
+        cache[e.key] = ok and r or false
+      end
+      local r = cache[e.key]
+      if r then
+        local label, have = read(r, e.kind)
+        if label and have ~= should and pcall(write, sm, e, should) then
+          local t = should and added or removed
+          t[#t + 1] = e.level.name .. " (" .. label .. ")"
+        end
+      end
+    end
+  end
+  if #removed > 0 then AP.log("[sync] collected (check sent), removed until its item arrives: " .. table.concat(removed, ", ")) end
+  if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
 end
 
 -- Called every 2 s on the game thread (diagnostics watcher).
@@ -77,10 +129,9 @@ function Sync.tick(AP)
   local sm = FindFirstOf("LavaSaveManager")
   if not (sm and sm:IsValid()) then return end
 
-  local want, n_seed = {}, 0
-  for id in pairs(AP.server.checked) do want[id] = true; n_seed = n_seed + 1 end
+  local want, n_seed = Sync.wanted(AP), 0
   for id in pairs(AP.server.missing) do n_seed = n_seed + 1 end
-  for id in pairs(AP.sent or {}) do if AP.server.missing[id] then want[id] = true end end
+  for id in pairs(AP.server.checked) do n_seed = n_seed + 1 end
 
   local cache = {}
   local to_set, to_clear, skipped = 0, 0, 0
@@ -99,6 +150,7 @@ function Sync.tick(AP)
     local label, have = read(r, e.kind)
     if not label then skipped = skipped + 1; return end
     local should = want[id] == true
+    if e.kind >= 40 and e.kind <= 43 then skipped = skipped + 1; return end -- relic tiers: not written yet
     if have ~= should then
       if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
       changes[#changes + 1] = { e = e, value = should, label = label }

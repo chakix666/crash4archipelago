@@ -54,6 +54,21 @@ for i, m in enumerate(data.MASKS):
     lines.append(f"  [{data.ITEM_ID_MASK + i}] = {{ kind = \"mask\", name = {q(m)} }},")
 for i, c in enumerate(data.CHARACTERS):
     lines.append(f"  [{data.ITEM_ID_CHARACTER + i}] = {{ kind = \"character\", name = {q(c)} }},")
+lines.append(f"  [{data.ITEM_ID_FINAL_BOSS_PASS}] = {{ kind = \"finalpass\", name = \"Final Boss Pass\" }},")
+# collectible items: one per gem / relic / N. Sane / tape location (kind numbers as for locations)
+for lv in data.LEVELS:
+    if lv.is_boss:
+        continue
+    key = data.GAME_KEYS[lv.name]
+    kinds = list(range(1, 7)) + list(range(12, 18))
+    if data.tape_for_level(lv.name) is not None:
+        kinds.append(30)
+    if data.has_relic(lv):
+        kinds += [31] + [data.RELIC_KIND_BASE + t for t in range(len(data.RELIC_TIERS))]
+    for k in kinds:
+        group = "gem" if k < 30 else ("tape" if k == 30 else ("nsane" if k == 31 else "relic"))
+        lines.append(f"  [{data.collectible_item_id(lv, k)}] = {{ kind = \"{group}\", name = {q(lv.name)}, "
+                     f"key = {q(key)}, index = {lv.index}, loc_kind = {k} }},")
 for n, off in data.FILLER_NAMES.items():
     lines.append(f"  [{data.ITEM_ID_FILLER + off}] = {{ kind = \"filler\", name = {q(n)} }},")
 for n, off in data.TRAP_NAMES.items():

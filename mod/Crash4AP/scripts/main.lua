@@ -15,7 +15,7 @@ AP.root = (os.getenv("LOCALAPPDATA") or ".") .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {}, character = {} }  -- what the player owns (for gating)
+AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} } -- what the player owns
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
 AP.server = nil           -- { session = "...", checked = {id=true}, missing = {id=true} } from the inbox
@@ -65,7 +65,7 @@ local function state_path() return AP.dir .. "lua_state.txt" end
 
 local function load_state()
   AP.applied, AP.deaths_applied, AP.sent = 0, 0, {}
-  AP.received = { pass = {}, mask = {}, character = {} }
+  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
   for _, line in ipairs(read_lines(state_path()) or {}) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
@@ -143,19 +143,39 @@ end
 -- ------------------------------------------------------------ AP -> game --
 -- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
 -- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
+local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 local function own_item(owned, code)
   local item = D.items[code]
   if not item then return end
   local set = owned[item.kind]
-  if set then set[item.name] = true end
+  if set and item.loc_kind == nil then set[item.name] = true end
+  if item.kind == "finalpass" then owned.finalpass = true end
+  if item.loc_kind then
+    -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
+    owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
+    local c = owned.counts
+    if item.kind == "gem" then c.gems = c.gems + 1
+    elseif item.kind == "tape" then c.tapes = c.tapes + 1
+    elseif item.kind == "nsane" then c.nsane = c.nsane + 1
+    elseif item.kind == "relic" then
+      c.relics = c.relics + 1
+      local t = RELIC_TIER_KEYS[item.loc_kind - 39]
+      if t then c[t] = c[t] + 1 end
+    end
+  end
+end
+local function empty_owned()
+  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false,
+           counts = { gems = 0, relics = 0, tapes = 0, nsane = 0, relics_sapphire = 0, relics_gold = 0,
+                      relics_platinum = 0, relics_developer = 0 } }
 end
 
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item.name)
-  if AP.received[item.kind] then
-    -- pass / mask / character: ownership is handled by own_item
+  if AP.received[item.kind] or item.loc_kind or item.kind == "finalpass" then
+    -- pass / mask / character / collectible / final boss pass: ownership is handled by own_item
   else
     -- filler / trap: touches live game state, so it runs on the game thread
     ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
@@ -206,7 +226,7 @@ local function poll()
   if not lines then return end
   local changed = false
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
-  local owned = { pass = {}, mask = {}, character = {} }
+  local owned = empty_owned()
   local server = { session = "0", checked = {}, missing = {} }
   for _, line in ipairs(lines) do
     local word, num = line:match("^(%u+) (%d+)$")

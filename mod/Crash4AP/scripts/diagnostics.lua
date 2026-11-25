@@ -241,7 +241,8 @@ function Diag.shuffle_apply(AP, startup)
   for _, nd in ipairs(nodes) do
     if nd:IsValid() then
       local key = node_name(nd)
-      if key:match("^%d+%-%d$") then list[#list + 1] = { node = nd, orig = key } end
+      -- all non-boss level nodes (normal "3-2" AND B nodes "3-1B"); bosses and flashback nodes stay
+      if key:match("^%d+%-%d+B?$") then list[#list + 1] = { node = nd, orig = key } end
     end
   end
   table.sort(list, function(x, y) return x.orig < y.orig end)
@@ -253,6 +254,16 @@ function Diag.shuffle_apply(AP, startup)
     table.insert(groups[w], e)
   end
   local count = 0
+  -- WITH A SEED: the seed decides which level sits on which node (slot data "shuffle": node -> level).
+  local seed_map = Diag.seed_mode() and Diag.AP.slot.shuffle or nil
+  if seed_map then
+    for _, e in ipairs(list) do
+      e.new = seed_map[e.orig] or e.orig
+      pcall(function() e.node.TargetLevel.RowName = FName(e.new) end)
+      count = count + 1
+    end
+    order = {}
+  end
   for _, w in ipairs(order) do
     local g = groups[w]
     if #g >= 2 then
@@ -412,6 +423,41 @@ function Diag.dim_locked(d)
   end
   return Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
 end
+-- Count requirements of a level: from the seed (slot data "locks"), else the test data.
+function Diag.level_counts(shown_level)
+  if not shown_level then return nil end
+  if Diag.seed_mode() then
+    local locks = Diag.AP.slot.locks
+    return locks and locks[shown_level] or nil
+  end
+  return Req.counts[shown_level]
+end
+-- FINAL BOSS (The Past Unmasked, node 10-BOSS): its own requirement from the seed. Returns a list of
+-- what is missing (empty = open). Parts: Dimension Passes, Final Boss Pass, gem and relic items.
+Diag.final_boss_key = "10-BOSS"
+function Diag.final_boss_missing()
+  local out = {}
+  if not Diag.seed_mode() then return out end
+  local fb = Diag.AP.slot.final_boss
+  if not fb then return out end
+  local rec = Diag.AP.received
+  if fb.passes then
+    if Diag.AP.slot.shuffle_dimensions ~= false then
+      local n = 0
+      for d = 2, 10 do if rec.pass[Diag.dim_names[d]] then n = n + 1 end end
+      if n < 9 then out[#out + 1] = n .. "/9 Passes" end
+    end
+    if not rec.finalpass then out[#out + 1] = "Final Boss Pass" end
+  end
+  local c = rec.counts or {}
+  if (fb.gems or 0) > 0 and (c.gems or 0) < fb.gems then
+    out[#out + 1] = (c.gems or 0) .. "/" .. fb.gems .. ' <img id="Gem"/>'
+  end
+  if (fb.relics or 0) > 0 and (c.relics or 0) < fb.relics then
+    out[#out + 1] = (c.relics or 0) .. "/" .. fb.relics .. ' <img id="RelicT1"/>'
+  end
+  return out
+end
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
@@ -425,11 +471,12 @@ function Diag.is_node_locked(node_key, shown_level)
     if r.mask and not Diag.has_mask(r.mask) then return true end
     if r.character and not Diag.has_char(r.character) then return true end
   end
-  local c = shown_level and Req.counts[shown_level]
+  local c = Diag.level_counts(shown_level)
   if c then
     local have = Diag.counts_now()
     for kind, need in pairs(c) do if (have[kind] or 0) < need then return true end end
   end
+  if shown_level == Diag.final_boss_key and #Diag.final_boss_missing() > 0 then return true end
   return false
 end
 Diag.dim_names = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh",
@@ -463,7 +510,10 @@ function Diag.lock_message(node_key, shown_level)
       parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or r.character
     end
   end
-  local c = shown_level and Req.counts[shown_level]
+  if shown_level == Diag.final_boss_key then
+    for _, m in ipairs(Diag.final_boss_missing()) do parts[#parts + 1] = m end
+  end
+  local c = Diag.level_counts(shown_level)
   if c then
     local have = Diag.counts_now()
     for _, kind in ipairs(Diag.count_kinds) do
@@ -505,6 +555,8 @@ Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics
 Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end
+  -- With a seed: locks count the gem / relic / tape ITEMS received from Archipelago (not the save).
+  if Diag.seed_mode() then return (Diag.AP.received and Diag.AP.received.counts) or {} end
   local c = (Diag.AP and Diag.AP.counts) or {}
   -- "any relic" = the relics of every tier that is a check in this seed, added up (a level with Sapphire and Gold counts 2)
   local out = {}
@@ -818,6 +870,17 @@ function Diag.apply_slot(slot)
   Diag.nsane_enabled = on(slot.include_nsane, false)
   local tiers = tonumber(slot.relic_checks) or 2
   for t = 1, 4 do Diag.relic_enabled[t] = t <= tiers end
+  -- The seed's level shuffle is always on: switch the shuffle machinery on (as F4 did) with the seed's list.
+  if slot.shuffle then
+    Diag.auto_shuffle = true
+    ExecuteInGameThread(function()
+      pcall(Diag.hook_auto_shuffle, Diag.AP)
+      if Diag.on_map() then
+        pcall(Diag.shuffle_undo, Diag.AP) -- drop a test rotation, if any
+        pcall(Diag.shuffle_apply, Diag.AP)
+      end
+    end)
+  end
   if Diag.AP then
     Diag.AP.log(string.format("[slot] checks: gems=%s wumpa=%s tapes=%s nverted=%s nsane=%s relic tiers=%d",
       tostring(Diag.gems_enabled), tostring(Diag.wumpa_enabled), tostring(Diag.tapes_enabled),
@@ -2894,6 +2957,8 @@ function Diag.install(AP)
       if on_map and (Diag.tick % 5 == 0 or Diag.scan_on_map_return) and AP.scan then
         Diag.scan_on_map_return = false
         pcall(AP.scan)
+        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks)
+        if Diag.sync and Diag.sync.enforce then pcall(Diag.sync.enforce, AP) end
       end
       if not on_map then Diag.scan_on_map_return = true end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached

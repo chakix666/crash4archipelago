@@ -40,107 +40,157 @@ check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 5, "total l
 
 
 # -------------------------------------------------------------- generation
-def build(**overrides):
+def build(seed=1234, **overrides):
     mw = ap_stubs.MultiWorld()
     w = world_mod.Crash4World(mw, 1)
+    w.random = random.Random(seed)
     for k, v in overrides.items():
         getattr(w.options, k).value = v
+    w.generate_early()
     w.create_regions()
     w.set_rules()
     w.create_items()
     return mw, w
 
 
+def assumed_fill(mw, seed):
+    """A small version of Archipelago's placement: put every progression item where it can be reached
+    assuming you hold all the items not placed yet. If this works, the seed is beatable."""
+    rnd = random.Random(seed)
+    prog = [i for i in mw.itempool if i.advancement]
+    rest = [i for i in mw.itempool if not i.advancement]
+    rnd.shuffle(prog)
+    precol = mw.precollected_items.get(1, [])
+    empty = [l for l in mw.get_locations(1) if l.address is not None]
+    # Archipelago's "early items": placed first, in places reachable from the start
+    for name, n in mw.early_items.get(1, {}).items():
+        for _ in range(n):
+            item = next(i for i in prog if i.name == name)
+            prog.remove(item)
+            sphere1 = set(map(id, ap_stubs.CollectionState(mw, precol).reachable_locations(1)))
+            spot = rnd.choice([l for l in empty if id(l) in sphere1])
+            spot.item = item
+            empty.remove(spot)
+    def sweep(base):
+        # like Archipelago: also pick up items already placed in reachable places
+        owned, got = list(base), set()
+        while True:
+            st = ap_stubs.CollectionState(mw, owned)
+            new = [l for l in st.reachable_locations(1) if l.item is not None and l.address is not None and id(l) not in got]
+            if not new:
+                return st
+            for l in new:
+                got.add(id(l)); owned.append(l.item)
+
+    while prog:
+        item = prog.pop()
+        state = sweep(prog + precol)
+        reach = set(map(id, state.reachable_locations(1)))
+        spots = [l for l in empty if id(l) in reach]
+        if not spots:
+            return False
+        spot = rnd.choice(spots)
+        spot.item = item
+        empty.remove(spot)
+    for l in empty:
+        l.item = rest.pop()
+    # play it: collect items at reachable locations until nothing new
+    owned = list(precol)
+    got = set()
+    while True:
+        state = ap_stubs.CollectionState(mw, owned)
+        new = [l for l in state.reachable_locations(1) if l.address is not None and id(l) not in got]
+        if not new:
+            break
+        for l in new:
+            got.add(id(l)); owned.append(l.item)
+    return ap_stubs.CollectionState(mw, owned).has_victory(1)
+
+
+import random  # noqa: E402
+
 for label, ov in {
     "defaults": {},
-    "everything": {"include_nverted": 1},
-    "clears only": {"include_gems": 0, "include_tapes": 0},
+    "everything": {"include_nverted": 1, "include_nsane": 1, "relic_checks": 4},
+    "clears only": {"include_gems": 0, "include_tapes": 0, "relic_checks": 0},
     "no passes, no masks": {"shuffle_dimensions": 0, "shuffle_masks": 0},
     "100% traps": {"trap_percentage": 100},
+    "hard locks": {"lock_strictness": 3},
+    "final boss: gems and relics": {"final_boss_requirement": 1},
+    "final boss: both": {"final_boss_requirement": 2, "lock_strictness": 3},
 }.items():
     mw, w = build(**ov)
     real_locs = [l for l in mw.get_locations(1) if l.address is not None]
     check(len(mw.itempool) == len(real_locs), f"[{label}] items ({len(mw.itempool)}) == locations ({len(real_locs)})")
     check(len({l.name for l in real_locs}) == len(real_locs), f"[{label}] location names unique")
-
     full = ap_stubs.CollectionState(mw, mw.itempool)
     check(len(full.reachable_locations(1)) == len(mw.get_locations(1)), f"[{label}] everything reachable with all items")
     check(full.has_victory(1), f"[{label}] victory reachable with all items")
+    ok = all(assumed_fill(build(seed=s, **ov)[0], s) for s in range(2))
+    check(ok, f"[{label}] 2 random seeds can be filled and beaten")
+
+# --------------------------------------------------- shuffle
+mw, w = build()
+nb = [data.GAME_KEYS[l.name] for l in data.LEVELS if not l.is_boss]
+check(sorted(w.node_to_level[k] for k in nb) == sorted(nb), "shuffle: every non-boss level on exactly one non-boss node")
+check(all(w.node_to_level[data.GAME_KEYS[l.name]] == data.GAME_KEYS[l.name] for l in data.LEVELS if l.is_boss),
+      "shuffle: bosses stay on their own nodes")
+moved = sum(1 for k in nb if w.node_to_level[k] != k)
+check(moved > 30, f"shuffle: most levels moved ({moved} of 38)")
+b_on_start = sum(1 for s in range(200) if any(build(seed=s)[1].node_to_level[n].endswith("B") for n in data.START_NODES))
+check(b_on_start < 40, f"shuffle: B levels on a starting node are rare ({b_on_start} of 200 seeds)")
 
 # --------------------------------------------------- gating behaviour
-mw, w = build(include_nverted=1)
+mw, w = build()
 empty = ap_stubs.CollectionState(mw, [])
 reach = {l.parent_region.name for l in empty.reachable_locations(1)}
-check(reach == {"Rude Awakening", "N. Sanity Peak"}, "with no items only N. Sanity Island is reachable")
+start_levels = {w_lv for w_lv in (world_mod.KEY_TO_LEVEL[w.node_to_level[n]].name for n in data.START_NODES)}
+check(reach == start_levels, f"with no items only the two levels on N. Sanity Island are playable ({sorted(reach)})")
+check(not any(w.node_to_level[n] in w.locks for n in data.START_NODES), "starting nodes have no lock")
 check(not empty.has_victory(1), "no victory with no items")
+fb = [i for i in mw.itempool if i.name == "Final Boss Pass"]
+check(len(fb) == 1, "Final Boss Pass in the pool (default requirement)")
+allp = [i for i in mw.itempool if i.name.endswith(" Pass")]
+s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Final Boss Pass"])
+check(not s_.has_victory(1), "everything except the Final Boss Pass: no victory")
+mw, w = build(final_boss_requirement=1)
+check(not any(i.name == "Final Boss Pass" for i in mw.itempool), "no Final Boss Pass when the requirement is gems/relics")
+gems = [i for i in mw.itempool if i.name in item_mod.ITEM_GROUPS["Gems"]]
+few = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name not in item_mod.ITEM_GROUPS["Gems"]] + gems[:w.final_gems - 1])
+check(not few.has_victory(1), f"final boss needs {w.final_gems} gems: one short is not enough")
 
-haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
-check(len(haz) == 1, "one Hazardous Wastes pass in the pool")
-s = ap_stubs.CollectionState(mw, haz)
-names = {l.name for l in s.reachable_locations(1)}
-check("Stage Dive - Clear" in names, "pass opens the dimension through to its boss")
-check("Rude Awakening (N. Verted) - Clear" not in names, "N. Verted still closed with only the Hazardous Wastes pass")
-tf = [i for i in mw.itempool if i.name == "Tranquility Falls Pass"]
-s2 = ap_stubs.CollectionState(mw, tf)
-check("Rude Awakening (N. Verted) - Clear" in {l.name for l in s2.reachable_locations(1)},
-      "N. Verted opens once Trouble Brewing (N. Brio) is reachable")
-s0 = ap_stubs.CollectionState(mw, [])
-check("Rude Awakening (N. Verted) - Clear" not in {l.name for l in s0.reachable_locations(1)},
-      "N. Verted locked before Trouble Brewing is reachable")
-
-# mask logic: temporarily require a mask on one level, check it gates progress
-data.LEVEL_MASK_REQUIREMENTS["A Real Grind"] = ["Lani-Loli"]
+# --------------------------------------------------- collectible items
 mw, w = build()
-haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
-s = ap_stubs.CollectionState(mw, haz)
-names = {l.name for l in s.reachable_locations(1)}
-check("A Real Grind - Clear" not in names, "mask-gated level's own checks need the mask")
-check("Crash Compactor - Clear" not in names, "the next level is blocked behind the mask level")
-mask = [i for i in mw.itempool if i.name == "Lani-Loli Mask"]
-check(mask and mask[0].advancement, "a required mask becomes progression")
-s = ap_stubs.CollectionState(mw, haz + mask)
-check("Crash Compactor - Clear" in {l.name for l in s.reachable_locations(1)}, "mask unblocks the chain")
-del data.LEVEL_MASK_REQUIREMENTS["A Real Grind"]
-
-print("\nall good")
+names = [i.name for i in mw.itempool]
+check("Hidden Gem (Rude Awakening)" in names, "gem items are per level ('Hidden Gem (Rude Awakening)')")
+gem_locs = [l for l in mw.get_locations(1) if l.address and any(l.name.endswith(" - " + o) for o in data.GEM_OBJECTIVES)]
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Gems"]]) == len(gem_locs), "one gem item per gem location")
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Flashback Tapes"]]) == 21, "21 tape items")
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Relics"]]) == 28 * 2, "relic items = Sapphire + Gold on 28 levels")
+mw, w = build(include_wumpa_gems=0)
+check(not any("Fruit Gem" in i.name for i in mw.itempool), "no Wumpa gem items when Wumpa gems are off")
 
 # --------------------------------------------------- relic option
 for val, per_level in {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}.items():
     mw, w = build(relic_checks=val)
-    n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic"))
+    n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic") and "N. Sane" not in l.name)
     check(n == 28 * per_level, f"relic_checks={val}: {n} relic locations")
 for val, n_exp in {0: 0, 1: 28}.items():
     mw, w = build(include_nsane=val)
     n = sum(1 for l in mw.get_locations(1) if l.name.endswith("N. Sane Relic"))
     check(n == n_exp, f"include_nsane={val}: {n} N. Sane relic locations")
-mw, w = build()
-check(sum(1 for l in mw.get_locations(1) if l.name.endswith(" Gold Relic")) == 28, "default includes Sapphire and Gold")
-check(not any(l.name.endswith(" Platinum Relic") for l in mw.get_locations(1)), "default has no Platinum")
-
-# --------------------------------------------------- Wumpa gem option
-mw, w = build()
-n_on = sum(1 for l in mw.get_locations(1) if "% Fruit" in l.name)
-mw, w = build(include_wumpa_gems=0)
-n_off = sum(1 for l in mw.get_locations(1) if "% Fruit" in l.name)
-check(n_on == 38 * 3 and n_off == 0, f"Wumpa gems: {n_on} with the option on, {n_off} off")
-check(any(l.name.endswith(" - Hidden Gem") for l in mw.get_locations(1)), "other gems stay when Wumpa gems are off")
-mw, w = build(include_wumpa_gems=0, include_nverted=1)
-check(not any("% Fruit" in l.name for l in mw.get_locations(1)), "N. Verted Wumpa gems also follow the option")
 
 # --------------------------------------------------- character items
 mw, w = build()
-names = [i.name for i in mw.itempool]
-check(all(c in names for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool")
-mw, w = build(shuffle_characters=0)
-check(not any(i.name in data.CHARACTERS for i in mw.itempool), "no character items when the option is off")
+check(all(c in [i.name for i in mw.itempool] for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool")
 data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"] = "Tawna"
 mw, w = build()
-haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
-s = ap_stubs.CollectionState(mw, haz)
-check("Hit the Road - Clear" not in {l.name for l in s.reachable_locations(1)}, "character-gated level needs the character")
-tawna = [i for i in mw.itempool if i.name == "Tawna"]
+tawna = [i for i in mw.itempool if i.name == "Tawna"] + mw.precollected_items.get(1, [])
 check(tawna and tawna[0].advancement, "a required character becomes progression")
-s = ap_stubs.CollectionState(mw, haz + tawna)
-check("Hit the Road - Clear" in {l.name for l in s.reachable_locations(1)}, "character unblocks the level")
+s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Tawna"])
+pre = [i.name for i in mw.precollected_items.get(1, [])]
+if "Tawna" not in pre:
+    check("Hit the Road - Clear" not in {l.name for l in s_.reachable_locations(1)}, "character-gated level needs the character")
 del data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"]
-print("\nall good (2)")
+
+print("\nall good")

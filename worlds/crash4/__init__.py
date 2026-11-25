@@ -3,6 +3,14 @@
 Generation side only: decides which items sit in which locations and what is
 required to reach each location. The part that talks to the running game is the
 UE4SS Lua mod (mod/) plus the client in client.py.
+
+How the world is modelled (see docs/DESIGN.md):
+  * The map has fixed NODES ("2-1", "3-1B", "4-BOSS" ...). Each node's dimension needs that dimension's
+    Dimension Pass (N. Sanity Island is open from the start).
+  * The seed SHUFFLES the 38 non-boss levels over the 38 non-boss nodes (bosses and flashback nodes stay).
+  * Every level can get a random LOCK (gem / relic / tape items received), plus its own mask / character.
+  * Gems, relics, N. Sane relics and tapes are ITEMS, one per location, tied to their level.
+  * Goal: beat the final boss (The Past Unmasked), which has its own requirement (YAML option).
 """
 from typing import Any, Dict, List, Set
 
@@ -10,11 +18,13 @@ from BaseClasses import ItemClassification, Region, Tutorial
 from worlds.AutoWorld import WebWorld, World
 from worlds.generic.Rules import add_rule, set_rule
 
-from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, LEVEL_CHARACTER_REQUIREMENTS,
-                   LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
-                   NVERTED_UNLOCK_LEVEL, STARTING_DIMENSION, Level, levels_in_dimension)
-from .items import (FILLER_ITEMS, ITEM_NAME_TO_ID, ITEM_TABLE, TRAP_ITEMS, Crash4Item,
-                    character_item_name, dimension_pass_name, mask_item_name)
+from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
+                   LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
+                   NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, START_NODES, STARTING_DIMENSION, Level,
+                   dimension_number)
+from .items import (COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
+                    ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
+                    dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
                         locations_for_level)
 from .options import Crash4Options
@@ -30,6 +40,14 @@ try:  # Launcher integration; harmless if the launcher API changes.
                                 component_type=Type.CLIENT))
 except Exception:  # pragma: no cover
     pass
+
+
+# Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
+STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
+# How often a B level may stay on a starting node (they need a character, which must then come early).
+B_LEVEL_ON_START_CHANCE = 0.2
+
+KEY_TO_LEVEL: Dict[str, Level] = {GAME_KEYS[lv.name]: lv for lv in LEVELS}
 
 
 class Crash4WebWorld(WebWorld):
@@ -51,31 +69,12 @@ class Crash4World(World):
 
     item_name_to_id = ITEM_NAME_TO_ID
     location_name_to_id = LOCATION_NAME_TO_ID
+    item_name_groups = ITEM_GROUPS
 
     # ------------------------------------------------------------ helpers
-    def _masks_needed_for(self, level_name: str) -> List[str]:
-        if not self.options.shuffle_masks:
-            return []
-        return LEVEL_MASK_REQUIREMENTS.get(level_name, [])
-
-    def _progression_masks(self) -> Set[str]:
-        needed: Set[str] = set()
-        for masks in LEVEL_MASK_REQUIREMENTS.values():
-            needed.update(masks)
-        return needed
-
-    def _character_needed_for(self, level_name: str) -> List[str]:
-        if not self.options.shuffle_characters:
-            return []
-        ch = LEVEL_CHARACTER_REQUIREMENTS.get(level_name)
-        return [ch] if ch else []
-
-    def _mask_rule(self, level_name: str):
-        """Items a level itself needs (masks and its character). Name kept for history."""
-        names = [mask_item_name(m) for m in self._masks_needed_for(level_name)]
-        names += [character_item_name(c) for c in self._character_needed_for(level_name)]
-        player = self.player
-        return lambda state: all(state.has(n, player) for n in names)
+    def _relic_tiers(self):
+        from .data import RELIC_TIERS
+        return tuple(RELIC_TIERS[:int(self.options.relic_checks.value)])
 
     def _level_locations(self, lv: Level) -> List[str]:
         o = self.options
@@ -83,13 +82,100 @@ class Crash4World(World):
                                    bool(o.include_tapes), self._relic_tiers(),
                                    bool(o.include_nsane), bool(o.include_wumpa_gems))
 
+    def _items_needed_for(self, level_name: str) -> List[str]:
+        """Items a level itself always needs: its masks and its character (placeholder data for now)."""
+        names: List[str] = []
+        if self.options.shuffle_masks:
+            names += [mask_item_name(m) for m in LEVEL_MASK_REQUIREMENTS.get(level_name, [])]
+        ch = LEVEL_CHARACTER_REQUIREMENTS.get(level_name)
+        if ch and self.options.shuffle_characters:
+            names.append(character_item_name(ch))
+        return names
+
+    def _collectible_items_in_seed(self) -> List[str]:
+        """The gem / relic / N. Sane / tape items of this seed: one per collectible location."""
+        out = []
+        for lv in LEVELS:
+            for loc in self._level_locations(lv):
+                data = ALL_LOCATIONS[loc]
+                kind = data.code - (ALL_LOCATIONS[f"{lv.name} - Clear"].code)
+                if kind != 0 and kind != 11:   # clears are locations only
+                    out.append(collectible_item_name(lv, kind))
+        return out
+
+    def _group_names(self, group: str) -> List[str]:
+        return [n for n in self.seed_collectibles if COLLECTIBLES[n].group == group]
+
+    @staticmethod
+    def _count_rule(names: List[str], need: int, player: int):
+        return lambda state: sum(state.count(n, player) for n in names) >= need
+
+    # -------------------------------------------------------- generate_early
+    def generate_early(self) -> None:
+        rnd = self.random
+        self.seed_collectibles = self._collectible_items_in_seed()
+
+        # 1. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes (always on). Bosses stay.
+        non_boss_keys = [GAME_KEYS[lv.name] for lv in LEVELS if not lv.is_boss]
+        levels = list(non_boss_keys)
+        for _ in range(50):
+            rnd.shuffle(levels)
+            on_start = [levels[non_boss_keys.index(k)] for k in START_NODES]
+            # B levels need a character; allow them on a starting node only rarely
+            if all(not k.endswith("B") or rnd.random() < B_LEVEL_ON_START_CHANCE for k in on_start):
+                break
+        self.node_to_level: Dict[str, str] = dict(zip(non_boss_keys, levels))
+        for lv in LEVELS:
+            if lv.is_boss:
+                self.node_to_level[GAME_KEYS[lv.name]] = GAME_KEYS[lv.name]
+        self.level_to_node: Dict[str, str] = {v: k for k, v in self.node_to_level.items()}
+
+        # A level on a starting node that needs items (mask / character): give them at the start.
+        for node in START_NODES:
+            lv = KEY_TO_LEVEL[self.node_to_level[node]]
+            for name in self._items_needed_for(lv.name):
+                self.multiworld.push_precollected(self.create_item(name))
+
+        # 2. LOCKS: random gem / relic / tape requirements per level (not on the starting nodes,
+        #    not on the final boss, which has its own requirement).
+        chance, share = STRICTNESS[int(self.options.lock_strictness.value)]
+        pools = {"gems": len(self._group_names("gem")), "relics": len(self._group_names("relic")),
+                 "tapes": len(self._group_names("tape"))}
+        self.locks: Dict[str, Dict[str, int]] = {}
+        for lv in LEVELS:
+            key = GAME_KEYS[lv.name]
+            if lv.name == FINAL_LEVEL or self.level_to_node[key] in START_NODES:
+                continue
+            if rnd.random() >= chance:
+                continue
+            kinds = [k for k, n in pools.items() if n > 0 and int(n * share) >= 1]
+            if not kinds:
+                continue
+            kind = rnd.choice(kinds)
+            self.locks[key] = {kind: rnd.randint(1, max(1, int(pools[kind] * share)))}
+
+        # EARLY PASSES: N. Sanity Island has only two levels (~20 checks), too few for Archipelago to place
+        # everything reliably. Two random Dimension Passes are placed in checks reachable from the start.
+        if self.options.shuffle_dimensions:
+            passes = [dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION]
+            early = self.multiworld.early_items.setdefault(self.player, {})
+            for name in rnd.sample(passes, 2):
+                early[name] = 1
+
+        # 3. FINAL BOSS requirement
+        mode = int(self.options.final_boss_requirement.value)
+        self.final_needs_passes = mode in (0, 2)
+        self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
+        self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
+
     # -------------------------------------------------------- generation
     def create_item(self, name: str) -> Crash4Item:
         data = ITEM_TABLE[name]
         classification = data.classification
-        # A mask only matters to logic once some level requires it.
-        for mask in MASKS:
-            if name == mask_item_name(mask) and mask in self._progression_masks():
+        # A mask / character only matters to logic once some level requires it.
+        if name in [mask_item_name(m) for m in MASKS]:
+            needed = {m for ms in LEVEL_MASK_REQUIREMENTS.values() for m in ms}
+            if name in [mask_item_name(m) for m in needed]:
                 classification = ItemClassification.progression
         if name in CHARACTERS and name in LEVEL_CHARACTER_REQUIREMENTS.values():
             classification = ItemClassification.progression
@@ -100,82 +186,91 @@ class Crash4World(World):
             return self.random.choice(list(TRAP_ITEMS))
         return self.random.choice(list(FILLER_ITEMS))
 
-    def _relic_tiers(self):
-        from .data import RELIC_TIERS
-        return tuple(RELIC_TIERS[:int(self.options.relic_checks.value)])
+    def _level_rule(self, lv: Level):
+        """What playing this level needs, on top of reaching its node: its own items + its random lock."""
+        player = self.player
+        items = self._items_needed_for(lv.name)
+        lock = self.locks.get(GAME_KEYS[lv.name], {})
+        groups = {"gems": self._group_names("gem"), "relics": self._group_names("relic"),
+                  "tapes": self._group_names("tape")}
+        parts = [lambda state, n=n: state.has(n, player) for n in items]
+        for kind, need in lock.items():
+            parts.append(self._count_rule(groups[kind], need, player))
+        if lv.name == FINAL_LEVEL:
+            if self.final_needs_passes:
+                names = [FINAL_BOSS_PASS]
+                if self.options.shuffle_dimensions:
+                    names += [dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION]
+                parts += [lambda state, n=n: state.has(n, player) for n in names]
+            if self.final_gems:
+                parts.append(self._count_rule(groups["gems"], self.final_gems, player))
+            if self.final_relics:
+                parts.append(self._count_rule(groups["relics"], self.final_relics, player))
+        return lambda state: all(p(state) for p in parts)
 
     def create_regions(self) -> None:
         player = self.player
-        opts = self.options
+        mw = self.multiworld
 
-        menu = Region("Menu", player, self.multiworld)
-        self.multiworld.regions.append(menu)
+        menu = Region("Menu", player, mw)
+        mw.regions.append(menu)
 
-        level_regions: Dict[str, Region] = {}
-        for lv in LEVELS:
-            region = Region(lv.name, player, self.multiworld)
-            names = self._level_locations(lv)
-            for loc_name in names:
-                loc = Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region)
-                region.locations.append(loc)
-            level_regions[lv.name] = region
-            self.multiworld.regions.append(region)
-
-        # Victory event sits in the final level.
-        victory =Crash4Location(player, "Beat the Game", None, level_regions[FINAL_LEVEL])
-        victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression,
-                                             None, player))
-        level_regions[FINAL_LEVEL].locations.append(victory)
-
-        # --- connections -------------------------------------------------
-        prev_dim_last: Region = menu
-        for dim in DIMENSIONS:
-            dim_levels = levels_in_dimension(dim)
-            first = level_regions[dim_levels[0].name]
-
-            if dim == STARTING_DIMENSION:
-                menu.connect(first, f"Start -> {dim}")
-            elif opts.shuffle_dimensions:
-                pass_name = dimension_pass_name(dim)
-                menu.connect(first, f"Menu -> {dim}",
-                             lambda state, n=pass_name: state.has(n, player))
+        # One region per dimension (the NODES of that dimension), one per level.
+        dim_regions: Dict[int, Region] = {}
+        for i, dim in enumerate(DIMENSIONS, start=1):
+            region = Region(dim, player, mw)
+            mw.regions.append(region)
+            dim_regions[i] = region
+            if dim == STARTING_DIMENSION or not self.options.shuffle_dimensions:
+                menu.connect(region, f"Menu -> {dim}")
             else:
-                prev_dim_last.connect(first, f"Story -> {dim}")
+                pass_name = dimension_pass_name(dim)
+                menu.connect(region, f"Menu -> {dim}", lambda state, n=pass_name: state.has(n, player))
 
-            # Levels inside a dimension are played in order, so beating level N
-            # (which may need a mask) is what opens level N+1.
-            for a, b in zip(dim_levels, dim_levels[1:]):
-                level_regions[a.name].connect(
-                    level_regions[b.name], f"{a.name} -> {b.name}", self._mask_rule(a.name))
-            prev_dim_last = level_regions[dim_levels[-1].name]
+        self.level_regions: Dict[str, Region] = {}
+        for lv in LEVELS:
+            region = Region(lv.name, player, mw)
+            for loc_name in self._level_locations(lv):
+                region.locations.append(Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region))
+            mw.regions.append(region)
+            self.level_regions[lv.name] = region
+            node = self.level_to_node[GAME_KEYS[lv.name]]
+            dim_regions[dimension_number(node)].connect(region, f"{node} -> {lv.name}", self._level_rule(lv))
+
+        victory = Crash4Location(player, "Beat the Game", None, self.level_regions[FINAL_LEVEL])
+        victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
+        self.level_regions[FINAL_LEVEL].locations.append(victory)
 
     def set_rules(self) -> None:
         player = self.player
-        opts = self.options
+        nv_region = NVERTED_UNLOCK_LEVEL
         for lv in LEVELS:
-            mask_rule = self._mask_rule(lv.name)
             for loc_name in self._level_locations(lv):
-                loc = self.multiworld.get_location(loc_name, player)
-                set_rule(loc, mask_rule)
                 if "(N. Verted)" in loc_name:
-                    add_rule(loc, lambda state: state.can_reach_region(
-                        NVERTED_UNLOCK_LEVEL, player))
+                    add_rule(self.multiworld.get_location(loc_name, player),
+                             lambda state: state.can_reach_region(nv_region, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
 
     def create_items(self) -> None:
         opts = self.options
         pool: List[Crash4Item] = []
-
         if opts.shuffle_dimensions:
-            pool += [self.create_item(dimension_pass_name(d))
-                     for d in DIMENSIONS if d != STARTING_DIMENSION]
+            pool += [self.create_item(dimension_pass_name(d)) for d in DIMENSIONS if d != STARTING_DIMENSION]
+        if self.final_needs_passes:
+            pool.append(self.create_item(FINAL_BOSS_PASS))
+        precollected = {i.name for i in self.multiworld.precollected_items.get(self.player, [])} \
+            if hasattr(self.multiworld, "precollected_items") else set()
         if opts.shuffle_masks:
-            pool += [self.create_item(mask_item_name(m)) for m in MASKS]
+            pool += [self.create_item(mask_item_name(m)) for m in MASKS if mask_item_name(m) not in precollected]
         if opts.shuffle_characters:
-            pool += [self.create_item(character_item_name(c)) for c in CHARACTERS]
+            pool += [self.create_item(character_item_name(c)) for c in CHARACTERS
+                     if character_item_name(c) not in precollected]
+        pool += [self.create_item(n) for n in self.seed_collectibles]
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
+        if len(pool) > total_locations:
+            raise Exception(f"Crash 4: {len(pool)} items but only {total_locations} locations")
         while len(pool) < total_locations:
             pool.append(self.create_item(self.get_filler_item_name()))
         self.multiworld.itempool += pool
@@ -193,4 +288,10 @@ class Crash4World(World):
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),
             "shuffle_characters": bool(o.shuffle_characters),
+            # map node -> level shown there (game keys, e.g. "3-1" -> "7-2")
+            "shuffle": dict(self.node_to_level),
+            # level -> lock, e.g. "7-2" -> {"gems": 5}. Masks / characters are added by the mod from its data.
+            "locks": {k: dict(v) for k, v in self.locks.items()},
+            "final_boss": {"passes": self.final_needs_passes, "gems": self.final_gems,
+                           "relics": self.final_relics},
         }

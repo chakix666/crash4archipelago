@@ -20,6 +20,8 @@ class ItemClassification(enum.IntFlag):
     progression = 1
     useful = 2
     trap = 4
+    skip_balancing = 8
+    progression_skip_balancing = 9
 
 
 class Item:
@@ -80,6 +82,11 @@ class MultiWorld:
         self.regions: List[Region] = []
         self.itempool: List[Item] = []
         self.completion_condition: Dict[int, Callable] = {}
+        self.precollected_items: Dict[int, List[Item]] = {}
+        self.early_items: Dict[int, Dict[str, int]] = {}
+
+    def push_precollected(self, item):
+        self.precollected_items.setdefault(item.player, []).append(item)
 
     def get_locations(self, player):
         return [l for r in self.regions if r.player == player for l in r.locations]
@@ -100,6 +107,9 @@ class CollectionState:
 
     def has(self, name, player, count=1):
         return self.owned.get((name, player), 0) >= count
+
+    def count(self, name, player):
+        return self.owned.get((name, player), 0)
 
     def _reachable_regions(self, player):
         seen = set()

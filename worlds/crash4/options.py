@@ -62,6 +62,47 @@ class ShuffleCharacters(DefaultOnToggle):
     display_name = "Shuffle Characters"
 
 
+class FinalBossRequirement(Choice):
+    """What you need before the final boss (The Past Unmasked) can be played.
+    dimension_passes: every Dimension Pass plus the Final Boss Pass item.
+    gems_and_relics: the number of gem and relic items set below.
+    both: all of the above."""
+    display_name = "Final Boss Requirement"
+    option_dimension_passes = 0
+    option_gems_and_relics = 1
+    option_both = 2
+    default = 0
+
+
+class FinalBossGems(Range):
+    """Gem items needed for the final boss (when the requirement uses gems and relics).
+    Lowered automatically if the seed has fewer gem items."""
+    display_name = "Final Boss Gems"
+    range_start = 0
+    range_end = 456
+    default = 60
+
+
+class FinalBossRelics(Range):
+    """Relic items needed for the final boss (when the requirement uses gems and relics).
+    Lowered automatically if the seed has fewer relic items."""
+    display_name = "Final Boss Relics"
+    range_start = 0
+    range_end = 140
+    default = 10
+
+
+class LockStrictness(Choice):
+    """How often levels are locked behind gem / relic / tape items, and how many they need.
+    none: only Dimension Passes (and masks / characters) lock levels."""
+    display_name = "Level Lock Strictness"
+    option_none = 0
+    option_easy = 1
+    option_medium = 2
+    option_hard = 3
+    default = 2
+
+
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
     display_name = "Trap Percentage"
@@ -81,5 +122,9 @@ class Crash4Options(PerGameCommonOptions):
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
     shuffle_characters: ShuffleCharacters
+    final_boss_requirement: FinalBossRequirement
+    final_boss_gems: FinalBossGems
+    final_boss_relics: FinalBossRelics
+    lock_strictness: LockStrictness
     trap_percentage: TrapPercentage
     death_link: DeathLink

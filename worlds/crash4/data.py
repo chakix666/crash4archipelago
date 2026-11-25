@@ -138,6 +138,10 @@ ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
 ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
+ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass
+# Collectible items (gems, relics, N. Sane relics, tapes): one per location of that kind, using the SAME
+# level index * 100 + kind numbering as the locations, on their own base so item and location ids never meet.
+ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 
 
 # Filler / trap names and their offsets from the bases above. Shared with the
@@ -178,3 +182,18 @@ def tape_for_level(level_name: str) -> Optional[int]:
 
 # Spellings to try if the primary key reads back empty.
 GAME_KEYS_ALT: Dict[str, str] = {"The Crate Escape": "9-3"}
+
+
+def collectible_item_id(level: Level, kind: int) -> int:
+    """Item id for the gem / relic / N. Sane relic / tape item that belongs to this level and kind
+    (kinds as in location_id: 1..6 gems, 12..17 N. Verted gems, 30 tape, 31 N. Sane, 40..43 relics)."""
+    return ITEM_ID_COLLECTIBLE_BASE + level.index * 100 + kind
+
+
+def dimension_number(node_key: str) -> int:
+    """'3-1B' -> 3 (the dimension a map NODE sits in, whatever level the shuffle put there)."""
+    return int(node_key.split("-")[0])
+
+
+# The two map nodes of the starting dimension (N. Sanity Island).
+START_NODES = ["1-1", "1-2"]
