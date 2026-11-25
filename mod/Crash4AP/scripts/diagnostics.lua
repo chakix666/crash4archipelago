@@ -362,7 +362,7 @@ Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
-Diag.no_culling = true -- map: switch off the game's scenery unloading (DisableCulling debug command)
+Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
@@ -2731,20 +2731,28 @@ function Diag.install(AP)
         end
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
-      -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play Rude Awakening (L134) first:
-      -- the game is sent straight to the world map (same as F3). Nothing is marked completed.
+      -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
+      -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
+      -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
+      -- still loading at first, so the map request is repeated every 5 s until the map appears.
       if Diag.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
-        local fresh = false
+        local sm, fresh = FindFirstOf("LavaSaveManager"), false
         pcall(function()
-          local r1 = FindFirstOf("LavaSaveManager"):GetLevelCompletionData("1-1")
-          fresh = not r1.bCompleted and not r1.bUnlocked
+          fresh = not sm:GetLevelCompletionData("1-1").bCompleted or not sm:GetLevelCompletionData("1-2").bCompleted
         end)
         if fresh then
-          AP.log("[newsave] new save + Archipelago: going straight to the world map in 3 s")
-          ExecuteWithDelay(3000, function() ExecuteInGameThread(function()
-            local ok, err = pcall(function() obj:LoadLevel(FName("L111_MASTER")) end)
-            AP.log("[newsave] LoadLevel('L111_MASTER') ok=" .. tostring(ok) .. " " .. tostring(err))
-          end) end)
+          pcall(function() sm:SetLevelComplete("1-1", true) end)
+          pcall(function() sm:SetLevelComplete("1-2", true) end)
+          AP.log("[newsave] intro levels marked completed; going to the world map")
+          Diag.skip_gen = (Diag.skip_gen or 0) + 1
+          local g = Diag.skip_gen
+          for i = 1, 6 do
+            ExecuteWithDelay(i * 5000, function() ExecuteInGameThread(function()
+              if Diag.skip_gen ~= g or Diag.on_map() then return end -- map reached (or a newer attempt)
+              local ok, err = pcall(function() obj:LoadLevel(FName("L111_MASTER")) end)
+              AP.log("[newsave] try " .. i .. ": LoadLevel('L111_MASTER') ok=" .. tostring(ok) .. " " .. tostring(err))
+            end) end)
+          end
         end
       end
     end) end)

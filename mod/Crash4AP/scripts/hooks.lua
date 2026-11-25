@@ -247,7 +247,8 @@ function Hooks.register(AP)
           end
           if r.bCompleted then
             clears = clears + 1
-            AP.check_clear(lv.name, false)
+            -- intro levels: the flag is set by the mod (see AP.intro_levels in main.lua), not by playing
+            if not (AP.slot and AP.intro_levels and AP.intro_levels[lv.name]) then AP.check_clear(lv.name, false) end
             if lv.name == "The Past Unmasked" then AP.goal() end
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true) end

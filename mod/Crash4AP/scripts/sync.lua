@@ -75,6 +75,8 @@ function Sync.tick(AP)
   local function consider(id)
     local e = by_id[id]
     if not (e and e.key) then skipped = skipped + 1; return end
+    -- the two intro levels always stay "completed" in the save (the game needs that); never change that flag
+    if e.kind == 0 and AP.intro_levels and AP.intro_levels[e.level.name] then skipped = skipped + 1; return end
     if not cache[e.key] then
       local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
       cache[e.key] = ok and r or false

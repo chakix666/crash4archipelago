@@ -233,8 +233,10 @@ Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [ ] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
 - [ ] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token).
 - [ ] apworld: model the level shuffle and level locks in the generator.
-- [ ] New save: skip the two opening levels and start on the world map, WITHOUT marking them completed
-      (user request 2026-11-25). Needs research: how the game decides a new save starts in Rude Awakening.
+- [~] New save: skip the two opening levels (2026-11-25). Works by hand (F3 = LavaSPGameFlow:LoadLevel("L111_MASTER")).
+      Automatic: on a new save with a seed, the mod marks 1-1 and 1-2 COMPLETED (otherwise the game keeps sending you
+      back into Rude Awakening) and loads the map, retrying every 5 s. Consequence: those two "completed" flags mean
+      nothing for Archipelago; their Level Clear checks need another detection (level-end screen). TODO.
 - [ ] Shuffle camera bug is back (user, 2026-11-25): after leaving 7-1 the player was put back on 6-3 and the island
       did not load. To test with the shuffle on and all locks off (F7).
 - [ ] LATER (not priority): "N. Verted Unlock" as an Archipelago item. Feasible: the mod already blocks N. Verted by pointing

@@ -20,7 +20,11 @@ AP.slot = nil             -- the seed's settings (slot_data.lua from the client)
 AP.slot_text = nil
 AP.server = nil           -- { session = "...", checked = {id=true}, missing = {id=true} } from the inbox
 AP.synced_session = nil   -- the SESSION whose save re-sync has finished (see sync.lua)
-AP.on_slot = {}           -- functions called with (AP.slot) whenever new slot data is loaded
+AP.on_slot = {}
+-- The two opening levels. With a seed active the mod marks them COMPLETED in the save, because that is how the
+-- game knows the intro is over (otherwise it keeps sending you back into Rude Awakening). So their "completed"
+-- flag says nothing about Archipelago: their Level Clear checks must be detected another way (to do).
+AP.intro_levels = { ["Rude Awakening"] = true, ["N. Sanity Peak"] = true }           -- functions called with (AP.slot) whenever new slot data is loaded
 AP.sent = {}              -- location ids already written to the outbox
 AP.last_active = nil
 
