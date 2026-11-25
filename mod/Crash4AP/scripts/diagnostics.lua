@@ -361,6 +361,8 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
+Diag.no_culling = true -- map: switch off the game's scenery unloading (DisableCulling debug command)
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
@@ -1485,9 +1487,14 @@ function Diag.hook_panel(AP)
   --  hooks on those functions from running, which is why the 5-1 title was not fixed after its cutscene)
   if Diag.panel_timing then pcall(Diag.hook_panel_timing, AP) end
   local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
-  local ok1 = pcall(RegisterHook, base .. "DataUpdate", function(self) end, function(self)
+  -- PRE hook (runs as DataUpdate starts, i.e. right after the game set the names and gems). The POST hooks we used
+  -- before never ran (the log never showed them), so the panel was only fixed by our timers. The game writes the
+  -- title a frame later, so on_panel_update also re-checks a few times.
+  local ok1 = pcall(RegisterHook, base .. "DataUpdate", function(self)
     local t = Diag.now_ms()
-    pcall(Diag.on_panel_update, AP, self:get())
+    local panel
+    pcall(function() panel = self:get() end)
+    if panel then Diag.panel_cache = panel; pcall(Diag.on_panel_update, AP, panel) end
     if Diag.timing_on then AP.log(string.format("[time] our DataUpdate work took %.1f ms", Diag.now_ms() - t)) end
   end)
   local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)
@@ -1520,7 +1527,7 @@ function Diag.hook_panel(AP)
   -- (ScrambleToNewTextIfDifferent is NOT hooked: it takes FText params, which spams errors and is slow)
   local res = {}
   for _, fnname in ipairs({ "SetRichTextNames", "PlayIntro", "PlayIntroSubtitle" }) do
-    res[#res + 1] = fnname .. "=" .. tostring(pcall(RegisterHook, base .. fnname, function(self) end, reassert))
+    res[#res + 1] = fnname .. "=" .. tostring(pcall(RegisterHook, base .. fnname, reassert))
   end
   if ok1 and ok2 then
     Diag.panel_hooked = true
@@ -1528,7 +1535,7 @@ function Diag.hook_panel(AP)
     local live = Diag.live_panel()
     if live then pcall(Diag.on_panel_update, AP, live) end
   end
-  AP.log("[panel] hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2) .. " " .. table.concat(res, " "))
+  AP.log("[hooks] panel hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2) .. " " .. table.concat(res, " "))
 end
 
 function Diag.hook_camera(AP)
@@ -2248,7 +2255,29 @@ function Diag.unlock_all_levels(AP)
     end) end)
   end
 end
+-- KEEP ISLANDS, attempt 4 (the island tricks work on an old save but not on a new one): use the game's own
+-- debug command "DisableCulling" (TfbCoreCheatManager), which switches off the scenery unloading on the map.
+-- Tries, in order: the player's cheat manager, any cheat manager object, then the console command.
+function Diag.disable_culling(AP)
+  local done = nil
+  local pc = FindFirstOf("PlayerController")
+  pcall(function()
+    local cm = pc.CheatManager
+    if cm and cm:IsValid() then cm:DisableCulling(); done = "player's cheat manager" end
+  end)
+  if not done then
+    pcall(function()
+      local cm = FindFirstOf("TfbCoreCheatManager")
+      if cm and cm:IsValid() then cm:DisableCulling(); done = "cheat manager object" end
+    end)
+  end
+  if not done then
+    pcall(function() pc:ConsoleCommand("DisableCulling", true); done = "console command (works only if cheats are on)" end)
+  end
+  AP.log("[islands] DisableCulling via " .. tostring(done or "nothing (no cheat manager, no console)"))
+end
 function Diag.map_ready(AP)
+  if Diag.no_culling then pcall(Diag.disable_culling, AP) end
   if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
@@ -2702,6 +2731,22 @@ function Diag.install(AP)
         end
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+      -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play Rude Awakening (L134) first:
+      -- the game is sent straight to the world map (same as F3). Nothing is marked completed.
+      if Diag.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
+        local fresh = false
+        pcall(function()
+          local r1 = FindFirstOf("LavaSaveManager"):GetLevelCompletionData("1-1")
+          fresh = not r1.bCompleted and not r1.bUnlocked
+        end)
+        if fresh then
+          AP.log("[newsave] new save + Archipelago: going straight to the world map in 3 s")
+          ExecuteWithDelay(3000, function() ExecuteInGameThread(function()
+            local ok, err = pcall(function() obj:LoadLevel(FName("L111_MASTER")) end)
+            AP.log("[newsave] LoadLevel('L111_MASTER') ok=" .. tostring(ok) .. " " .. tostring(err))
+          end) end)
+        end
+      end
     end) end)
   end)
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
