@@ -85,6 +85,9 @@ class Crash4Context(CommonContext):
         await self.send_connect()
 
     def on_package(self, cmd: str, args: dict) -> None:
+        if cmd == "RoomInfo":
+            # remember the seed name ourselves: in the first real test ctx.seed_name was still None at Connected
+            self.room_seed = args.get("seed_name")
         if cmd == "Connected":
             self.slot_data = args.get("slot_data", {})
             self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
@@ -112,7 +115,7 @@ class Crash4Context(CommonContext):
 
     # ------------------------------------------------------------ bridge
     def _open_bridge(self) -> None:
-        seed = self.seed_name or "unknown_seed"
+        seed = self.seed_name or getattr(self, "room_seed", None) or "unknown_seed"
         name = f"{seed}_{self.slot}"
         self.bridge_dir = os.path.join(self.bridge_root, name)
         os.makedirs(self.bridge_dir, exist_ok=True)
@@ -129,7 +132,8 @@ class Crash4Context(CommonContext):
     def _write_inbox(self) -> None:
         if not self.bridge_dir:
             return
-        lines: List[str] = [f"SEED {self.seed_name} {self.slot}"]
+        seed = self.seed_name or getattr(self, "room_seed", None)
+        lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
             lines.append(f"ITEM {index} {item.item}")
         lines.append(f"DEATHS {self.death_counter}")
