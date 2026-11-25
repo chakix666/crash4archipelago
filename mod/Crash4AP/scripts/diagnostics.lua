@@ -2369,6 +2369,27 @@ function Diag.input_probe(AP)
   AP.log("[sm] ===== end =====")
 end
 
+function Diag.reset_arrival_cutscenes(AP)
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then AP.log("[keys] F5: no save manager (load a save first)"); return end
+  local names, seen = {}, {}
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+    pcall(function()
+      if not nd:IsValid() then return end
+      local c = nd.PlayerFirstArrivesCutscene:ToString()
+      if c ~= "" and c ~= "None" and not seen[c] then
+        seen[c] = true
+        local before = "?"
+        pcall(function() before = tostring(sm:GetHasSeenCinematic(FName(c))) end)
+        sm:SetHasSeenCinematic(FName(c), false)
+        names[#names + 1] = node_name(nd) .. ":" .. c .. "(was " .. before .. ")"
+      end
+    end)
+  end
+  if #names == 0 then AP.log("[keys] F5: no first-arrival cutscenes found (are you on the world map?)"); return end
+  AP.log("[keys] F5: first-arrival cutscenes reset (" .. #names .. "): " .. table.concat(names, ", "))
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
@@ -2408,7 +2429,9 @@ function Diag.install(AP)
       if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
     end)
   end) end)
-  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.input_probe, AP) end) end)
+  -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
+  -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
+  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
