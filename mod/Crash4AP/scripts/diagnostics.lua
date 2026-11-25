@@ -361,6 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.activate_all_culls = true -- experiment: activate every node's island like a visit does
 Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
 Diag.unlock_node = false
 Diag.arrive_node = false
@@ -2116,6 +2117,28 @@ function Diag.load_all_islands(AP, standing)
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
   end
   AP.log("[islands] load order: " .. table.concat(order, " "))
+  -- EXPERIMENT: an island stays loaded once you have been on one of its nodes. Being on a node activates the
+  -- node's "cull activation" component, which seems to be what keeps its island loaded. Do that for every node.
+  if Diag.activate_all_culls then
+    local okn, used, lasterr = 0, nil, nil
+    for _, nd in ipairs(nodes) do
+      pcall(function()
+        if not nd:IsValid() then return end
+        local comp = nd.CullComponent
+        local tries = used and { used } or {
+          { "()", function(c) c:ActivateCullVolumes() end },
+          { "(false)", function(c) c:ActivateCullVolumes(false) end },
+          { "(true)", function(c) c:ActivateCullVolumes(true) end },
+        }
+        for _, t in ipairs(tries) do
+          local ok, err = pcall(t[2], comp)
+          if ok then okn = okn + 1; used = t; break else lasterr = err end
+        end
+      end)
+    end
+    AP.log(string.format("[islands] ActivateCullVolumes%s on %d of %d nodes%s", used and used[1] or "",
+      okn, #nodes, okn == 0 and (" (failed: " .. tostring(lasterr) .. ")") or ""))
+  end
   if standing then pcall(function() standing:PreArrive(false) end) end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
