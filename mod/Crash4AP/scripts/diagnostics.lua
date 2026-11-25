@@ -361,6 +361,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
@@ -2644,6 +2645,25 @@ function Diag.try_load_map(AP)
   local ok, err = pcall(function() gf:LoadLevel(FName(nm)) end)
   AP.log("[keys] F3: LoadLevel('" .. nm .. "') ok=" .. tostring(ok) .. " " .. tostring(err))
 end
+function Diag.poll_level_end(AP)
+  local a = Diag.level_end_actor
+  if not a or Diag.level_end_reported then return end
+  local ok, ended, key = false, false, nil
+  pcall(function() ok = a:IsValid() end)
+  if not ok then Diag.level_end_actor = nil; return end
+  pcall(function() ended = a.LevelEnded == true end)
+  if not ended then return end
+  Diag.level_end_reported = true
+  pcall(function() key = a.CurrentLevel:ToString() end)
+  local name = key and Diag.key_to_name[key]
+  local bz = false
+  pcall(function()
+    local gs = StaticFindObject("/Script/Lava.Default__LavaGameBPLibrary")
+    bz = gs:GetIsInBZMode(a) == true
+  end)
+  AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
+  if name and AP.intro_levels and AP.intro_levels[name] and not bz and AP.check_clear then AP.check_clear(name, false) end
+end
 function Diag.reset_arrival_cutscenes(AP)
   local sm = FindFirstOf("LavaSaveManager")
   if not (sm and sm:IsValid()) then AP.log("[keys] F5: no save manager (load a save first)"); return end
@@ -2720,12 +2740,27 @@ function Diag.install(AP)
       ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
         if not Diag.on_map() then return end
         pcall(Diag.open_everything, AP, true)
+        if ms == 8000 and Diag.paths_unlock_call then
+          local n = 0
+          for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+            pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
+          end
+          AP.log("[mapready] called the game's own path Unlock() on " .. n .. " paths")
+        end
         if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
         AP.log("[mapready] repeat pass at " .. ms .. " ms done")
       end) end)
     end
   end)
   Diag.map_notify_ok = okn
+  -- LEVEL END (clear detection that does not rely on the save): every level has one finish-line actor
+  -- (LD_LevelEnd_C) whose LevelEnded flag turns true when you finish. The game tells us when it is created;
+  -- the 2 s watcher then only reads one flag. Used for the two intro levels, whose "completed" save flag the
+  -- mod sets itself (see AP.intro_levels).
+  pcall(NotifyOnNewObject, "/GP_LevelMechanics/Blueprints/LD_LevelEnd.LD_LevelEnd_C", function(obj)
+    Diag.level_end_actor = obj
+    Diag.level_end_reported = false
+  end)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
   -- save state of the first levels at that moment. Read-only.
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
@@ -2828,6 +2863,7 @@ function Diag.install(AP)
         if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       end
       pcall(Diag.load_debug_state, AP)
+      pcall(Diag.poll_level_end, AP)
       -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
       -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
