@@ -9,12 +9,13 @@
 --   2. While a session is not synced yet, main.lua sends no checks (AP.sync_pending).
 --   3. Once the map is loaded (so the save is loaded too), every location of this seed is compared with the save:
 --        should be done = checked on the server, or sent by this game and not yet seen by the server.
---   4. STAGE 1 (now): DRY RUN. Only logs what would change ("[sync]" lines). Check sending stays paused.
---      STAGE 2 (next): write the save with the game's own setters, scan again, then resume sending.
+--   4. The differences are written into the save with the game's own save functions (in memory; the game
+--      writes it to disk when it next saves). Then the save is read again and check sending is switched back on.
+--      Time-trial relic TIERS are not written yet: how the save stores a tier is not confirmed (logged only).
 local D = require("generated_data")
 
 local Sync = {}
-Sync.write = false -- STAGE 1: dry run only
+Sync.write = true -- false = dry run (only log what would change)
 
 -- location kind -> how it is stored in the save (FLevelCompletionData field)
 local GEM_FIELDS = { "bHasWumpaLowPctGem", "bHasWumpaMediumPctGem", "bHasWumpaHighPctGem",
@@ -48,6 +49,18 @@ local function read(r, kind)
   return nil
 end
 
+-- Write one location's state into the save. Returns true if written.
+local function write(sm, e, value)
+  local k = e.kind
+  if k == 0 then sm:SetLevelComplete(e.key, value); return true end
+  if k == 11 then sm:SetBizarroLevelComplete(e.key, value); return true end
+  if k >= 1 and k <= 6 then sm:SetHasGem(e.key, false, k - 1, value); return true end      -- ELavaGemType 0..5
+  if k >= 12 and k <= 17 then sm:SetHasGem(e.key, true, k - 12, value); return true end    -- N. Verted gems
+  if k == 30 then sm:SetHasVHSFlashbackCollectible(e.key, value); return true end
+  if k == 31 then sm:SetHasNSaneSkull(e.key, value); return true end
+  return false -- relic tiers (40-43): not written yet
+end
+
 local function map_loaded()
   local gf = FindFirstOf("LavaOverlandMapGameFlow")
   local ok = false
@@ -71,7 +84,7 @@ function Sync.tick(AP)
 
   local cache = {}
   local to_set, to_clear, skipped = 0, 0, 0
-  local lines = {}
+  local lines, changes = {}, {}
   local function consider(id)
     local e = by_id[id]
     if not (e and e.key) then skipped = skipped + 1; return end
@@ -88,6 +101,7 @@ function Sync.tick(AP)
     local should = want[id] == true
     if have ~= should then
       if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
+      changes[#changes + 1] = { e = e, value = should, label = label }
       lines[#lines + 1] = string.format("[sync]   %s %s (%s): save=%s, Archipelago=%s",
         should and "SET  " or "CLEAR", e.level.name, label, tostring(have), tostring(should))
     end
@@ -96,11 +110,23 @@ function Sync.tick(AP)
   for id in pairs(AP.server.missing) do consider(id) end
 
   table.sort(lines)
-  AP.log(string.format("[sync] DRY RUN for session %s: %d locations in this seed, %d to set, %d to clear, %d skipped",
-    tostring(session), n_seed, to_set, to_clear, skipped))
+  AP.log(string.format("[sync] %s for session %s: %d locations in this seed, %d to set, %d to clear, %d skipped",
+    Sync.write and "RE-SYNC" or "DRY RUN", tostring(session), n_seed, to_set, to_clear, skipped))
   for _, l in ipairs(lines) do AP.log(l) end
   if Sync.write then
-    -- STAGE 2 goes here.
+    local ok_n, fail_n, notyet = 0, 0, 0
+    for _, c in ipairs(changes) do
+      local ok, res = pcall(write, sm, c.e, c.value)
+      if ok and res then ok_n = ok_n + 1
+      elseif ok then notyet = notyet + 1
+      else fail_n = fail_n + 1; AP.log("[sync]   FAILED " .. c.e.level.name .. " (" .. c.label .. "): " .. tostring(res)) end
+    end
+    AP.log(string.format("[sync] wrote %d changes into the save (%d failed, %d not written: relic tiers)", ok_n, fail_n, notyet))
+    -- Read the save again with sending still paused, then switch sending back on. From now on only NEW
+    -- progress differs from Archipelago, so only new progress is sent.
+    if AP.scan then pcall(AP.scan) end
+    AP.synced_session = session
+    AP.log("[sync] save is in sync with Archipelago; sending checks again")
   else
     AP.log("[sync] dry run only: the save was NOT changed; check sending stays paused for this session")
   end
