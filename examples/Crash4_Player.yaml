@@ -1,0 +1,28 @@
+# Player settings for a Crash Bandicoot 4 test seed.
+# Put this file in Archipelago's "Players" folder, then run "Generate" from the Archipelago Launcher.
+name: Crash
+game: Crash Bandicoot 4
+description: Crash 4 first real test seed
+
+Crash Bandicoot 4:
+  # Six gems per level (40/60/80% Wumpa, All Crates, Deaths 3 or Fewer, Hidden Gem)
+  include_gems: true
+  # The three Wumpa gems (40/60/80%). Only matters when include_gems is on.
+  include_wumpa_gems: true
+  # N. Verted clears and gems
+  include_nverted: false
+  # Flashback tapes
+  include_tapes: true
+  # N. Sane relics
+  include_nsane: false
+  # Time-trial relics: none / sapphire / sapphire_gold / sapphire_gold_platinum / all
+  relic_checks: sapphire_gold
+  # Dimension Passes as items
+  shuffle_dimensions: true
+  # Quantum Masks as items
+  shuffle_masks: true
+  # Tawna, Dingodile and Cortex as items
+  shuffle_characters: true
+  # Percentage of filler items that are traps (0-100)
+  trap_percentage: 10
+  death_link: false
