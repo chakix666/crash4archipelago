@@ -1265,7 +1265,8 @@ function Diag.apply_top_text(AP)
     local wn = live.WorldName
     if wn and wn:IsValid() then
       wn:SetVisibility(4)
-      if Diag.top_last ~= text or Diag.top_widget ~= wn:GetFullName() then
+      -- compare with what the widget REALLY shows (the game may have rewritten it); write only if different
+      if wn:GetText():ToString() ~= text then
         wn:SetTextAndRebuild(FText(text))
         if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " .. Diag.since_arrive()) end
         Diag.top_last = text
