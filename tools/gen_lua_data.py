@@ -52,6 +52,8 @@ for i, dim in enumerate(data.DIMENSIONS):
                  f"{{ kind = \"pass\", name = {q(dim)} }},")
 for i, m in enumerate(data.MASKS):
     lines.append(f"  [{data.ITEM_ID_MASK + i}] = {{ kind = \"mask\", name = {q(m)} }},")
+for i, c in enumerate(data.CHARACTERS):
+    lines.append(f"  [{data.ITEM_ID_CHARACTER + i}] = {{ kind = \"character\", name = {q(c)} }},")
 for n, off in data.FILLER_NAMES.items():
     lines.append(f"  [{data.ITEM_ID_FILLER + off}] = {{ kind = \"filler\", name = {q(n)} }},")
 for n, off in data.TRAP_NAMES.items():

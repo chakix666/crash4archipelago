@@ -10,10 +10,11 @@ from BaseClasses import ItemClassification, Region, Tutorial
 from worlds.AutoWorld import WebWorld, World
 from worlds.generic.Rules import add_rule, set_rule
 
-from .data import (DIMENSIONS, FINAL_LEVEL, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
+from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, LEVEL_CHARACTER_REQUIREMENTS,
+                   LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
                    NVERTED_UNLOCK_LEVEL, STARTING_DIMENSION, Level, levels_in_dimension)
 from .items import (FILLER_ITEMS, ITEM_NAME_TO_ID, ITEM_TABLE, TRAP_ITEMS, Crash4Item,
-                    dimension_pass_name, mask_item_name)
+                    character_item_name, dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
                         locations_for_level)
 from .options import Crash4Options
@@ -63,10 +64,24 @@ class Crash4World(World):
             needed.update(masks)
         return needed
 
+    def _character_needed_for(self, level_name: str) -> List[str]:
+        if not self.options.shuffle_characters:
+            return []
+        ch = LEVEL_CHARACTER_REQUIREMENTS.get(level_name)
+        return [ch] if ch else []
+
     def _mask_rule(self, level_name: str):
+        """Items a level itself needs (masks and its character). Name kept for history."""
         names = [mask_item_name(m) for m in self._masks_needed_for(level_name)]
+        names += [character_item_name(c) for c in self._character_needed_for(level_name)]
         player = self.player
         return lambda state: all(state.has(n, player) for n in names)
+
+    def _level_locations(self, lv: Level) -> List[str]:
+        o = self.options
+        return locations_for_level(lv, bool(o.include_gems), bool(o.include_nverted),
+                                   bool(o.include_tapes), self._relic_tiers(),
+                                   bool(o.include_nsane), bool(o.include_wumpa_gems))
 
     # -------------------------------------------------------- generation
     def create_item(self, name: str) -> Crash4Item:
@@ -76,6 +91,8 @@ class Crash4World(World):
         for mask in MASKS:
             if name == mask_item_name(mask) and mask in self._progression_masks():
                 classification = ItemClassification.progression
+        if name in CHARACTERS and name in LEVEL_CHARACTER_REQUIREMENTS.values():
+            classification = ItemClassification.progression
         return Crash4Item(name, classification, data.code, self.player)
 
     def get_filler_item_name(self) -> str:
@@ -97,9 +114,7 @@ class Crash4World(World):
         level_regions: Dict[str, Region] = {}
         for lv in LEVELS:
             region = Region(lv.name, player, self.multiworld)
-            names = locations_for_level(lv, bool(opts.include_gems),
-                                        bool(opts.include_nverted), bool(opts.include_tapes),
-                                        self._relic_tiers(), bool(opts.include_nsane))
+            names = self._level_locations(lv)
             for loc_name in names:
                 loc = Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region)
                 region.locations.append(loc)
@@ -139,10 +154,7 @@ class Crash4World(World):
         opts = self.options
         for lv in LEVELS:
             mask_rule = self._mask_rule(lv.name)
-            for loc_name in locations_for_level(lv, bool(opts.include_gems),
-                                                bool(opts.include_nverted),
-                                                bool(opts.include_tapes),
-                                                self._relic_tiers(), bool(opts.include_nsane)):
+            for loc_name in self._level_locations(lv):
                 loc = self.multiworld.get_location(loc_name, player)
                 set_rule(loc, mask_rule)
                 if "(N. Verted)" in loc_name:
@@ -159,6 +171,8 @@ class Crash4World(World):
                      for d in DIMENSIONS if d != STARTING_DIMENSION]
         if opts.shuffle_masks:
             pool += [self.create_item(mask_item_name(m)) for m in MASKS]
+        if opts.shuffle_characters:
+            pool += [self.create_item(character_item_name(c)) for c in CHARACTERS]
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
@@ -171,10 +185,12 @@ class Crash4World(World):
         return {
             "death_link": bool(o.death_link),
             "include_gems": bool(o.include_gems),
+            "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),
             "include_tapes": bool(o.include_tapes),
             "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
             "shuffle_dimensions": bool(o.shuffle_dimensions),
             "shuffle_masks": bool(o.shuffle_masks),
+            "shuffle_characters": bool(o.shuffle_characters),
         }

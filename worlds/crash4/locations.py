@@ -2,7 +2,7 @@ from typing import Dict, List, NamedTuple
 
 from BaseClasses import Location
 
-from .data import (GEM_OBJECTIVES, LEVELS, RELIC_KIND_BASE, RELIC_TIERS, Level, has_relic,
+from .data import (GEM_OBJECTIVES, WUMPA_GEM_COUNT, LEVELS, RELIC_KIND_BASE, RELIC_TIERS, Level, has_relic,
                    location_id, tape_for_level)
 
 
@@ -45,17 +45,19 @@ LOCATION_NAME_TO_ID: Dict[str, int] = {n: d.code for n, d in ALL_LOCATIONS.items
 
 
 def locations_for_level(level: Level, include_gems: bool, include_nverted: bool,
-                        include_tapes: bool, relic_tiers: tuple = (), include_nsane: bool = False) -> List[str]:
+                        include_tapes: bool, relic_tiers: tuple = (), include_nsane: bool = False,
+                        include_wumpa: bool = True) -> List[str]:
     """Names of the locations that live in this level for the given options."""
     names = [f"{level.name} - Clear"]
     if level.is_boss:
         return names
+    gems = GEM_OBJECTIVES if include_wumpa else GEM_OBJECTIVES[WUMPA_GEM_COUNT:]
     if include_gems:
-        names += [f"{level.name} - {o}" for o in GEM_OBJECTIVES]
+        names += [f"{level.name} - {o}" for o in gems]
     if include_nverted:
         names.append(f"{level.name} (N. Verted) - Clear")
         if include_gems:
-            names += [f"{level.name} (N. Verted) - {o}" for o in GEM_OBJECTIVES]
+            names += [f"{level.name} (N. Verted) - {o}" for o in gems]
     if include_tapes and tape_for_level(level.name) is not None:
         names.append(f"{level.name} - Flashback Tape")
     if include_nsane and has_relic(level):

@@ -112,3 +112,31 @@ for val, n_exp in {0: 0, 1: 28}.items():
 mw, w = build()
 check(sum(1 for l in mw.get_locations(1) if l.name.endswith(" Gold Relic")) == 28, "default includes Sapphire and Gold")
 check(not any(l.name.endswith(" Platinum Relic") for l in mw.get_locations(1)), "default has no Platinum")
+
+# --------------------------------------------------- Wumpa gem option
+mw, w = build()
+n_on = sum(1 for l in mw.get_locations(1) if "% Fruit" in l.name)
+mw, w = build(include_wumpa_gems=0)
+n_off = sum(1 for l in mw.get_locations(1) if "% Fruit" in l.name)
+check(n_on == 38 * 3 and n_off == 0, f"Wumpa gems: {n_on} with the option on, {n_off} off")
+check(any(l.name.endswith(" - Hidden Gem") for l in mw.get_locations(1)), "other gems stay when Wumpa gems are off")
+mw, w = build(include_wumpa_gems=0, include_nverted=1)
+check(not any("% Fruit" in l.name for l in mw.get_locations(1)), "N. Verted Wumpa gems also follow the option")
+
+# --------------------------------------------------- character items
+mw, w = build()
+names = [i.name for i in mw.itempool]
+check(all(c in names for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool")
+mw, w = build(shuffle_characters=0)
+check(not any(i.name in data.CHARACTERS for i in mw.itempool), "no character items when the option is off")
+data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"] = "Tawna"
+mw, w = build()
+haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
+s = ap_stubs.CollectionState(mw, haz)
+check("Hit the Road - Clear" not in {l.name for l in s.reachable_locations(1)}, "character-gated level needs the character")
+tawna = [i for i in mw.itempool if i.name == "Tawna"]
+check(tawna and tawna[0].advancement, "a required character becomes progression")
+s = ap_stubs.CollectionState(mw, haz + tawna)
+check("Hit the Road - Clear" in {l.name for l in s.reachable_locations(1)}, "character unblocks the level")
+del data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"]
+print("\nall good (2)")

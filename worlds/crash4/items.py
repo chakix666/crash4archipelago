@@ -2,8 +2,8 @@ from typing import Dict, NamedTuple, Optional
 
 from BaseClasses import Item, ItemClassification
 
-from .data import (DIMENSIONS, FILLER_NAMES, ITEM_ID_DIMENSION_PASS, ITEM_ID_FILLER,
-                   ITEM_ID_MASK, ITEM_ID_TRAP, MASKS, STARTING_DIMENSION, TRAP_NAMES)
+from .data import (CHARACTERS, DIMENSIONS, FILLER_NAMES, ITEM_ID_CHARACTER, ITEM_ID_DIMENSION_PASS,
+                   ITEM_ID_FILLER, ITEM_ID_MASK, ITEM_ID_TRAP, MASKS, STARTING_DIMENSION, TRAP_NAMES)
 
 
 class Crash4Item(Item):
@@ -23,6 +23,10 @@ def mask_item_name(mask: str) -> str:
     return f"{mask} Mask"
 
 
+def character_item_name(character: str) -> str:
+    return character  # "Tawna", "Dingodile", "Cortex"
+
+
 # Progression: passes. Useful: masks (become progression once a level requires
 # them, see __init__.generate_early). Filler / trap: the rest.
 ITEM_TABLE: Dict[str, ItemData] = {}
@@ -36,6 +40,10 @@ for _i, _dim in enumerate(DIMENSIONS):
 for _i, _mask in enumerate(MASKS):
     ITEM_TABLE[mask_item_name(_mask)] = ItemData(
         ITEM_ID_MASK + _i, ItemClassification.useful)
+
+for _i, _ch in enumerate(CHARACTERS):
+    ITEM_TABLE[character_item_name(_ch)] = ItemData(
+        ITEM_ID_CHARACTER + _i, ItemClassification.useful)
 
 FILLER_ITEMS = {n: ItemData(ITEM_ID_FILLER + off, ItemClassification.filler)
                 for n, off in FILLER_NAMES.items()}

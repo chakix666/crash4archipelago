@@ -118,6 +118,15 @@ GEM_OBJECTIVES = [
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 LEVEL_MASK_REQUIREMENTS: Dict[str, List[str]] = {}  # VERIFY / fill in
 
+# Playable characters other than Crash/Coco. The B levels are played as one of them.
+# Which B level uses which character is not confirmed yet, so this also starts empty, e.g.
+#   "Snow Way Out": "Tawna",   (level name -> character)
+CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
+LEVEL_CHARACTER_REQUIREMENTS: Dict[str, str] = {}  # VERIFY / fill in
+
+# The first three gem objectives are the Wumpa (fruit) gems; they have their own option.
+WUMPA_GEM_COUNT = 3
+
 
 # ---------------------------------------------------------------- ID scheme
 BASE_ID = 4_940_000
@@ -127,6 +136,7 @@ ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index
 ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
+ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
 
 
 # Filler / trap names and their offsets from the bases above. Shared with the

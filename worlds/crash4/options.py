@@ -9,6 +9,12 @@ class IncludeGems(DefaultOnToggle):
     display_name = "Gem Checks"
 
 
+class IncludeWumpaGems(DefaultOnToggle):
+    """The three Wumpa fruit gems (40% / 60% / 80%) of each level are locations.
+    Only matters when Gem Checks is on; the other three gems are unaffected."""
+    display_name = "Wumpa Gem Checks"
+
+
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem
     checks if Gem Checks is on. N. Verted unlocks after beating the first boss (Stage Dive)."""
@@ -50,6 +56,12 @@ class ShuffleMasks(DefaultOnToggle):
     display_name = "Shuffle Quantum Masks"
 
 
+class ShuffleCharacters(DefaultOnToggle):
+    """Tawna, Dingodile and Cortex become items. A level played as one of them
+    (see LEVEL_CHARACTER_REQUIREMENTS in data.py) needs that item in logic."""
+    display_name = "Shuffle Characters"
+
+
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
     display_name = "Trap Percentage"
@@ -61,11 +73,13 @@ class TrapPercentage(Range):
 @dataclass
 class Crash4Options(PerGameCommonOptions):
     include_gems: IncludeGems
+    include_wumpa_gems: IncludeWumpaGems
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
     relic_checks: RelicChecks
     include_nsane: IncludeNSaneRelics
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
+    shuffle_characters: ShuffleCharacters
     trap_percentage: TrapPercentage
     death_link: DeathLink
