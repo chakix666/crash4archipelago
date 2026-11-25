@@ -701,6 +701,21 @@ function Diag.node_keys(node)
   end
   return k, k
 end
+-- Blank a node's level row ("Locked" = no level, Enter does nothing) until the player leaves it.
+Diag.blanked_now = nil -- { node = ..., row = real row }
+function Diag.blank_node(node, row)
+  pcall(function() Diag.blanked_orig[node:GetFullName()] = row end)
+  node.TargetLevel.RowName = FName("Locked")
+  Diag.blanked_now = { node = node, row = row }
+end
+function Diag.restore_blanked(AP)
+  local b = Diag.blanked_now
+  Diag.blanked_now = nil
+  if not b then return end
+  local alive = false
+  pcall(function() alive = b.node:IsValid() end)
+  if alive then pcall(function() b.node.TargetLevel.RowName = FName(b.row) end) end
+end
 function Diag.current_node()
   local gf = Diag.gameflow
   local ok = false
@@ -1324,6 +1339,11 @@ function Diag.on_panel_update(AP, self)
     local orig, shown = Diag.node_keys(node)
     if orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
       if Diag.timing_on then AP.log("[time] panel: node " .. orig .. " locked, lock text " .. Diag.since_arrive()) end
+      -- arrival missed (not blanked yet, not a shuffled node): blank it now so Enter cannot load it
+      if not Diag.blanked_now and not entry_for(node) and key ~= "Locked" then
+        pcall(Diag.blank_node, node, orig)
+        AP.log("[enter] node " .. orig .. " was not blanked on arrival: blanked from the panel hook")
+      end
       Diag.show_lock(AP, orig, shown)
       return
     end
@@ -1483,14 +1503,12 @@ function Diag.hook_camera(AP)
           if not lvl:match("^%d+%-") then return end -- flashback tape nodes and others: never locked
           local listed = Diag.lock_special == true or (type(Diag.lock_special) == "table" and Diag.lock_special[lvl])
           if listed or Diag.is_node_locked(lvl, lvl) then
-            pcall(function() Diag.blanked_orig[node:GetFullName()] = lvl end)
-            node.TargetLevel.RowName = FName("Locked")
-            AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked")
-            ExecuteWithDelay(600, function() ExecuteInGameThread(function()
-              local alive = false
-              pcall(function() alive = node:IsValid() end)
-              if alive then pcall(function() node.TargetLevel.RowName = FName(lvl) end) end
-            end) end)
+            -- The row stays blank for as long as the player stands here, and is put back when they leave
+            -- (Diag.restore_blanked). Before, it was put back after 600 ms, but on the FIRST arrival in a
+            -- dimension (entry cutscene) the game only reads the row after the cutscene, so it read the
+            -- real level and Enter loaded it.
+            Diag.blank_node(node, lvl)
+            AP.log("[lockspecial] arrived at " .. lvl .. ": row blanked until the player leaves")
             Diag.show_lock(AP, lvl, lvl) -- the panel hook (DataUpdate) also writes it as soon as the panel is filled
           end
         end)
@@ -1669,8 +1687,11 @@ function Diag.hook_camera(AP)
     end
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       local t = Diag.now_ms()
-      if fn == "ArrivedAtLocation" then Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil end
-      if fn == "PlayerLeftLocation" then Diag.t_left = t end
+      if fn == "ArrivedAtLocation" then
+        Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil
+        pcall(Diag.restore_blanked, AP) -- safety: a node blanked earlier is never left blank behind us
+      end
+      if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Diag.restore_blanked, AP) end
       body(self, loc)
       if Diag.timing_on then
         AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
@@ -2132,15 +2153,8 @@ local function hook_map_events(AP)
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
       local orig, shown = Diag.node_keys(cur)
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
-        local fn = cur:GetFullName()
-        Diag.blanked_orig[fn] = Diag.blanked_orig[fn] or key
-        cur.TargetLevel.RowName = FName("Locked")
-        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): blocked")
-        ExecuteWithDelay(1500, function() ExecuteInGameThread(function()
-          local alive = false
-          pcall(function() alive = cur:IsValid() end)
-          if alive then pcall(function() cur.TargetLevel.RowName = FName(key) end) end
-        end) end)
+        Diag.blank_node(cur, key)
+        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
         Diag.show_lock(AP, orig, shown)
         return
       end
