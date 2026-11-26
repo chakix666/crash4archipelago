@@ -130,6 +130,18 @@ Deaths are left for later (Phase 6).
 instead of the test switches; the client bridge (send checks, receive items);
 dimension pass locks in game; filler and trap effects; DeathLink.
 
+**In-game client UI [stretch, requested 2026-11-26].** Make playing feel snappier, with less switching to the
+Python client window:
+* **Connect from inside the game:** a small in-game screen to type the server address (ip:port), slot name and
+  password and press Connect. Note: the Lua mod cannot open network connections itself, so the screen would hand
+  the details to the client over the bridge folder (e.g. a `connect.txt` the client watches), and the client keeps
+  doing the networking. It could also show the connection status (connected / reconnecting / wrong slot).
+* **Item notifications:** an on-screen message feed for items you **send** (to whom) and **receive** (from whom),
+  colour coded like Archipelago's own text client: progression = plum, useful = slate blue, filler = cyan,
+  trap = salmon, plus colours for player and location names. The client would pass the server's item messages
+  (PrintJSON) to the mod through the inbox; the mod draws them with a game text widget (rich-text colours).
+  Messages should fade after a few seconds and stack without covering the gameplay.
+
 **Known limits:** masks have no inline icon (the game's icon table cannot be
 extended from Lua); with the shuffle switched off, mask/character/count locks
 are not applied yet.
