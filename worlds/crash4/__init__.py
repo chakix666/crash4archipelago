@@ -51,6 +51,8 @@ B_LEVEL_ON_START_CHANCE = 0.2
 CURVE_SPREAD = {1: 4.0, 2: 1.0}
 # Early progress: keep opening dimensions early until about this many checks can be played.
 EARLY_OPEN_CHECKS = 40
+# ...and never fewer than this many, even when the start checks are full (extra items are then given at the start).
+EARLY_MIN_CHECKS = 6
 
 KEY_TO_LEVEL: Dict[str, Level] = {GAME_KEYS[lv.name]: lv for lv in LEVELS}
 
@@ -228,7 +230,9 @@ class Crash4World(World):
 
             # at least two dimensions, more while fewer than EARLY_OPEN_CHECKS checks are playable
             for n, i in enumerate(dims):
-                if n >= 2 and (open_checks() >= EARLY_OPEN_CHECKS or len(early) >= capacity):
+                have_open = open_checks()
+                if n >= 2 and (have_open >= EARLY_OPEN_CHECKS
+                               or (len(early) >= capacity and have_open >= EARLY_MIN_CHECKS)):
                     break
                 early.append(dimension_pass_name(DIMENSIONS[i - 1]))
                 found = cheapest(nodes_by_dim[i])

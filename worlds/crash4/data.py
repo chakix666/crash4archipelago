@@ -118,24 +118,42 @@ GEM_OBJECTIVES = [
 #   Ika-Ika after Dino Dash.
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 
-# Masks each level needs. ONLY entries confirmed on the Crash wiki (Bandipedia) are listed. Levels not
-# listed are not confirmed yet and need no mask in logic for now. Add them once checked (game files or play).
+# Masks each level needs, read from the game's own level maps (FModel export, 2026-11-26): every mask
+# pickup in a level is a BP_LavaMaskDispenser whose MaskActorClass names the mask
+# (PhaseShift = Lani-Loli, DarkMatter = Akano, TimeSlow = Kupuna-Wa, InvertGravity = Ika-Ika).
+# The map folder of each level is listed in docs/GAME_DATA.md.
+#
+# Some map folders hold TWO levels (a Crash level and its character "B" level). Their pickups can't be split
+# between the two yet, so only the level confirmed by the Bandipedia wiki gets the masks; the other level of
+# the pair is left out until checked. Levels not listed need no mask (their maps have no pickups) or are one
+# of those unchecked pair levels: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
+# Seeing Double.
 _L, _A, _K, _I = MASKS
 LEVEL_MASK_REQUIREMENTS: Dict[str, List[str]] = {
-    "A Real Grind": [_L],           # first Lani-Loli level
-    "Hit the Road": [_L],
-    "Stage Dive": [_L],             # Lani-Loli in the last three phases
-    "Give It a Spin": [_A],         # first Akano level
-    "Trouble Brewing": [_A],        # N. Brio is spun off the platform with Akano
-    "Snow Way Out": [_K],           # first Kupuna-Wa level
-    "Ship Happens": [_K],           # in the Crash/Coco part
-    "Bears Repeating": [_K],
-    "Building Bridges": [_K],       # in the Crash/Coco part
-    "4th Time's a Charm": [_K],
-    "Out for Launch": [_I],         # first Ika-Ika level
+    "A Real Grind": [_L],
+    "Crash Compactor": [_L],
+    "Hit the Road": [_L],           # pair map with Truck Stopped; wiki confirms Hit the Road
+    "Stage Dive": [_L],
+    "Jetboard Jetty": [_L],
+    "Give It a Spin": [_A],         # pair map with Potion Commotion; wiki confirms Give It a Spin
+    "Draggin' On": [_A],
+    "Off-Balance": [_L, _A],
+    "Trouble Brewing": [_A],
+    "Off Beat": [_L],
+    "Snow Way Out": [_K],           # pair map with Ship Happens; wiki confirms both
+    "Ship Happens": [_K],
+    "Stay Frosty": [_K],
+    "Bears Repeating": [_K],        # pair map with Building Bridges; wiki confirms both
+    "Building Bridges": [_K],
+    "4th Time's a Charm": [_K],     # no pickup in the boss map (the boss script hands it out); wiki confirms
+    "Blast to the Past": [_K],
+    "Out for Launch": [_I],         # pair map with Shipping Error; wiki confirms Out for Launch
+    "Stowing Away": [_A, _I],
+    "Crash Landed": [_I],
     "A Hole in Space": [_L, _A, _K, _I],
     "Food Run": [_L, _A, _K, _I],
-    "Cortex Castle": [_L, _A, _K, _I],
+    "Nitro Processing": [_K, _I],
+    "Cortex Castle": [_L, _A, _K, _I],  # pair map with Seeing Double; wiki confirms Cortex Castle
 }
 
 # Playable characters other than Crash/Coco. Each B level is played as one (Rush Hour as two).

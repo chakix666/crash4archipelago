@@ -141,8 +141,9 @@ Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREM
 * **Characters** come from the crashbandicootwiki.com level table. Rush Hour needs both Dingodile and
   Tawna. Hook, Line, and Sinker; Home Cookin'; Fossil Fueled and Rush Hour are played only as other
   characters, so they need no masks (and their save keys have no "B").
-* **Masks:** only levels confirmed on the Bandipedia wiki are listed (14 levels). The rest need no mask
-  in logic until confirmed (planned: read the mask pickups from the level maps in an FModel export).
+* **Masks:** read from the game's level maps (mask pickup objects), see `docs/GAME_DATA.md`. Where one map
+  folder holds a Crash level and its B level, only the wiki-confirmed level of the pair gets the masks; the other
+  (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error, Seeing Double) is left out for now.
 * The requirements go to the mod in slot data (`requirements`: level key -> masks, characters), so the
   lock panel uses the same data as the generator.
 
