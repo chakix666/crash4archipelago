@@ -2510,9 +2510,12 @@ local function hook_map_events(AP)
       end
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
-      if key ~= "Locked" then Diag.entered_level = key end -- remembered for the level-end check
-
       local orig, shown = Diag.node_keys(cur)
+      -- The level that actually LOADS is the shuffled one (shown), not the row the node holds at this moment
+      -- (with the shuffle the row rests on the node's own level outside the arrival window). Using the row made
+      -- checks go to the node's level instead of the level played (bug found 2026-11-26).
+      if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
+      AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
         AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
@@ -2850,8 +2853,9 @@ function Diag.reset_result_gems(AP)
     pcall(function()
       if b:IsValid() and b:GetFullName():find("FrontendBlackboard", 1, true) then
         for _, g in ipairs(Diag.result_gems) do
-          if pcall(function() b:UpdateData(FName(g[1]), { _dataFloat = 0, _dataInt = -1, _dataString = "",
-              _dataObject = nil, _dataClass = nil }) end) then n = n + 1 end
+          local ok, err = pcall(function() return b:UpdateData(FName(g[1]), { _dataFloat = 0.0, _dataInt = -1,
+              _dataString = "" }) end)
+          if ok then n = n + 1 elseif not Diag.reset_err then Diag.reset_err = true; AP.log("[results] reset failed: " .. tostring(err)) end
         end
       end
     end)
