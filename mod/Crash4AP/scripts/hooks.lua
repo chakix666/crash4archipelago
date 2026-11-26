@@ -186,7 +186,7 @@ function Hooks.register(AP)
     end)
   end
   hook("/Script/Lava.LavaLevelTableFunctions:UpdateSlotTotals", function() AP.log("probe: UpdateSlotTotals") end)
-  hook("/Script/Lava.LavaFlashbackCollectible:OnCollectionSuccess", function() AP.log("probe: flashback collected") end)
+  hook("/Script/Lava.LavaFlashbackCollectible:OnCollectionSuccess", function() AP.log("[results] tape picked up (OnCollectionSuccess hook)") end)
 
   -- ---------------------------------------------------------------- POLLING
   -- The setters above never fired, so the game saves through direct C++ calls

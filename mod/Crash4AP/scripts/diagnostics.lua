@@ -372,6 +372,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
+Diag.probe_results = true -- RESEARCH: log what the game knows at level end (Option A)
 Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
@@ -2713,6 +2714,111 @@ function Diag.try_load_map(AP)
   local ok, err = pcall(function() gf:LoadLevel(FName(nm)) end)
   AP.log("[keys] F3: LoadLevel('" .. nm .. "') ok=" .. tostring(ok) .. " " .. tostring(err))
 end
+-- RESULTS PROBE (read-only, Option A research): at the end of a level, log everything the game knows about
+-- what was earned IN THIS RUN, so checks can later come from here instead of from the save.
+-- Runs at the moment the finish line is crossed, and again 3 s and 8 s later (results screen up).
+local function val(v)
+  local ok, s = pcall(function()
+    if type(v) ~= "userdata" then return tostring(v) end
+    local ok2, t = pcall(function() return v:ToString() end)
+    if ok2 then return tostring(t) end
+    return tostring(v)
+  end)
+  return ok and s or "?"
+end
+function Diag.results_probe(AP, tag)
+  local P = "[results " .. tag .. "] "
+  -- 1. the finish-line actor: crate / challenge / collectible counters
+  pcall(function()
+    local a = Diag.level_end_actor
+    if not (a and a:IsValid()) then AP.log(P .. "no finish-line actor"); return end
+    local parts = {}
+    for _, f in ipairs({ "CurrentLevel", "LevelEnded", "Data_Crate_Count", "Data_Crate_Max", "Data_Challenges_Count",
+        "Data_Challenges_Max", "Data_Collectibles_Count", "Data_Collectibles_Max", "Data_BuddyPath", "Int_VHS",
+        "Int_VHS_Total", "Int_ClearGem", "Int_ClearGem_Total", "Int_BuddyPathsCompleted", "Int_TimeTrialCompleted",
+        "LevelDataIndex" }) do
+      local v = "?"
+      pcall(function() v = val(a[f]) end)
+      parts[#parts + 1] = f .. "=" .. v
+    end
+    AP.log(P .. "finish line: " .. table.concat(parts, " "))
+  end)
+  -- 2. the end-of-level rules: the names of the result keys, and their values on the results blackboard
+  pcall(function()
+    local rules = FindAllOf("ObjectRules_SPEndOfLevel") or {}
+    AP.log(P .. "end-of-level rules objects: " .. #rules)
+    for i, ru in ipairs(rules) do
+      if ru:IsValid() then
+        local keys = {}
+        for _, f in ipairs({ "HasWumpaLowPctGemKey", "HasWumpaMediumPctGemKey", "HasWumpaHighPctGemKey",
+            "HasLowDeathsGemKey", "HasCratesGemKey", "HasColorGemKey", "HasCollectiblesGemKey", "MaxDeathsGemKey",
+            "WumpaRequiredLowKey", "WumpaRequiredMediumKey", "WumpaRequiredHighKey", "BlackboardKey", "FrontendKey" }) do
+          local k = "?"
+          pcall(function() k = ru[f]:ToString() end)
+          keys[#keys + 1] = { f, k }
+        end
+        local line = {}
+        for _, kv in ipairs(keys) do line[#line + 1] = kv[1] .. "=" .. kv[2] end
+        AP.log(P .. "rules #" .. i .. " " .. ru:GetFullName():sub(-60) .. " | " .. table.concat(line, " ") ..
+          " | MaxDeathsForGem=" .. val(ru.MaxDeathsForGem))
+        -- read each key from every UI blackboard that exists
+        for bi, bb in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+          if bb:IsValid() then
+            local got = {}
+            for _, kv in ipairs(keys) do
+              local out = {}
+              local ok, res = pcall(function() return bb:GetData(FName(kv[2]), out) end)
+              if ok and res then
+                local d = out
+                pcall(function() d = out.outData or out end)
+                got[#got + 1] = kv[2] .. "=(int " .. val(d._dataInt) .. ", float " .. val(d._dataFloat) ..
+                  ", str " .. val(d._dataString) .. ")"
+              end
+            end
+            if #got > 0 then AP.log(P .. "  blackboard #" .. bi .. " " .. bb:GetFullName():sub(-50) .. ": " .. table.concat(got, " ; ")) end
+          end
+        end
+      end
+    end
+  end)
+  -- 3. flashback tape(s) in the level: their state (0 collectable, 1 not, 2 already collected, 3 none)
+  pcall(function()
+    for _, t in ipairs(FindAllOf("LavaFlashbackCollectible") or {}) do
+      if t:IsValid() then
+        local st = "?"
+        pcall(function() st = val(t:GetCurrentFlashbackCollectibleState()) end)
+        AP.log(P .. "tape " .. t:GetFullName():sub(-50) .. " state=" .. st)
+      end
+    end
+  end)
+  -- 4. gem actors in the level (the hidden gem is one): type and whether still there / hidden
+  pcall(function()
+    local gems = FindAllOf("LavaCollectibleGem") or {}
+    AP.log(P .. "gem actors: " .. #gems)
+    for _, g in ipairs(gems) do
+      if g:IsValid() then
+        local ty, hid = "?", "?"
+        pcall(function() ty = g.GemType:ToString() end)
+        pcall(function() hid = val(g.bHidden) end)
+        AP.log(P .. "  gem " .. g:GetFullName():sub(-50) .. " type=" .. ty .. " hidden=" .. hid)
+      end
+    end
+  end)
+  -- 5. the player's wumpa
+  pcall(function()
+    local ps = FindFirstOf("LavaPlayerState")
+    if ps and ps:IsValid() then
+      local parts = {}
+      for _, f in ipairs({ "CollectedWumpa", "ScoredWumpa", "TotalWumpa" }) do
+        local v = "?"
+        pcall(function() v = val(ps[f]) end)
+        parts[#parts + 1] = f .. "=" .. v
+      end
+      AP.log(P .. "player state: " .. table.concat(parts, " "))
+    end
+  end)
+end
+
 function Diag.poll_level_end(AP)
   local a = Diag.level_end_actor
   if not a or Diag.level_end_reported then return end
@@ -2722,6 +2828,12 @@ function Diag.poll_level_end(AP)
   pcall(function() ended = a.LevelEnded == true end)
   if not ended then return end
   Diag.level_end_reported = true
+  if Diag.probe_results then
+    pcall(Diag.results_probe, AP, "at finish")
+    for _, ms in ipairs({ 3000, 8000 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.results_probe, AP, "+" .. ms .. "ms") end) end)
+    end
+  end
   pcall(function() key = a.CurrentLevel:ToString() end)
   -- CurrentLevel came back EMPTY in the test, so fall back to the level the player entered from the map
   -- (remembered when Enter was pressed on a node: that is the level actually loaded, also with the shuffle on).
