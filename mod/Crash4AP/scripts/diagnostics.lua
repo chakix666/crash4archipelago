@@ -424,6 +424,21 @@ function Diag.dim_locked(d)
   end
   return Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
 end
+-- Masks / characters a level needs: from the seed (slot data "requirements"), else the test data.
+-- Returns two lists (masks, characters). Test data may use single values (mask = "...", character = "...").
+function Diag.level_reqs(shown_level)
+  local r
+  if Diag.seed_mode() then
+    local all = Diag.AP.slot.requirements
+    r = all and all[shown_level]
+  else
+    r = Req.by_level[shown_level]
+  end
+  if not r then return {}, {} end
+  local masks = r.masks or (r.mask and { r.mask }) or {}
+  local chars = r.characters or (r.character and { r.character }) or {}
+  return masks, chars
+end
 -- Count requirements of a level: from the seed (slot data "locks"), else the test data.
 function Diag.level_counts(shown_level)
   if not shown_level then return nil end
@@ -466,11 +481,11 @@ function Diag.is_node_locked(node_key, shown_level)
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if Diag.dim_locked(d) then return true end
   if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
-  -- Mask / character requirement of the level that is shown on this node (placeholder data for now).
-  local r = shown_level and Req.by_level[shown_level]
-  if r then
-    if r.mask and not Diag.has_mask(r.mask) then return true end
-    if r.character and not Diag.has_char(r.character) then return true end
+  -- Mask / character requirements of the level that is shown on this node.
+  if shown_level then
+    local masks, chars = Diag.level_reqs(shown_level)
+    for _, m in ipairs(masks) do if not Diag.has_mask(m) then return true end end
+    for _, c in ipairs(chars) do if not Diag.has_char(c) then return true end end
   end
   local c = Diag.level_counts(shown_level)
   if c then
@@ -503,12 +518,16 @@ function Diag.lock_message(node_key, shown_level)
     Diag.cur_lock_name = "Dimension Locked"
     return Diag.cur_lock_name
   end
-  local r = shown_level and Req.by_level[shown_level]
-  if r then
-    if r.mask and not Diag.has_mask(r.mask) then parts[#parts + 1] = r.mask end
-    if r.character and not Diag.has_char(r.character) then
-      local ic = Diag.use_text_icons and Diag.char_icons[r.character]
-      parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or r.character
+  if shown_level then
+    local masks, chars = Diag.level_reqs(shown_level)
+    for _, m in ipairs(masks) do
+      if not Diag.has_mask(m) then parts[#parts + 1] = m end
+    end
+    for _, c in ipairs(chars) do
+      if not Diag.has_char(c) then
+        local ic = Diag.use_text_icons and Diag.char_icons[c]
+        parts[#parts + 1] = ic and ('<img id="' .. ic .. '"/>') or c
+      end
     end
   end
   if shown_level == Diag.final_boss_key then

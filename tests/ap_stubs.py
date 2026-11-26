@@ -102,7 +102,9 @@ class CollectionState:
     def __init__(self, multiworld, owned=()):
         self.multiworld = multiworld
         self.owned = {}
-        for it in owned:
+        # Like Archipelago: items given at the start always count as owned.
+        pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
+        for it in list(owned) + pre:
             self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
 
     def has(self, name, player, count=1):

@@ -87,8 +87,7 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   and B nodes alike), also the two starting nodes on N. Sanity Island. **Bosses and the 10 flashback-tape
   nodes stay where they are.** N. Verted needs nothing extra (same node, N. Verted version of its level).
   A B level on a starting node is allowed but weighted to be rare, and the generator must then give its
-  character early, so nobody is soft-locked. [built in the mod as a test shuffle of the 28 normal levels;
-  adding B levels and modelling it in the apworld are planned]
+  character early, so nobody is soft-locked. [built: apworld + mod]
 * **Bosses are just checks.** Beating a boss sends its location checks; it does
   not open anything. Dimension Passes alone decide which dimensions are open.
 * **Final boss requirement (only The Past Unmasked; decided 2026-11-25), YAML choice:**
@@ -137,14 +136,28 @@ are not applied yet.
 
 ## 6. Mask and character data (Decision E)
 
-Known: Lani-Loli is found in N. Sanity Peak, Akano in Give It a Spin, Kupuna-Wa in
-Mosquito Marsh (after Run It Bayou), Ika-Ika in the Eggipus Dimension (after Dino
-Dash). There is no per-level list of which levels *need* which mask, so
-`LEVEL_MASK_REQUIREMENTS` in `data.py` is still empty; fill it while playing.
-The 10 B levels are played as Tawna, Dingodile or Cortex.
+Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREMENTS` in `data.py`).
 
-**Placeholder for now:** which character plays which B level, and which levels need
-which mask, are still to be filled in. Test values are used until then.
+* **Characters** come from the crashbandicootwiki.com level table. Rush Hour needs both Dingodile and
+  Tawna. Hook, Line, and Sinker; Home Cookin'; Fossil Fueled and Rush Hour are played only as other
+  characters, so they need no masks (and their save keys have no "B").
+* **Masks** use a safe upper bound. The story hands the masks out in a fixed order (Lani-Loli after
+  N. Sanity Peak, Akano after Jetboard Jetty, Kupuna-Wa after Run It Bayou, Ika-Ika after Dino Dash),
+  so a level can only use the masks owned when its dimension starts. Each level asks for those.
+  Entries checked against the Bandipedia wiki are marked "confirmed" in `data.py`. An extra mask
+  only makes the logic stricter; it can never make a seed unbeatable. Entries can be trimmed after an
+  in-game check.
+* The requirements go to the mod in slot data (`requirements`: level key -> masks, characters), so the
+  lock panel uses the same data as the generator.
+
+**Difficulty curve (YAML `difficulty_curve`, default gentle):** a level's difficulty is the number of
+masks + characters it needs. With a curve, the shuffle sorts levels by difficulty plus a random spread
+and lays them over the nodes in story order, so early nodes tend to get easier levels.
+off = fully random, gentle = spread of 4 tiers, strict = spread of 1 tier.
+
+**Early progress:** at least two dimensions are opened early (their passes go in the start checks), and
+more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
+its missing masks/characters go early too, or are given at the start if the start checks are full.
 
 ## 7. Open questions
 

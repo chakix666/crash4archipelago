@@ -182,15 +182,43 @@ for val, n_exp in {0: 0, 1: 28}.items():
 
 # --------------------------------------------------- character items
 mw, w = build()
-check(all(c in [i.name for i in mw.itempool] for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool")
-data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"] = "Tawna"
-mw, w = build()
+owned = [i.name for i in mw.itempool] + [i.name for i in mw.precollected_items.get(1, [])]
+check(all(c in owned for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool (or given at start)")
 tawna = [i for i in mw.itempool if i.name == "Tawna"] + mw.precollected_items.get(1, [])
 check(tawna and tawna[0].advancement, "a required character becomes progression")
-s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Tawna"])
 pre = [i.name for i in mw.precollected_items.get(1, [])]
 if "Tawna" not in pre:
-    check("Hit the Road - Clear" not in {l.name for l in s_.reachable_locations(1)}, "character-gated level needs the character")
-del data.LEVEL_CHARACTER_REQUIREMENTS["Hit the Road"]
+    s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Tawna"])
+    reach = {l.name for l in s_.reachable_locations(1)}
+    check("Truck Stopped - Clear" not in reach, "character-gated level needs the character")
+    check("Rush Hour - Clear" not in reach, "Rush Hour needs Tawna as well as Dingodile")
+
+# --------------------------------------------------- mask / character data
+for name in list(data.LEVEL_MASK_REQUIREMENTS) + list(data.LEVEL_CHARACTER_REQUIREMENTS):
+    check(name in data.LEVEL_BY_NAME, f"requirement table names a real level: {name}")
+for name, ms in data.LEVEL_MASK_REQUIREMENTS.items():
+    check(all(m in data.MASKS for m in ms), f"{name}: mask names are valid")
+slot = w.fill_slot_data()
+check(slot["requirements"]["6-1B"] == {"masks": ["Lani-Loli", "Akano", "Kupuna-Wa"], "characters": ["Cortex"]},
+      "slot data carries the masks and character of Ship Happens")
+check("1-1" not in slot["requirements"], "Rude Awakening needs nothing")
+
+# --------------------------------------------------- difficulty curve
+def avg_diff(nodes, w):
+    names = [KEY_TO_LEVEL[w.node_to_level[n]].name for n in nodes]
+    return sum(data.level_difficulty(n) for n in names) / len(names)
+from worlds.crash4 import KEY_TO_LEVEL
+early_nodes = ["1-1", "1-2", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3"]
+for curve in (0, 1, 2):
+    tot = 0.0
+    for seed in range(8):
+        mw, w = build(difficulty_curve=curve, seed=seed)
+        tot += avg_diff(early_nodes, w)
+    print(f"  difficulty_curve={curve}: average difficulty of the first 8 nodes = {tot / 8:.2f}")
+    if curve == 2:
+        check(tot / 8 < 1.5, "strict curve puts easy levels on the early nodes")
+    if curve == 0:
+        off_avg = tot / 8
+check(off_avg > 2.0, "no curve leaves early nodes random")
 
 print("\nall good")

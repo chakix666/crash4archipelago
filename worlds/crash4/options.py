@@ -103,6 +103,19 @@ class LockStrictness(Choice):
     default = 2
 
 
+class DifficultyCurve(Choice):
+    """How much the level shuffle puts easier levels on the early map nodes.
+    A level's difficulty is how many masks and characters it needs (late-game levels need more).
+    off: fully random.
+    gentle: early nodes lean towards easier levels, with plenty of surprises.
+    strict: levels roughly follow difficulty from the first node to the last, shuffled within each tier."""
+    display_name = "Difficulty Curve"
+    option_off = 0
+    option_gentle = 1
+    option_strict = 2
+    default = 1
+
+
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
     display_name = "Trap Percentage"
@@ -126,5 +139,6 @@ class Crash4Options(PerGameCommonOptions):
     final_boss_gems: FinalBossGems
     final_boss_relics: FinalBossRelics
     lock_strictness: LockStrictness
+    difficulty_curve: DifficultyCurve
     trap_percentage: TrapPercentage
     death_link: DeathLink

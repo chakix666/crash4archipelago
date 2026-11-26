@@ -113,17 +113,93 @@ GEM_OBJECTIVES = [
     "Hidden Gem",
 ]
 
-# Quantum Masks. Which levels REQUIRE a mask is not confirmed from a source, so
-# LEVEL_MASK_REQUIREMENTS below starts empty. Fill it in while playing, e.g.
-#   "A Real Grind": ["Lani-Loli"],
+# Quantum Masks, in the order the story hands them out:
+#   Lani-Loli after N. Sanity Peak, Akano after Jetboard Jetty, Kupuna-Wa after Run It Bayou,
+#   Ika-Ika after Dino Dash.
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
-LEVEL_MASK_REQUIREMENTS: Dict[str, List[str]] = {}  # VERIFY / fill in
 
-# Playable characters other than Crash/Coco. The B levels are played as one of them.
-# Which B level uses which character is not confirmed yet, so this also starts empty, e.g.
-#   "Snow Way Out": "Tawna",   (level name -> character)
+# Masks each level needs. HOW THIS WAS BUILT:
+#   * A level can only use masks the story has given you by the time you reach it, so every level
+#     gets the masks of its dimension's "era" (the masks owned when that dimension starts).
+#     This is an UPPER BOUND: it may ask for a mask a level never actually uses, which only makes the
+#     logic a bit stricter. It can never make a seed unbeatable.
+#   * Levels marked "confirmed" below were checked against the Crash wiki (Bandipedia).
+#   * Levels played only as Tawna / Dingodile / Cortex use no masks.
+#   * B levels that switch to Crash/Coco near the end keep the era masks (that last part can use them).
+# To tighten an entry after checking it in game, just remove the masks it doesn't use.
+_L, _A, _K, _I = MASKS
+_ERA_1 = [_L]                     # Hazardous Wastes, Salty Wharf
+_ERA_2 = [_L, _A]                 # Tranquility Falls, Mosquito Marsh
+_ERA_3 = [_L, _A, _K]             # 11th Dimension, Eggipus
+_ERA_4 = [_L, _A, _K, _I]         # Bermugula's Orbit and later
+LEVEL_MASK_REQUIREMENTS: Dict[str, List[str]] = {
+    # N. Sanity Island: none (Lani-Loli is found at the end of N. Sanity Peak)
+    "A Real Grind": [_L],         # confirmed: first Lani-Loli level
+    "Crash Compactor": _ERA_1,
+    "Hit the Road": [_L],         # confirmed
+    "Truck Stopped": _ERA_1,
+    "Stage Dive": [_L],           # confirmed: Lani-Loli in the last three phases
+    "Booty Calls": _ERA_1,
+    "Thar He Blows!": _ERA_1,
+    "Jetboard Jetty": _ERA_1,
+    "Give It a Spin": _ERA_2,     # confirmed: first Akano level
+    "Potion Commotion": _ERA_2,
+    "Draggin' On": _ERA_2,
+    "Off-Balance": _ERA_2,
+    "Trouble Brewing": _ERA_2,    # confirmed Akano (N. Brio is spun off the platform)
+    "Off Beat": _ERA_2,
+    "Run It Bayou": _ERA_2,
+    "No Dillo Dallying": _ERA_2,
+    "Snow Way Out": _ERA_3,       # confirmed: first Kupuna-Wa level
+    "Ship Happens": _ERA_3,       # confirmed Kupuna-Wa in the Crash part
+    "Stay Frosty": _ERA_3,
+    "Bears Repeating": _ERA_3,    # confirmed Kupuna-Wa
+    "Building Bridges": _ERA_3,   # confirmed Kupuna-Wa in the Crash part
+    "4th Time's a Charm": _ERA_3, # confirmed Kupuna-Wa
+    "Blast to the Past": _ERA_3,
+    "Dino Dash": _ERA_3,
+    "Rock Blocked": _ERA_3,
+    "Out for Launch": _ERA_4,     # confirmed: first Ika-Ika level
+    "Shipping Error": _ERA_4,
+    "Stowing Away": _ERA_4,
+    "Crash Landed": _ERA_4,
+    "A Hole in Space": _ERA_4,    # confirmed: all four masks
+    "Food Run": _ERA_4,           # confirmed: all four masks
+    "The Crate Escape": _ERA_4,
+    "Nitro Processing": _ERA_4,
+    "Toxic Tunnels": _ERA_4,
+    "Cortex Castle": _ERA_4,      # confirmed: all four masks
+    "Seeing Double": _ERA_4,
+    "The Past Unmasked": _ERA_4,
+    # Played only as another character: Hook, Line, and Sinker; Home Cookin'; Fossil Fueled; Rush Hour.
+}
+
+# Playable characters other than Crash/Coco. Each B level is played as one (Rush Hour as two).
+# Source: the crashbandicootwiki.com level table.
 CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
-LEVEL_CHARACTER_REQUIREMENTS: Dict[str, str] = {}  # VERIFY / fill in
+LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
+    "Truck Stopped": ["Tawna"],
+    "Thar He Blows!": ["Dingodile"],
+    "Hook, Line, and Sinker": ["Tawna"],
+    "Potion Commotion": ["Tawna"],
+    "Home Cookin'": ["Dingodile"],
+    "No Dillo Dallying": ["Dingodile"],
+    "Ship Happens": ["Cortex"],
+    "Building Bridges": ["Tawna"],
+    "Fossil Fueled": ["Cortex"],
+    "Rock Blocked": ["Dingodile"],
+    "Shipping Error": ["Cortex"],
+    "Rush Hour": ["Dingodile", "Tawna"],
+    "The Crate Escape": ["Cortex"],
+    "Seeing Double": ["Cortex"],
+}
+
+
+def level_difficulty(level_name: str) -> int:
+    """Rough difficulty / length of a level: how many masks and characters it needs.
+    Mask count tracks how far into the game a level is, so it doubles as a difficulty score."""
+    return (len(LEVEL_MASK_REQUIREMENTS.get(level_name, []))
+            + len(LEVEL_CHARACTER_REQUIREMENTS.get(level_name, [])))
 
 # The first three gem objectives are the Wumpa (fruit) gems; they have their own option.
 WUMPA_GEM_COUNT = 3

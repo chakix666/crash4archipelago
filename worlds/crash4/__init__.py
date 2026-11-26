@@ -20,7 +20,7 @@ from worlds.generic.Rules import add_rule, set_rule
 
 from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
-                   NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, START_NODES, STARTING_DIMENSION, Level,
+                   NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
 from .items import (COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
@@ -44,8 +44,13 @@ except Exception:  # pragma: no cover
 
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
-# How often a B level may stay on a starting node (they need a character, which must then come early).
+# How often a character level may stay on a starting node (its character must then come early).
 B_LEVEL_ON_START_CHANCE = 0.2
+# Difficulty curve: random spread added to each level's difficulty before sorting (gentle, strict).
+# Difficulty runs 0..5, so a spread of 4 lets levels jump a few tiers; 1 keeps them within one tier.
+CURVE_SPREAD = {1: 4.0, 2: 1.0}
+# Early progress: keep opening dimensions early until about this many checks can be played.
+EARLY_OPEN_CHECKS = 40
 
 KEY_TO_LEVEL: Dict[str, Level] = {GAME_KEYS[lv.name]: lv for lv in LEVELS}
 
@@ -83,13 +88,12 @@ class Crash4World(World):
                                    bool(o.include_nsane), bool(o.include_wumpa_gems))
 
     def _items_needed_for(self, level_name: str) -> List[str]:
-        """Items a level itself always needs: its masks and its character (placeholder data for now)."""
+        """Items a level itself always needs: its masks and its character(s)."""
         names: List[str] = []
         if self.options.shuffle_masks:
             names += [mask_item_name(m) for m in LEVEL_MASK_REQUIREMENTS.get(level_name, [])]
-        ch = LEVEL_CHARACTER_REQUIREMENTS.get(level_name)
-        if ch and self.options.shuffle_characters:
-            names.append(character_item_name(ch))
+        if self.options.shuffle_characters:
+            names += [character_item_name(c) for c in LEVEL_CHARACTER_REQUIREMENTS.get(level_name, [])]
         return names
 
     def _collectible_items_in_seed(self) -> List[str]:
@@ -117,12 +121,20 @@ class Crash4World(World):
 
         # 1. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes (always on). Bosses stay.
         non_boss_keys = [GAME_KEYS[lv.name] for lv in LEVELS if not lv.is_boss]
+        #    Nodes are listed in story order, so with a difficulty curve the levels are sorted by
+        #    difficulty (plus a random spread) and laid over the nodes from first to last.
+        spread = CURVE_SPREAD.get(int(self.options.difficulty_curve.value))
         levels = list(non_boss_keys)
         for _ in range(50):
-            rnd.shuffle(levels)
+            if spread is None:
+                rnd.shuffle(levels)
+            else:
+                levels = sorted(non_boss_keys, key=lambda k: level_difficulty(KEY_TO_LEVEL[k].name)
+                                + rnd.uniform(0, spread))
             on_start = [levels[non_boss_keys.index(k)] for k in START_NODES]
-            # B levels need a character; allow them on a starting node only rarely
-            if all(not k.endswith("B") or rnd.random() < B_LEVEL_ON_START_CHANCE for k in on_start):
+            # Character levels need a character item; allow them on a starting node only rarely
+            if all(not LEVEL_CHARACTER_REQUIREMENTS.get(KEY_TO_LEVEL[k].name)
+                   or rnd.random() < B_LEVEL_ON_START_CHANCE for k in on_start):
                 break
         self.node_to_level: Dict[str, str] = dict(zip(non_boss_keys, levels))
         for lv in LEVELS:
@@ -156,17 +168,87 @@ class Crash4World(World):
 
         # EARLY PASSES: N. Sanity Island has only two levels (~20 checks), too few for Archipelago to place
         # everything reliably. Two random Dimension Passes are placed in checks reachable from the start.
-        if self.options.shuffle_dimensions:
-            passes = [dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION]
-            early = self.multiworld.early_items.setdefault(self.player, {})
-            for name in rnd.sample(passes, 2):
-                early[name] = 1
+        self._plan_early_progress()
 
         # 3. FINAL BOSS requirement
         mode = int(self.options.final_boss_requirement.value)
         self.final_needs_passes = mode in (0, 2)
         self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
         self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
+
+    def _plan_early_progress(self) -> None:
+        """Make sure the game can get going. At the start only the two N. Sanity Island nodes are playable
+        (~20 checks, or just 2 with gems/tapes/relics off). Two dimensions are opened early (their passes go in
+        those first checks), and each must contain a level that can really be played: one with no lock whose
+        masks/characters are owned. If a dimension has none, the cheapest level's missing items go early too.
+        Anything that doesn't fit in the first checks is given at the start instead."""
+        rnd = self.random
+        owned = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
+        capacity = sum(len(self._level_locations(KEY_TO_LEVEL[self.node_to_level[n]])) for n in START_NODES)
+        early: List[str] = []
+
+        def missing_for(lv: Level) -> List[str]:
+            return [n for n in self._items_needed_for(lv.name) if n not in owned and n not in early]
+
+        def cheapest(nodes: List[str]):
+            """(missing items, level) for the easiest unlocked level on these nodes, or None."""
+            best = None
+            for node in nodes:
+                lv = KEY_TO_LEVEL[self.node_to_level[node]]
+                if lv.name == FINAL_LEVEL or GAME_KEYS[lv.name] in self.locks:
+                    continue
+                miss = missing_for(lv)
+                if best is None or len(miss) < len(best[0]):
+                    best = (miss, lv)
+            return best
+
+        nodes_by_dim: Dict[int, List[str]] = {}
+        for node in self.node_to_level:
+            nodes_by_dim.setdefault(dimension_number(node), []).append(node)
+
+        if self.options.shuffle_dimensions:
+            dims = [i for i, d in enumerate(DIMENSIONS, start=1) if d != STARTING_DIMENSION]
+            rnd.shuffle(dims)
+            # dimensions that already have a playable level first, then the cheapest ones
+            dims.sort(key=lambda i: len((cheapest(nodes_by_dim[i]) or ([0] * 99, None))[0]))
+            def open_checks() -> int:
+                """Checks playable with the start items + the early plan (counting only unlocked levels)."""
+                have = owned | set(early)
+                total = 0
+                for node, key in self.node_to_level.items():
+                    d = dimension_number(node)
+                    if d != 1 and dimension_pass_name(DIMENSIONS[d - 1]) not in have:
+                        continue
+                    lv = KEY_TO_LEVEL[key]
+                    if lv.name == FINAL_LEVEL or key in self.locks:
+                        continue
+                    if all(n in have for n in self._items_needed_for(lv.name)):
+                        total += len(self._level_locations(lv))
+                return total
+
+            # at least two dimensions, more while fewer than EARLY_OPEN_CHECKS checks are playable
+            for n, i in enumerate(dims):
+                if n >= 2 and (open_checks() >= EARLY_OPEN_CHECKS or len(early) >= capacity):
+                    break
+                early.append(dimension_pass_name(DIMENSIONS[i - 1]))
+                found = cheapest(nodes_by_dim[i])
+                if found:
+                    early += found[0]
+        else:
+            # every dimension is open: just make sure some level beyond the start can be played
+            others = [n for n in self.node_to_level if n not in START_NODES]
+            found = cheapest(others)
+            if found:
+                early += found[0]
+
+        early = list(dict.fromkeys(early))  # keep order, drop repeats
+        room = capacity
+        placed = self.multiworld.early_items.setdefault(self.player, {})
+        for name in early[:room]:
+            placed[name] = 1
+        for name in early[room:]:            # no room left: hand it over at the start
+            self.multiworld.push_precollected(self.create_item(name))
+        self.early_plan = early
 
     # -------------------------------------------------------- generation
     def create_item(self, name: str) -> Crash4Item:
@@ -177,7 +259,7 @@ class Crash4World(World):
             needed = {m for ms in LEVEL_MASK_REQUIREMENTS.values() for m in ms}
             if name in [mask_item_name(m) for m in needed]:
                 classification = ItemClassification.progression
-        if name in CHARACTERS and name in LEVEL_CHARACTER_REQUIREMENTS.values():
+        if name in [character_item_name(c) for cs in LEVEL_CHARACTER_REQUIREMENTS.values() for c in cs]:
             classification = ItemClassification.progression
         return Crash4Item(name, classification, data.code, self.player)
 
@@ -254,12 +336,13 @@ class Crash4World(World):
     def create_items(self) -> None:
         opts = self.options
         pool: List[Crash4Item] = []
-        if opts.shuffle_dimensions:
-            pool += [self.create_item(dimension_pass_name(d)) for d in DIMENSIONS if d != STARTING_DIMENSION]
-        if self.final_needs_passes:
-            pool.append(self.create_item(FINAL_BOSS_PASS))
         precollected = {i.name for i in self.multiworld.precollected_items.get(self.player, [])} \
             if hasattr(self.multiworld, "precollected_items") else set()
+        if opts.shuffle_dimensions:
+            pool += [self.create_item(dimension_pass_name(d)) for d in DIMENSIONS
+                     if d != STARTING_DIMENSION and dimension_pass_name(d) not in precollected]
+        if self.final_needs_passes:
+            pool.append(self.create_item(FINAL_BOSS_PASS))
         if opts.shuffle_masks:
             pool += [self.create_item(mask_item_name(m)) for m in MASKS if mask_item_name(m) not in precollected]
         if opts.shuffle_characters:
@@ -290,8 +373,13 @@ class Crash4World(World):
             "shuffle_characters": bool(o.shuffle_characters),
             # map node -> level shown there (game keys, e.g. "3-1" -> "7-2")
             "shuffle": dict(self.node_to_level),
-            # level -> lock, e.g. "7-2" -> {"gems": 5}. Masks / characters are added by the mod from its data.
+            # level -> lock, e.g. "7-2" -> {"gems": 5}
             "locks": {k: dict(v) for k, v in self.locks.items()},
+            # level -> masks / characters it needs, e.g. "6-1B" -> {"masks": [...], "characters": ["Cortex"]}
+            "requirements": {GAME_KEYS[lv.name]: {"masks": list(LEVEL_MASK_REQUIREMENTS.get(lv.name, [])),
+                                                   "characters": list(LEVEL_CHARACTER_REQUIREMENTS.get(lv.name, []))}
+                             for lv in LEVELS
+                             if LEVEL_MASK_REQUIREMENTS.get(lv.name) or LEVEL_CHARACTER_REQUIREMENTS.get(lv.name)},
             "final_boss": {"passes": self.final_needs_passes, "gems": self.final_gems,
                            "relics": self.final_relics},
         }
