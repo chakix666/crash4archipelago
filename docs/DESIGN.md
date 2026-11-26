@@ -141,12 +141,8 @@ Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREM
 * **Characters** come from the crashbandicootwiki.com level table. Rush Hour needs both Dingodile and
   Tawna. Hook, Line, and Sinker; Home Cookin'; Fossil Fueled and Rush Hour are played only as other
   characters, so they need no masks (and their save keys have no "B").
-* **Masks** use a safe upper bound. The story hands the masks out in a fixed order (Lani-Loli after
-  N. Sanity Peak, Akano after Jetboard Jetty, Kupuna-Wa after Run It Bayou, Ika-Ika after Dino Dash),
-  so a level can only use the masks owned when its dimension starts. Each level asks for those.
-  Entries checked against the Bandipedia wiki are marked "confirmed" in `data.py`. An extra mask
-  only makes the logic stricter; it can never make a seed unbeatable. Entries can be trimmed after an
-  in-game check.
+* **Masks:** only levels confirmed on the Bandipedia wiki are listed (14 levels). The rest need no mask
+  in logic until confirmed (planned: read the mask pickups from the level maps in an FModel export).
 * The requirements go to the mod in slot data (`requirements`: level key -> masks, characters), so the
   lock panel uses the same data as the generator.
 
