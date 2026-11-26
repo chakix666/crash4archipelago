@@ -77,6 +77,18 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
   specific skins (e.g. "needs the Tawna skin X") or a number of skins ("needs 3 skins").
   Only makes sense when skins are items.
 * DeathLink is an option [built in apworld]; the death effects are left for later.
+* **Fun traps and power-ups (stretch, requested 2026-11-26).** More interesting filler: traps that make a level
+  harder for a while, and useful power-ups that make the game easier or more fun, ideally adding up over a run
+  (the more you get, the easier it feels). Start with power-ups the game already has (e.g. the triple spin),
+  then invent new ones. Each idea first needs a quick test that the mod can actually trigger it. Ideas to try:
+  * **Power-ups (useful):** triple spin; Aku Aku mask(s) at level start; a short invincibility; extra lives; a
+    "Wumpa magnet" (pull nearby fruit); a checkpoint shield (next death doesn't count towards the Deaths gem);
+    a slow-motion burst (borrow Kupuna-Wa's time slow); permanent upgrades such as one free Aku Aku per level.
+  * **Traps:** Nitro rain / a Nitro next to you; Wumpa drain; lose your Aku Aku masks; brief reversed or slippery
+    controls; low gravity / heavy gravity (borrow Ika-Ika); a "Tropy clock" (screen shows a timer and you lose
+    a life when it runs out); camera shake; a short blackout of the HUD.
+  * Options to decide later: trap percentage already exists; add a "power-up strength" or per-item on/off list,
+    and trap durations. Traps should never make a seed impossible, only harder.
 
 ## 4. Progression
 
