@@ -372,7 +372,7 @@ Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
-Diag.probe_results = true -- RESEARCH: log what the game knows at level end (Option A)
+Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
 Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
@@ -2511,10 +2511,7 @@ local function hook_map_events(AP)
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
       if key ~= "Locked" then Diag.entered_level = key end -- remembered for the level-end check
-      -- with a seed: clear this level's collectible flags so pickups in this run can be detected
-      if key ~= "Locked" and AP.slot and Diag.sync and Diag.sync.prepare_level and key:match("^%d+%-") then
-        pcall(Diag.sync.prepare_level, AP, key)
-      end
+
       local orig, shown = Diag.node_keys(cur)
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
@@ -2819,6 +2816,79 @@ function Diag.results_probe(AP, tag)
   end)
 end
 
+-- CHECKS FROM THE LEVEL ITSELF (Option A): what was earned in THIS run, read from the game's results, never
+-- from the save (the save only shows received items).
+--   gems : the results screen's blackboard (FrontendBlackboard), filled ~3 s after the finish line
+--   tape : the level's tape object: 2 = collected this run (1 = not collectable: died before it)
+Diag.result_gems = { { "hasWumpaGem1", "40% Fruit" }, { "hasWumpaGem2", "60% Fruit" }, { "hasWumpaGem3", "80% Fruit" },
+  { "hasCratesGem", "All Crates" }, { "hasDeathsGem", "Deaths 3 or Fewer" }, { "hasAllCollectibles", "Hidden Gem" } }
+function Diag.read_result_gems()
+  local bb
+  for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+    pcall(function() if b:IsValid() and b:GetFullName():find("FrontendBlackboard", 1, true) then bb = b end end)
+  end
+  if not bb then return nil end
+  local out, found = {}, 0
+  for _, g in ipairs(Diag.result_gems) do
+    local data = {}
+    local ok, res = pcall(function() return bb:GetData(FName(g[1]), data) end)
+    if ok and res then
+      local d = data
+      pcall(function() d = data.outData or data end)
+      local v = nil
+      pcall(function() v = tonumber(d._dataInt) end)
+      if v == 0 or v == 1 then out[g[2]] = (v == 1); found = found + 1 end -- -1 = not worked out yet
+    end
+  end
+  return found == #Diag.result_gems and out or nil
+end
+-- When a level STARTS, mark the results as "not known yet" (-1), so the previous level's results can never be
+-- read by mistake. Values 0 / 1 only appear once this level's results screen has worked them out.
+function Diag.reset_result_gems(AP)
+  local n = 0
+  for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+    pcall(function()
+      if b:IsValid() and b:GetFullName():find("FrontendBlackboard", 1, true) then
+        for _, g in ipairs(Diag.result_gems) do
+          if pcall(function() b:UpdateData(FName(g[1]), { _dataFloat = 0, _dataInt = -1, _dataString = "",
+              _dataObject = nil, _dataClass = nil }) end) then n = n + 1 end
+        end
+      end
+    end)
+  end
+  AP.log("[results] level start: " .. n .. " result values reset")
+end
+function Diag.level_results(AP, name, bz, try)
+  if not (AP.slot and name) then return end
+  local gems = Diag.read_result_gems()
+  if not gems then
+    if try < 5 then
+      ExecuteWithDelay(2000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, try + 1) end) end)
+    else
+      AP.log("[results] " .. name .. ": no gem results found on the results screen")
+    end
+    return
+  end
+  local got = {}
+  for _, g in ipairs(Diag.result_gems) do
+    if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
+  end
+  AP.log("[results] " .. name .. (bz and " (N. Verted)" or "") .. " gems this run: " .. (#got > 0 and table.concat(got, ", ") or "none"))
+end
+function Diag.level_tape(AP, name)
+  if not (AP.slot and name) then return end
+  for _, t in ipairs(FindAllOf("LavaFlashbackCollectible") or {}) do
+    pcall(function()
+      if not t:IsValid() then return end
+      local st = tonumber(t:GetCurrentFlashbackCollectibleState())
+      local start = Diag.tape_start_state
+      AP.log("[results] " .. name .. " tape: state " .. tostring(st) .. " (at level start " .. tostring(start) .. ")")
+      if st == 2 and start ~= 2 and AP.check_tape then AP.check_tape(name) end
+      if st == 2 and start == 2 then AP.log("[results] tape was already marked collected when the level started: cannot tell this run") end
+    end)
+  end
+end
+
 function Diag.poll_level_end(AP)
   local a = Diag.level_end_actor
   if not a or Diag.level_end_reported then return end
@@ -2846,6 +2916,10 @@ function Diag.poll_level_end(AP)
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
   if name and AP.intro_levels and AP.intro_levels[name] and not bz and AP.check_clear then AP.check_clear(name, false) end
+  if name then
+    pcall(Diag.level_tape, AP, name)
+    ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, 1) end) end)
+  end
 end
 function Diag.reset_arrival_cutscenes(AP)
   local sm = FindFirstOf("LavaSaveManager")
@@ -2947,6 +3021,15 @@ function Diag.install(AP)
     Diag.level_end_reported = false
   end)
   AP.log("[diag] level-end notification: " .. tostring(okle))
+  -- the tape object of a level: remember its state shortly after the level starts (to tell "collected in this
+  -- run" from "already collected before")
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj)
+    Diag.tape_start_state = nil
+    ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+      pcall(function() if obj:IsValid() then Diag.tape_start_state = tonumber(obj:GetCurrentFlashbackCollectibleState()) end end)
+      AP.log("[results] tape at level start: state " .. tostring(Diag.tape_start_state))
+    end) end)
+  end)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
   -- save state of the first levels at that moment. Read-only.
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
@@ -2962,6 +3045,7 @@ function Diag.install(AP)
         end
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+      if name:find("LavaSPGameFlow", 1, true) then pcall(Diag.reset_result_gems, AP) end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
       -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
@@ -3077,13 +3161,13 @@ function Diag.install(AP)
         -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
         local nrec = 0
         for _ in pairs((AP.received and AP.received.collect) or {}) do nrec = nrec + 1 end
-        if Diag.sync and Diag.sync.enforce and (AP.played_key or nrec ~= Diag.enforced_count) then
+        if Diag.sync and Diag.sync.enforce and (Diag.after_level or nrec ~= Diag.enforced_count) then
           pcall(Diag.sync.enforce, AP)
           Diag.enforced_count = nrec
-          AP.played_key = nil -- the level just played has been checked
+          Diag.after_level = false
         end
       end
-      if not on_map then Diag.scan_on_map_return = true end
+      if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
       if Diag.poll_deaths then

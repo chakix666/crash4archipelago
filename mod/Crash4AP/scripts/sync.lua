@@ -90,9 +90,9 @@ function Sync.wanted(AP)
   return want
 end
 
--- AFTER the re-sync, every save scan: a gem / relic / tape that is in the save but whose ITEM was not
--- received was just collected by the player. Its check has been sent by the scan; now take it out of the
--- save again. And an item received since the last scan is put into the save.
+-- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
+-- items arrive and after every level (the game writes what you collected; that is taken out again unless its
+-- item was received). Checks never come from here: they come from the level's own results (diagnostics.lua).
 function Sync.enforce(AP)
   if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
   local sm = FindFirstOf("LavaSaveManager")
@@ -116,27 +116,8 @@ function Sync.enforce(AP)
       end
     end
   end
-  if #removed > 0 then AP.log("[sync] collected (check sent), removed until its item arrives: " .. table.concat(removed, ", ")) end
+  if #removed > 0 then AP.log("[sync] collected in a level, removed until its item arrives: " .. table.concat(removed, ", ")) end
   if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
-end
-
--- ENTERING a level (Enter on a map node): clear that level's gem / tape / N. Sane flags in the save, so that
--- whatever is in the save when you come back was collected by YOU in this run (check sent). Sync.enforce then
--- puts back the ones whose items you have received. (Relic tiers are not handled yet.)
-function Sync.prepare_level(AP, key)
-  local sm = FindFirstOf("LavaSaveManager")
-  if not (sm and sm:IsValid()) then return end
-  local n = 0
-  for _, k in ipairs({ 1, 2, 3, 4, 5, 6, 12, 13, 14, 15, 16, 17, 30, 31 }) do
-    for id, e in pairs(by_id) do
-      if e.key == key and e.kind == k then
-        if pcall(write, sm, e, false) then n = n + 1 end
-        break
-      end
-    end
-  end
-  AP.played_key = key
-  AP.log("[sync] entering " .. key .. ": its collectible flags cleared (" .. n .. ") so new pickups can be seen")
 end
 
 -- Called every 2 s on the game thread (diagnostics watcher).
