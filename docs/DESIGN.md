@@ -189,6 +189,12 @@ nodes: off 76% of seeds, balanced 19%, gentle and strict never.
 given at the start (e.g. Off Beat on node 1-2 -> Lani-Loli Mask from the start). Kept as is. Later: make this visible
 to the player (e.g. a message on the first map load: "You start with: Lani-Loli Mask").
 
+**Lean start (decided 2026-11-27):** the two start levels may only hold the key items the early plan puts there
+(passes, masks, characters, Final Boss Pass); all other key items must be found further out. The early plan opens
+2 dimensions (target 30 playable checks; 40 with hard locks, which need more room). Measured over 200 seeds (gentle):
+passes on the start nodes always 2 (before: 3 or more in 82% of seeds); masks there incl. start items 0/1/2 in
+26/62/12% (before up to 3). Among equally cheap dimensions the early plan prefers the one opening the most checks.
+
 **Early progress:** at least two dimensions are opened early (their passes go in the start checks), and
 more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
 its missing masks/characters go early too, or are given at the start if the start checks are full.

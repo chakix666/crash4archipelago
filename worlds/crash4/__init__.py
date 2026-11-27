@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Set
 
 from BaseClasses import ItemClassification, Region, Tutorial
 from worlds.AutoWorld import WebWorld, World
-from worlds.generic.Rules import add_rule, set_rule
+from worlds.generic.Rules import add_item_rule, add_rule, set_rule
 
 from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
@@ -50,8 +50,10 @@ B_LEVEL_ON_START_CHANCE = 0.2
 # Measured over 200 seeds (average rating of the first 8 map nodes): off 4.27, balanced 3.17, gentle 2.29,
 # strict 1.85. A hard level (rated 7+) on one of those nodes: off 76% of seeds, balanced 19%, gentle/strict never.
 CURVE_SPREAD = {1: 5.0, 2: 2.0, 3: 20.0}  # 1 gentle, 2 strict, 3 balanced
-# Early progress: keep opening dimensions early until about this many checks can be played.
-EARLY_OPEN_CHECKS = 40
+# Early progress: keep opening dimensions early until about this many checks can be played (30: almost always
+# exactly 2 passes early; 40 gave 3 passes in 2 seeds out of 3).
+EARLY_OPEN_CHECKS = 30
+EARLY_OPEN_CHECKS_HARD_LOCKS = 40
 # ...and never fewer than this many, even when the start checks are full (extra items are then given at the start).
 EARLY_MIN_CHECKS = 6
 
@@ -257,8 +259,17 @@ class Crash4World(World):
         if self.options.shuffle_dimensions:
             dims = [i for i, d in enumerate(DIMENSIONS, start=1) if d != STARTING_DIMENSION]
             rnd.shuffle(dims)
-            # dimensions that already have a playable level first, then the cheapest ones
-            dims.sort(key=lambda i: len((cheapest(nodes_by_dim[i]) or ([0] * 99, None))[0]))
+            def free_checks(i: int) -> int:
+                """Checks in dimension i playable right away (unlocked levels whose items are owned)."""
+                total = 0
+                for node in nodes_by_dim[i]:
+                    lv = KEY_TO_LEVEL[self.node_to_level[node]]
+                    if lv.name != FINAL_LEVEL and GAME_KEYS[lv.name] not in self.locks and not missing_for(lv):
+                        total += len(self._level_locations(lv))
+                return total
+            # dimensions that already have a playable level first, then the cheapest ones; among equals the one
+            # that opens the most checks (more room early, without needing more passes). Ties stay random.
+            dims.sort(key=lambda i: (len((cheapest(nodes_by_dim[i]) or ([0] * 99, None))[0]), -free_checks(i)))
             def open_checks() -> int:
                 """Checks playable with the start items + the early plan (counting only unlocked levels)."""
                 have = owned | set(early)
@@ -274,10 +285,12 @@ class Crash4World(World):
                         total += len(self._level_locations(lv))
                 return total
 
-            # at least two dimensions, more while fewer than EARLY_OPEN_CHECKS checks are playable
+            # at least two dimensions, more while fewer than the target number of checks are playable. Hard locks
+            # lock most levels, so the start needs more room there (else ~1 seed in 40 could not be filled).
+            target = EARLY_OPEN_CHECKS_HARD_LOCKS if int(self.options.lock_strictness.value) >= 3 else EARLY_OPEN_CHECKS
             for n, i in enumerate(dims):
                 have_open = open_checks()
-                if n >= 2 and (have_open >= EARLY_OPEN_CHECKS
+                if n >= 2 and (have_open >= target
                                or (len(early) >= capacity and have_open >= EARLY_MIN_CHECKS)):
                     break
                 early.append(dimension_pass_name(DIMENSIONS[i - 1]))
@@ -382,6 +395,21 @@ class Crash4World(World):
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.can_reach_region(nv_region, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
+        self._keep_key_items_off_start()
+
+    def _keep_key_items_off_start(self) -> None:
+        """The two starting levels may only hold the key items the early plan put there (passes, masks, characters,
+        Final Boss Pass). Every other key item has to be found further out, so the start doesn't hand out half the
+        game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
+        player = self.player
+        key = {dimension_pass_name(d) for d in DIMENSIONS} | {mask_item_name(m) for m in MASKS} \
+            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS}
+        allowed = set(getattr(self, "early_plan", []))
+        start_levels = {KEY_TO_LEVEL[self.node_to_level[n]].name for n in START_NODES}
+        for lv_name in start_levels:
+            for loc_name in self._level_locations(LEVEL_BY_NAME[lv_name]):
+                add_item_rule(self.multiworld.get_location(loc_name, player),
+                              lambda item: item.player != player or item.name not in key or item.name in allowed)
 
     def create_items(self) -> None:
         opts = self.options

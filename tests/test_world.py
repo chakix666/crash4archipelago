@@ -68,9 +68,12 @@ def assumed_fill(mw, seed):
             item = next(i for i in prog if i.name == name)
             prog.remove(item)
             sphere1 = set(map(id, ap_stubs.CollectionState(mw, precol).reachable_locations(1)))
-            spot = rnd.choice([l for l in empty if id(l) in sphere1])
+            spot = rnd.choice([l for l in empty if id(l) in sphere1 and l.item_rule(item)])
             spot.item = item
             empty.remove(spot)
+    def sw_owned(st):
+        return [it for (name, player), n in st.owned.items() for it in [ap_stubs.Item(name, None, None, player)] * n]
+
     def sweep(base):
         # like Archipelago: also pick up items already placed in reachable places
         owned, got = list(base), set()
@@ -82,18 +85,49 @@ def assumed_fill(mw, seed):
             for l in new:
                 got.add(id(l)); owned.append(l.item)
 
+    placements = []   # locations filled in this loop, in order (for swaps)
+    swapped = {}      # item name -> times swapped back into the pool (Archipelago limits this too)
     while prog:
         item = prog.pop()
         state = sweep(prog + precol)
         reach = set(map(id, state.reachable_locations(1)))
-        spots = [l for l in empty if id(l) in reach]
+        spots = [l for l in empty if id(l) in reach and l.item_rule(item)]
         if not spots:
-            return False
+            # Archipelago's swap (Fill.fill_restrictive): take back an already placed item whose spot this item could
+            # use, put this item there, and place the taken-back item again later. First "safe" (the taken-back item is
+            # not assumed owned), then "unsafe" (it is).
+            spot = None
+            for unsafe in (False, True):
+                for i, loc in enumerate(placements):
+                    old = loc.item
+                    if swapped.get(old.name, 0) > 1 or not loc.item_rule(item):
+                        continue
+                    loc.item = None
+                    sw = sweep(([old] if unsafe else []) + prog + precol)
+                    if loc in sw.reachable_locations(1):
+                        before = len(sw.reachable_locations(1))
+                        after = len(ap_stubs.CollectionState(mw, list(sw_owned(sw)) + [item]).reachable_locations(1))
+                        if after >= before:
+                            spot = placements.pop(i)
+                            swapped[old.name] = swapped.get(old.name, 0) + 1
+                            prog.append(old)
+                            break
+                    loc.item = old
+                if spot is not None:
+                    break
+            if spot is None:
+                return False
+            spot.item = item
+            placements.append(spot)
+            continue
         spot = rnd.choice(spots)
         spot.item = item
         empty.remove(spot)
+        placements.append(spot)
     for l in empty:
-        l.item = rest.pop()
+        item = next(i for i in reversed(rest) if l.item_rule(i))
+        rest.remove(item)
+        l.item = item
     # play it: collect items at reachable locations until nothing new
     owned = list(precol)
     got = set()

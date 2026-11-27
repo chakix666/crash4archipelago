@@ -39,6 +39,7 @@ class Location:
         self.player, self.name, self.address, self.parent_region = player, name, address, parent
         self.item = None
         self.access_rule: Callable = lambda state: True
+        self.item_rule: Callable = lambda item: True  # which items may be placed here (like Archipelago)
 
     def place_locked_item(self, item):
         self.item = item
@@ -208,6 +209,11 @@ def add_rule(spot, rule):
     spot.access_rule = lambda state: old(state) and rule(state)
 
 
+def add_item_rule(spot, rule):
+    old = spot.item_rule
+    spot.item_rule = lambda item: old(item) and rule(item)
+
+
 def install():
     """Register the stub modules so `import worlds.crash4` works."""
     bc = types.ModuleType("BaseClasses")
@@ -225,7 +231,7 @@ def install():
     generic = types.ModuleType("worlds.generic")
     generic.__path__ = []
     rules = types.ModuleType("worlds.generic.Rules")
-    rules.set_rule, rules.add_rule = set_rule, add_rule
+    rules.set_rule, rules.add_rule, rules.add_item_rule = set_rule, add_rule, add_item_rule
 
     sys.modules.update({
         "BaseClasses": bc, "Options": opts, "worlds": worlds, "worlds.AutoWorld": auto,
