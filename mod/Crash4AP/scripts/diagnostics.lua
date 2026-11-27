@@ -3213,7 +3213,16 @@ function Diag.reset_result_gems(AP)
               return b:UpdateData(FName(g[1]), d2)
             end)
           end
-          if ok then n = n + 1 else err = err or (type(e) .. ": " .. tostring(e)) end
+          if ok then n = n + 1
+          elseif not err then
+            -- the error came back as a function: try calling it, it may hand back the message
+            local msg = tostring(e)
+            if type(e) == "function" then
+              local okm, m = pcall(e)
+              msg = "function, calling it gave: " .. tostring(okm) .. " / " .. tostring(m)
+            end
+            err = msg
+          end
           local after = bb_get(b, g[1])
           local v
           pcall(function() v = tonumber(after._dataInt) end)
@@ -3226,6 +3235,50 @@ function Diag.reset_result_gems(AP)
   AP.log(string.format("[results] level start: %d result values reset, %d of %d confirmed%s", n, verified,
     #Diag.result_gems, err and (" (error: " .. err .. ")") or ""))
 end
+-- END-OF-LEVEL HOOKS (2026-11-27): the level-start reset of the results cannot be written (UpdateData fails), so
+-- instead the mod watches the game's own end-of-level code. When one of these runs in a level, that level's results
+-- are being worked out (Diag.eol_fresh). The end-of-level object also answers "which gems?" itself; that answer is
+-- logged next to the results screen's, to see whether it can be used directly.
+Diag.eol_functions = { "OnEndTriggered", "UpdateUI", "UpdateHasGemUI", "UpdateGemRequirementsUI",
+  "UpdateLevelCompletion", "BP_UpdateUI", "BP_OnEndTriggered" }
+Diag.rule_getters = { { "GetHasWumpaLowPctGem", "40% Fruit" }, { "GetHasWumpaMediumPctGem", "60% Fruit" },
+  { "GetHasWumpaHighPctGem", "80% Fruit" }, { "GetHasCratesGem", "All Crates" },
+  { "GetHasLowDeathsGem", "Deaths 3 or Fewer" }, { "GetHasCollectiblesGem", "Hidden Gem" } }
+function Diag.eol_hooks(AP)
+  if Diag.eol_hooked then return end
+  Diag.eol_hooked = true
+  local res = {}
+  for _, fn in ipairs(Diag.eol_functions) do
+    local ok = pcall(RegisterHook, "/Script/Lava.ObjectRules_SPEndOfLevel:" .. fn, function(self)
+      local first = not Diag.eol_fresh
+      Diag.eol_fresh = true
+      pcall(function() Diag.eol_rules = self:get() end)
+      Diag.eol_called = Diag.eol_called or {}
+      if not Diag.eol_called[fn] then
+        Diag.eol_called[fn] = true
+        AP.log("[results] game ran end-of-level " .. fn .. (first and " (results of this level from now on)" or ""))
+      end
+    end)
+    res[#res + 1] = fn .. "=" .. tostring(ok)
+  end
+  AP.log("[results] end-of-level hooks: " .. table.concat(res, " "))
+end
+function Diag.compare_rule_gems(AP, gems)
+  local ru = Diag.eol_rules
+  local ok = false
+  pcall(function() ok = ru ~= nil and ru:IsValid() end)
+  if not ok then AP.log("[results] compare: no end-of-level object seen in this level"); return end
+  local parts, same = {}, true
+  for _, g in ipairs(Diag.rule_getters) do
+    local v = "?"
+    pcall(function() v = tostring(ru[g[1]](ru)) end)
+    local bbv = gems and tostring(gems[g[2]]) or "?"
+    if v ~= bbv then same = false end
+    parts[#parts + 1] = g[2] .. " " .. v .. "/" .. bbv
+  end
+  AP.log("[results] compare (end-of-level object / results screen): " .. table.concat(parts, ", ") ..
+    (same and "  -> same" or "  -> DIFFERENT"))
+end
 function Diag.level_results(AP, name, bz, try)
   if not (AP.slot and name) then return end
   local gems = Diag.read_result_gems()
@@ -3237,9 +3290,16 @@ function Diag.level_results(AP, name, bz, try)
     end
     return
   end
-  if not Diag.results_reset_ok then
-    AP.log("[results] warning: the results were not reset at level start, so these may be the previous level's")
+  -- The results are only trusted once they are THIS level's: either the level-start reset worked, or the game's
+  -- end-of-level code ran in this level (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
+  if not Diag.results_reset_ok and not Diag.eol_fresh then
+    if try < 5 then
+      ExecuteWithDelay(2000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, try + 1) end) end)
+      return
+    end
+    AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
+  pcall(Diag.compare_rule_gems, AP, gems)
   local got = {}
   for _, g in ipairs(Diag.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
@@ -3313,9 +3373,8 @@ function Diag.poll_level_end(AP)
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
   if name and AP.intro_levels and AP.intro_levels[name] and not bz and AP.check_clear then AP.check_clear(name, false) end
-  -- a Time Trial run (its rules object exists): work out the relic (if the finish hook did not already)
-  -- (only when a Time Trial started in this level: an old Time Trial object can outlive its level)
-  if Diag.tt_active then pcall(Diag.time_trial_result, AP, "level end") end
+  -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed on
+--  2026-11-27: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
   if name then
     pcall(Diag.level_tape, AP, name)
     ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, 1) end) end)
@@ -3446,10 +3505,12 @@ function Diag.install(AP)
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
       if name:find("LavaSPGameFlow", 1, true) then
+        Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         pcall(Diag.reset_result_gems, AP)
         Diag.tt_reported, Diag.tt_active = false, false
       end
       pcall(Diag.relic_hooks, AP)
+      pcall(Diag.eol_hooks, AP)
       if Diag.probe_timetrial then
         pcall(Diag.tt_hooks, AP)
         -- level start: the save record of the level being entered, before the run (the rules exist after loading)
