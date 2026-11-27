@@ -1464,7 +1464,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
-  local text = #parts > 0 and table.concat(parts, "  |  ") or nil
+  local text = #parts > 0 and table.concat(parts, "   ") or nil
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
@@ -1478,12 +1478,38 @@ end
 
 -- ITEMS BEHIND A LEVEL'S CHECKS (option "show_level_items"). The client scouts every location still to do and
 -- passes the answers in the inbox (SCOUT lines -> AP.server.scouts). For the level shown, every check that is still
--- "todo" is looked up and summed: own collectibles are counted by kind ("2 Gems"), other own items are named
--- ("Akano Mask", "Extra Life x2"), traps are just "1 Trap", and items for other games are "3 for others".
+-- "todo" is looked up and summed into short entries: a game icon where one exists ("2 <gem>", "<Tawna>"), else a
+-- short word ("Pass", "2 Masks"); items for other games are "3 for others".
 Diag.show_items = true -- from slot data (show_level_items); default on
-local ITEM_COUNT_LABEL = { gem = { "Gem", "Gems" }, relic = { "Relic", "Relics" },
-  nsane = { "N. Sane Relic", "N. Sane Relics" }, tape = { "Tape", "Tapes" }, trap = { "Trap", "Traps" } }
-local ITEM_NAMED_ORDER = { "pass", "finalpass", "mask", "character" } -- shown first, by name
+-- Display groups, in this order. icon = rich-text image id (nil = word). One entry per group, counted.
+local ITEM_GROUPS = {
+  { id = "pass", word = { "Pass", "Passes" } },
+  { id = "finalpass", word = { "Boss Pass", "Boss Passes" } },
+  { id = "mask", word = { "Mask", "Masks" } },
+  { id = "char_Tawna", icon = "Tawna" }, { id = "char_Dingodile", icon = "Dingo" }, { id = "char_Cortex", icon = "Cortex" },
+  { id = "gem", icon = "Gem" },
+  { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
+  { id = "relic4", icon = "TFB" },
+  { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
+  { id = "life", icon = "Crash" }, { id = "wumpa", icon = "WUMPA" },
+  { id = "trap", word = { "Trap", "Traps" } },
+  { id = "other", word = { "Item", "Items" } },
+}
+local function item_group(it)
+  if not it then return "other" end
+  local k = it.kind
+  if k == "character" then return "char_" .. tostring(it.name) end
+  if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
+  if k == "filler" then
+    if it.name == "Extra Life" then return "life" end
+    if tostring(it.name):find("Wumpa", 1, true) then return "wumpa" end
+    return "other"
+  end
+  if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap" then
+    return k
+  end
+  return "other"
+end
 function Diag.items_summary(key)
   local AP = Diag.AP
   local scouts = AP and AP.server and AP.server.scouts
@@ -1491,43 +1517,30 @@ function Diag.items_summary(key)
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
   if not idx then return nil end
-  local counts, named, named_order, others = {}, {}, {}, 0
+  local counts, others = {}, 0
   for _, ck in ipairs(Diag.check_kinds) do
     local sc = scouts[D.location_base + idx * 100 + ck[2]]
     if sc and Diag.check_state(key, ck) == "todo" then
-      if not sc.own then
-        others = others + 1
+      if sc.own then
+        local g = item_group(D.items[sc.item])
+        counts[g] = (counts[g] or 0) + 1
       else
-        local it = D.items[sc.item]
-        local kind = it and it.kind or "?"
-        if ITEM_COUNT_LABEL[kind] then
-          counts[kind] = (counts[kind] or 0) + 1
-        else
-          local n = it and it.name or ("item " .. tostring(sc.item))
-          if kind == "pass" then n = n .. " Pass" elseif kind == "mask" then n = n .. " Mask" end
-          if not named[n] then named[n] = { kind = kind, n = 0 }; named_order[#named_order + 1] = n end
-          named[n].n = named[n].n + 1
-        end
+        others = others + 1
       end
     end
   end
   local out = {}
-  local function add_named(filter)
-    for _, n in ipairs(named_order) do
-      local e = named[n]
-      if filter(e.kind) then out[#out + 1] = n .. (e.n > 1 and (" x" .. e.n) or "") end
+  for _, g in ipairs(ITEM_GROUPS) do
+    local c = counts[g.id]
+    if c then
+      if g.icon and Diag.use_text_icons then
+        out[#out + 1] = (c > 1 and (c .. " ") or "") .. '<img id="' .. g.icon .. '"/>'
+      else
+        local w = g.word or { g.id, g.id }
+        out[#out + 1] = c > 1 and (c .. " " .. w[2]) or w[1]
+      end
     end
   end
-  for _, k in ipairs(ITEM_NAMED_ORDER) do add_named(function(kind) return kind == k end) end
-  for _, k in ipairs({ "gem", "relic", "nsane", "tape" }) do
-    local c = counts[k]
-    if c then out[#out + 1] = c .. " " .. ITEM_COUNT_LABEL[k][c == 1 and 1 or 2] end
-  end
-  add_named(function(kind)
-    for _, k in ipairs(ITEM_NAMED_ORDER) do if kind == k then return false end end
-    return true
-  end) -- filler and anything else, by name
-  if counts.trap then out[#out + 1] = counts.trap .. " " .. ITEM_COUNT_LABEL.trap[counts.trap == 1 and 1 or 2] end
   if others > 0 then out[#out + 1] = others .. " for others" end
   return #out > 0 and table.concat(out, ", ") or nil
 end
