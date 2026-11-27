@@ -103,6 +103,41 @@ class LockStrictness(Choice):
     default = 2
 
 
+class LockScaling(Choice):
+    """How big a level's lock is (how many gems / relics / tapes it asks for).
+    progressive: the generator walks through the game in the order you're likely to play it, and each lock asks
+    for at most part of what you could have collected by that point. Early locks are small, later ones bigger.
+    classic: any lock can ask for anything up to the strictness maximum, wherever it is."""
+    display_name = "Lock Scaling"
+    option_classic = 0
+    option_progressive = 1
+    default = 1
+
+
+class LockWeightGems(Range):
+    """How often a lock asks for gems, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Gems"
+    range_start = 0
+    range_end = 10
+    default = 4
+
+
+class LockWeightRelics(Range):
+    """How often a lock asks for relics, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Relics"
+    range_start = 0
+    range_end = 10
+    default = 2
+
+
+class LockWeightTapes(Range):
+    """How often a lock asks for Flashback Tapes, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Tapes"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
 class DifficultyCurve(Choice):
     """How much the level shuffle puts easier levels on the early map nodes.
     Each level has a difficulty rating from 1 to 10 (community opinion, length, story position, masks needed...).
@@ -147,6 +182,10 @@ class Crash4Options(PerGameCommonOptions):
     final_boss_gems: FinalBossGems
     final_boss_relics: FinalBossRelics
     lock_strictness: LockStrictness
+    lock_scaling: LockScaling
+    lock_weight_gems: LockWeightGems
+    lock_weight_relics: LockWeightRelics
+    lock_weight_tapes: LockWeightTapes
     difficulty_curve: DifficultyCurve
     show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage

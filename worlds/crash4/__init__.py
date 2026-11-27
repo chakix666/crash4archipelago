@@ -12,7 +12,9 @@ How the world is modelled (see docs/DESIGN.md):
   * Gems, relics, N. Sane relics and tapes are ITEMS, one per location, tied to their level.
   * Goal: beat the final boss (The Past Unmasked), which has its own requirement (YAML option).
 """
-from typing import Any, Dict, List, Set
+import math
+import random
+from typing import Any, Dict, List, Optional, Set
 
 from BaseClasses import ItemClassification, Region, Tutorial
 from worlds.AutoWorld import WebWorld, World
@@ -44,6 +46,17 @@ except Exception:  # pragma: no cover
 
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
+# Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
+# order it is likely played and sizes each lock from what could have been collected by then.
+#   LOCK_PROGRESS_SHARE: share of the reachable gems / relics / tapes a lock asks for (easy / medium / hard)
+#   LOCK_SOFTEN_CHANCE / LOCK_SOFTEN_TO: this often, a lock is cut further to 60% (so not every lock is a stretch)
+#   LOCK_STAGES: the walk is split into 4 stages; stage n may ask for at most n/4 of the strictness maximum
+LOCK_PROGRESS_SHARE = {1: 0.4, 2: 0.6, 3: 0.8}
+LOCK_SOFTEN_CHANCE = 0.66
+LOCK_SOFTEN_TO = 0.6
+LOCK_STAGES = 4
+LOCK_KINDS = ("gems", "relics", "tapes")
+GROUP_TO_KIND = {"gem": "gems", "relic": "relics", "tape": "tapes"}
 # How often a character level may stay on a starting node (its character must then come early).
 B_LEVEL_ON_START_CHANCE = 0.2
 # Difficulty curve: random spread added to each level's difficulty rating (1.0..10.0) before sorting.
@@ -121,16 +134,37 @@ class Crash4World(World):
             names += [character_item_name(c) for c in self._char_reqs().get(level_name, [])]
         return names
 
+    def _level_collectibles(self, lv: Level) -> List[str]:
+        """The gem / relic / N. Sane / tape items that belong to one level's locations."""
+        out = []
+        for loc in self._level_locations(lv):
+            kind = ALL_LOCATIONS[loc].code - ALL_LOCATIONS[f"{lv.name} - Clear"].code
+            if kind != 0 and kind != 11:   # clears are locations only
+                out.append(collectible_item_name(lv, kind))
+        return out
+
     def _collectible_items_in_seed(self) -> List[str]:
         """The gem / relic / N. Sane / tape items of this seed: one per collectible location."""
-        out = []
-        for lv in LEVELS:
-            for loc in self._level_locations(lv):
-                data = ALL_LOCATIONS[loc]
-                kind = data.code - (ALL_LOCATIONS[f"{lv.name} - Clear"].code)
-                if kind != 0 and kind != 11:   # clears are locations only
-                    out.append(collectible_item_name(lv, kind))
+        return [n for lv in LEVELS for n in self._level_collectibles(lv)]
+
+    def _level_lock_supply(self, lv: Level) -> Dict[str, int]:
+        """How many gems / relics / tapes this level's checks hold (what playing it adds towards locks)."""
+        out = {k: 0 for k in LOCK_KINDS}
+        for n in self._level_collectibles(lv):
+            kind = GROUP_TO_KIND.get(COLLECTIBLES[n].group)
+            if kind:
+                out[kind] += 1
         return out
+
+    def _pick_lock_kind(self, candidates: List[str], rnd: Optional[random.Random] = None) -> Optional[str]:
+        """Weighted pick (Lock Weight options) among the lock kinds that are possible here."""
+        o = self.options
+        weights = {"gems": int(o.lock_weight_gems.value), "relics": int(o.lock_weight_relics.value),
+                   "tapes": int(o.lock_weight_tapes.value)}
+        kinds = [k for k in candidates if weights[k] > 0]
+        if not kinds:
+            return None
+        return (rnd or self.random).choices(kinds, weights=[weights[k] for k in kinds])[0]
 
     def _group_names(self, group: str) -> List[str]:
         return [n for n in self.seed_collectibles if COLLECTIBLES[n].group == group]
@@ -199,26 +233,29 @@ class Crash4World(World):
                 self.multiworld.push_precollected(self.create_item(name))
 
         # 2. LOCKS: random gem / relic / tape requirements per level (not on the starting nodes,
-        #    not on the final boss, which has its own requirement).
-        chance, share = STRICTNESS[int(self.options.lock_strictness.value)]
+        #    not on the final boss, which has its own requirement). Then the EARLY PASSES: N. Sanity Island has
+        #    only two levels (~20 checks), too few for Archipelago to place everything reliably, so two random
+        #    Dimension Passes are placed in checks reachable from the start.
+        #    Progressive locks need to know which dimensions open first, so there the early plan comes first.
         pools = {"gems": len(self._group_names("gem")), "relics": len(self._group_names("relic")),
                  "tapes": len(self._group_names("tape"))}
         self.locks: Dict[str, Dict[str, int]] = {}
-        for lv in LEVELS:
-            key = GAME_KEYS[lv.name]
-            if lv.name == FINAL_LEVEL or self.level_to_node[key] in START_NODES:
-                continue
-            if rnd.random() >= chance:
-                continue
-            kinds = [k for k, n in pools.items() if n > 0 and int(n * share) >= 1]
-            if not kinds:
-                continue
-            kind = rnd.choice(kinds)
-            self.locks[key] = {kind: rnd.randint(1, max(1, int(pools[kind] * share)))}
-
-        # EARLY PASSES: N. Sanity Island has only two levels (~20 checks), too few for Archipelago to place
-        # everything reliably. Two random Dimension Passes are placed in checks reachable from the start.
-        self._plan_early_progress()
+        if int(self.options.lock_scaling.value) == 1:
+            # a first plan (no locks yet) says which dimensions open first; the locks are sized along that order;
+            # then the real plan runs with the locks in place, keeping those dimensions first (and adding one
+            # more if the locks left the start too tight). If it does add one, the locks are sized again along the
+            # final order (each level has its own random numbers, so levels that kept their place keep their lock).
+            lock_seed = self.random.getrandbits(64)
+            self._plan_early_progress(dry=True)
+            first_dims, keep = list(self.early_dims), set(self.early_open_levels)
+            self._make_locks_progressive(pools, lock_seed, keep)
+            self._plan_early_progress(prefer_dims=first_dims)
+            if self.early_dims != first_dims:
+                self.locks = {}
+                self._make_locks_progressive(pools, lock_seed, keep | self.early_open_levels)
+        else:
+            self._make_locks_classic(pools)
+            self._plan_early_progress()
 
         # 3. FINAL BOSS requirement
         mode = int(self.options.final_boss_requirement.value)
@@ -226,16 +263,78 @@ class Crash4World(World):
         self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
         self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
 
-    def _plan_early_progress(self) -> None:
+    def _make_locks_classic(self, pools: Dict[str, int]) -> None:
+        """Classic locks: each level may get a lock of any size up to the strictness maximum, wherever it is."""
+        rnd = self.random
+        chance, share = STRICTNESS[int(self.options.lock_strictness.value)]
+        for lv in LEVELS:
+            key = GAME_KEYS[lv.name]
+            if lv.name == FINAL_LEVEL or self.level_to_node[key] in START_NODES:
+                continue
+            if rnd.random() >= chance:
+                continue
+            kind = self._pick_lock_kind([k for k in LOCK_KINDS if pools[k] > 0 and int(pools[k] * share) >= 1])
+            if kind:
+                self.locks[key] = {kind: rnd.randint(1, max(1, int(pools[kind] * share)))}
+
+    def _walk_order(self) -> List[str]:
+        """Map nodes (not the starting ones) in the order they are likely opened: the dimensions the early plan
+        opens first, then the rest in story order; inside a dimension, story order."""
+        story = [GAME_KEYS[lv.name] for lv in LEVELS]      # node keys are level keys in story order
+        first_dims = list(getattr(self, "early_dims", []))
+        def rank(node: str):
+            d = dimension_number(node)
+            return (first_dims.index(d) if d in first_dims else len(first_dims) + d, story.index(node))
+        return sorted((n for n in self.node_to_level if n not in START_NODES), key=rank)
+
+    def _make_locks_progressive(self, pools: Dict[str, int], seed: int, keep_open: Set[str]) -> None:
+        """Progressive locks (idea from the Crash Team Racing world). Walk the map in the likely play order and
+        keep a running count of the gems / relics / tapes whose checks could have been done so far. A level that
+        gets a lock asks for part of that count (LOCK_PROGRESS_SHARE, sometimes cut to 60%), never more than the
+        stage cap. Then its own checks join the count. So a lock never asks for more than the levels before it
+        could give, and locks grow as the game goes on. The levels in keep_open (the early plan relies on them)
+        stay unlocked. Each level draws from its own random generator (from seed), so its lock only changes when
+        its place in the walk does."""
+        strictness = int(self.options.lock_strictness.value)
+        chance, share = STRICTNESS[strictness]
+        if chance <= 0:
+            return
+        progress_share = LOCK_PROGRESS_SHARE[strictness]
+        have = {k: 0 for k in LOCK_KINDS}
+        for node in START_NODES:
+            for k, n in self._level_lock_supply(KEY_TO_LEVEL[self.node_to_level[node]]).items():
+                have[k] += n
+        order = self._walk_order()
+        for pos, node in enumerate(order):
+            key = self.node_to_level[node]
+            lv = KEY_TO_LEVEL[key]
+            rnd = random.Random(f"{seed}-{key}")
+            if lv.name != FINAL_LEVEL and key not in keep_open and rnd.random() < chance:
+                stage = 1 + pos * LOCK_STAGES // len(order)
+                caps = {k: math.ceil(pools[k] * share * stage / LOCK_STAGES) for k in LOCK_KINDS}
+                kind = self._pick_lock_kind([k for k in LOCK_KINDS if have[k] > 0 and caps[k] >= 1], rnd)
+                if kind:
+                    need = have[kind] * progress_share
+                    if rnd.random() < LOCK_SOFTEN_CHANCE:
+                        need *= LOCK_SOFTEN_TO
+                    self.locks[key] = {kind: max(1, min(math.ceil(need), caps[kind], have[kind]))}
+            for k, n in self._level_lock_supply(lv).items():
+                have[k] += n
+
+    def _plan_early_progress(self, dry: bool = False, prefer_dims: Optional[List[int]] = None) -> None:
         """Make sure the game can get going. At the start only the two N. Sanity Island nodes are playable
         (~20 checks, or just 2 with gems/tapes/relics off). Two dimensions are opened early (their passes go in
         those first checks), and each must contain a level that can really be played: one with no lock whose
         masks/characters are owned. If a dimension has none, the cheapest level's missing items go early too.
-        Anything that doesn't fit in the first checks is given at the start instead."""
+        Anything that doesn't fit in the first checks is given at the start instead.
+        dry: only work out the plan (early_dims / early_open_levels), hand nothing out.
+        prefer_dims: open these dimensions first, in this order (the progressive locks were sized for it)."""
         rnd = self.random
         owned = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
         capacity = sum(len(self._level_locations(KEY_TO_LEVEL[self.node_to_level[n]])) for n in START_NODES)
         early: List[str] = []
+        self.early_dims: List[int] = []          # dimensions opened early, in order (progressive locks walk these first)
+        self.early_open_levels: Set[str] = set()  # the playable level the plan found in each (kept unlocked)
 
         def missing_for(lv: Level) -> List[str]:
             return [n for n in self._items_needed_for(lv.name) if n not in owned and n not in early]
@@ -270,6 +369,8 @@ class Crash4World(World):
             # dimensions that already have a playable level first, then the cheapest ones; among equals the one
             # that opens the most checks (more room early, without needing more passes). Ties stay random.
             dims.sort(key=lambda i: (len((cheapest(nodes_by_dim[i]) or ([0] * 99, None))[0]), -free_checks(i)))
+            if prefer_dims:
+                dims = list(prefer_dims) + [i for i in dims if i not in prefer_dims]
             def open_checks() -> int:
                 """Checks playable with the start items + the early plan (counting only unlocked levels)."""
                 have = owned | set(early)
@@ -294,17 +395,22 @@ class Crash4World(World):
                                or (len(early) >= capacity and have_open >= EARLY_MIN_CHECKS)):
                     break
                 early.append(dimension_pass_name(DIMENSIONS[i - 1]))
+                self.early_dims.append(i)
                 found = cheapest(nodes_by_dim[i])
                 if found:
                     early += found[0]
+                    self.early_open_levels.add(GAME_KEYS[found[1].name])
         else:
             # every dimension is open: just make sure some level beyond the start can be played
             others = [n for n in self.node_to_level if n not in START_NODES]
             found = cheapest(others)
             if found:
                 early += found[0]
+                self.early_open_levels.add(GAME_KEYS[found[1].name])
 
         early = list(dict.fromkeys(early))  # keep order, drop repeats
+        if dry:
+            return
         room = capacity
         placed = self.multiworld.early_items.setdefault(self.player, {})
         for name in early[:room]:

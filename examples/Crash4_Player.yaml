@@ -30,6 +30,13 @@ Crash Bandicoot 4:
   final_boss_relics: 10
   # How strict the random level locks are: none / easy / medium / hard
   lock_strictness: medium
+  # How big locks are: progressive (grow as you progress; a lock never asks for more than the levels before it hold)
+  # or classic (any size, anywhere)
+  lock_scaling: progressive
+  # How often a lock asks for each kind, relative to each other (0-10, 0 = never)
+  lock_weight_gems: 4
+  lock_weight_relics: 2
+  lock_weight_tapes: 1
   # Put easier levels (difficulty rating 1-10) on the early map nodes: off / balanced / gentle / strict
   difficulty_curve: gentle
   # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)

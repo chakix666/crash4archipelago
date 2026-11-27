@@ -105,8 +105,8 @@ The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
 * **Final boss requirement (only The Past Unmasked; decided 2026-11-25), YAML choice:**
   (1) all Dimension Passes + a new **Final Boss Pass** item; (2) X gem items + Y relic items received (numbers
   chosen by us as defaults, changeable in the YAML); (3) both. **Default: (1).** Other bosses get normal random locks like any level.
-* **Locks are randomised per seed**, with YAML options for how strict they are (algorithm to design so it is
-  never too bothersome).
+* **Locks are randomised per seed**, with YAML options for how strict they are, how they scale and which kinds are
+  used (see "Lock scaling" below).
 * **Every level can have a lock** on top of its dimension pass [lock display built in the mod;
   generator rules planned]. A lock is any mix of:
   * a mask and/or a character item,
@@ -199,6 +199,33 @@ passes on the start nodes always 2 (before: 3 or more in 82% of seeds); masks th
 more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
 its missing masks/characters go early too, or are given at the start if the start checks are full.
 
+**Lock scaling (decided 2026-11-27, idea from the Crash Team Racing world).** Option `lock_scaling`:
+* `progressive` (default): the generator walks the map in the likely play order (start nodes, then the dimensions the
+  early plan opens first, then the rest in story order). It keeps a running count of the gems / relics / tapes whose
+  checks could be done so far. A level that gets a lock (chance per strictness: 30 / 50 / 75%) asks for part of that
+  count (40 / 60 / 80% for easy / medium / hard), and 66% of locks are cut further to 60%. A stage cap applies: the
+  walk is split in 4 stages and stage n may ask for at most n/4 of the strictness maximum (6 / 12 / 20% of the
+  pool). So no lock asks for more than the levels before it hold, and locks grow through the game.
+  Order of work: a first early plan (no locks) gives the first dimensions; locks are sized; the real early plan runs
+  with the locks (same first dimensions, may add one more if the start is too tight); if it added one, locks are
+  sized again along the final order. Each level draws from its own random generator, so only moved levels change.
+* `classic`: any lock up to the strictness maximum, anywhere (the old behaviour).
+* Lock kind weights (`lock_weight_gems / relics / tapes`, 0-10, default 4 / 2 / 1; 0 = never), used by both styles.
+* Measured with `tools/compare_locks.py`, 100 seeds per row. "Early" is the first 10 nodes of the play order;
+  "too big" means a lock asks for more than the levels before it hold:
+
+  | strictness | setup | locked | mix gem/relic/tape | early avg / max | late avg | too big | generates |
+  |---|---|---|---|---|---|---|---|
+  | easy | old (classic, equal) | 11.5 | 36/34/31 | 3.3 / 13 | 3.3 | 1% | 100% |
+  | easy | new (progressive) | 11.7 | 57/29/15 | 2.6 / 4 | 9.7 | 0% | 100% |
+  | medium | old (classic, equal) | 20.4 | 34/33/33 | 6.4 / 27 | 6.5 | 2% | 100% |
+  | medium | new (progressive) | 19.2 | 56/29/15 | 4.6 / 7 | 19.0 | 0% | 100% |
+  | hard | old (classic, equal) | 29.9 | 35/33/32 | 11.0 / 45 | 11.2 | 5% | 100% |
+  | hard | new (progressive) | 28.6 | 57/29/14 | 7.5 / 12 | 31.3 | 0% | 100% |
+
+  Hard + progressive over 200 seeds: 199 generate (seed 120 fails in the test fill: early dimensions full of
+  mask/character levels). Classic hard: 200/200.
+
 ## 7. To revisit later
 
 * **Difficulty ratings:** re-tune after more play-testing (weights in `tools/difficulty_rating.py`, or hand
@@ -210,6 +237,9 @@ its missing masks/characters go early too, or are given at the start if the star
 * **Mask data for six pair-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
   Seeing Double): need no mask in logic until checked.
 * **Show starting items to the player** (see Starting items above).
+* **Lock scaling:** late locks on hard are big (avg ~31 items); check in play-testing. Hard + progressive fails the
+  test fill about 1 seed in 200. Possible additions: N. Sane relics as a lock kind; a second lock per level (e.g. for
+  its N. Verted or relic checks, like CTR's two-stage pads); combined-kind locks.
 
 ## 8. Open questions
 

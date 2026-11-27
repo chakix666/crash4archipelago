@@ -40,108 +40,10 @@ check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 5, "total l
 
 
 # -------------------------------------------------------------- generation
-def build(seed=1234, **overrides):
-    mw = ap_stubs.MultiWorld()
-    w = world_mod.Crash4World(mw, 1)
-    w.random = random.Random(seed)
-    for k, v in overrides.items():
-        getattr(w.options, k).value = v
-    w.generate_early()
-    w.create_regions()
-    w.set_rules()
-    w.create_items()
-    return mw, w
-
-
-def assumed_fill(mw, seed):
-    """A small version of Archipelago's placement: put every progression item where it can be reached
-    assuming you hold all the items not placed yet. If this works, the seed is beatable."""
-    rnd = random.Random(seed)
-    prog = [i for i in mw.itempool if i.advancement]
-    rest = [i for i in mw.itempool if not i.advancement]
-    rnd.shuffle(prog)
-    precol = mw.precollected_items.get(1, [])
-    empty = [l for l in mw.get_locations(1) if l.address is not None]
-    # Archipelago's "early items": placed first, in places reachable from the start
-    for name, n in mw.early_items.get(1, {}).items():
-        for _ in range(n):
-            item = next(i for i in prog if i.name == name)
-            prog.remove(item)
-            sphere1 = set(map(id, ap_stubs.CollectionState(mw, precol).reachable_locations(1)))
-            spot = rnd.choice([l for l in empty if id(l) in sphere1 and l.item_rule(item)])
-            spot.item = item
-            empty.remove(spot)
-    def sw_owned(st):
-        return [it for (name, player), n in st.owned.items() for it in [ap_stubs.Item(name, None, None, player)] * n]
-
-    def sweep(base):
-        # like Archipelago: also pick up items already placed in reachable places
-        owned, got = list(base), set()
-        while True:
-            st = ap_stubs.CollectionState(mw, owned)
-            new = [l for l in st.reachable_locations(1) if l.item is not None and l.address is not None and id(l) not in got]
-            if not new:
-                return st
-            for l in new:
-                got.add(id(l)); owned.append(l.item)
-
-    placements = []   # locations filled in this loop, in order (for swaps)
-    swapped = {}      # item name -> times swapped back into the pool (Archipelago limits this too)
-    while prog:
-        item = prog.pop()
-        state = sweep(prog + precol)
-        reach = set(map(id, state.reachable_locations(1)))
-        spots = [l for l in empty if id(l) in reach and l.item_rule(item)]
-        if not spots:
-            # Archipelago's swap (Fill.fill_restrictive): take back an already placed item whose spot this item could
-            # use, put this item there, and place the taken-back item again later. First "safe" (the taken-back item is
-            # not assumed owned), then "unsafe" (it is).
-            spot = None
-            for unsafe in (False, True):
-                for i, loc in enumerate(placements):
-                    old = loc.item
-                    if swapped.get(old.name, 0) > 1 or not loc.item_rule(item):
-                        continue
-                    loc.item = None
-                    sw = sweep(([old] if unsafe else []) + prog + precol)
-                    if loc in sw.reachable_locations(1):
-                        before = len(sw.reachable_locations(1))
-                        after = len(ap_stubs.CollectionState(mw, list(sw_owned(sw)) + [item]).reachable_locations(1))
-                        if after >= before:
-                            spot = placements.pop(i)
-                            swapped[old.name] = swapped.get(old.name, 0) + 1
-                            prog.append(old)
-                            break
-                    loc.item = old
-                if spot is not None:
-                    break
-            if spot is None:
-                return False
-            spot.item = item
-            placements.append(spot)
-            continue
-        spot = rnd.choice(spots)
-        spot.item = item
-        empty.remove(spot)
-        placements.append(spot)
-    for l in empty:
-        item = next(i for i in reversed(rest) if l.item_rule(i))
-        rest.remove(item)
-        l.item = item
-    # play it: collect items at reachable locations until nothing new
-    owned = list(precol)
-    got = set()
-    while True:
-        state = ap_stubs.CollectionState(mw, owned)
-        new = [l for l in state.reachable_locations(1) if l.address is not None and id(l) not in got]
-        if not new:
-            break
-        for l in new:
-            got.add(id(l)); owned.append(l.item)
-    return ap_stubs.CollectionState(mw, owned).has_victory(1)
-
-
 import random  # noqa: E402
+
+from harness import assumed_fill, build  # noqa: E402
+
 
 for label, ov in {
     "defaults": {},
@@ -253,6 +155,42 @@ for curve in (0, 3, 1, 2):  # off, balanced, gentle, strict
     avg_by_curve[curve] = tot / 8
 check(avg_by_curve[0] > avg_by_curve[3] > avg_by_curve[1] > avg_by_curve[2],
       "off > balanced > gentle > strict: each curve puts easier levels on the early nodes")
+
+# --------------------------------------------------- lock scaling
+from collections import Counter  # noqa: E402
+
+
+def lock_walk(w):
+    """(position, kind, amount, what the levels before it hold) for every lock, in the likely play order."""
+    have = Counter()
+    for node in data.START_NODES:
+        have.update(w._level_lock_supply(world_mod.KEY_TO_LEVEL[w.node_to_level[node]]))
+    out = []
+    for pos, node in enumerate(w._walk_order()):
+        key = w.node_to_level[node]
+        out += [(pos, k, n, have[k]) for k, n in w.locks.get(key, {}).items()]
+        have.update(w._level_lock_supply(world_mod.KEY_TO_LEVEL[key]))
+    return out
+
+
+for strict in (1, 2, 3):
+    rows = [r for s in range(15) for r in lock_walk(build(seed=s, lock_strictness=strict)[1])]
+    check(all(n <= have for _, _, n, have in rows),
+          f"progressive locks (strictness {strict}) never ask for more than the levels before them hold")
+    early = [n for pos, _, n, _ in rows if pos < 10]
+    late = [n for pos, _, n, _ in rows if pos >= 26]
+    check(sum(early) / len(early) < sum(late) / len(late) / 2,
+          f"progressive locks (strictness {strict}) grow: early avg {sum(early) / len(early):.1f}, "
+          f"late avg {sum(late) / len(late):.1f}")
+check(all(not set(w.early_open_levels) & set(w.locks) for w in (build(seed=s)[1] for s in range(10))),
+      "the levels the early plan relies on stay unlocked")
+kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_weight_tapes=0)[1].locks.values() for k in lk)
+check(kinds["tapes"] == 0 and kinds["gems"] > kinds["relics"] > 0, f"lock weight 0 turns a kind off ({dict(kinds)})")
+kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_scaling=0, lock_weight_relics=0)[1].locks.values()
+                for k in lk)
+check(kinds["relics"] == 0 and kinds["gems"] > 0, f"classic locks follow the weights too ({dict(kinds)})")
+check(all(assumed_fill(*[build(seed=s, lock_scaling=0)[0], s]) for s in range(5)), "classic locks still generate")
+
 
 # --------------------------------------------------- Universal Tracker: rebuild from slot data
 for ov in ({}, {"include_gems": 0, "relic_checks": 4, "include_nverted": 1, "lock_strictness": 3,
