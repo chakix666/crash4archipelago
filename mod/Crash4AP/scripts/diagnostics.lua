@@ -1396,19 +1396,38 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
+  -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_cache). Levels of other
+  -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
+  -- the shown outlines untouched (bug found 2026-11-27). So: a different shown panel = rebuild the cache.
+  local shown = Diag.panel_cache
+  local shown_ok = false
+  if shown then pcall(function() shown_ok = shown:IsValid() end) end
+  if valid and shown_ok then
+    local same = false
+    pcall(function() same = shown:GetFullName() == c.panel_name end)
+    if not same then valid = false end
+  end
   if not force and valid and c.sig == sig then return end
   if not valid then -- (force only redraws; it reuses the cached widgets instead of scanning every widget again)
     c = { gems = {} }
-    for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
-      pcall(function()
-        if w:IsValid() then
-          local fn = w:GetFullName()
-          if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then c.panel = w end
-        end
-      end)
+    if shown_ok then c.panel = shown end
+    if not c.panel then
+      for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
+        pcall(function()
+          if w:IsValid() then
+            local fn = w:GetFullName()
+            if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then c.panel = w end
+          end
+        end)
+      end
     end
-    if not c.panel then c.panel = Diag.live_panel() end -- e.g. the panel the game's DataUpdate just handed us
+    if not c.panel then c.panel = Diag.live_panel() end
     if not c.panel then Diag.ov_cache = nil; return end
+    pcall(function() c.panel_name = c.panel:GetFullName() end)
+    if c.panel_name and c.panel_name ~= Diag.ov_logged_panel then
+      Diag.ov_logged_panel = c.panel_name
+      AP.log("[overlay] gem outlines drawn on panel ..." .. c.panel_name:sub(-70))
+    end
     local p = c.panel
     for n = 1, 6 do
       pcall(function() c.gems[n] = p["Normal_Gem_00" .. n] end)
