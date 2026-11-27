@@ -1417,6 +1417,9 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
       if w and w:IsValid() then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
+        -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a
+        -- locked node hands it an invalid level row). SetValue is the gem widget's own fill switch.
+        if all_state then pcall(function() w:SetValue(false) end) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
         -- Outline colour: red = check still to do, green = done, purple = not in logic / not a check in this seed.
