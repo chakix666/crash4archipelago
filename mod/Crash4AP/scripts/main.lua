@@ -130,6 +130,13 @@ function AP.check_tape(level)
   send_location(location_id(lv.index, D.kind.tape))
 end
 
+-- N. Sanely Perfect relic (all gems except the hidden one in one run, no deaths)
+function AP.check_nsane(level)
+  local lv = level_by_name[level]
+  if not lv then return log("unknown level " .. tostring(level)) end
+  send_location(location_id(lv.index, D.kind.nsane))
+end
+
 -- tier = 1 Sapphire, 2 Gold, 3 Platinum, 4 Developer (time-trial relic)
 function AP.check_relic(level, tier)
   local lv = level_by_name[level]

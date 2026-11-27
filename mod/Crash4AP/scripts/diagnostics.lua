@@ -2640,7 +2640,10 @@ local function hook_map_events(AP)
       -- checks go to the node's level instead of the level played (bug found 2026-11-26).
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
-      if key ~= "Locked" then pcall(Diag.prepare_level_tape, AP, Diag.entered_level) end
+      if key ~= "Locked" then
+        pcall(Diag.prepare_level_tape, AP, Diag.entered_level)
+        pcall(Diag.prepare_level_nsane, AP, Diag.entered_level)
+      end
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
         AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
@@ -3305,6 +3308,7 @@ function Diag.level_results(AP, name, bz, try)
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
   end
   AP.log("[results] " .. name .. (bz and " (N. Verted)" or "") .. " gems this run: " .. (#got > 0 and table.concat(got, ", ") or "none"))
+  pcall(Diag.level_nsane, AP, name, bz, gems, 1)
 end
 -- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
 -- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
@@ -3325,6 +3329,66 @@ function Diag.prepare_level_tape(AP, key)
     AP.log("[tape] " .. name .. ": received tape hidden for this run, so picking it up counts (" ..
       (ok and "done" or "FAILED") .. "; it comes back on the map)")
   end
+end
+-- N. SANELY PERFECT RELIC (all gems except the hidden one in one run, without dying). The game keeps it as one flag
+-- per level in the save (bHasNSaneSkull) and switches it on at the finish. Like the tape: on Enter, a relic shown only
+-- because its ITEM was received is hidden for the run (when its check is still to do); the flag at the start is
+-- remembered; after the finish, flag on now but not at the start = earned in this run.
+function Diag.nsane_location(name)
+  local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  return idx and (D.location_base + idx * 100 + D.kind.nsane)
+end
+function Diag.prepare_level_nsane(AP, key)
+  Diag.nsane_start = nil
+  if not key then return end
+  local name = Diag.key_to_name[key]
+  if not (name and Diag.level_has_relic(key)) then return end
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local has, deaths = false, nil
+  pcall(function()
+    local r = sm:GetLevelCompletionData(key)
+    has = r.bHasNSaneSkull == true
+    deaths = tonumber(r.DeathCount)
+  end)
+  local id = Diag.nsane_location(name)
+  local todo = AP.slot and AP.server and id and AP.server.missing[id] and not (AP.sent and AP.sent[id])
+  if has and todo then
+    local ok = pcall(function() sm:SetHasNSaneSkull(key, false) end)
+    if ok then has = false end
+    AP.log("[nsane] " .. name .. ": received N. Sanely Perfect relic hidden for this run (" ..
+      (ok and "done" or "FAILED") .. "; it comes back on the map)")
+  end
+  Diag.nsane_start = { key = key, name = name, had = has, deaths = deaths }
+end
+-- After the finish (called with this run's gem results). Reads the flag now and twice more a little later.
+function Diag.level_nsane(AP, name, bz, gems, try)
+  local st = Diag.nsane_start
+  if bz or not (st and st.name == name) then return end
+  try = try or 1
+  local sm = FindFirstOf("LavaSaveManager")
+  local now, deaths = false, nil
+  pcall(function()
+    local r = sm:GetLevelCompletionData(st.key)
+    now = r.bHasNSaneSkull == true
+    deaths = tonumber(r.DeathCount)
+  end)
+  local earned = now and not st.had
+  if not earned and try < 3 then
+    ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_nsane, AP, name, bz, gems, try + 1) end) end)
+    return
+  end
+  -- cross-check with the rule: the four non-hidden gems this run and no deaths. (The death hook does not fire in
+  -- this game, so deaths come from the save's DeathCount: it changed 0 -> 6 after a run with deaths; whether it is
+  -- the last run or the best one is not known yet, so this is only a rough check.)
+  local rule = gems and gems["40% Fruit"] and gems["60% Fruit"] and gems["80% Fruit"] and gems["All Crates"]
+    and deaths == 0
+  AP.log(string.format("[nsane] %s: N. Sanely Perfect %s (save flag at start %s, now %s; save deaths %s -> %s; " ..
+    "rule says %s%s)", name, earned and "EARNED" or (st.had and "already had" or "not earned"), tostring(st.had),
+    tostring(now), tostring(st.deaths), tostring(deaths), tostring(rule == true),
+    (rule == true) == earned and "" or " -> DIFFERENT"))
+  if earned and AP.check_nsane then AP.check_nsane(name) end
+  Diag.nsane_start = nil
 end
 function Diag.level_tape(AP, name)
   if not (AP.slot and name) then return end
