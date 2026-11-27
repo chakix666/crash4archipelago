@@ -315,12 +315,16 @@ Next up, in order:
   matched both test runs). Progressive: a Gold run sends Sapphire + Gold. `SetTimeTrialStartTime` fires at every
   start / restart. The save shows the highest RECEIVED tier (`SetTimeTrialRelic`). Listing a UI blackboard's entries
   (`_entries:ForEach`) does not work in this UE4SS build.
-- Results reset (2026-11-27): the level-start reset of the results screen values failed every time (the mod built
-  the value struct itself from 3 of its 5 fields). Now it reads the game's own struct, sets -1 and writes it back,
-  then confirms; level_results warns when the reset did not work. TO TEST.
-- Tape already received (2026-11-27): on Enter, a level whose tape check is still to do gets its received tape
-  hidden in the save for the run (so the pickup is visible: state 0 -> 2); Sync.enforce puts it back on the map.
-  TO TEST (needs a received tape for a reachable level whose tape check is open).
+- Results freshness (2026-11-27, tested): writing the results screen values (`TfbUIBlackboard:UpdateData`) never
+  works from Lua (any struct; the error comes back as a function), so there is no level-start reset. Instead the
+  hook `ObjectRules_SPEndOfLevel:OnEndTriggered` fires at every level finish (the other end-of-level functions do not
+  fire); level_results only reads the results once it ran in this level. The end-of-level object's own getters
+  (GetHasWumpaLowPctGem ... GetHasCollectiblesGem = Hidden Gem) agreed with the results screen in both test levels:
+  a possible direct source later.
+- Tape already received (2026-11-27, tested on Booty Calls): on Enter, a level whose tape check is still to do gets
+  its received tape hidden in the save for the run (state 0 -> 2 when picked up); Sync.enforce puts it back on the map.
+- Time-trial relic only from `CompletedTimeAttack`: picking up the clock and dying cancels the Time Trial
+  (no level-end fallback; tested 2026-11-27).
 - All 38 normal levels have time-trial and N. Sanely Perfect relics, the Tawna / Dingodile / Cortex (B) levels too
   (the apworld left the B levels out until 2026-11-27).
 - Never call `DataTableFunctionLibrary:GetDataTableRowNames` (crashed the game). DataTable rows cannot be read from Lua.

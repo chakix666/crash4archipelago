@@ -3506,7 +3506,9 @@ function Diag.install(AP)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
       if name:find("LavaSPGameFlow", 1, true) then
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
-        pcall(Diag.reset_result_gems, AP)
+        -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
+        --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
+        Diag.results_reset_ok = false
         Diag.tt_reported, Diag.tt_active = false, false
       end
       pcall(Diag.relic_hooks, AP)
