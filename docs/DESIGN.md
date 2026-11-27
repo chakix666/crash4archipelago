@@ -125,8 +125,11 @@ Archipelago state of the level that node really loads:
 
 * Gem outlines: red = check still to do, green = done, purple = not a check in this seed.
   (Purple will mean "not in logic yet" once the mod has the logic data.)
-* Top line on an open level: `Left:` plus game icons for every check still to do
-  (Crash = level clear, Berry = N. Verted clear, tape, N. Sane relic, relic tiers, TFB = Developer).
+* Top line on an open level: `Checks:` plus game icons for every check still to do
+  (Crash = level clear, Berry = N. Verted clear, tape, N. Sane relic, relic tiers, TFB = Developer), then
+  `Items:` with what is behind those checks, summed up: own collectibles counted ("2 Gems"), other own items named
+  ("Akano Mask"), traps counted, items for other games counted ("3 for others"). The client scouts the locations
+  once on connect (no hints created). YAML option `show_level_items`, default on (decided 2026-11-27).
 * On a locked node: the title becomes `Locked: <level name>` and the top line
   `Requires:` lists what is missing: masks as names, characters as game icons,
   counts like `4/12 <gem icon>` or `0/5 <relic icons>`.

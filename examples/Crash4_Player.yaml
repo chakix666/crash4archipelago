@@ -32,6 +32,8 @@ Crash Bandicoot 4:
   lock_strictness: medium
   # Put easier levels (difficulty rating 1-10) on the early map nodes: off / gentle / strict
   difficulty_curve: gentle
+  # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)
+  show_level_items: true
   # Percentage of filler items that are traps (0-100)
   trap_percentage: 10
   death_link: false

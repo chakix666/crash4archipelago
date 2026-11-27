@@ -18,7 +18,7 @@ AP.deaths_applied = 0
 AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} } -- what the player owns
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
-AP.server = nil           -- { session = "...", checked = {id=true}, missing = {id=true} } from the inbox
+AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
 AP.synced_session = nil   -- the SESSION whose save re-sync has finished (see sync.lua)
 AP.on_slot = {}
 -- The two opening levels. With a seed active the mod marks them COMPLETED in the save, because that is how the
@@ -227,12 +227,15 @@ local function poll()
   local changed = false
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = empty_owned()
-  local server = { session = "0", checked = {}, missing = {} }
+  local server = { session = "0", checked = {}, missing = {}, scouts = {} }
   for _, line in ipairs(lines) do
     local word, num = line:match("^(%u+) (%d+)$")
     if word == "SESSION" then server.session = num
     elseif word == "CHECKED" then server.checked[tonumber(num)] = true
     elseif word == "MISSING" then server.missing[tonumber(num)] = true end
+    -- SCOUT <location> <own 0/1> <item> <flags>: what is behind a location still to do
+    local sl, so, si, sf = line:match("^SCOUT (%d+) (%d) (%d+) (%d+)$")
+    if sl then server.scouts[tonumber(sl)] = { own = so == "1", item = tonumber(si), flags = tonumber(sf) } end
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
     if idx then own_item(owned, tonumber(code)) end
     if idx and tonumber(idx) >= AP.applied then

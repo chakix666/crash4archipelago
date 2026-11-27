@@ -116,6 +116,12 @@ class DifficultyCurve(Choice):
     default = 1
 
 
+class ShowLevelItems(DefaultOnToggle):
+    """The map's level panel lists what is behind the checks you still have to do in that level
+    (e.g. "Items: 2 Gems, Akano Mask, 3 for others"). Turn off for a blind run."""
+    display_name = "Show Level Items"
+
+
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
     display_name = "Trap Percentage"
@@ -140,5 +146,6 @@ class Crash4Options(PerGameCommonOptions):
     final_boss_relics: FinalBossRelics
     lock_strictness: LockStrictness
     difficulty_curve: DifficultyCurve
+    show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage
     death_link: DeathLink

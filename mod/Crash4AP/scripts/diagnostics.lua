@@ -907,6 +907,7 @@ function Diag.apply_slot(slot)
   Diag.tapes_enabled = on(slot.include_tapes, true)
   Diag.nverted_enabled = on(slot.include_nverted, false)
   Diag.nsane_enabled = on(slot.include_nsane, false)
+  Diag.show_items = on(slot.show_level_items, true)
   local tiers = tonumber(slot.relic_checks) or 2
   for t = 1, 4 do Diag.relic_enabled[t] = t <= tiers end
   -- The seed's level shuffle is always on: switch the shuffle machinery on (as F4 did) with the seed's list.
@@ -1459,7 +1460,11 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
       end
     end
   end
-  local text = #left > 0 and ("Left: " .. table.concat(left, ", ")) or nil
+  local parts = {}
+  if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
+  local items = Diag.show_items and Diag.items_summary(key) or nil
+  if items then parts[#parts + 1] = "Items: " .. items end
+  local text = #parts > 0 and table.concat(parts, "  |  ") or nil
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
@@ -1469,6 +1474,62 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   c.text = text
   c.sig = sig
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
+end
+
+-- ITEMS BEHIND A LEVEL'S CHECKS (option "show_level_items"). The client scouts every location still to do and
+-- passes the answers in the inbox (SCOUT lines -> AP.server.scouts). For the level shown, every check that is still
+-- "todo" is looked up and summed: own collectibles are counted by kind ("2 Gems"), other own items are named
+-- ("Akano Mask", "Extra Life x2"), traps are just "1 Trap", and items for other games are "3 for others".
+Diag.show_items = true -- from slot data (show_level_items); default on
+local ITEM_COUNT_LABEL = { gem = { "Gem", "Gems" }, relic = { "Relic", "Relics" },
+  nsane = { "N. Sane Relic", "N. Sane Relics" }, tape = { "Tape", "Tapes" }, trap = { "Trap", "Traps" } }
+local ITEM_NAMED_ORDER = { "pass", "finalpass", "mask", "character" } -- shown first, by name
+function Diag.items_summary(key)
+  local AP = Diag.AP
+  local scouts = AP and AP.server and AP.server.scouts
+  if not scouts or not next(scouts) then return nil end
+  local name = Diag.key_to_name[key]
+  local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  if not idx then return nil end
+  local counts, named, named_order, others = {}, {}, {}, 0
+  for _, ck in ipairs(Diag.check_kinds) do
+    local sc = scouts[D.location_base + idx * 100 + ck[2]]
+    if sc and Diag.check_state(key, ck) == "todo" then
+      if not sc.own then
+        others = others + 1
+      else
+        local it = D.items[sc.item]
+        local kind = it and it.kind or "?"
+        if ITEM_COUNT_LABEL[kind] then
+          counts[kind] = (counts[kind] or 0) + 1
+        else
+          local n = it and it.name or ("item " .. tostring(sc.item))
+          if kind == "pass" then n = n .. " Pass" elseif kind == "mask" then n = n .. " Mask" end
+          if not named[n] then named[n] = { kind = kind, n = 0 }; named_order[#named_order + 1] = n end
+          named[n].n = named[n].n + 1
+        end
+      end
+    end
+  end
+  local out = {}
+  local function add_named(filter)
+    for _, n in ipairs(named_order) do
+      local e = named[n]
+      if filter(e.kind) then out[#out + 1] = n .. (e.n > 1 and (" x" .. e.n) or "") end
+    end
+  end
+  for _, k in ipairs(ITEM_NAMED_ORDER) do add_named(function(kind) return kind == k end) end
+  for _, k in ipairs({ "gem", "relic", "nsane", "tape" }) do
+    local c = counts[k]
+    if c then out[#out + 1] = c .. " " .. ITEM_COUNT_LABEL[k][c == 1 and 1 or 2] end
+  end
+  add_named(function(kind)
+    for _, k in ipairs(ITEM_NAMED_ORDER) do if kind == k then return false end end
+    return true
+  end) -- filler and anything else, by name
+  if counts.trap then out[#out + 1] = counts.trap .. " " .. ITEM_COUNT_LABEL.trap[counts.trap == 1 and 1 or 2] end
+  if others > 0 then out[#out + 1] = others .. " for others" end
+  return #out > 0 and table.concat(out, ", ") or nil
 end
 
 -- PANEL HOOKS (speed + polish). The level-info panel is a Blueprint with its own functions:

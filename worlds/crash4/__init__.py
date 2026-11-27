@@ -83,7 +83,8 @@ class Crash4World(World):
 
     # Options that are stored in slot data, so a regenerated world (Universal Tracker) uses the seed's values.
     SLOT_OPTIONS = ("include_gems", "include_wumpa_gems", "include_nverted", "include_tapes", "include_nsane",
-                    "relic_checks", "shuffle_dimensions", "shuffle_masks", "shuffle_characters", "death_link")
+                    "relic_checks", "shuffle_dimensions", "shuffle_masks", "shuffle_characters", "death_link",
+                    "show_level_items")
 
     @staticmethod
     def interpret_slot_data(slot_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -410,6 +411,7 @@ class Crash4World(World):
         o = self.options
         return {
             "death_link": bool(o.death_link),
+            "show_level_items": bool(o.show_level_items),
             "include_gems": bool(o.include_gems),
             "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),

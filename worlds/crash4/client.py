@@ -16,6 +16,9 @@ inbox.txt lines:
     SESSION <n>                     changes on every (re)connect: the game re-syncs its save then
     CHECKED <location_code>         a location of this seed already checked on the server
     MISSING <location_code>         a location of this seed not checked yet
+    SCOUT <location> <own> <item> <flags>
+                                    what is behind a location not checked yet (own = 1 when the item is for this
+                                    game); only with the "show_level_items" option. Scouting creates no hints.
 
 outbox.txt lines:
     LOC <location_code>             a check was made
@@ -94,8 +97,12 @@ class Crash4Context(CommonContext):
             self._open_bridge()
             if self.slot_data.get("death_link"):
                 asyncio.create_task(self.update_death_link(True))
+            if self.slot_data.get("show_level_items", True) and self.missing_locations:
+                # ask once what is behind every location still to do (create_as_hint 0: no hint, nobody is told)
+                asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
+                                                     "locations": sorted(self.missing_locations)}]))
             self._write_inbox()
-        elif cmd in ("ReceivedItems", "RoomUpdate"):
+        elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
             self._write_inbox()
 
     def on_deathlink(self, data: dict) -> None:
@@ -140,6 +147,12 @@ class Crash4Context(CommonContext):
         lines.append(f"SESSION {self.session}")
         lines += [f"CHECKED {loc}" for loc in sorted(self.checked_locations)]
         lines += [f"MISSING {loc}" for loc in sorted(self.missing_locations)]
+        # scouted items (CommonContext keeps the server's LocationInfo answers in locations_info)
+        for loc in sorted(self.missing_locations):
+            info = self.locations_info.get(loc)
+            if info is not None:
+                own = 1 if info.player == self.slot else 0
+                lines.append(f"SCOUT {loc} {own} {info.item} {info.flags}")
         _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n")
 
     async def poll_outbox(self) -> None:
