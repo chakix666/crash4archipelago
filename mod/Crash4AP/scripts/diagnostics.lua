@@ -390,6 +390,7 @@ Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
+Diag.probe_timetrial = true -- RESEARCH (relic detection): log what the game knows during / after a Time Trial
 Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
@@ -2937,6 +2938,157 @@ function Diag.results_probe(AP, tag)
   end)
 end
 
+-- TIME TRIAL PROBE (read-only, relic detection research, 2026-11-27). Logs lines starting with [tt]. It changes
+-- nothing. What we want to learn:
+--   1. how the save stores a relic: FLevelCompletionData.TimeTrialRelic / TimeTrialTime, before and after a run
+--      (the game's tier enum ELavaMedalType is Sapphire 0, Gold 1, Platinum 2, Developer 3; is the save 0-based
+--      with "none" = -1, or 1-based with "none" = 0?)
+--   2. where the results screen keeps THIS run's time and relic (every entry of the UI blackboards is listed)
+--   3. what the Time Trial rules object reports (GetTimeTrialSaveTime = the run's final time?)
+--   4. which of the game's Time Trial functions run (hooks that only log)
+local function tt_level_key(AP)
+  local key
+  pcall(function()
+    local a = Diag.level_end_actor
+    if a and a:IsValid() then key = a.CurrentLevel:ToString() end
+  end)
+  if not key or key == "" or key == "None" then key = Diag.entered_level end
+  return key
+end
+function Diag.tt_save_line(AP, key)
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return "no save manager" end
+  if not key then return "no level key" end
+  local parts = {}
+  pcall(function()
+    local r = sm:GetLevelCompletionData(key)
+    for _, f in ipairs({ "bCompleted", "TimeTrialTime", "TimeTrialRelic", "FlashbackRelic", "bHasNSaneSkull" }) do
+      parts[#parts + 1] = f .. "=" .. val(r[f])
+    end
+  end)
+  pcall(function() parts[#parts + 1] = "GetTimeTrialRelic()=" .. val(sm:GetTimeTrialRelic(key)) end)
+  pcall(function() parts[#parts + 1] = "GetBestTimeTrialTime()=" .. val(sm:GetBestTimeTrialTime(key)) end)
+  pcall(function() parts[#parts + 1] = "IsTimeTrialUnlocked()=" .. val(sm:IsTimeTrialUnlocked()) end)
+  return key .. ": " .. table.concat(parts, " ")
+end
+-- Every entry of every UI blackboard. The results screen's one (FrontendBlackboard) is listed in full; the
+-- others only entries whose name mentions time / relic / medal / trial / ghost / record.
+Diag.tt_guess_keys = { "timeTrialTime", "timeTrialRelic", "relicType", "relic", "medal", "medalType", "hasRelic",
+  "relicEarned", "newRecord", "bestTime", "time", "timeTrialMedal", "TimeTrialRelic", "TimeTrialTime" }
+function Diag.tt_dump_blackboards(AP, P)
+  for bi, bb in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+    pcall(function()
+      if not bb:IsValid() then return end
+      local name = bb:GetFullName()
+      local front = name:find("FrontendBlackboard", 1, true) ~= nil
+      local lines, n = {}, 0
+      local ok, err = pcall(function()
+        bb._entries:ForEach(function(k, v)
+          n = n + 1
+          local key, d = "?", nil
+          pcall(function() key = k:get():ToString() end)
+          pcall(function() d = v:get() end)
+          local low = key:lower()
+          if front or low:find("time") or low:find("relic") or low:find("medal") or low:find("trial")
+              or low:find("ghost") or low:find("record") then
+            local s = "?"
+            pcall(function() s = "i=" .. val(d._dataInt) .. " f=" .. val(d._dataFloat) .. " s=" .. val(d._dataString) end)
+            lines[#lines + 1] = key .. "(" .. s .. ")"
+          end
+        end)
+      end)
+      if not ok then
+        -- listing the entries is not supported here: ask for some likely names one by one instead
+        AP.log(P .. "blackboard #" .. bi .. " " .. name:sub(-50) .. ": cannot list entries (" .. tostring(err) .. ")")
+        for _, g in ipairs(Diag.tt_guess_keys) do
+          local data = {}
+          local ok2, res = pcall(function() return bb:GetData(FName(g), data) end)
+          if ok2 and res then
+            local d = data
+            pcall(function() d = data.outData or data end)
+            lines[#lines + 1] = g .. "(i=" .. val(d._dataInt) .. " f=" .. val(d._dataFloat) .. " s=" .. val(d._dataString) .. ")"
+          end
+        end
+      end
+      if front or #lines > 0 then
+        AP.log(P .. "blackboard #" .. bi .. " " .. name:sub(-50) .. " entries=" .. n .. " shown=" .. #lines)
+        for i = 1, #lines, 6 do
+          AP.log(P .. "   " .. table.concat(lines, "; ", i, math.min(i + 5, #lines)))
+        end
+      end
+    end)
+  end
+end
+function Diag.tt_probe(AP, tag)
+  local P = "[tt " .. tag .. "] "
+  -- 1. are we in a Time Trial? (these rule objects only exist then)
+  local counts = {}
+  for _, cls in ipairs({ "GameRules_TimeTrials", "GameRules_InsaneTimeTrial", "ObjectRules_TimeAttack",
+      "ObjectRules_InsaneTimeAttack", "ObjectRules_SPEndOfLevel_TimeTrials", "ObjectRules_TimeTrialTracker",
+      "LavaClockTimeTrial" }) do
+    local n = 0
+    pcall(function() for _, o in ipairs(FindAllOf(cls) or {}) do if o:IsValid() then n = n + 1 end end end)
+    counts[#counts + 1] = cls .. "=" .. n
+  end
+  AP.log(P .. "objects: " .. table.concat(counts, " "))
+  -- 2. the Time Trial rules: the run's times
+  for _, cls in ipairs({ "ObjectRules_TimeAttack", "ObjectRules_InsaneTimeAttack" }) do
+    for i, o in ipairs(FindAllOf(cls) or {}) do
+      pcall(function()
+        if not o:IsValid() then return end
+        local parts = {}
+        for _, fn in ipairs({ "GetTimeTrialSaveTime", "GetTotalTimeTrialPauseTime", "GetTimeTrialPauseTime",
+            "GetIsTimerShowing", "GetCurrentGhostTime" }) do
+          local v = "?"
+          pcall(function() v = val(o[fn](o)) end)
+          parts[#parts + 1] = fn .. "=" .. v
+        end
+        AP.log(P .. cls .. " #" .. i .. ": " .. table.concat(parts, " "))
+      end)
+    end
+  end
+  -- 3. the finish-line actor's Time Trial counters
+  pcall(function()
+    local a = Diag.level_end_actor
+    if not (a and a:IsValid()) then AP.log(P .. "no finish-line actor"); return end
+    local parts = {}
+    for _, f in ipairs({ "CurrentLevel", "LevelEnded", "Int_TimeTrialCompleted", "Int_TimeTrialTotals",
+        "Int_TimeTrialPlatinum" }) do
+      local v = "?"
+      pcall(function() v = val(a[f]) end)
+      parts[#parts + 1] = f .. "=" .. v
+    end
+    AP.log(P .. "finish line: " .. table.concat(parts, " "))
+  end)
+  -- 4. the save record of this level, and the results screen data
+  AP.log(P .. "save " .. Diag.tt_save_line(AP, tt_level_key(AP)))
+  Diag.tt_dump_blackboards(AP, P)
+end
+-- Log-only hooks on the game's Time Trial functions (no parameters declared: declaring wrong ones corrupts memory).
+function Diag.tt_hooks(AP)
+  if Diag.tt_hooked then return end
+  Diag.tt_hooked = true
+  local base = "/Script/Lava.ObjectRules_TimeAttack:"
+  local res = {}
+  for _, fn in ipairs({ "SetTimeTrialStartTime", "SetTimeTrialEndTime", "CompletedTimeAttack", "EndTimeAttack",
+      "ResetTimeAttack" }) do
+    local ok = pcall(RegisterHook, base .. fn, function(self)
+      AP.log("[tt] game called " .. fn)
+      if fn == "CompletedTimeAttack" then
+        for _, ms in ipairs({ 200, 3000, 8000 }) do
+          ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.tt_probe, AP, "completed+" .. ms .. "ms") end) end)
+        end
+      end
+    end)
+    res[#res + 1] = fn .. "=" .. tostring(ok)
+  end
+  local ok = pcall(RegisterHook, "/Script/Lava.LavaSaveManager:SetTimeTrialRelic", function(self)
+    AP.log("[tt] game called SetTimeTrialRelic")
+  end)
+  res[#res + 1] = "SetTimeTrialRelic=" .. tostring(ok)
+  AP.log("[tt] hooks: " .. table.concat(res, " "))
+end
+
 -- CHECKS FROM THE LEVEL ITSELF (Option A): what was earned in THIS run, read from the game's results, never
 -- from the save (the save only shows received items).
 --   gems : the results screen's blackboard (FrontendBlackboard), filled ~3 s after the finish line
@@ -3020,6 +3172,12 @@ function Diag.poll_level_end(AP)
   pcall(function() ended = a.LevelEnded == true end)
   if not ended then return end
   Diag.level_end_reported = true
+  if Diag.probe_timetrial then
+    pcall(Diag.tt_probe, AP, "finish")
+    for _, ms in ipairs({ 3000, 8000 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.tt_probe, AP, "finish+" .. ms .. "ms") end) end)
+    end
+  end
   if Diag.probe_results then
     pcall(Diag.results_probe, AP, "at finish")
     for _, ms in ipairs({ 3000, 8000 }) do
@@ -3168,6 +3326,15 @@ function Diag.install(AP)
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
       if name:find("LavaSPGameFlow", 1, true) then pcall(Diag.reset_result_gems, AP) end
+      if Diag.probe_timetrial then
+        pcall(Diag.tt_hooks, AP)
+        -- level start: the save record of the level being entered, before the run (the rules exist after loading)
+        if name:find("LavaSPGameFlow", 1, true) then
+          ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+            pcall(Diag.tt_probe, AP, "level start")
+          end) end)
+        end
+      end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
       -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
