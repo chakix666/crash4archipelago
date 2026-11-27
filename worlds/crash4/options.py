@@ -105,7 +105,7 @@ class LockStrictness(Choice):
 
 class DifficultyCurve(Choice):
     """How much the level shuffle puts easier levels on the early map nodes.
-    A level's difficulty is how many masks and characters it needs (late-game levels need more).
+    Each level has a difficulty rating from 1 to 10 (community opinion, length, story position, masks needed...).
     off: fully random.
     gentle: early nodes lean towards easier levels, with plenty of surprises.
     strict: levels roughly follow difficulty from the first node to the last, shuffled within each tier."""

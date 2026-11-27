@@ -177,11 +177,67 @@ LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
 }
 
 
+# Difficulty rating per level, 1 (easiest) to 10 (hardest). Worked out by tools/difficulty_rating.py (2026-11-27)
+# from six ingredients, each scaled 0..1 across the levels, then weighted:
+#   community 35%  - places on "hardest levels" lists (WhatCulture top 10, GamingBolt top 15, Game Rant, WatchMojo,
+#                    Fandom); a level nobody complains about scores 0
+#   length    20%  - Gold time-trial relic time (Bandipedia)
+#   story     15%  - position in the normal game (1-1 easiest)
+#   masks     15%  - number of masks the level needs (LEVEL_MASK_REQUIREMENTS)
+#   tightness 10%  - how close the developer time is to the Gold / Platinum times
+#   boxes      5%  - box count (Bandipedia); left out for Dingodile levels (vacuum levels are full of boxes)
+# Bosses have no relic times or boxes, so they use the rest. To be re-tuned after more play-testing.
+LEVEL_DIFFICULTY: Dict[str, int] = {
+    "Rude Awakening": 1,
+    "N. Sanity Peak": 1,
+    "A Real Grind": 2,
+    "Crash Compactor": 1,
+    "Hit the Road": 3,
+    "Truck Stopped": 2,
+    "Stage Dive": 1,
+    "Booty Calls": 2,
+    "Thar He Blows!": 1,
+    "Hook, Line, and Sinker": 2,
+    "Jetboard Jetty": 2,
+    "Give It a Spin": 3,
+    "Potion Commotion": 2,
+    "Draggin' On": 5,
+    "Off-Balance": 4,
+    "Trouble Brewing": 2,
+    "Off Beat": 3,
+    "Home Cookin'": 4,
+    "Run It Bayou": 5,
+    "No Dillo Dallying": 4,
+    "Snow Way Out": 4,
+    "Ship Happens": 3,
+    "Stay Frosty": 3,
+    "Bears Repeating": 5,
+    "Building Bridges": 4,
+    "4th Time's a Charm": 3,
+    "Blast to the Past": 3,
+    "Fossil Fueled": 4,
+    "Dino Dash": 5,
+    "Rock Blocked": 4,
+    "Out for Launch": 4,
+    "Shipping Error": 4,
+    "Stowing Away": 5,
+    "Crash Landed": 5,
+    "A Hole in Space": 8,
+    "Food Run": 8,
+    "Rush Hour": 10,
+    "The Crate Escape": 8,
+    "Nitro Processing": 7,
+    "Toxic Tunnels": 10,
+    "Cortex Castle": 10,
+    "Seeing Double": 4,
+    "The Past Unmasked": 3
+
+}
+
+
 def level_difficulty(level_name: str) -> int:
-    """Rough difficulty / length of a level: how many masks and characters it needs.
-    Mask count tracks how far into the game a level is, so it doubles as a difficulty score."""
-    return (len(LEVEL_MASK_REQUIREMENTS.get(level_name, []))
-            + len(LEVEL_CHARACTER_REQUIREMENTS.get(level_name, [])))
+    """Difficulty rating of a level, 1 (easiest) to 10 (hardest); used by the difficulty curve option."""
+    return LEVEL_DIFFICULTY.get(level_name, 5)
 
 # The first three gem objectives are the Wumpa (fruit) gems; they have their own option.
 WUMPA_GEM_COUNT = 3

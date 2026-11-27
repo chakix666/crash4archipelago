@@ -171,10 +171,13 @@ Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREM
 * The requirements go to the mod in slot data (`requirements`: level key -> masks, characters), so the
   lock panel uses the same data as the generator.
 
-**Difficulty curve (YAML `difficulty_curve`, default gentle):** a level's difficulty is the number of
-masks + characters it needs. With a curve, the shuffle sorts levels by difficulty plus a random spread
-and lays them over the nodes in story order, so early nodes tend to get easier levels.
-off = fully random, gentle = spread of 4 tiers, strict = spread of 1 tier.
+**Difficulty curve (YAML `difficulty_curve`, default gentle):** every level has a difficulty rating from 1 to 10
+(`LEVEL_DIFFICULTY` in `data.py`, worked out by `tools/difficulty_rating.py`; decided 2026-11-27). The rating mixes
+community opinion ("hardest levels" lists) 35%, level length (Gold relic time) 20%, story position 15%, masks
+needed 15%, tightness (developer time vs Gold/Platinum) 10% and box count 5% (box count not used for Dingodile
+levels). With a curve, the shuffle sorts levels by rating plus a random spread and lays them over the nodes in
+story order, so early nodes tend to get easier levels. off = fully random, gentle = spread of 5 rating points,
+strict = spread of 2.
 
 **Starting items (decided 2026-11-27):** when a start node gets a level that needs a mask or character, that item is
 given at the start (e.g. Off Beat on node 1-2 -> Lani-Loli Mask from the start). Kept as is. Later: make this visible
@@ -184,7 +187,19 @@ to the player (e.g. a message on the first map load: "You start with: Lani-Loli 
 more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
 its missing masks/characters go early too, or are given at the start if the start checks are full.
 
-## 7. Open questions
+## 7. To revisit later
+
+* **Difficulty ratings:** re-tune after more play-testing (weights in `tools/difficulty_rating.py`, or hand
+  corrections per level). Known weak spots: character levels get few community points (lists mostly skip them);
+  bosses have no relic times or boxes (The Past Unmasked comes out at only 3); no level is rated 6 or 9 (scores
+  cluster; could switch to rank-based spreading).
+* **Difficulty curve vs. pass order:** the curve makes early *map* nodes easy, but Dimension Passes arrive in random
+  order. Could favour easy levels in the dimensions that open first.
+* **Mask data for six pair-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
+  Seeing Double): need no mask in logic until checked.
+* **Show starting items to the player** (see Starting items above).
+
+## 8. Open questions
 
 None right now. Decided on 2026-11-24: skins as locations and items, and skins as lock conditions (both stretch goals, options default off); separate Wumpa gem toggle (default on);
 bosses are just checks; shuffle moves all non-boss levels incl. B levels, bosses

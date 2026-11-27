@@ -114,6 +114,11 @@ class CollectionState:
         return self.owned.get((name, player), 0)
 
     def _reachable_regions(self, player):
+        # A state never changes after it is built, so the answer is worked out once and remembered
+        # (like Archipelago's own cache). Without this every N. Verted rule re-walked the whole map.
+        cache = self.__dict__.setdefault("_region_cache", {})
+        if player in cache:
+            return cache[player]
         seen = set()
         stack = [r for r in self.multiworld.regions if r.name == "Menu" and r.player == player]
         while stack:
@@ -124,6 +129,7 @@ class CollectionState:
             for e in r.exits:
                 if e.access_rule(self):
                     stack.append(e.connected_region)
+        cache[player] = seen
         return seen
 
     def can_reach_region(self, name, player):

@@ -46,9 +46,9 @@ except Exception:  # pragma: no cover
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # How often a character level may stay on a starting node (its character must then come early).
 B_LEVEL_ON_START_CHANCE = 0.2
-# Difficulty curve: random spread added to each level's difficulty before sorting (gentle, strict).
-# Difficulty runs 0..5, so a spread of 4 lets levels jump a few tiers; 1 keeps them within one tier.
-CURVE_SPREAD = {1: 4.0, 2: 1.0}
+# Difficulty curve: random spread added to each level's difficulty rating (1..10) before sorting (gentle, strict).
+# A spread of 5 lets a level move about half the scale; 2 keeps it within a step or two of its rating.
+CURVE_SPREAD = {1: 5.0, 2: 2.0}
 # Early progress: keep opening dimensions early until about this many checks can be played.
 EARLY_OPEN_CHECKS = 40
 # ...and never fewer than this many, even when the start checks are full (extra items are then given at the start).
