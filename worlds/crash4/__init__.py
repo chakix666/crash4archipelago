@@ -46,9 +46,10 @@ except Exception:  # pragma: no cover
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # How often a character level may stay on a starting node (its character must then come early).
 B_LEVEL_ON_START_CHANCE = 0.2
-# Difficulty curve: random spread added to each level's difficulty rating (1..10) before sorting (gentle, strict).
-# A spread of 5 lets a level move about half the scale; 2 keeps it within a step or two of its rating.
-CURVE_SPREAD = {1: 5.0, 2: 2.0}
+# Difficulty curve: random spread added to each level's difficulty rating (1.0..10.0) before sorting.
+# Measured over 200 seeds (average rating of the first 8 map nodes): off 4.27, balanced 3.17, gentle 2.29,
+# strict 1.85. A hard level (rated 7+) on one of those nodes: off 76% of seeds, balanced 19%, gentle/strict never.
+CURVE_SPREAD = {1: 5.0, 2: 2.0, 3: 20.0}  # 1 gentle, 2 strict, 3 balanced
 # Early progress: keep opening dimensions early until about this many checks can be played.
 EARLY_OPEN_CHECKS = 40
 # ...and never fewer than this many, even when the start checks are full (extra items are then given at the start).

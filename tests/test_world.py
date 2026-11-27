@@ -209,16 +209,16 @@ def avg_diff(nodes, w):
     return sum(data.level_difficulty(n) for n in names) / len(names)
 from worlds.crash4 import KEY_TO_LEVEL
 early_nodes = ["1-1", "1-2", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3"]
-for curve in (0, 1, 2):
+avg_by_curve = {}
+for curve in (0, 3, 1, 2):  # off, balanced, gentle, strict
     tot = 0.0
     for seed in range(8):
         mw, w = build(difficulty_curve=curve, seed=seed)
         tot += avg_diff(early_nodes, w)
     print(f"  difficulty_curve={curve}: average difficulty of the first 8 nodes = {tot / 8:.2f}")
-    if curve == 0:
-        off_avg = tot / 8
-    if curve == 2:
-        check(tot / 8 < off_avg, "strict curve puts easier levels on the early nodes than no curve")
+    avg_by_curve[curve] = tot / 8
+check(avg_by_curve[0] > avg_by_curve[3] > avg_by_curve[1] > avg_by_curve[2],
+      "off > balanced > gentle > strict: each curve puts easier levels on the early nodes")
 
 # --------------------------------------------------- Universal Tracker: rebuild from slot data
 for ov in ({}, {"include_gems": 0, "relic_checks": 4, "include_nverted": 1, "lock_strictness": 3,

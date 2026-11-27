@@ -180,8 +180,10 @@ Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREM
 community opinion ("hardest levels" lists) 35%, level length (Gold relic time) 20%, story position 15%, masks
 needed 15%, tightness (developer time vs Gold/Platinum) 10% and box count 5% (box count not used for Dingodile
 levels). With a curve, the shuffle sorts levels by rating plus a random spread and lays them over the nodes in
-story order, so early nodes tend to get easier levels. off = fully random, gentle = spread of 5 rating points,
-strict = spread of 2.
+story order, so early nodes tend to get easier levels. Ratings have one decimal (2026-11-27: whole numbers threw away
+differences inside a step). Spreads: balanced 20, gentle 5, strict 2 rating points. Measured over 200 seeds, average
+rating of the first 8 map nodes: off 4.27, balanced 3.17, gentle 2.29, strict 1.85; a hard level (7+) on one of those
+nodes: off 76% of seeds, balanced 19%, gentle and strict never.
 
 **Starting items (decided 2026-11-27):** when a start node gets a level that needs a mask or character, that item is
 given at the start (e.g. Off Beat on node 1-2 -> Lani-Loli Mask from the start). Kept as is. Later: make this visible

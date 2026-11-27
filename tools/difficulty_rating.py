@@ -123,7 +123,8 @@ def ratings():
         parts = {k: v[lv.name] for k, v in ing.items() if lv.name in v}
         score[lv.name] = sum(WEIGHTS[k] * x for k, x in parts.items()) / sum(WEIGHTS[k] for k in parts)
     lo, hi = min(score.values()), max(score.values())
-    return {n: 1 + round(9 * (s - lo) / (hi - lo)) for n, s in score.items()}
+    # one decimal: whole numbers threw away the differences inside a step (e.g. 4.0 and 4.4 both became 4)
+    return {n: round(1 + 9 * (s - lo) / (hi - lo), 1) for n, s in score.items()}
 
 
 if __name__ == "__main__":

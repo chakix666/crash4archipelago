@@ -177,7 +177,7 @@ LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
 }
 
 
-# Difficulty rating per level, 1 (easiest) to 10 (hardest). Worked out by tools/difficulty_rating.py (2026-11-27)
+# Difficulty rating per level, 1.0 (easiest) to 10.0 (hardest), one decimal. Worked out by tools/difficulty_rating.py (2026-11-27)
 # from six ingredients, each scaled 0..1 across the levels, then weighted:
 #   community 35%  - places on "hardest levels" lists (WhatCulture top 10, GamingBolt top 15, Game Rant, WatchMojo,
 #                    Fandom); a level nobody complains about scores 0
@@ -187,56 +187,55 @@ LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
 #   tightness 10%  - how close the developer time is to the Gold / Platinum times
 #   boxes      5%  - box count (Bandipedia); left out for Dingodile levels (vacuum levels are full of boxes)
 # Bosses have no relic times or boxes, so they use the rest. To be re-tuned after more play-testing.
-LEVEL_DIFFICULTY: Dict[str, int] = {
-    "Rude Awakening": 1,
-    "N. Sanity Peak": 1,
-    "A Real Grind": 2,
-    "Crash Compactor": 1,
-    "Hit the Road": 3,
-    "Truck Stopped": 2,
-    "Stage Dive": 1,
-    "Booty Calls": 2,
-    "Thar He Blows!": 1,
-    "Hook, Line, and Sinker": 2,
-    "Jetboard Jetty": 2,
-    "Give It a Spin": 3,
-    "Potion Commotion": 2,
-    "Draggin' On": 5,
-    "Off-Balance": 4,
-    "Trouble Brewing": 2,
-    "Off Beat": 3,
-    "Home Cookin'": 4,
-    "Run It Bayou": 5,
-    "No Dillo Dallying": 4,
-    "Snow Way Out": 4,
-    "Ship Happens": 3,
-    "Stay Frosty": 3,
-    "Bears Repeating": 5,
-    "Building Bridges": 4,
-    "4th Time's a Charm": 3,
-    "Blast to the Past": 3,
-    "Fossil Fueled": 4,
-    "Dino Dash": 5,
-    "Rock Blocked": 4,
-    "Out for Launch": 4,
-    "Shipping Error": 4,
-    "Stowing Away": 5,
-    "Crash Landed": 5,
-    "A Hole in Space": 8,
-    "Food Run": 8,
-    "Rush Hour": 10,
-    "The Crate Escape": 8,
-    "Nitro Processing": 7,
-    "Toxic Tunnels": 10,
-    "Cortex Castle": 10,
-    "Seeing Double": 4,
-    "The Past Unmasked": 3
-
+LEVEL_DIFFICULTY: Dict[str, float] = {
+    "Rude Awakening": 1.2,
+    "N. Sanity Peak": 1.0,
+    "A Real Grind": 2.0,
+    "Crash Compactor": 1.4,
+    "Hit the Road": 2.9,
+    "Truck Stopped": 2.4,
+    "Stage Dive": 1.5,
+    "Booty Calls": 2.0,
+    "Thar He Blows!": 1.1,
+    "Hook, Line, and Sinker": 2.3,
+    "Jetboard Jetty": 2.5,
+    "Give It a Spin": 3.2,
+    "Potion Commotion": 1.9,
+    "Draggin' On": 5.3,
+    "Off-Balance": 4.3,
+    "Trouble Brewing": 2.1,
+    "Off Beat": 3.0,
+    "Home Cookin'": 3.7,
+    "Run It Bayou": 4.7,
+    "No Dillo Dallying": 3.6,
+    "Snow Way Out": 4.4,
+    "Ship Happens": 3.0,
+    "Stay Frosty": 3.2,
+    "Bears Repeating": 5.3,
+    "Building Bridges": 3.6,
+    "4th Time's a Charm": 2.9,
+    "Blast to the Past": 3.2,
+    "Fossil Fueled": 4.2,
+    "Dino Dash": 4.9,
+    "Rock Blocked": 4.3,
+    "Out for Launch": 4.3,
+    "Shipping Error": 4.3,
+    "Stowing Away": 5.3,
+    "Crash Landed": 5.3,
+    "A Hole in Space": 7.8,
+    "Food Run": 7.8,
+    "Rush Hour": 9.8,
+    "The Crate Escape": 8.0,
+    "Nitro Processing": 7.5,
+    "Toxic Tunnels": 9.6,
+    "Cortex Castle": 10.0,
+    "Seeing Double": 4.2,
+    "The Past Unmasked": 3.4,
 }
 
 
-def level_difficulty(level_name: str) -> int:
-    """Difficulty rating of a level, 1 (easiest) to 10 (hardest); used by the difficulty curve option."""
+def level_difficulty(level_name: str) -> float:
+    """Difficulty rating of a level, 1.0 (easiest) to 10.0 (hardest); used by the difficulty curve option."""
     return LEVEL_DIFFICULTY.get(level_name, 5)
 
 # The first three gem objectives are the Wumpa (fruit) gems; they have their own option.

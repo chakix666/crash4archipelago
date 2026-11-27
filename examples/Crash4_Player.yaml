@@ -30,7 +30,7 @@ Crash Bandicoot 4:
   final_boss_relics: 10
   # How strict the random level locks are: none / easy / medium / hard
   lock_strictness: medium
-  # Put easier levels (difficulty rating 1-10) on the early map nodes: off / gentle / strict
+  # Put easier levels (difficulty rating 1-10) on the early map nodes: off / balanced / gentle / strict
   difficulty_curve: gentle
   # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)
   show_level_items: true

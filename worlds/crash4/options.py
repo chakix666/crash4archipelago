@@ -107,10 +107,12 @@ class DifficultyCurve(Choice):
     """How much the level shuffle puts easier levels on the early map nodes.
     Each level has a difficulty rating from 1 to 10 (community opinion, length, story position, masks needed...).
     off: fully random.
-    gentle: early nodes lean towards easier levels, with plenty of surprises.
-    strict: levels roughly follow difficulty from the first node to the last, shuffled within each tier."""
+    balanced: early nodes lean slightly easier; a hard level turns up early now and then.
+    gentle: early nodes clearly easier; the hardest levels never come early.
+    strict: levels roughly follow difficulty from the first node to the last."""
     display_name = "Difficulty Curve"
     option_off = 0
+    option_balanced = 3
     option_gentle = 1
     option_strict = 2
     default = 1
