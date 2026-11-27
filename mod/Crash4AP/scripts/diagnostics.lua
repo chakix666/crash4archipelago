@@ -876,6 +876,8 @@ function Diag.write_lock_text(AP)
     Diag.top_text = Diag.cur_lock_top or "LOCKED"
     Diag.lock_title = Diag.cur_lock_name or "Locked"
     pcall(Diag.apply_top_text, AP)
+    -- gem outlines: purple (not in logic) instead of the colours of the level shown before
+    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off")
   end)
 end
 
@@ -1379,7 +1381,8 @@ function Diag.apply_top_text(AP)
   end)
 end
 
-function Diag.apply_level_overlay(AP, key, force)
+-- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
+function Diag.apply_level_overlay(AP, key, force, all_state)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
   for i = 1, 20 do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
@@ -1412,7 +1415,7 @@ function Diag.apply_level_overlay(AP, key, force)
     local w = c.gems[i]
     pcall(function()
       if w and w:IsValid() then
-        local state = Diag.check_state(key, Diag.check_kinds[i + 2])
+        local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
@@ -1435,6 +1438,7 @@ function Diag.apply_level_overlay(AP, key, force)
       end
     end)
   end
+  if all_state then c.sig = nil; return end -- outlines only; the next real level is drawn in full again
   local left = {}
   if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
