@@ -78,6 +78,25 @@ class Crash4World(World):
     location_name_to_id = LOCATION_NAME_TO_ID
     item_name_groups = ITEM_GROUPS
 
+    # Universal Tracker: it rebuilds this world from the seed's slot data (see generate_early), so it needs no YAML.
+    ut_can_gen_without_yaml = True
+
+    # Options that are stored in slot data, so a regenerated world (Universal Tracker) uses the seed's values.
+    SLOT_OPTIONS = ("include_gems", "include_wumpa_gems", "include_nverted", "include_tapes", "include_nsane",
+                    "relic_checks", "shuffle_dimensions", "shuffle_masks", "shuffle_characters", "death_link")
+
+    @staticmethod
+    def interpret_slot_data(slot_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Universal Tracker hook: returning the slot data makes it regenerate this world with it
+        (passed back in as multiworld.re_gen_passthrough["Crash Bandicoot 4"])."""
+        return slot_data
+
+    def _mask_reqs(self) -> Dict[str, List[str]]:
+        return getattr(self, "mask_reqs", LEVEL_MASK_REQUIREMENTS)
+
+    def _char_reqs(self) -> Dict[str, List[str]]:
+        return getattr(self, "char_reqs", LEVEL_CHARACTER_REQUIREMENTS)
+
     # ------------------------------------------------------------ helpers
     def _relic_tiers(self):
         from .data import RELIC_TIERS
@@ -93,9 +112,9 @@ class Crash4World(World):
         """Items a level itself always needs: its masks and its character(s)."""
         names: List[str] = []
         if self.options.shuffle_masks:
-            names += [mask_item_name(m) for m in LEVEL_MASK_REQUIREMENTS.get(level_name, [])]
+            names += [mask_item_name(m) for m in self._mask_reqs().get(level_name, [])]
         if self.options.shuffle_characters:
-            names += [character_item_name(c) for c in LEVEL_CHARACTER_REQUIREMENTS.get(level_name, [])]
+            names += [character_item_name(c) for c in self._char_reqs().get(level_name, [])]
         return names
 
     def _collectible_items_in_seed(self) -> List[str]:
@@ -117,8 +136,33 @@ class Crash4World(World):
         return lambda state: sum(state.count(n, player) for n in names) >= need
 
     # -------------------------------------------------------- generate_early
+    def _use_slot_data(self, slot: Dict[str, Any]) -> None:
+        """Rebuild this world exactly as the seed was generated (Universal Tracker), from its slot data."""
+        for name in self.SLOT_OPTIONS:
+            if name in slot:
+                getattr(self.options, name).value = int(slot[name])
+        self.seed_collectibles = self._collectible_items_in_seed()
+        if "requirements" in slot:  # older seeds don't have it: then the tables in data.py are used
+            self.mask_reqs = {KEY_TO_LEVEL[k].name: list(v.get("masks", [])) for k, v in slot["requirements"].items()}
+            self.char_reqs = {KEY_TO_LEVEL[k].name: list(v.get("characters", []))
+                              for k, v in slot["requirements"].items()}
+        self.node_to_level = dict(slot["shuffle"])
+        self.level_to_node = {v: k for k, v in self.node_to_level.items()}
+        self.locks = {k: {kind: int(n) for kind, n in v.items()} for k, v in slot.get("locks", {}).items()}
+        fb = slot.get("final_boss", {})
+        self.final_needs_passes = bool(fb.get("passes", True))
+        self.final_gems = int(fb.get("gems", 0))
+        self.final_relics = int(fb.get("relics", 0))
+        # Items handed out at the start of the real seed come from the server as received items, so nothing is
+        # given or placed early here.
+        self.early_plan = []
+
     def generate_early(self) -> None:
         rnd = self.random
+        slot = getattr(self.multiworld, "re_gen_passthrough", {}).get(self.game)
+        if slot:
+            self._use_slot_data(slot)
+            return
         self.seed_collectibles = self._collectible_items_in_seed()
 
         # 1. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes (always on). Bosses stay.
@@ -260,10 +304,10 @@ class Crash4World(World):
         classification = data.classification
         # A mask / character only matters to logic once some level requires it.
         if name in [mask_item_name(m) for m in MASKS]:
-            needed = {m for ms in LEVEL_MASK_REQUIREMENTS.values() for m in ms}
+            needed = {m for ms in self._mask_reqs().values() for m in ms}
             if name in [mask_item_name(m) for m in needed]:
                 classification = ItemClassification.progression
-        if name in [character_item_name(c) for cs in LEVEL_CHARACTER_REQUIREMENTS.values() for c in cs]:
+        if name in [character_item_name(c) for cs in self._char_reqs().values() for c in cs]:
             classification = ItemClassification.progression
         return Crash4Item(name, classification, data.code, self.player)
 
@@ -380,10 +424,10 @@ class Crash4World(World):
             # level -> lock, e.g. "7-2" -> {"gems": 5}
             "locks": {k: dict(v) for k, v in self.locks.items()},
             # level -> masks / characters it needs, e.g. "6-1B" -> {"masks": [...], "characters": ["Cortex"]}
-            "requirements": {GAME_KEYS[lv.name]: {"masks": list(LEVEL_MASK_REQUIREMENTS.get(lv.name, [])),
-                                                   "characters": list(LEVEL_CHARACTER_REQUIREMENTS.get(lv.name, []))}
+            "requirements": {GAME_KEYS[lv.name]: {"masks": list(self._mask_reqs().get(lv.name, [])),
+                                                   "characters": list(self._char_reqs().get(lv.name, []))}
                              for lv in LEVELS
-                             if LEVEL_MASK_REQUIREMENTS.get(lv.name) or LEVEL_CHARACTER_REQUIREMENTS.get(lv.name)},
+                             if self._mask_reqs().get(lv.name) or self._char_reqs().get(lv.name)},
             "final_boss": {"passes": self.final_needs_passes, "gems": self.final_gems,
                            "relics": self.final_relics},
         }

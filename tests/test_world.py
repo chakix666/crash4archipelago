@@ -220,4 +220,27 @@ for curve in (0, 1, 2):
     if curve == 2:
         check(tot / 8 < off_avg, "strict curve puts easier levels on the early nodes than no curve")
 
+# --------------------------------------------------- Universal Tracker: rebuild from slot data
+for ov in ({}, {"include_gems": 0, "relic_checks": 4, "include_nverted": 1, "lock_strictness": 3,
+            "difficulty_curve": 0, "final_boss_requirement": 2}):
+    mw, w = build(seed=77, **ov)
+    slot = w.fill_slot_data()
+    check(world_mod.Crash4World.interpret_slot_data(slot) is slot, "UT: interpret_slot_data returns the slot data")
+    mw2 = ap_stubs.MultiWorld()
+    mw2.re_gen_passthrough = {"Crash Bandicoot 4": slot}
+    w2 = world_mod.Crash4World(mw2, 1)
+    w2.random = random.Random(999)          # a different random seed must not matter
+    w2.generate_early(); w2.create_regions(); w2.set_rules(); w2.create_items()
+    check(w2.node_to_level == w.node_to_level, f"UT {ov}: same level shuffle")
+    check(w2.locks == w.locks, f"UT {ov}: same locks")
+    check(w2.fill_slot_data() == slot, f"UT {ov}: rebuilt world gives identical slot data")
+    check(sorted(l.name for l in mw2.get_locations(1)) == sorted(l.name for l in mw.get_locations(1)),
+          f"UT {ov}: same locations")
+    # same logic: with the same items, the same checks are reachable
+    items = [i for i in mw.itempool if i.advancement][: len([i for i in mw.itempool if i.advancement]) // 2]
+    r1 = {l.name for l in ap_stubs.CollectionState(mw, items).reachable_locations(1)}
+    items2 = [w2.create_item(i.name) for i in items] + list(mw.precollected_items.get(1, []))
+    r2 = {l.name for l in ap_stubs.CollectionState(mw2, items2).reachable_locations(1)}
+    check(r1 == r2, f"UT {ov}: same checks in logic with the same items ({len(r1)} vs {len(r2)})")
+
 print("\nall good")
