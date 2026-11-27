@@ -323,6 +323,14 @@ Next up, in order:
   a possible direct source later.
 - Tape already received (2026-11-27, tested on Booty Calls): on Enter, a level whose tape check is still to do gets
   its received tape hidden in the save for the run (state 0 -> 2 when picked up); Sync.enforce puts it back on the map.
+- N. Sanely Perfect relic (2026-11-27, tested on Rude Awakening): the save flag `bHasNSaneSkull` switches on at
+  the finish of a perfect run (all gems but the hidden one, no deaths). Checks = flag off at Enter, on after the
+  finish; a received one is hidden for the run like the tape.
+- The death hook `LavaGameMode:GameEvent_PlayerDied` never fires (native call): DeathLink cannot see deaths yet.
+  TODO: find another death signal (the save's DeathCount changes after a run; something live is needed).
+- Map panel: levels of other characters (Tawna / Dingodile / Cortex) use another info panel than Crash's; the gem
+  outlines are drawn on the panel the game's DataUpdate hands over (fixed 2026-11-27).
+- Inbox: re-read only when the file changed (it was rebuilt from ~700 lines every 2 s; suspected small hitch).
 - Time-trial relic only from `CompletedTimeAttack`: picking up the clock and dying cancels the Time Trial
   (no level-end fallback; tested 2026-11-27).
 - All 38 normal levels have time-trial and N. Sanely Perfect relics, the Tawna / Dingodile / Cortex (B) levels too

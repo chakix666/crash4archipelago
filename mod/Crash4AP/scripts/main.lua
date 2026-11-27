@@ -228,6 +228,7 @@ local function poll()
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
+    AP.inbox_text = nil -- ...and its inbox
     load_state()
     log("using seed folder " .. active .. " (already applied " .. AP.applied .. " items)")
   end
@@ -235,9 +236,17 @@ local function poll()
   -- 2. the seed's settings (rewritten by the client on every connect)
   load_slot()
 
-  -- 3. apply new inbox lines
-  local lines = read_lines(AP.dir .. "inbox.txt")
-  if not lines then return end
+  -- 3. apply new inbox lines. Only when the inbox file CHANGED: rebuilding everything from ~700 lines every 2 s made
+  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s, 2026-11-27).
+  local f = io.open(AP.dir .. "inbox.txt", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if not text or text == AP.inbox_text then return end
+  local t0 = os.clock()
+  AP.inbox_text = text
+  local lines = {}
+  for line in text:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   local changed = false
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = empty_owned()
@@ -270,6 +279,8 @@ local function poll()
   AP.received = owned
   AP.server = server
   if changed then save_state() end
+  local ms = (os.clock() - t0) * 1000
+  if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
 end
 
 LoopAsync(2000, function()
