@@ -176,6 +176,10 @@ masks + characters it needs. With a curve, the shuffle sorts levels by difficult
 and lays them over the nodes in story order, so early nodes tend to get easier levels.
 off = fully random, gentle = spread of 4 tiers, strict = spread of 1 tier.
 
+**Starting items (decided 2026-11-27):** when a start node gets a level that needs a mask or character, that item is
+given at the start (e.g. Off Beat on node 1-2 -> Lani-Loli Mask from the start). Kept as is. Later: make this visible
+to the player (e.g. a message on the first map load: "You start with: Lani-Loli Mask").
+
 **Early progress:** at least two dimensions are opened early (their passes go in the start checks), and
 more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
 its missing masks/characters go early too, or are given at the start if the start checks are full.
