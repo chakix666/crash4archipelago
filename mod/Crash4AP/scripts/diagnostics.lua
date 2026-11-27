@@ -2640,6 +2640,7 @@ local function hook_map_events(AP)
       -- checks go to the node's level instead of the level played (bug found 2026-11-26).
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
+      if key ~= "Locked" then pcall(Diag.prepare_level_tape, AP, Diag.entered_level) end
       if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
         Diag.blank_node(cur, key)
         AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
@@ -3179,20 +3180,51 @@ function Diag.read_result_gems()
 end
 -- When a level STARTS, mark the results as "not known yet" (-1), so the previous level's results can never be
 -- read by mistake. Values 0 / 1 only appear once this level's results screen has worked them out.
+-- How: read each value (the game hands back a complete result struct), set its number to -1 and write that back.
+-- (Until 2026-11-27 the mod built the struct itself from 3 of its 5 fields and every write failed.) Then read it
+-- again to make sure. Diag.results_reset_ok says whether this level's reset worked.
+local function bb_get(b, key)
+  local data = {}
+  local ok, res = pcall(function() return b:GetData(FName(key), data) end)
+  if not (ok and res) then return nil end
+  local d = data
+  pcall(function() d = data.outData or data end)
+  return d
+end
 function Diag.reset_result_gems(AP)
-  local n = 0
+  local n, verified, err = 0, 0, nil
   for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
     pcall(function()
       if b:IsValid() and b:GetFullName():find("FrontendBlackboard", 1, true) then
         for _, g in ipairs(Diag.result_gems) do
-          local ok, err = pcall(function() return b:UpdateData(FName(g[1]), { _dataFloat = 0.0, _dataInt = -1,
-              _dataString = "" }) end)
-          if ok then n = n + 1 elseif not Diag.reset_err then Diag.reset_err = true; AP.log("[results] reset failed: " .. tostring(err)) end
+          local d = bb_get(b, g[1])
+          local ok, e = pcall(function()
+            if d == nil then error("no value " .. g[1]) end
+            d._dataInt = -1
+            return b:UpdateData(FName(g[1]), d)
+          end)
+          if not ok then
+            -- second way: let the game turn a text into a complete struct
+            ok, e = pcall(function()
+              local out = {}
+              b:ConvertStringToBlackboardData("-1", out)
+              local d2 = out.outData or out
+              d2._dataInt = -1
+              return b:UpdateData(FName(g[1]), d2)
+            end)
+          end
+          if ok then n = n + 1 else err = err or (type(e) .. ": " .. tostring(e)) end
+          local after = bb_get(b, g[1])
+          local v
+          pcall(function() v = tonumber(after._dataInt) end)
+          if v == -1 then verified = verified + 1 end
         end
       end
     end)
   end
-  AP.log("[results] level start: " .. n .. " result values reset")
+  Diag.results_reset_ok = verified == #Diag.result_gems
+  AP.log(string.format("[results] level start: %d result values reset, %d of %d confirmed%s", n, verified,
+    #Diag.result_gems, err and (" (error: " .. err .. ")") or ""))
 end
 function Diag.level_results(AP, name, bz, try)
   if not (AP.slot and name) then return end
@@ -3205,11 +3237,34 @@ function Diag.level_results(AP, name, bz, try)
     end
     return
   end
+  if not Diag.results_reset_ok then
+    AP.log("[results] warning: the results were not reset at level start, so these may be the previous level's")
+  end
   local got = {}
   for _, g in ipairs(Diag.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
   end
   AP.log("[results] " .. name .. (bz and " (N. Verted)" or "") .. " gems this run: " .. (#got > 0 and table.concat(got, ", ") or "none"))
+end
+-- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
+-- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
+-- tape for this run (save flag off). Back on the map Sync.enforce puts received items into the save again.
+function Diag.prepare_level_tape(AP, key)
+  if not (AP.slot and AP.server and key) then return end
+  local name = Diag.key_to_name[key]
+  local idx = name and Diag.level_index_by_norm[norm_name(name)]
+  if not idx then return end
+  local id = D.location_base + idx * 100 + D.kind.tape
+  if not AP.server.missing[id] or (AP.sent and AP.sent[id]) then return end -- no tape check to do here
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local has = false
+  pcall(function() has = sm:GetLevelCompletionData(key).bHasVHSFlashbackCollectible == true end)
+  if has then
+    local ok = pcall(function() sm:SetHasVHSFlashbackCollectible(key, false) end)
+    AP.log("[tape] " .. name .. ": received tape hidden for this run, so picking it up counts (" ..
+      (ok and "done" or "FAILED") .. "; it comes back on the map)")
+  end
 end
 function Diag.level_tape(AP, name)
   if not (AP.slot and name) then return end
