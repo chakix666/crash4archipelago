@@ -390,7 +390,7 @@ Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
-Diag.probe_timetrial = true -- RESEARCH (relic detection): log what the game knows during / after a Time Trial
+Diag.probe_timetrial = false -- RESEARCH (done 2026-11-27, relic detection): log what the game knows during / after a Time Trial
 Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
@@ -943,7 +943,8 @@ function Diag.level_has_tape(key)
   return name ~= nil and Diag.tape_level_norm[norm_name(name)] == true
 end
 function Diag.level_has_relic(key)
-  return tostring(key):match("^%d+%-%d$") ~= nil -- normal levels only (keys like 2-1), not 2-BOSS or 2-3B
+  -- all 38 normal levels, B levels included (keys like 2-1 and 2-3B); not the bosses (2-BOSS)
+  return tostring(key):match("^%d+%-%d+B?$") ~= nil
 end
 -- N. VERTED unlock: by default N. Verted opens once N. Brio (Trouble Brewing, key 4-BOSS) is beaten.
 -- Until then its checks (clear + gems) are "off": nothing "left", outlines purple.
@@ -1023,7 +1024,11 @@ function Diag.check_state(key, ck)
   if idx and ck[2] >= 0 and Diag.AP then
     local id = D.location_base + idx * 100 + ck[2]
     if Diag.AP.sent and Diag.AP.sent[id] then return "done" end
-    if Diag.AP.server and Diag.AP.server.checked[id] then return "done" end -- checked on the server
+    local srv = Diag.AP.server
+    if srv and srv.checked[id] then return "done" end -- checked on the server
+    -- the server lists this seed's locations: one it doesn't list is not in this seed (e.g. relics on the B levels
+    -- in seeds made before 2026-11-27)
+    if srv and (next(srv.missing) or next(srv.checked)) and not srv.missing[id] then return "off" end
   end
   return "todo"
 end
@@ -3089,6 +3094,63 @@ function Diag.tt_hooks(AP)
   AP.log("[tt] hooks: " .. table.concat(res, " "))
 end
 
+-- TIME-TRIAL RELICS (checks). When a Time Trial is finished, the Time Trial rules object holds the run's final time
+-- (GetTimeTrialSaveTime: crate freezes already taken off; it matched the time the game saved). The relic earned is
+-- the best tier whose goal time the run beats (D.relic_times, same table as the apworld). Relics are progressive, so
+-- a Gold run sends the Sapphire and Gold checks (only tiers that are checks in this seed). Confirmed 2026-11-27 on
+-- A Real Grind: 66.63 s = Gold, 98.18 s = Sapphire.
+function Diag.tt_run_time()
+  local best = 0
+  for _, o in ipairs(FindAllOf("ObjectRules_TimeAttack") or {}) do
+    pcall(function()
+      if o:IsValid() then
+        local v = tonumber(o:GetTimeTrialSaveTime()) or 0
+        if v > best then best = v end
+      end
+    end)
+  end
+  return best
+end
+function Diag.time_trial_result(AP, why)
+  if Diag.tt_reported then return true end
+  local t = Diag.tt_run_time()
+  if t <= 0 then return false end
+  Diag.tt_reported = true
+  local key = tt_level_key(AP)
+  local name = key and Diag.key_to_name[key]
+  local goals = name and D.relic_times and D.relic_times[name]
+  if not goals then
+    AP.log(string.format("[relic] time trial finished in %.2f s, but no goal times for %s (%s)", t, tostring(name), tostring(key)))
+    return true
+  end
+  local earned = 0
+  for i = 1, 4 do if t <= goals[i] then earned = i end end
+  local NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
+  local sent = {}
+  for i = 1, earned do
+    if Diag.relic_enabled[i] and AP.check_relic then AP.check_relic(name, i); sent[#sent + 1] = NAMES[i] end
+  end
+  AP.log(string.format("[relic] %s time trial: %.2f s -> %s (goals %.2f / %.2f / %.2f / %.2f, via %s); checks: %s",
+    name, t, earned > 0 and NAMES[earned] or "no relic", goals[1], goals[2], goals[3], goals[4], why,
+    #sent > 0 and table.concat(sent, ", ") or "none"))
+  return true
+end
+-- Hooks on the game's Time Trial rules: a new attempt (start / restart) clears the "already reported" flag, the
+-- finish works the result out. (The level-end watcher does it too, as a fallback.) No parameters declared.
+function Diag.relic_hooks(AP)
+  if Diag.relic_hooked then return end
+  Diag.relic_hooked = true
+  local base = "/Script/Lava.ObjectRules_TimeAttack:"
+  local ok1 = pcall(RegisterHook, base .. "SetTimeTrialStartTime", function(self)
+    Diag.tt_reported = false
+    Diag.tt_active = true -- a Time Trial is running in this level
+  end)
+  local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
+    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Diag.time_trial_result, AP, "finish") end) end)
+  end)
+  AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
+end
+
 -- CHECKS FROM THE LEVEL ITSELF (Option A): what was earned in THIS run, read from the game's results, never
 -- from the save (the save only shows received items).
 --   gems : the results screen's blackboard (FrontendBlackboard), filled ~3 s after the finish line
@@ -3196,6 +3258,9 @@ function Diag.poll_level_end(AP)
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
   if name and AP.intro_levels and AP.intro_levels[name] and not bz and AP.check_clear then AP.check_clear(name, false) end
+  -- a Time Trial run (its rules object exists): work out the relic (if the finish hook did not already)
+  -- (only when a Time Trial started in this level: an old Time Trial object can outlive its level)
+  if Diag.tt_active then pcall(Diag.time_trial_result, AP, "level end") end
   if name then
     pcall(Diag.level_tape, AP, name)
     ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, 1) end) end)
@@ -3325,7 +3390,11 @@ function Diag.install(AP)
         end
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
-      if name:find("LavaSPGameFlow", 1, true) then pcall(Diag.reset_result_gems, AP) end
+      if name:find("LavaSPGameFlow", 1, true) then
+        pcall(Diag.reset_result_gems, AP)
+        Diag.tt_reported, Diag.tt_active = false, false
+      end
+      pcall(Diag.relic_hooks, AP)
       if Diag.probe_timetrial then
         pcall(Diag.tt_hooks, AP)
         -- level start: the save record of the level being entered, before the run (the rules exist after loading)

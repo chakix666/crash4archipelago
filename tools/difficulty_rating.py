@@ -44,47 +44,7 @@ BOXES = {"Rude Awakening":104,"N. Sanity Peak":86,"A Real Grind":153,"Crash Comp
 "Dino Dash":159,"Rock Blocked":317,"Out for Launch":189,"Shipping Error":230,"Stowing Away":152,"Crash Landed":234,"Food Run":171,
 "Rush Hour":441,"The Crate Escape":122,"Nitro Processing":135,"Toxic Tunnels":273,"Cortex Castle":170,"Seeing Double":129}
 
-# level | Sapphire | Gold | Platinum | Developer  (the wiki writes two of them with ":" instead of ".")
-RELIC_TIMES = """Rude Awakening|1:40.98|1:20.45|0:53.97|0:39.27
-N. Sanity Peak|1:22.44|1:07.68|0:43.81|0:31.52
-A Real Grind|1:39.18|1:16.41|0:59.11|0:44.61
-Crash Compactor|1:17.13|1:06.87|0:42.66|0:26.79
-Hit the Road|2:52.60|2:03.55|1:34.11|1:16.30
-Truck Stopped|2:04.08|1:43.77|1:18.86|1:09.20
-Booty Calls|1:43.94|1:29.16|0:59.56|0:47.84
-Thar He Blows!|2:06.44|1:38.68|0:47.79|0:24.06
-Hook, Line, and Sinker|2:01.37|1:44.30|1:19.69|1:06.38
-Jetboard Jetty|2:07.54|1:37.16|0:53.86|0:32.74
-Give It a Spin|2:21.77|1:30.52|1:15.58|1:00.22
-Potion Commotion|2:01.86|1:28.80|0:54.61|0:38.00
-Draggin' On|3:23.83|2:25.03|1:51.59|1:37.38
-Off-Balance|2:46.38|1:58.12|1:28.76|1:16.76
-Off Beat|3:06:19|2:20.86|1:09.16|0:41.27
-Home Cookin'|3:29.80|2:36.46|1:57.55|1:45.26
-Run It Bayou|2:42.61|2:30.33|1:42.97|1:35.30
-No Dillo Dallying|3:26.08|2:58.39|1:30.16|1:17.11
-Snow Way Out|2:33.75|2:07.08|1:18.81|1:05.19
-Ship Happens|3:15.67|2:16.08|1:10.76|0:39.43
-Stay Frosty|2:55.91|1:58.81|0:53.50|0:41.40
-Bears Repeating|2:46.63|2:09.97|1:29.01|1:10.55
-Building Bridges|2:07.91|1:39.47|1:05.44|0:56.15
-Blast to the Past|1:28.44|1:18.79|0:52.83|0:43.95
-Fossil Fueled|2:46.94|2:09.55|1:20.86|0:52.90
-Dino Dash|2:39.69|2:14.35|1:35.70|1:12.38
-Rock Blocked|3:19.27|2:44.80|1:43.50|1:34.44
-Out for Launch|2:18.80|1:42.20|1:20.01|0:59.45
-Shipping Error|3:29.27|3:08.49|2:06.62|1:32:05
-Stowing Away|2:52.80|1:56.72|1:13.37|0:51.38
-Crash Landed|3:08.83|2:35.82|1:43.15|1:17.84
-Food Run|2:32.25|2:05.69|1:44.63|1:26.91
-Rush Hour|4:58.04|4:32.23|3:40.61|3:15.47
-The Crate Escape|3:01.02|2:22.33|1:47.51|1:29.19
-Nitro Processing|3:54.10|2:50.77|2:15.69|2:01.00
-Toxic Tunnels|3:25.39|2:32.50|2:01.66|1:47.31
-Cortex Castle|2:55.58|2:34.49|1:59.87|1:34.19
-Seeing Double|2:47.97|2:25.39|1:25.11|1:08.77"""
-
-
+RELIC_TIMES = d.RELIC_TIMES_TEXT  # level | Sapphire | Gold | Platinum | Developer (see data.py)
 def secs(t: str) -> float:
     p = t.replace(".", ":").split(":")
     return int(p[0]) * 60 + int(p[1]) + int(p[2]) / 100

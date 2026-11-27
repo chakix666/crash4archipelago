@@ -36,7 +36,8 @@ check(len(loc_ids) == len(set(loc_ids)), "location ids unique")
 item_ids = list(item_mod.ITEM_NAME_TO_ID.values())
 check(len(item_ids) == len(set(item_ids)), "item ids unique")
 check(not set(loc_ids) & set(item_ids), "item and location ids don't overlap")
-check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 28 * 5, "total location count 698 (all tiers + N. Sane exist)")
+check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 38 * 5, "total location count 748 (all tiers + N. Sane exist, on all 38 normal levels)")
+check(set(data.RELIC_GOAL_TIMES) == {l.name for l in data.LEVELS if data.has_relic(l)}, "relic goal times for every level with relics")
 
 
 # -------------------------------------------------------------- generation
@@ -102,7 +103,7 @@ check("Hidden Gem (Rude Awakening)" in names, "gem items are per level ('Hidden 
 gem_locs = [l for l in mw.get_locations(1) if l.address and any(l.name.endswith(" - " + o) for o in data.GEM_OBJECTIVES)]
 check(len([n for n in names if n in item_mod.ITEM_GROUPS["Gems"]]) == len(gem_locs), "one gem item per gem location")
 check(len([n for n in names if n in item_mod.ITEM_GROUPS["Flashback Tapes"]]) == 21, "21 tape items")
-check(len([n for n in names if n in item_mod.ITEM_GROUPS["Relics"]]) == 28 * 2, "relic items = Sapphire + Gold on 28 levels")
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Relics"]]) == 38 * 2, "relic items = Sapphire + Gold on 38 levels")
 mw, w = build(include_wumpa_gems=0)
 check(not any("Fruit Gem" in i.name for i in mw.itempool), "no Wumpa gem items when Wumpa gems are off")
 
@@ -110,8 +111,8 @@ check(not any("Fruit Gem" in i.name for i in mw.itempool), "no Wumpa gem items w
 for val, per_level in {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}.items():
     mw, w = build(relic_checks=val)
     n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic") and "N. Sane" not in l.name)
-    check(n == 28 * per_level, f"relic_checks={val}: {n} relic locations")
-for val, n_exp in {0: 0, 1: 28}.items():
+    check(n == 38 * per_level, f"relic_checks={val}: {n} relic locations")
+for val, n_exp in {0: 0, 1: 38}.items():
     mw, w = build(include_nsane=val)
     n = sum(1 for l in mw.get_locations(1) if l.name.endswith("N. Sane Relic"))
     check(n == n_exp, f"include_nsane={val}: {n} N. Sane relic locations")

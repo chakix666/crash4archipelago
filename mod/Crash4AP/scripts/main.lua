@@ -130,6 +130,13 @@ function AP.check_tape(level)
   send_location(location_id(lv.index, D.kind.tape))
 end
 
+-- tier = 1 Sapphire, 2 Gold, 3 Platinum, 4 Developer (time-trial relic)
+function AP.check_relic(level, tier)
+  local lv = level_by_name[level]
+  if not lv or not tier or tier < 1 or tier > 4 then return log("unknown relic " .. tostring(level) .. "/" .. tostring(tier)) end
+  send_location(location_id(lv.index, D.kind.relic_base + tier - 1))
+end
+
 function AP.goal()
   if AP.dir then append_line(AP.dir .. "outbox.txt", "GOAL"); log("goal!") end
 end

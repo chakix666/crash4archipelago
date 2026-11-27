@@ -256,12 +256,12 @@ function Hooks.register(AP)
           -- from the level's own results (Diag.level_results, Option A). Without a seed (testing) they still do.
           local collect_ok = not AP.slot
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name) end end
-          if (r.TimeTrialRelic or 0) > 0 then relics = relics + 1 end
-          -- per tier: ASSUMPTION (to verify with a save that has relics): TimeTrialRelic = best tier earned
-          -- (1 Sapphire, 2 Gold, 3 Platinum, 4 Developer), so a Gold relic also counts for Sapphire.
-          local tt = tonumber(r.TimeTrialRelic) or 0
-          for t = 1, 4 do if tt >= t then tiers[t] = tiers[t] + 1 end end
-          if (r.FlashbackRelic or 0) > 0 then relics = relics + 1 end
+          -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
+          -- 3 Developer (confirmed 2026-11-27: a Gold save showed 1). Relics are progressive: Gold also counts Sapphire.
+          local tt = tonumber(r.TimeTrialRelic) or -1
+          if tt >= 0 then relics = relics + 1 end
+          for t = 1, 4 do if tt >= t - 1 then tiers[t] = tiers[t] + 1 end end
+          if (tonumber(r.FlashbackRelic) or -1) >= 0 then relics = relics + 1 end -- same numbering (-1 = none)
           for _, f in ipairs(FLAGS) do
             if r[f[1]] then gems = gems + 1; if collect_ok then AP.check_gem(lv.name, f[2], f[3]) end end
           end

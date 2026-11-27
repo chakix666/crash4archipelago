@@ -35,6 +35,11 @@ lines.append("D.kind = { clear = 0, nv_clear = 11, tape = 30, nsane = 31, relic_
 lines.append("D.gem_kinds = { " + ", ".join(
     f"[{q(o)}] = {i + 1}" for i, o in enumerate(data.GEM_OBJECTIVES)) + " }")
 lines.append("D.nv_gem_offset = 11 -- N. Verted gem kind = 11 + gem kind")
+lines.append("-- time-trial relic goal times in seconds: Sapphire, Gold, Platinum, Developer")
+lines.append("D.relic_times = {")
+for name, t in data.RELIC_GOAL_TIMES.items():
+    lines.append(f"  [{q(name)}] = {{ {', '.join(f'{x:.2f}' for x in t)} }},")
+lines.append("}")
 lines.append("D.tape_levels = { " + ", ".join(
     f"[{n}] = {q(l)}" for n, l in data.TAPE_LEVELS.items()) + " }")
 lines.append("D.game_keys = { " + ", ".join(

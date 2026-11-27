@@ -26,9 +26,10 @@ at one thing.
 
 ## Phase 1: Finish detection
 
-- [ ] **TEST** Read relic fields from the level record: Time Trial relic
-      (and its tier), N. Sane relic. Check names and values against a save that
-      has relics.
+- [x] **TEST** Read relic fields from the level record: Time Trial relic and its tier (2026-11-27:
+      `TimeTrialRelic` = ELavaMedalType, -1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer).
+      N. Sane relic (`bHasNSaneSkull`) still to check against a save that has one.
+- [ ] **TEST** Time-trial relic checks + received relics in the save (built 2026-11-27, see Notes).
 - [ ] **TEST** Read the Wumpa gem flags (40/60/80%) end to end (fields already
       read; confirm with a level that has them).
 - [ ] **TEST** N. Verted flags: clear and gems (needs N. Verted unlocked; first
@@ -307,7 +308,15 @@ Next up, in order:
 **Other findings this session**
 - N. Verted unlock: the game's own `IsAnyBZModeUnlocked` tells whether N. Verted is unlocked (default: after N. Brio, `2-BOSS`).
   N. Verted checks are only shown once it is unlocked.
-- Relic tiers per level are read from the save, assuming `TimeTrialRelic >= tier` (still to verify on a save with relics).
+- Time-trial relics (confirmed 2026-11-27 on A Real Grind): the save's `TimeTrialRelic` is the game's ELavaMedalType
+  (-1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer) and `TimeTrialTime` the best time. CHECKS come from the run
+  itself: the hook `ObjectRules_TimeAttack:CompletedTimeAttack` fires at the finish, `GetTimeTrialSaveTime()` then
+  gives the run's final time (crate freezes taken off), compared with `D.relic_times` (wiki goal times, in data.py;
+  matched both test runs). Progressive: a Gold run sends Sapphire + Gold. `SetTimeTrialStartTime` fires at every
+  start / restart. The save shows the highest RECEIVED tier (`SetTimeTrialRelic`). Listing a UI blackboard's entries
+  (`_entries:ForEach`) does not work in this UE4SS build.
+- All 38 normal levels have time-trial and N. Sanely Perfect relics, the Tawna / Dingodile / Cortex (B) levels too
+  (the apworld left the B levels out until 2026-11-27).
 - Never call `DataTableFunctionLibrary:GetDataTableRowNames` (crashed the game). DataTable rows cannot be read from Lua.
 - Asset browsing: FModel exports live under `D:\Downloads\0b91b3ee7f8cb266fa022533170cc62e6a43900c\Output\Exports\Lava\`.
 - Lua syntax check without the game: `texlua` (a small script that calls `loadfile` on each file) catches typos before deploy.
