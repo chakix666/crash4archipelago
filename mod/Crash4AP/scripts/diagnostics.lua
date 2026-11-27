@@ -1397,6 +1397,7 @@ function Diag.apply_level_overlay(AP, key, force)
         end
       end)
     end
+    if not c.panel then c.panel = Diag.live_panel() end -- e.g. the panel the game's DataUpdate just handed us
     if not c.panel then Diag.ov_cache = nil; return end
     local p = c.panel
     for n = 1, 6 do
@@ -1505,8 +1506,10 @@ function Diag.on_panel_update(AP, self)
   end
   -- Already drawn for this level: the game has just refilled the panel from the SAVE (e.g. ~2 s after coming back
   -- from a level), which overwrote our gem outlines. Draw them again on top.
+  -- (A locked node already returned above. Only without a known node fall back to the level key: with the shuffle
+  --  the level key is NOT the node, e.g. level "5-3" shown on node 2-1 must not be judged by Mosquito Marsh's pass.)
+  if not node and Diag.is_node_locked(key, key) then return end
   if Diag.overlay_done_key == key then pcall(Diag.apply_level_overlay, AP, key, true); return end
-  if Diag.is_node_locked(key, key) then return end
   Diag.overlay_key = key
   AP.log("[panel] DataUpdate for " .. key .. (Diag.arrive_clock and (" +" .. math.floor((os.clock() - Diag.arrive_clock) * 1000) .. "ms after arrival") or " (no arrival event: map load)"))
   pcall(Diag.apply_level_overlay, AP, key, true)
