@@ -1491,8 +1491,8 @@ local ITEM_GROUPS = {
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
-  { id = "life", icon = "Crash" }, { id = "wumpa", icon = "WUMPA" },
-  { id = "trap", word = { "Trap", "Traps" } },
+  { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type
+  { id = "trap", icon = "Death" },
   { id = "other", word = { "Item", "Items" } },
 }
 local function item_group(it)
@@ -1500,12 +1500,8 @@ local function item_group(it)
   local k = it.kind
   if k == "character" then return "char_" .. tostring(it.name) end
   if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
-  if k == "filler" then
-    if it.name == "Extra Life" then return "life" end
-    if tostring(it.name):find("Wumpa", 1, true) then return "wumpa" end
-    return "other"
-  end
-  if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap" then
+  if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
+     or k == "filler" then
     return k
   end
   return "other"

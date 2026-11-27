@@ -128,8 +128,8 @@ Archipelago state of the level that node really loads:
 * Top line on an open level: `Checks:` plus game icons for every check still to do
   (Crash = level clear, Berry = N. Verted clear, tape, N. Sane relic, relic tiers, TFB = Developer), then
   `Items:` with what is behind those checks, summed up and short: game icons where they exist (gems, relic tiers,
-  N. Sane relic, tape, Tawna/Dingodile/Cortex, Crash head = Extra Life, Wumpa), else short words ("Pass", "2 Masks",
-  "Trap"); items for other games counted ("3 for others"). No separator between the two parts. The client scouts the
+  N. Sane relic, tape, Tawna/Dingodile/Cortex, Wumpa = any filler item, Death = trap), else short words ("Pass", "2 Masks",
+  "Boss Pass"); items for other games counted ("3 for others"). No separator between the two parts. The client scouts the
   locations once on connect (no hints created). YAML option `show_level_items`, default on (decided 2026-11-27).
 * On a locked node: the title becomes `Locked: <level name>` and the top line
   `Requires:` lists what is missing: masks as names, characters as game icons,
