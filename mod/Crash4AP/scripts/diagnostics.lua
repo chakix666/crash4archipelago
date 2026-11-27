@@ -263,6 +263,23 @@ function Diag.shuffle_apply(AP, startup)
       count = count + 1
     end
     order = {}
+    -- NEW SAVE: the game places the player on the node that holds the last level played, which after the intro
+    -- skip is Rude Awakening ("1-1"), wherever the shuffle put it. For this first map load only, node 1-1 holds
+    -- "1-1" during the start-up hold, so the player starts on node 1-1. (The hold ends by putting every node
+    -- back to its real level anyway, so nothing needs undoing.)
+    if startup and Diag.new_save_spawn then
+      Diag.new_save_spawn = false
+      local home, holder
+      for _, e in ipairs(list) do
+        if e.orig == "1-1" then home = e end
+        if e.new == "1-1" then holder = e end
+      end
+      if home and holder and home ~= holder then
+        pcall(function() home.node.TargetLevel.RowName = FName("1-1") end)
+        pcall(function() holder.node.TargetLevel.RowName = FName(home.new) end)
+        AP.log("[newsave] start on node 1-1 (Rude Awakening is on node " .. holder.orig .. " in this seed)")
+      end
+    end
   end
   for _, w in ipairs(order) do
     local g = groups[w]
@@ -1486,7 +1503,9 @@ function Diag.on_panel_update(AP, self)
       return
     end
   end
-  if Diag.overlay_done_key == key then return end
+  -- Already drawn for this level: the game has just refilled the panel from the SAVE (e.g. ~2 s after coming back
+  -- from a level), which overwrote our gem outlines. Draw them again on top.
+  if Diag.overlay_done_key == key then pcall(Diag.apply_level_overlay, AP, key, true); return end
   if Diag.is_node_locked(key, key) then return end
   Diag.overlay_key = key
   AP.log("[panel] DataUpdate for " .. key .. (Diag.arrive_clock and (" +" .. math.floor((os.clock() - Diag.arrive_clock) * 1000) .. "ms after arrival") or " (no arrival event: map load)"))
@@ -3081,6 +3100,7 @@ function Diag.install(AP)
         if fresh then
           pcall(function() sm:SetLevelComplete("1-1", true) end)
           pcall(function() sm:SetLevelComplete("1-2", true) end)
+          Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
           AP.log("[newsave] intro levels marked completed; going to the world map")
           Diag.skip_gen = (Diag.skip_gen or 0) + 1
           local g = Diag.skip_gen
