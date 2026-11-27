@@ -3174,6 +3174,140 @@ function Diag.relic_hooks(AP)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
 
+-- DEATH / LIVES / WUMPA PROBE (2026-11-27, research for DeathLink, the Nitro Trap and Extra Life). Lines start with
+-- [death]. The game's GameEvent_PlayerDied hook never fires, so this tries other signals and logs which ones work:
+--   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
+--   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
+--     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
+--   test keys in a level: Ctrl+K = kill Crash (the developer cheat object's KillMe), Ctrl+L = +1 life,
+--     Ctrl+W = +10 Wumpa
+Diag.death_probe = true
+function Diag.death_hooks(AP)
+  if Diag.death_hooked then return end
+  Diag.death_hooked = true
+  local res = {}
+  for _, path in ipairs({ "/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied",
+      "/Script/Lava.ObjectRules_PlayerLives:OnPlayerDied", "/Script/Lava.LavaGameMode:GameEvent_PlayerRespawn",
+      "/Script/Lava.LavaGameMode:RespawnPlayer", "/Script/Lava.ObjectRules_PlayerLives:UpdatePlayerLives" }) do
+    local name = path:match("%.([%w_]+:[%w_]+)$")
+    local ok = pcall(RegisterHook, path, function(self)
+      AP.log("[death] game ran " .. name)
+    end)
+    res[#res + 1] = name .. "=" .. tostring(ok)
+  end
+  AP.log("[death] hooks: " .. table.concat(res, " "))
+end
+local function valid(o)
+  local ok = false
+  pcall(function() ok = o ~= nil and o:IsValid() end)
+  return ok
+end
+-- level start (+4 s): find the objects once and log their settings
+function Diag.death_setup(AP)
+  local d = {}
+  d.pc = FindFirstOf("LavaPlayerController")
+  d.lives = FindFirstOf("ObjectRules_PlayerLives")
+  d.deaths = FindFirstOf("ObjectRules_PlayerDeaths")
+  local parts = { "controller=" .. tostring(valid(d.pc)), "lives rules=" .. tostring(valid(d.lives)),
+    "deaths rules=" .. tostring(valid(d.deaths)) }
+  if valid(d.lives) then
+    pcall(function() parts[#parts + 1] = "DefaultLives=" .. val(d.lives.DefaultLives) .. " MaxLives=" ..
+      val(d.lives.MaxLives) .. " bCanLoseLives=" .. val(d.lives.bCanLoseLives) .. " LivesKey=" .. d.lives.LivesKey:ToString() end)
+  end
+  if valid(d.deaths) then
+    pcall(function()
+      d.deaths_key = d.deaths.DeathsKey:ToString()
+      d.bb_name = d.deaths.BlackboardKey:ToString()
+      parts[#parts + 1] = "DeathsKey=" .. d.deaths_key .. " BlackboardKey=" .. d.bb_name .. " FrontendKey=" ..
+        d.deaths.FrontendKey:ToString()
+    end)
+  end
+  -- the blackboards that hold that key
+  if d.deaths_key then
+    for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+      pcall(function()
+        local data = {}
+        if b:IsValid() and b:GetData(FName(d.deaths_key), data) then
+          d.bb = d.bb or b
+          parts[#parts + 1] = "found on " .. b:GetFullName():sub(-40)
+        end
+      end)
+    end
+  end
+  Diag.death_objs = d
+  d.last_lives, d.last_deaths = Diag.death_read(d)
+  AP.log("[death] level start: " .. table.concat(parts, " ") .. " | lives=" .. tostring(d.last_lives) ..
+    " deaths=" .. tostring(d.last_deaths))
+end
+function Diag.death_read(d)
+  local lives, deaths
+  if valid(d.lives) and valid(d.pc) then pcall(function() lives = tonumber(d.lives:GetPlayerLives(d.pc)) end) end
+  if valid(d.bb) and d.deaths_key then
+    pcall(function()
+      local data = {}
+      if d.bb:GetData(FName(d.deaths_key), data) then
+        local x = data.outData or data
+        deaths = tonumber(x._dataInt)
+      end
+    end)
+  end
+  return lives, deaths
+end
+-- every 2 s in a level: log changes
+function Diag.death_poll(AP)
+  local d = Diag.death_objs
+  if not d then return end
+  local lives, deaths = Diag.death_read(d)
+  if lives ~= d.last_lives or deaths ~= d.last_deaths then
+    AP.log(string.format("[death] changed: lives %s -> %s, deaths %s -> %s", tostring(d.last_lives),
+      tostring(lives), tostring(d.last_deaths), tostring(deaths)))
+    d.last_lives, d.last_deaths = lives, deaths
+  end
+end
+-- Ctrl+K: kill Crash with the developer cheat object (created if the game has none)
+function Diag.try_kill(AP)
+  local pc = FindFirstOf("LavaPlayerController")
+  if not valid(pc) then AP.log("[death] Ctrl+K: no player controller (in a level?)"); return end
+  local cm
+  pcall(function() cm = pc.CheatManager end)
+  if not valid(cm) then
+    local cls = StaticFindObject("/Script/Lava.LavaCheatManager")
+    local ok, res = pcall(function() return StaticConstructObject(cls, pc) end)
+    AP.log("[death] Ctrl+K: no cheat object, made one: " .. tostring(ok) .. " " .. tostring(valid(res) and res:GetFullName() or res))
+    cm = res
+    if valid(cm) then pcall(function() pc.CheatManager = cm end) end
+  end
+  if not valid(cm) then AP.log("[death] Ctrl+K: no cheat object"); return end
+  local ok, err = pcall(function() cm:KillMe() end)
+  AP.log("[death] Ctrl+K: KillMe called: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+end
+-- Ctrl+L: one extra life
+function Diag.try_extra_life(AP)
+  local d = Diag.death_objs or {}
+  local rules, pc = d.lives, d.pc
+  if not valid(rules) then rules = FindFirstOf("ObjectRules_PlayerLives") end
+  if not valid(pc) then pc = FindFirstOf("LavaPlayerController") end
+  local before = nil
+  pcall(function() before = rules:GetPlayerLives(pc) end)
+  local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
+  local after = nil
+  pcall(function() after = rules:GetPlayerLives(pc) end)
+  AP.log("[death] Ctrl+L: +1 life: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
+    " lives " .. tostring(before) .. " -> " .. tostring(after))
+end
+-- Ctrl+W: ten Wumpa (the Wumpa Bundle code)
+function Diag.try_wumpa(AP)
+  local ps = FindFirstOf("LavaPlayerState")
+  if not valid(ps) then AP.log("[death] Ctrl+W: no player state"); return end
+  local before = "?"
+  pcall(function() before = val(ps.CollectedWumpa) end)
+  local ok, err = pcall(function() ps:AddWumpa(10) end)
+  local after = "?"
+  pcall(function() after = val(ps.CollectedWumpa) end)
+  AP.log("[death] Ctrl+W: +10 Wumpa: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
+    " CollectedWumpa " .. before .. " -> " .. after)
+end
+
 -- CHECKS FROM THE LEVEL ITSELF (Option A): what was earned in THIS run, read from the game's results, never
 -- from the save (the save only shows received items).
 --   gems : the results screen's blackboard (FrontendBlackboard), filled ~3 s after the finish line
@@ -3596,6 +3730,13 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
+      if Diag.death_probe then
+        pcall(Diag.death_hooks, AP)
+        Diag.death_objs = nil
+        if name:find("LavaSPGameFlow", 1, true) then
+          ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.death_setup, AP) end) end)
+        end
+      end
       if Diag.probe_timetrial then
         pcall(Diag.tt_hooks, AP)
         -- level start: the save record of the level being entered, before the run (the rules exist after loading)
@@ -3677,6 +3818,11 @@ function Diag.install(AP)
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
   pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
+  -- death / lives / Wumpa probe keys (see Diag.death_probe)
+  local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP) end) end)
+  pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
+  pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
+  AP.log("[death] test keys Ctrl+K / Ctrl+L / Ctrl+W: " .. tostring(okk))
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
@@ -3728,6 +3874,7 @@ function Diag.install(AP)
         end
       end
       if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
+      if not on_map and Diag.death_probe then pcall(Diag.death_poll, AP) end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
       if Diag.poll_deaths then
