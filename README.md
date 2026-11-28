@@ -42,9 +42,17 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
 mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
   main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
-  diagnostics.lua         most of the game-side features (map shuffle and locks, level panel, level results,
-                          relics, tapes, deaths, item effects) plus finished research probes; to be split up
-  hooks.lua               save scan, effect / DeathLink entry points, old hooks
+  hooks.lua               save scan (what the save holds), effect / DeathLink entry points
+  diagnostics.lua         the game-side core: settings, set-up (install) and the 2 s watcher loop; loads:
+    diag.lua              the one table all game-side files share (Diag.<name>)
+    util.lua              small helpers (try, val, valid, norm_name, node_name)
+    kinds.lua             check kind numbers and save field names, built from generated_data.lua
+    locks.lua             level requirements, locked-node text, check state, slot data
+    level_panel.lua       the map's level panel: text, items line, gem outlines
+    map_shuffle.lua       level shuffle on the map nodes, arrival / Enter hooks, islands
+    level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
+    effects.lua           deaths, DeathLink, item effects, lives
+    debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py
 tests/                    python -I tests/<file>.py for each test_*.py (no Archipelago install needed)

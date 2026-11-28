@@ -231,7 +231,7 @@ both ways, the save re-syncs on connect, Universal Tracker works. 748 locations 
 2026-11-28 (client bridge state, held checks, GOAL once, N. Verted event) are in; see "Code review 2026-11-28" below.
 How each part works and what was tested: the TEST sections and the notes at the end of this file.
 
-Next: the restructure of diagnostics.lua (code review phase D), a real Archipelago generation run, the stretch goals.
+Next: the in-game test of the phase D restructure (TEST P), a real Archipelago generation run, the stretch goals.
 
 Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [x] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
@@ -370,7 +370,27 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   lua_state.txt; bridge folder fallback agrees with the client; active.txt must be a plain folder name.
 - Logic (C1): N. Verted checks need the event item "N. Verted Unlocked" from Trouble Brewing.
 - Docs (E1): README, DESIGN counts, FINDING_HOOKS.md, CLAUDE.md.
-Still to do: phase D (split diagnostics.lua into production modules and an optional debug module, remove dead
-hooks in hooks.lua, take check-kind numbers from generated_data.lua, timer generations for delayed callbacks, one
-level-end run per level), a real Archipelago generation run (E2), optional CI and merging into main (E3), and the
-mask data of the six shared-map levels (C2, needs the game).
+- Mod restructure (D, in code 2026-11-28, NOT yet tested in game): diagnostics.lua split into one file per
+  feature (see README layout; moved byte for byte, same 196 Diag names); hooks.lua lost the save-setter hooks,
+  learn mode and probes that never fired; kinds.lua builds the check kind numbers and save gem fields from
+  generated_data.lua; Diag.level_gen / Diag.level_later skip delayed result reads once a new level has started;
+  one batch of save scans per level end. In-game checklist: "TEST P" below.
+Still to do: the phase D game test (TEST P), a real Archipelago generation run (E2), optional CI and merging into
+main (E3), and the mask data of the six shared-map levels (C2, needs the game).
+
+### TEST P - phase D restructure (to do)
+Copy ALL files in mod/Crash4AP/scripts (there are new ones) and delete nothing else. Then, with the seed connected:
+1. Start the game. UE4SS.log: no "[Crash4AP] diagnostics not loaded" and no Lua errors; "[slot] checks: ..." appears.
+2. World map: the shuffle is applied, locked nodes show "Locked: ..." with the requirement line; the level panel of
+   an open level shows the items line and gem outlines (red to do / green done / purple off) as before.
+3. Play a normal level to the end (e.g. Rude Awakening). Log: "[levelend] finished", ONE
+   "[scan] level end: save scans in 0.5 / 3 / 8 s", then "[results] ... gems this run". The clear and gems arrive
+   in the client.
+4. Time Trial on a level: the relic check(s) arrive ("[relic] ...").
+5. Collect a flashback tape in a level that has one: "[results] ... tape: state 2" and the check arrives.
+6. Die once: DeathLink goes out (if on). Receive a Nitro Trap / Extra Life / Wumpa: effect happens.
+7. Finish a level and START ANOTHER LEVEL quickly (within ~10 s of the results screen): if a result read was still
+   waiting you see "[results] skipped ...: a new level started before it ran" and no checks for the wrong level.
+8. Reconnect the client: the re-sync runs ("[sync] ...") and no checks are lost or re-sent.
+9. Boss level (still from the backburner): beat one; "[levelwatch] ... was beaten during this visit" and its clear arrives.
+If anything breaks: the commit before phase D is ea8aa4c (git checkout ea8aa4c -- mod/ restores the old mod).
