@@ -24,6 +24,7 @@ def check(cond, msg):
 class _CommonContext:
     def __init__(self, server_address=None, password=None):
         self.seed_name, self.slot = None, 1
+        self.server = object()  # connected (None = no connection)
         self.items_received, self.checked_locations, self.missing_locations = [], set(), set()
         self.locations_info = {}
         self.sent = []      # every message sent to the "server"
@@ -103,6 +104,18 @@ with tempfile.TemporaryDirectory() as root:
     poll(ctx)
     check(ctx.deaths_sent == 2, "reconnect: old deaths are NOT sent again")
     check(checks_sent(ctx) == [4941101], "reconnect: a check the server does not have yet is sent again")
+
+    # disconnected, then connected again but not logged in yet ("Enter slot name"): nothing is sent or lost
+    slot = ctx.slot
+    ctx.slot = None
+    append(ctx, "DEATH\n")
+    poll(ctx)
+    check(ctx.deaths_sent == 2, "not logged in to the slot: a new death is not sent (and nothing fails)")
+    ctx.slot = slot
+    poll(ctx)
+    check(ctx.deaths_sent == 3, "...it is sent once logged in again")
+    poll(ctx)
+    check(ctx.deaths_sent == 3, "...and only once")
 
     # DeathLinks received: the game applies DEATHS n when n grows
     ctx.on_deathlink({})

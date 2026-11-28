@@ -188,7 +188,10 @@ class Crash4Context(CommonContext):
 
     async def poll_outbox(self) -> None:
         """Send what the game wrote to outbox.txt (only complete lines; see bridge_io.read_outbox)."""
-        if not self.bridge_dir:
+        # Only while logged in to the slot. Between a disconnect and the next login (e.g. waiting at "Enter slot
+        # name") there is no slot: sending a death failed (KeyError in send_death, seen 2026-11-28) and the death was
+        # lost. Whatever the game writes meanwhile stays in outbox.txt and is sent after the login.
+        if not self.bridge_dir or self.slot is None or self.server is None:
             return
         try:
             with open(os.path.join(self.bridge_dir, "outbox.txt"), "rb") as f:
