@@ -54,6 +54,7 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
     effects.lua           deaths, DeathLink, item effects, lives
     ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
+    ui_items.lua          the collected-items panel on the map (masks, characters, passes; missing ones grey)
     ui_overlay.lua        UI experiment 1 (how to draw our own text; finished, results at its top)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)

@@ -16,6 +16,7 @@ require("level_results")
 require("effects")
 require("ui_overlay")
 require("ui_feed")
+require("ui_items")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
@@ -71,6 +72,7 @@ function Diag.install(AP)
     Diag.top_empty = false
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
     pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
+    pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
     if not Diag.feed_ready_shown then
       Diag.feed_ready_shown = true
       pcall(Diag.feed_local, { { "magenta", "Crash 4 AP" }, { "", ": message feed ready" } })

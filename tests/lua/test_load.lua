@@ -152,6 +152,18 @@ for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
 check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
 os.remove(dir .. "feed.txt")
 
+-- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
+local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
+local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)
+local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
+check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
+  "items panel: masks you have are white, missing ones grey")
+check(not row_text(rows[2]):find("Tawna", 1, true), "items panel: a kind that is not shuffled is not listed")
+local all = ""
+for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
+check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 5,
+  "items panel: 9 passes + Final Boss in rows of 3 (white = have), " .. #rows .. " rows in all")
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

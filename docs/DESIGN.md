@@ -154,7 +154,8 @@ networking and the game shows (and later sends) what goes through the bridge fol
 Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connection status, 4. connect screen,
 5. sending chat. 1 and 2 need no typing; typing in game (4, 5) is the big unknown and comes last.
 
-1. **Message feed** (bottom left, just above the game's "Enter PLAY LEVEL" prompt; in levels too).
+1. **Message feed** (bottom left, just above the game's "Enter PLAY LEVEL" prompt; in levels too). DONE 2026-11-28
+   (`ui_feed.lua`), tested in game on the map and in levels.
    * Shows only what involves this slot: items we send or receive (also our own items), hints about our items or
      locations, plus chat and server messages. Other players' swaps with each other are left out.
    * Colours as in Archipelago's own client: our slot magenta `EE00EE`, other players yellow `FAFAD2`,
@@ -164,7 +165,8 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    * Bridge: the client turns each server message (PrintJSON) into one line of `feed.txt`:
      `<number>\t<colour>\t<text>\t<colour>\t<text>...` (colour names as above, empty = white). The number only grows,
      so the mod shows each line once, also after the file was shortened or the game restarted (it starts at the end).
-2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt).
+2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt). In progress
+   (`ui_items.lua`).
    * All four masks, the three characters and the Dimension Passes (+ Final Boss Pass), the ones you have in full
      colour and the missing ones in grey. Built from the items the mod already tracks (no new bridge data).
    * Characters can use the game's text icons (Tawna, Dingo, Cortex); masks are names until mask pictures work.
