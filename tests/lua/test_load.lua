@@ -167,7 +167,7 @@ local saved_tex = Diag.items_tex
 Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
 local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
 Diag.items_tex = saved_tex
-check(pic_h == Diag.items_icon_size + (Diag.items_badge and 2 * Diag.items_badge_px or 0) + Diag.items_row_gap and text_h == Diag.items_line_h,
+check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
 local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, true, 5)
 check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].owned == true,
