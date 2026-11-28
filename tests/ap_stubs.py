@@ -20,6 +20,8 @@ class ItemClassification(enum.IntFlag):
     progression = 1
     useful = 2
     trap = 4
+    skip_balancing = 8
+    progression_skip_balancing = 9
 
 
 class Item:
@@ -37,6 +39,7 @@ class Location:
         self.player, self.name, self.address, self.parent_region = player, name, address, parent
         self.item = None
         self.access_rule: Callable = lambda state: True
+        self.item_rule: Callable = lambda item: True  # which items may be placed here (like Archipelago)
 
     def place_locked_item(self, item):
         self.item = item
@@ -80,6 +83,11 @@ class MultiWorld:
         self.regions: List[Region] = []
         self.itempool: List[Item] = []
         self.completion_condition: Dict[int, Callable] = {}
+        self.precollected_items: Dict[int, List[Item]] = {}
+        self.early_items: Dict[int, Dict[str, int]] = {}
+
+    def push_precollected(self, item):
+        self.precollected_items.setdefault(item.player, []).append(item)
 
     def get_locations(self, player):
         return [l for r in self.regions if r.player == player for l in r.locations]
@@ -95,13 +103,43 @@ class CollectionState:
     def __init__(self, multiworld, owned=()):
         self.multiworld = multiworld
         self.owned = {}
-        for it in owned:
+        # Like Archipelago: items given at the start always count as owned.
+        pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
+        for it in list(owned) + pre:
             self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
+        self._collect_events()
+
+    def _collect_events(self):
+        """Like Archipelago's sweep: event items (locked items on locations without an address, e.g. Victory or
+        "N. Verted Unlocked") are picked up as soon as their location is reachable, until nothing new is found."""
+        players = {r.player for r in self.multiworld.regions}
+        got = set()
+        while True:
+            new = []
+            for player in players:
+                for l in self.reachable_locations(player):
+                    if l.address is None and l.item is not None and id(l) not in got:
+                        new.append(l)
+            if not new:
+                return
+            for l in new:
+                got.add(id(l))
+                key = (l.item.name, l.item.player)
+                self.owned[key] = self.owned.get(key, 0) + 1
+            self.__dict__.pop("_region_cache", None)  # reachability can grow with the new event items
 
     def has(self, name, player, count=1):
         return self.owned.get((name, player), 0) >= count
 
+    def count(self, name, player):
+        return self.owned.get((name, player), 0)
+
     def _reachable_regions(self, player):
+        # A state never changes after it is built, so the answer is worked out once and remembered
+        # (like Archipelago's own cache). Without this every N. Verted rule re-walked the whole map.
+        cache = self.__dict__.setdefault("_region_cache", {})
+        if player in cache:
+            return cache[player]
         seen = set()
         stack = [r for r in self.multiworld.regions if r.name == "Menu" and r.player == player]
         while stack:
@@ -112,6 +150,7 @@ class CollectionState:
             for e in r.exits:
                 if e.access_rule(self):
                     stack.append(e.connected_region)
+        cache[player] = seen
         return seen
 
     def can_reach_region(self, name, player):
@@ -123,10 +162,7 @@ class CollectionState:
                 if l.parent_region.name in regs and l.access_rule(self)]
 
     def has_victory(self, player):
-        # Victory is a locked event item; "collect" it if its location is reachable.
-        extra = [l.item for l in self.reachable_locations(player)
-                 if l.item is not None and l.address is None]
-        return any(i.name == "Victory" for i in extra)
+        return self.has("Victory", player)  # an event item: collected by _collect_events
 
 
 # ------------------------------------------------------------------ Options
@@ -146,6 +182,10 @@ class Toggle(_Opt):
 
 class DefaultOnToggle(Toggle):
     default = 1
+
+
+class Choice(_Opt):
+    pass
 
 
 class DeathLink(Toggle):
@@ -186,6 +226,11 @@ def add_rule(spot, rule):
     spot.access_rule = lambda state: old(state) and rule(state)
 
 
+def add_item_rule(spot, rule):
+    old = spot.item_rule
+    spot.item_rule = lambda item: old(item) and rule(item)
+
+
 def install():
     """Register the stub modules so `import worlds.crash4` works."""
     bc = types.ModuleType("BaseClasses")
@@ -193,7 +238,7 @@ def install():
               "CollectionState", "MultiWorld"):
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
-    for n in ("Toggle", "DefaultOnToggle", "DeathLink", "Range", "PerGameCommonOptions"):
+    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions"):
         setattr(opts, n, globals()[n])
 
     worlds = types.ModuleType("worlds")
@@ -203,7 +248,7 @@ def install():
     generic = types.ModuleType("worlds.generic")
     generic.__path__ = []
     rules = types.ModuleType("worlds.generic.Rules")
-    rules.set_rule, rules.add_rule = set_rule, add_rule
+    rules.set_rule, rules.add_rule, rules.add_item_rule = set_rule, add_rule, add_item_rule
 
     sys.modules.update({
         "BaseClasses": bc, "Options": opts, "worlds": worlds, "worlds.AutoWorld": auto,

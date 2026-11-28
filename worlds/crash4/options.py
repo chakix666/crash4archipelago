@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
+from Options import Choice, DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
 
 
 class IncludeGems(DefaultOnToggle):
@@ -9,9 +9,15 @@ class IncludeGems(DefaultOnToggle):
     display_name = "Gem Checks"
 
 
+class IncludeWumpaGems(DefaultOnToggle):
+    """The three Wumpa fruit gems (40% / 60% / 80%) of each level are locations.
+    Only matters when Gem Checks is on; the other three gems are unaffected."""
+    display_name = "Wumpa Gem Checks"
+
+
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem
-    checks if Gem Checks is on. N. Verted unlocks after beating the first boss (Stage Dive)."""
+    checks if Gem Checks is on. N. Verted unlocks after beating N. Brio (Trouble Brewing)."""
     display_name = "N. Verted Checks"
 
 
@@ -19,6 +25,23 @@ class IncludeTapes(DefaultOnToggle):
     """The 21 Flashback Tapes become locations. A tape only counts if you reach it
     without dying in that level."""
     display_name = "Flashback Tape Checks"
+
+
+class IncludeNSaneRelics(Toggle):
+    """The N. Sane relic (N. Sanely Perfect run) of every normal level becomes a location."""
+    display_name = "N. Sane Relic Checks"
+
+
+class RelicChecks(Choice):
+    """Which time-trial relic tiers become locations on every normal level (all 38 levels that are not bosses,
+    the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it."""
+    display_name = "Time Trial Relic Checks"
+    option_none = 0
+    option_sapphire = 1
+    option_sapphire_gold = 2
+    option_sapphire_gold_platinum = 3
+    option_all = 4          # Sapphire, Gold, Platinum and Developer
+    default = 2
 
 
 class ShuffleDimensions(DefaultOnToggle):
@@ -33,6 +56,110 @@ class ShuffleMasks(DefaultOnToggle):
     display_name = "Shuffle Quantum Masks"
 
 
+class ShuffleCharacters(DefaultOnToggle):
+    """Tawna, Dingodile and Cortex become items. A level played as one of them
+    (see LEVEL_CHARACTER_REQUIREMENTS in data.py) needs that item in logic."""
+    display_name = "Shuffle Characters"
+
+
+class FinalBossRequirement(Choice):
+    """What you need before the final boss (The Past Unmasked) can be played.
+    dimension_passes: every Dimension Pass plus the Final Boss Pass item.
+    gems_and_relics: the number of gem and relic items set below.
+    both: all of the above."""
+    display_name = "Final Boss Requirement"
+    option_dimension_passes = 0
+    option_gems_and_relics = 1
+    option_both = 2
+    default = 0
+
+
+class FinalBossGems(Range):
+    """Gem items needed for the final boss (when the requirement uses gems and relics).
+    Lowered automatically if the seed has fewer gem items."""
+    display_name = "Final Boss Gems"
+    range_start = 0
+    range_end = 456
+    default = 60
+
+
+class FinalBossRelics(Range):
+    """Relic items needed for the final boss (when the requirement uses gems and relics).
+    Lowered automatically if the seed has fewer relic items."""
+    display_name = "Final Boss Relics"
+    range_start = 0
+    range_end = 140
+    default = 10
+
+
+class LockStrictness(Choice):
+    """How often levels are locked behind gem / relic / tape items, and how many they need.
+    Masks and characters always gate the levels that need them, whatever this is set to.
+    none: only Dimension Passes (and masks / characters) lock levels."""
+    display_name = "Level Lock Strictness"
+    option_none = 0
+    option_easy = 1
+    option_medium = 2
+    option_hard = 3
+    default = 2
+
+
+class LockScaling(Choice):
+    """How big a level's lock is (how many gems / relics / tapes it asks for).
+    progressive: the generator walks through the game in the order you're likely to play it, and each lock asks
+    for at most part of what you could have collected by that point. Early locks are small, later ones bigger.
+    classic: any lock can ask for anything up to the strictness maximum, wherever it is."""
+    display_name = "Lock Scaling"
+    option_classic = 0
+    option_progressive = 1
+    default = 1
+
+
+class LockWeightGems(Range):
+    """How often a lock asks for gems, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Gems"
+    range_start = 0
+    range_end = 10
+    default = 4
+
+
+class LockWeightRelics(Range):
+    """How often a lock asks for relics, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Relics"
+    range_start = 0
+    range_end = 10
+    default = 2
+
+
+class LockWeightTapes(Range):
+    """How often a lock asks for Flashback Tapes, compared with the other two lock weights. 0 = never."""
+    display_name = "Lock Weight: Tapes"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class DifficultyCurve(Choice):
+    """How much the level shuffle puts easier levels on the early map nodes.
+    Each level has a difficulty rating from 1 to 10 (community opinion, length, story position, masks needed...).
+    off: fully random.
+    balanced: early nodes lean slightly easier; a hard level turns up early now and then.
+    gentle: early nodes clearly easier; the hardest levels never come early.
+    strict: levels roughly follow difficulty from the first node to the last."""
+    display_name = "Difficulty Curve"
+    option_off = 0
+    option_balanced = 3
+    option_gentle = 1
+    option_strict = 2
+    default = 1
+
+
+class ShowLevelItems(DefaultOnToggle):
+    """The map's level panel lists what is behind the checks you still have to do in that level
+    (e.g. "Items: 2 Gems, Akano Mask, 3 for others"). Turn off for a blind run."""
+    display_name = "Show Level Items"
+
+
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
     display_name = "Trap Percentage"
@@ -44,9 +171,23 @@ class TrapPercentage(Range):
 @dataclass
 class Crash4Options(PerGameCommonOptions):
     include_gems: IncludeGems
+    include_wumpa_gems: IncludeWumpaGems
     include_nverted: IncludeNVerted
     include_tapes: IncludeTapes
+    relic_checks: RelicChecks
+    include_nsane: IncludeNSaneRelics
     shuffle_dimensions: ShuffleDimensions
     shuffle_masks: ShuffleMasks
+    shuffle_characters: ShuffleCharacters
+    final_boss_requirement: FinalBossRequirement
+    final_boss_gems: FinalBossGems
+    final_boss_relics: FinalBossRelics
+    lock_strictness: LockStrictness
+    lock_scaling: LockScaling
+    lock_weight_gems: LockWeightGems
+    lock_weight_relics: LockWeightRelics
+    lock_weight_tapes: LockWeightTapes
+    difficulty_curve: DifficultyCurve
+    show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage
     death_link: DeathLink

@@ -1,39 +1,48 @@
-# Finding the game hooks (next milestone)
+# How the mod reads and changes the game
 
-`mod/Crash4AP/scripts/hooks.lua` has empty `TARGETS`. Each one needs a real Unreal function path from
-Crash 4. This is the part that needs the game running, so it can't be done from the apworld side.
+(Rewritten 2026-11-28. The original plan here, hooking the save manager's `Set...` functions, did not work: the game
+calls them from C++, so UE4SS hooks on them never fire. This page says what does work. Details and test history:
+`docs/ROADMAP.md`.)
 
-## 0. Get UE4SS loading without crashing
+## Rules learnt the hard way
 
-Crash 4 is Unreal 4.24.2 with SteamStub DRM, and UE4SS has been reported to crash at the main menu.
-Reported fix: in `UE4SS-settings.ini` set `HookInitGameState = 0` and `HookLoadMap = 0`
-(RE-UE4SS issue #720). Another write-up found UE4SS loads and dumps when injected late with
-`HookLoadMap = 0`. If the first one doesn't work for you, try late injection. Put UE4SS next to the game exe,
-inside `Crash Bandicoot 4\Lava\Binaries\Win64\`.
+- **Hooks only fire for functions the game calls through Blueprints / ProcessEvent.** Many native functions never
+  fire. Always test a new hook with a log line first.
+- **Never declare more hook parameters than the function has**: it corrupts memory (crashed the skins / flashback
+  menus). `function(self)` is always safe.
+- `LavaSaveManager:SetRewardUnLocked` must not be hooked (crashes the skins menu).
+- Writing results-screen values (`TfbUIBlackboard:UpdateData`) never works from Lua.
+- `FindAllOf` / `FindFirstOf` search every object: fine on the map, avoid every 2 s inside levels (stutter).
+- UE4SS keys: **Ctrl+J** dumps every object to `UE4SS_ObjectDump.txt` (~130 MB): the way to find asset paths.
+  F10 is the console key of the ConsoleEnabler mod (`KillMe` and other cheats are not in the release build).
+- One risky change per test round, then play-test.
 
-## 1. Dump what the game has
+## Reading the game (checks)
 
-With the UE4SS GUI console open: *Dumpers* tab -> "Dump Objects and Properties" and "Generate C++ headers".
-Search the dumps for words like `Gem`, `Crate`, `LevelComplete`, `Checkpoint`, `Tape`, `Death`, `Lives`,
-`Wumpa`, `Results`, `SaveGame`.
+| What | How |
+|---|---|
+| Level finished | the finish-line actor (`LavaLevelEnd`, seen with `NotifyOnNewObject`): `LevelEnded` turns true; plus the hook `ObjectRules_SPEndOfLevel:OnEndTriggered` (fires at every finish) |
+| Gems of this run | results blackboard `FrontendBlackboard` keys `hasWumpaGem1..3`, `hasCratesGem`, `hasDeathsGem`, `hasAllCollectibles` (0/1), read only after `OnEndTriggered` ran in this level; the end-of-level object's getters agree |
+| Flashback tape | the level's `LavaFlashbackCollectible:GetCurrentFlashbackCollectibleState()` (0 collectable, 1 not, 2 collected) at start and end; a received tape is hidden from the save for the run |
+| Time Trial relic | hook `ObjectRules_TimeAttack:CompletedTimeAttack` (start/restart: `SetTimeTrialStartTime`), then `GetTimeTrialSaveTime()` = the run's time, compared with the goal times (`D.relic_times`) |
+| N. Sanely Perfect relic | the save flag `bHasNSaneSkull` switches on at the finish (off at the start = earned now) |
+| Level clears, save state | `LavaSaveManager:GetLevelCompletionData(key)` (one record per save key, e.g. `2-1`, `3-1B`, `4-BOSS`) |
+| Death | hook `ObjectRules_PlayerDeaths:OnPlayerDied` (once per death). `LavaGameMode:GameEvent_PlayerDied` never fires |
+| N. Verted unlocked | `LavaLevelTableFunctions:IsAnyBZModeUnlocked()` |
 
-## 2. For each target, in this order
+## Changing the game (items)
 
-1. **level_complete**: find a function that runs once when the results screen appears. Log it with a
-   throwaway hook that just prints, play a level, confirm it fires once.
-2. **current_level_name()**: find the current level/map name at that moment and map it to the names in
-   `data.py`. Print it and check it for each of a few levels.
-3. **tape_collected**, **player_died**, **gem_awarded**, **boss_final**: same loop.
-4. **effects**: find the player/lives/wumpa properties for `apply_effect`.
+| What | How |
+|---|---|
+| Collectibles in the save | `SetHasGem`, `SetHasVHSFlashbackCollectible`, `SetHasNSaneSkull`, `SetTimeTrialRelic(key, tier)` (-1 none, 0 Sapphire .. 3 Developer), `SetLevelComplete` |
+| Map shuffle and locks | the map nodes' `TargetLevel` rows, swapped around the game's own arrival / panel code (see `diagnostics.lua`) |
+| Extra Life | `ObjectRules_PlayerLives:UpdatePlayerLives(pc, n, false)` (Retro mode; Modern has no lives). The life is real, but the counter on screen only catches up at the next life gained or lost (confirmed 2026-11-28) |
+| Wumpa | `LavaPlayerState:AddWumpa(n)` (the counter catches up at the next fruit) |
+| Kill Crash (DeathLink, Nitro Trap) | `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, DT_NitroDamage_C)` (`/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C`); Crash has no health, so damage / health functions do nothing |
 
-Tip: a gem objective is probably a flag or counter on the level result or save object. If there's no
-"gem awarded" function, compare that object before and after a level and fire checks from the diff.
+## Finding something new
 
-## 3. Then enforcement
-
-Right now passes and masks are only *tracked*. Making the game actually respect them means overriding level
-unlock state and (for masks) blocking the mask pickup. Do this last.
-
-## Hook functions
-`RegisterHook(path, pre, post)`, `ExecuteInGameThread`, `FindAllOf`, `LoopAsync` are UE4SS Lua APIs; check the
-UE4SS docs for the exact version you install, as signatures have changed between releases.
+1. Search the header dump (`...\Win64\CXXHeaderDump\`, made by UE4SS) for the class or function name.
+2. For asset paths (damage types, Blueprints), press Ctrl+J in game and search `UE4SS_ObjectDump.txt`.
+3. Add a read-only probe that logs what it finds (see the `*_probe` functions in `diagnostics.lua`), play, read
+   `UE4SS.log`, then build the real thing.

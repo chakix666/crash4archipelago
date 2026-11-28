@@ -3,6 +3,8 @@ import importlib
 import os
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ap_stubs  # noqa: E402
 
@@ -36,66 +38,216 @@ check(len(loc_ids) == len(set(loc_ids)), "location ids unique")
 item_ids = list(item_mod.ITEM_NAME_TO_ID.values())
 check(len(item_ids) == len(set(item_ids)), "item ids unique")
 check(not set(loc_ids) & set(item_ids), "item and location ids don't overlap")
-check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21, "total location count 558")
+check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 38 * 5, "total location count 748 (all tiers + N. Sane exist, on all 38 normal levels)")
+check(set(data.RELIC_GOAL_TIMES) == {l.name for l in data.LEVELS if data.has_relic(l)}, "relic goal times for every level with relics")
 
 
 # -------------------------------------------------------------- generation
-def build(**overrides):
-    mw = ap_stubs.MultiWorld()
-    w = world_mod.Crash4World(mw, 1)
-    for k, v in overrides.items():
-        getattr(w.options, k).value = v
-    w.create_regions()
-    w.set_rules()
-    w.create_items()
-    return mw, w
+import random  # noqa: E402
+
+from harness import assumed_fill, build  # noqa: E402
 
 
 for label, ov in {
     "defaults": {},
-    "everything": {"include_nverted": 1},
-    "clears only": {"include_gems": 0, "include_tapes": 0},
+    "everything": {"include_nverted": 1, "include_nsane": 1, "relic_checks": 4},
+    "clears only": {"include_gems": 0, "include_tapes": 0, "relic_checks": 0},
     "no passes, no masks": {"shuffle_dimensions": 0, "shuffle_masks": 0},
     "100% traps": {"trap_percentage": 100},
+    "hard locks": {"lock_strictness": 3},
+    "final boss: gems and relics": {"final_boss_requirement": 1},
+    "final boss: both": {"final_boss_requirement": 2, "lock_strictness": 3},
 }.items():
     mw, w = build(**ov)
     real_locs = [l for l in mw.get_locations(1) if l.address is not None]
     check(len(mw.itempool) == len(real_locs), f"[{label}] items ({len(mw.itempool)}) == locations ({len(real_locs)})")
     check(len({l.name for l in real_locs}) == len(real_locs), f"[{label}] location names unique")
-
     full = ap_stubs.CollectionState(mw, mw.itempool)
     check(len(full.reachable_locations(1)) == len(mw.get_locations(1)), f"[{label}] everything reachable with all items")
     check(full.has_victory(1), f"[{label}] victory reachable with all items")
+    ok = all(assumed_fill(build(seed=s, **ov)[0], s) for s in range(2))
+    check(ok, f"[{label}] 2 random seeds can be filled and beaten")
+
+# --------------------------------------------------- shuffle
+mw, w = build()
+nb = [data.GAME_KEYS[l.name] for l in data.LEVELS if not l.is_boss]
+check(sorted(w.node_to_level[k] for k in nb) == sorted(nb), "shuffle: every non-boss level on exactly one non-boss node")
+check(all(w.node_to_level[data.GAME_KEYS[l.name]] == data.GAME_KEYS[l.name] for l in data.LEVELS if l.is_boss),
+      "shuffle: bosses stay on their own nodes")
+moved = sum(1 for k in nb if w.node_to_level[k] != k)
+check(moved > 30, f"shuffle: most levels moved ({moved} of 38)")
+b_on_start = sum(1 for s in range(200) if any(build(seed=s)[1].node_to_level[n].endswith("B") for n in data.START_NODES))
+check(b_on_start < 40, f"shuffle: B levels on a starting node are rare ({b_on_start} of 200 seeds)")
 
 # --------------------------------------------------- gating behaviour
-mw, w = build(include_nverted=1)
+mw, w = build()
 empty = ap_stubs.CollectionState(mw, [])
 reach = {l.parent_region.name for l in empty.reachable_locations(1)}
-check(reach == {"Rude Awakening", "N. Sanity Peak"}, "with no items only N. Sanity Island is reachable")
+start_levels = {w_lv for w_lv in (world_mod.KEY_TO_LEVEL[w.node_to_level[n]].name for n in data.START_NODES)}
+check(reach == start_levels, f"with no items only the two levels on N. Sanity Island are playable ({sorted(reach)})")
+check(not any(w.node_to_level[n] in w.locks for n in data.START_NODES), "starting nodes have no lock")
 check(not empty.has_victory(1), "no victory with no items")
+fb = [i for i in mw.itempool if i.name == "Final Boss Pass"]
+check(len(fb) == 1, "Final Boss Pass in the pool (default requirement)")
+allp = [i for i in mw.itempool if i.name.endswith(" Pass")]
+s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Final Boss Pass"])
+check(not s_.has_victory(1), "everything except the Final Boss Pass: no victory")
+mw, w = build(final_boss_requirement=1)
+check(not any(i.name == "Final Boss Pass" for i in mw.itempool), "no Final Boss Pass when the requirement is gems/relics")
+gems = [i for i in mw.itempool if i.name in item_mod.ITEM_GROUPS["Gems"]]
+few = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name not in item_mod.ITEM_GROUPS["Gems"]] + gems[:w.final_gems - 1])
+check(not few.has_victory(1), f"final boss needs {w.final_gems} gems: one short is not enough")
 
-haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
-check(len(haz) == 1, "one Hazardous Wastes pass in the pool")
-s = ap_stubs.CollectionState(mw, haz)
-names = {l.name for l in s.reachable_locations(1)}
-check("Stage Dive - Clear" in names, "pass opens the dimension through to its boss")
-check("Rude Awakening (N. Verted) - Clear" in names, "N. Verted opens once Stage Dive is reachable")
-s0 = ap_stubs.CollectionState(mw, [])
-check("Rude Awakening (N. Verted) - Clear" not in {l.name for l in s0.reachable_locations(1)},
-      "N. Verted locked before Stage Dive is reachable")
-
-# mask logic: temporarily require a mask on one level, check it gates progress
-data.LEVEL_MASK_REQUIREMENTS["A Real Grind"] = ["Lani-Loli"]
+# --------------------------------------------------- collectible items
 mw, w = build()
-haz = [i for i in mw.itempool if i.name == "The Hazardous Wastes Pass"]
-s = ap_stubs.CollectionState(mw, haz)
-names = {l.name for l in s.reachable_locations(1)}
-check("A Real Grind - Clear" not in names, "mask-gated level's own checks need the mask")
-check("Crash Compactor - Clear" not in names, "the next level is blocked behind the mask level")
-mask = [i for i in mw.itempool if i.name == "Lani-Loli Mask"]
-check(mask and mask[0].advancement, "a required mask becomes progression")
-s = ap_stubs.CollectionState(mw, haz + mask)
-check("Crash Compactor - Clear" in {l.name for l in s.reachable_locations(1)}, "mask unblocks the chain")
-del data.LEVEL_MASK_REQUIREMENTS["A Real Grind"]
+names = [i.name for i in mw.itempool]
+check("Hidden Gem (Rude Awakening)" in names, "gem items are per level ('Hidden Gem (Rude Awakening)')")
+gem_locs = [l for l in mw.get_locations(1) if l.address and any(l.name.endswith(" - " + o) for o in data.GEM_OBJECTIVES)]
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Gems"]]) == len(gem_locs), "one gem item per gem location")
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Flashback Tapes"]]) == 21, "21 tape items")
+check(len([n for n in names if n in item_mod.ITEM_GROUPS["Relics"]]) == 38 * 2, "relic items = Sapphire + Gold on 38 levels")
+mw, w = build(include_wumpa_gems=0)
+check(not any("Fruit Gem" in i.name for i in mw.itempool), "no Wumpa gem items when Wumpa gems are off")
+
+# --------------------------------------------------- relic option
+for val, per_level in {0: 0, 1: 1, 2: 2, 3: 3, 4: 4}.items():
+    mw, w = build(relic_checks=val)
+    n = sum(1 for l in mw.get_locations(1) if l.address is not None and l.name.endswith(" Relic") and "N. Sane" not in l.name)
+    check(n == 38 * per_level, f"relic_checks={val}: {n} relic locations")
+for val, n_exp in {0: 0, 1: 38}.items():
+    mw, w = build(include_nsane=val)
+    n = sum(1 for l in mw.get_locations(1) if l.name.endswith("N. Sane Relic"))
+    check(n == n_exp, f"include_nsane={val}: {n} N. Sane relic locations")
+
+# --------------------------------------------------- character items
+mw, w = build()
+owned = [i.name for i in mw.itempool] + [i.name for i in mw.precollected_items.get(1, [])]
+check(all(c in owned for c in data.CHARACTERS), "Tawna, Dingodile and Cortex are in the pool (or given at start)")
+tawna = [i for i in mw.itempool if i.name == "Tawna"] + mw.precollected_items.get(1, [])
+check(tawna and tawna[0].advancement, "a required character becomes progression")
+pre = [i.name for i in mw.precollected_items.get(1, [])]
+if "Tawna" not in pre:
+    s_ = ap_stubs.CollectionState(mw, [i for i in mw.itempool if i.name != "Tawna"])
+    reach = {l.name for l in s_.reachable_locations(1)}
+    check("Truck Stopped - Clear" not in reach, "character-gated level needs the character")
+    check("Rush Hour - Clear" not in reach, "Rush Hour needs Tawna as well as Dingodile")
+
+# --------------------------------------------------- mask / character data
+for name in list(data.LEVEL_MASK_REQUIREMENTS) + list(data.LEVEL_CHARACTER_REQUIREMENTS):
+    check(name in data.LEVEL_BY_NAME, f"requirement table names a real level: {name}")
+for name, ms in data.LEVEL_MASK_REQUIREMENTS.items():
+    check(all(m in data.MASKS for m in ms), f"{name}: mask names are valid")
+slot = w.fill_slot_data()
+check(slot["requirements"]["6-1B"] == {"masks": ["Kupuna-Wa"], "characters": ["Cortex"]},
+      "slot data carries the masks and character of Ship Happens")
+check("1-1" not in slot["requirements"], "Rude Awakening needs nothing")
+
+# --------------------------------------------------- difficulty curve
+def avg_diff(nodes, w):
+    names = [KEY_TO_LEVEL[w.node_to_level[n]].name for n in nodes]
+    return sum(data.level_difficulty(n) for n in names) / len(names)
+from worlds.crash4 import KEY_TO_LEVEL
+early_nodes = ["1-1", "1-2", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3"]
+avg_by_curve = {}
+for curve in (0, 3, 1, 2):  # off, balanced, gentle, strict
+    tot = 0.0
+    for seed in range(8):
+        mw, w = build(difficulty_curve=curve, seed=seed)
+        tot += avg_diff(early_nodes, w)
+    print(f"  difficulty_curve={curve}: average difficulty of the first 8 nodes = {tot / 8:.2f}")
+    avg_by_curve[curve] = tot / 8
+check(avg_by_curve[0] > avg_by_curve[3] > avg_by_curve[1] > avg_by_curve[2],
+      "off > balanced > gentle > strict: each curve puts easier levels on the early nodes")
+
+# --------------------------------------------------- lock scaling
+from collections import Counter  # noqa: E402
+
+
+def lock_walk(w):
+    """(position, kind, amount, what the levels before it hold) for every lock, in the likely play order."""
+    have = Counter()
+    for node in data.START_NODES:
+        have.update(w._level_lock_supply(world_mod.KEY_TO_LEVEL[w.node_to_level[node]]))
+    out = []
+    for pos, node in enumerate(w._walk_order()):
+        key = w.node_to_level[node]
+        out += [(pos, k, n, have[k]) for k, n in w.locks.get(key, {}).items()]
+        have.update(w._level_lock_supply(world_mod.KEY_TO_LEVEL[key]))
+    return out
+
+
+for strict in (1, 2, 3):
+    rows = [r for s in range(15) for r in lock_walk(build(seed=s, lock_strictness=strict)[1])]
+    check(all(n <= have for _, _, n, have in rows),
+          f"progressive locks (strictness {strict}) never ask for more than the levels before them hold")
+    early = [n for pos, _, n, _ in rows if pos < 10]
+    late = [n for pos, _, n, _ in rows if pos >= 26]
+    check(sum(early) / len(early) < sum(late) / len(late) / 2,
+          f"progressive locks (strictness {strict}) grow: early avg {sum(early) / len(early):.1f}, "
+          f"late avg {sum(late) / len(late):.1f}")
+check(all(not set(w.early_open_levels) & set(w.locks) for w in (build(seed=s)[1] for s in range(10))),
+      "the levels the early plan relies on stay unlocked")
+kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_weight_tapes=0)[1].locks.values() for k in lk)
+check(kinds["tapes"] == 0 and kinds["gems"] > kinds["relics"] > 0, f"lock weight 0 turns a kind off ({dict(kinds)})")
+kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_scaling=0, lock_weight_relics=0)[1].locks.values()
+                for k in lk)
+check(kinds["relics"] == 0 and kinds["gems"] > 0, f"classic locks follow the weights too ({dict(kinds)})")
+check(all(assumed_fill(build(seed=s, lock_scaling=0)[0], s) for s in range(5)), "classic locks still generate")
+
+# --------------------------------------------------- N. Verted opens when Trouble Brewing (N. Brio) can be beaten
+mw, w = build(seed=3, include_nverted=1, lock_strictness=0)
+tb_node = w.level_to_node[data.GAME_KEYS[data.NVERTED_UNLOCK_LEVEL]]
+tb_pass = item_mod.dimension_pass_name(data.DIMENSIONS[data.dimension_number(tb_node) - 1])
+others = [i for i in mw.itempool if i.advancement and i.name != tb_pass]
+probe = next(lv for lv in data.LEVELS if not lv.is_boss
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != data.dimension_number(tb_node)
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != 1)
+st = ap_stubs.CollectionState(mw, others)
+reach = {l.name for l in st.reachable_locations(1)}
+check(f"{probe.name} - Clear" in reach and f"{probe.name} (N. Verted) - Clear" not in reach,
+      f"without Trouble Brewing's pass ({tb_pass}): {probe.name} is in logic, its N. Verted clear is not")
+check(not st.has("N. Verted Unlocked", 1), "...and the 'N. Verted Unlocked' event is not collected")
+st = ap_stubs.CollectionState(mw, others + [i for i in mw.itempool if i.name == tb_pass])
+check(f"{probe.name} (N. Verted) - Clear" in {l.name for l in st.reachable_locations(1)},
+      "with it, Trouble Brewing can be beaten and N. Verted checks are in logic")
+mw, w = build(seed=3, include_nverted=0)
+check("N. Verted Unlocked" not in {l.name for l in mw.get_locations(1)}, "no N. Verted event without N. Verted checks")
+
+
+# --------------------------------------------------- generated_data.lua is up to date with data.py
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    out = os.path.join(tmp, "generated_data.lua")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_lua_data.py")], check=True,
+                   env={**os.environ, "C4_LUA_OUT": out}, stdout=subprocess.DEVNULL)
+    committed = open(os.path.join(ROOT, "mod", "Crash4AP", "scripts", "generated_data.lua"), encoding="utf-8").read()
+    check(open(out, encoding="utf-8").read() == committed,
+          "mod/.../generated_data.lua matches data.py (if not: run python tools/gen_lua_data.py)")
+
+
+# --------------------------------------------------- Universal Tracker: rebuild from slot data
+for ov in ({}, {"include_gems": 0, "relic_checks": 4, "include_nverted": 1, "lock_strictness": 3,
+            "difficulty_curve": 0, "final_boss_requirement": 2}):
+    mw, w = build(seed=77, **ov)
+    slot = w.fill_slot_data()
+    check(world_mod.Crash4World.interpret_slot_data(slot) is slot, "UT: interpret_slot_data returns the slot data")
+    mw2 = ap_stubs.MultiWorld()
+    mw2.re_gen_passthrough = {"Crash Bandicoot 4": slot}
+    w2 = world_mod.Crash4World(mw2, 1)
+    w2.random = random.Random(999)          # a different random seed must not matter
+    w2.generate_early(); w2.create_regions(); w2.set_rules(); w2.create_items()
+    check(w2.node_to_level == w.node_to_level, f"UT {ov}: same level shuffle")
+    check(w2.locks == w.locks, f"UT {ov}: same locks")
+    check(w2.fill_slot_data() == slot, f"UT {ov}: rebuilt world gives identical slot data")
+    check(sorted(l.name for l in mw2.get_locations(1)) == sorted(l.name for l in mw.get_locations(1)),
+          f"UT {ov}: same locations")
+    # same logic: with the same items, the same checks are reachable
+    items = [i for i in mw.itempool if i.advancement][: len([i for i in mw.itempool if i.advancement]) // 2]
+    r1 = {l.name for l in ap_stubs.CollectionState(mw, items).reachable_locations(1)}
+    items2 = [w2.create_item(i.name) for i in items] + list(mw.precollected_items.get(1, []))
+    r2 = {l.name for l in ap_stubs.CollectionState(mw2, items2).reachable_locations(1)}
+    check(r1 == r2, f"UT {ov}: same checks in logic with the same items ({len(r1)} vs {len(r2)})")
 
 print("\nall good")

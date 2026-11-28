@@ -11,15 +11,52 @@ local D = require("generated_data")
 local Hooks = require("hooks")
 
 local AP = {}
-AP.root = (os.getenv("LOCALAPPDATA") or ".") .. "\\Crash4AP\\"
+-- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
+-- %USERPROFILE%\AppData\Local, which is where LOCALAPPDATA normally points (the client falls back the same way).
+local function local_appdata()
+  local v = os.getenv("LOCALAPPDATA")
+  if v and v ~= "" then return v end
+  local home = os.getenv("USERPROFILE")
+  if home and home ~= "" then return home .. "\\AppData\\Local" end
+  return "."
+end
+AP.root = local_appdata() .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {} }  -- what the player owns (for gating)
+AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} } -- what the player owns
+AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
+AP.slot_text = nil
+AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
+AP.synced_session = nil   -- the SESSION whose save re-sync has finished (see sync.lua)
+AP.on_slot = {}
+-- The two opening levels. With a seed active the mod marks them COMPLETED in the save, because that is how the
+-- game knows the intro is over (otherwise it keeps sending you back into Rude Awakening). So their "completed"
+-- flag says nothing about Archipelago: their Level Clear checks must be detected another way (to do).
+AP.intro_levels = { ["Rude Awakening"] = true, ["N. Sanity Peak"] = true }           -- functions called with (AP.slot) whenever new slot data is loaded
 AP.sent = {}              -- location ids already written to the outbox
+AP.held = {}              -- checks waiting to be written (made during the save re-sync, or the write failed)
+AP.goal_sent = false      -- GOAL already written for this seed
+AP.pending_effects = {}   -- filler / trap effects waiting for a level (names, oldest first; kept in lua_state.txt)
+AP.effect_codes = {}      -- filler / trap name -> item id (to keep pending_effects in lua_state.txt)
+for code, item in pairs(D.items) do
+  if item.kind == "filler" or item.kind == "trap" then AP.effect_codes[item.name] = code end
+end
 AP.last_active = nil
 
-local function log(msg) print("[Crash4AP] " .. tostring(msg) .. "\n") end
+-- QUIET MODE: writing a log line costs real time (the UE4SS console is slow), so the chatty per-move
+-- debug tags are skipped while AP.quiet is on. Errors and "[time]" lines are always written.
+AP.quiet = true
+local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "[lockspecial]", "[shuffle]", "probe:" }
+local function log(msg)
+  msg = tostring(msg)
+  if AP.quiet then
+    for _, tag in ipairs(noisy) do
+      if msg:sub(1, #tag) == tag then return end
+    end
+  end
+  print("[Crash4AP] " .. msg .. "\n")
+end
 AP.log = log
 
 local function read_lines(path)
@@ -43,13 +80,21 @@ end
 local function state_path() return AP.dir .. "lua_state.txt" end
 
 local function load_state()
-  AP.applied, AP.deaths_applied, AP.sent = 0, 0, {}
-  AP.received = { pass = {}, mask = {} }
+  AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
+  AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
+  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
   for _, line in ipairs(read_lines(state_path()) or {}) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
     elseif k == "DEATHS" then AP.deaths_applied = tonumber(v)
-    elseif k == "SENT" then AP.sent[tonumber(v)] = true end
+    elseif k == "SENT" then AP.sent[tonumber(v)] = true
+    elseif k == "LIVES_RESET" then AP.lives_reset = v == "1"
+    elseif k == "HELD" then AP.held[tonumber(v)] = true
+    elseif k == "GOAL_SENT" then AP.goal_sent = v == "1"
+    elseif k == "EFFECT" then
+      local item = D.items[tonumber(v)]
+      if item then AP.pending_effects[#AP.pending_effects + 1] = item.name end
+    end
   end
 end
 
@@ -57,9 +102,17 @@ local function save_state()
   local f = io.open(state_path(), "w")
   if not f then return end
   f:write("APPLIED " .. AP.applied .. "\nDEATHS " .. AP.deaths_applied .. "\n")
+  if AP.lives_reset then f:write("LIVES_RESET 1\n") end
+  if AP.goal_sent then f:write("GOAL_SENT 1\n") end
+  for id in pairs(AP.held) do f:write("HELD " .. id .. "\n") end
+  for _, name in ipairs(AP.pending_effects) do
+    local code = AP.effect_codes[name]
+    if code then f:write("EFFECT " .. code .. "\n") end
+  end
   for id in pairs(AP.sent) do f:write("SENT " .. id .. "\n") end
   f:close()
 end
+AP.save_state = save_state
 
 -- ------------------------------------------------------------ game -> AP --
 local function location_id(level_index, kind)
@@ -69,37 +122,98 @@ end
 local level_by_name = {}
 for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
-local function send_location(id)
-  if not AP.dir or AP.sent[id] then return end
+-- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
+-- progress from before (another seed, or no seed at all), and that must not count as checks.
+function AP.sync_pending()
+  return AP.slot ~= nil and AP.server ~= nil and AP.server.session ~= AP.synced_session
+end
+
+-- Write one check to the outbox. Fixed 2026-11-28 (code review):
+--   * a check made while the save re-sync is still waiting (connected while already in a level) used to be
+--     dropped: it is now HELD and written once the re-sync is done (see AP.flush_held)
+--   * a check was marked "sent" even when writing the outbox failed, so it was never tried again: it is now held
+--     and retried every 2 s instead
+-- Held checks are kept in lua_state.txt (HELD lines), so they also survive a game restart.
+-- from_save = true: the check was found by reading the SAVE (the save scan). Such a check is never held during the
+-- pending re-sync: the save may still hold another seed's or normal play's progress, which the re-sync is about to
+-- take out (otherwise an old save would send its progress into a new seed). Checks from PLAYING (level results,
+-- tapes, relics, N. Sane, the intro clears at the finish line) are held.
+local function send_location(id, from_save)
+  if not AP.dir or AP.sent[id] or AP.suppress_checks then return end
+  if from_save and AP.sync_pending() then return end
+  local srv = AP.server
+  if srv and (next(srv.missing) or next(srv.checked)) then
+    if srv.checked[id] then AP.sent[id] = true; AP.held[id] = nil; return end -- the server already has it
+    if not srv.missing[id] then AP.held[id] = nil; return end -- not a location of this seed (e.g. Wumpa gems off)
+  end
+  if AP.sync_pending() then
+    if not AP.held[id] then AP.held[id] = true; save_state(); log("check " .. id .. " held until the save re-sync is done") end
+    return
+  end
+  if not append_line(AP.dir .. "outbox.txt", "LOC " .. id) then
+    if not AP.held[id] then AP.held[id] = true; save_state() end
+    log("check " .. id .. " could not be written: will try again")
+    return
+  end
   AP.sent[id] = true
-  append_line(AP.dir .. "outbox.txt", "LOC " .. id)
+  AP.held[id] = nil
   save_state()
   log("check " .. id)
 end
 
+-- Write the held checks (called every 2 s; does nothing while the re-sync is still waiting).
+function AP.flush_held()
+  if not next(AP.held) or AP.sync_pending() then return end
+  local ids = {}
+  for id in pairs(AP.held) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do send_location(id) end
+end
+
 -- Called by hooks.lua. level = level name exactly as in data.py.
-function AP.check_clear(level, n_verted)
+-- from_save: true when found by reading the save (hooks.lua), see send_location
+function AP.check_clear(level, n_verted, from_save)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
-  send_location(location_id(lv.index, n_verted and D.kind.nv_clear or D.kind.clear))
+  send_location(location_id(lv.index, n_verted and D.kind.nv_clear or D.kind.clear), from_save)
 end
 
 -- objective = one of the names in D.gem_kinds, e.g. "All Crates"
-function AP.check_gem(level, objective, n_verted)
+function AP.check_gem(level, objective, n_verted, from_save)
   local lv = level_by_name[level]
   local kind = D.gem_kinds[objective]
   if not lv or not kind then return log("unknown gem " .. tostring(level) .. "/" .. tostring(objective)) end
-  send_location(location_id(lv.index, n_verted and (D.nv_gem_offset + kind) or kind))
+  send_location(location_id(lv.index, n_verted and (D.nv_gem_offset + kind) or kind), from_save)
 end
 
-function AP.check_tape(level)
+function AP.check_tape(level, from_save)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
-  send_location(location_id(lv.index, D.kind.tape))
+  send_location(location_id(lv.index, D.kind.tape), from_save)
 end
 
+-- N. Sanely Perfect relic (all gems except the hidden one in one run, no deaths)
+function AP.check_nsane(level)
+  local lv = level_by_name[level]
+  if not lv then return log("unknown level " .. tostring(level)) end
+  send_location(location_id(lv.index, D.kind.nsane))
+end
+
+-- tier = 1 Sapphire, 2 Gold, 3 Platinum, 4 Developer (time-trial relic)
+function AP.check_relic(level, tier)
+  local lv = level_by_name[level]
+  if not lv or not tier or tier < 1 or tier > 4 then return log("unknown relic " .. tostring(level) .. "/" .. tostring(tier)) end
+  send_location(location_id(lv.index, D.kind.relic_base + tier - 1))
+end
+
+-- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
 function AP.goal()
-  if AP.dir then append_line(AP.dir .. "outbox.txt", "GOAL"); log("goal!") end
+  if not AP.dir or AP.goal_sent then return end
+  if append_line(AP.dir .. "outbox.txt", "GOAL") then
+    AP.goal_sent = true
+    save_state()
+    log("goal!")
+  end
 end
 
 function AP.died()
@@ -109,15 +223,88 @@ function AP.died()
 end
 
 -- ------------------------------------------------------------ AP -> game --
+-- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
+-- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
+local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
+local function own_item(owned, code)
+  local item = D.items[code]
+  if not item then return end
+  local set = owned[item.kind]
+  if set and item.loc_kind == nil then set[item.name] = true end
+  if item.kind == "finalpass" then owned.finalpass = true end
+  if item.loc_kind then
+    -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
+    owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
+    local c = owned.counts
+    if item.kind == "gem" then c.gems = c.gems + 1
+    elseif item.kind == "tape" then c.tapes = c.tapes + 1
+    elseif item.kind == "nsane" then c.nsane = c.nsane + 1
+    elseif item.kind == "relic" then
+      c.relics = c.relics + 1
+      local t = RELIC_TIER_KEYS[item.loc_kind - 39]
+      if t then c[t] = c[t] + 1 end
+    end
+  end
+end
+local function empty_owned()
+  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false,
+           counts = { gems = 0, relics = 0, tapes = 0, nsane = 0, relics_sapphire = 0, relics_gold = 0,
+                      relics_platinum = 0, relics_developer = 0 } }
+end
+
+-- A readable item name for the log, e.g. "Gold Relic (Stay Frosty)", "Salty Wharf Pass", "Akano Mask".
+local GEM_NAMES = {}
+for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = name end
+local RELIC_LABELS = { "Sapphire Relic", "Gold Relic", "Platinum Relic", "Developer Relic" }
+local function item_label(item)
+  local k = item.loc_kind
+  if k then
+    local what
+    if k == D.kind.tape then what = "Flashback Tape"
+    elseif k == D.kind.nsane then what = "N. Sanely Perfect Relic"
+    elseif k >= D.kind.relic_base then what = RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic"
+    elseif k > D.nv_gem_offset then what = "N. Verted " .. (GEM_NAMES[k - D.nv_gem_offset] or "") .. " Gem"
+    else what = (GEM_NAMES[k] or "") .. " Gem" end
+    return what .. " (" .. item.name .. ")"
+  end
+  if item.kind == "pass" then return item.name .. " Pass" end
+  if item.kind == "mask" then return item.name .. " Mask" end
+  return item.name
+end
+
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
-  log("received " .. item.name)
-  if item.kind == "pass" then AP.received.pass[item.name] = true
-  elseif item.kind == "mask" then AP.received.mask[item.name] = true
+  log("received " .. item_label(item))
+  if AP.received[item.kind] or item.loc_kind or item.kind == "finalpass" then
+    -- pass / mask / character / collectible / final boss pass: ownership is handled by own_item
   else
     -- filler / trap: touches live game state, so it runs on the game thread
     ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
+  end
+end
+
+-- slot_data.lua is plain Lua written by the client: "return { relic_checks = 2, ... }".
+-- Loaded with an empty environment, so it can only build a table.
+local function load_slot()
+  local f = io.open(AP.dir .. "slot_data.lua", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if not text or text == "" or text == AP.slot_text then return end
+  local chunk, err = load(text, "slot_data", "t", {})
+  if not chunk then return log("slot_data.lua does not parse: " .. tostring(err)) end
+  local ok, t = pcall(chunk)
+  if not ok or type(t) ~= "table" then return log("slot_data.lua did not return a table") end
+  AP.slot_text = text
+  AP.slot = t
+  local keys = {}
+  for k, v in pairs(t) do if type(v) ~= "table" then keys[#keys + 1] = k .. "=" .. tostring(v) end end
+  table.sort(keys)
+  log("slot data loaded: " .. table.concat(keys, " "))
+  for _, fn in ipairs(AP.on_slot) do
+    local okf, e = pcall(fn, t)
+    if not okf then log("slot data handler error: " .. tostring(e)) end
   end
 end
 
@@ -125,19 +312,47 @@ local function poll()
   -- 1. which seed is active?
   local active = (read_lines(AP.root .. "active.txt") or {})[1]
   if not active or active == "" then return end
+  if not active:match("^[%w_%-]+$") then -- a folder name only (the client cleans it; never follow a path)
+    if active ~= AP.bad_active then AP.bad_active = active; log("active.txt does not hold a plain folder name: ignored") end
+    return
+  end
   if active ~= AP.last_active then
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
+    AP.slot_text = nil -- new seed: read its settings again
+    AP.inbox_text = nil -- ...and its inbox
     load_state()
     log("using seed folder " .. active .. " (already applied " .. AP.applied .. " items)")
   end
 
-  -- 2. apply new inbox lines
-  local lines = read_lines(AP.dir .. "inbox.txt")
-  if not lines then return end
+  -- 2. the seed's settings (rewritten by the client on every connect)
+  load_slot()
+
+  -- 3. apply new inbox lines. Only when the inbox file CHANGED: rebuilding everything from ~700 lines every 2 s made
+  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s, 2026-11-27).
+  local f = io.open(AP.dir .. "inbox.txt", "r")
+  if not f then return end
+  local text = f:read("*a")
+  f:close()
+  if not text or text == AP.inbox_text then return end
+  local t0 = os.clock()
+  AP.inbox_text = text
+  local lines = {}
+  for line in text:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   local changed = false
+  -- built in a new table and swapped in at the end: the game thread never sees a half-built list
+  local owned = empty_owned()
+  local server = { session = "0", checked = {}, missing = {}, scouts = {} }
   for _, line in ipairs(lines) do
+    local word, num = line:match("^(%u+) (%d+)$")
+    if word == "SESSION" then server.session = num
+    elseif word == "CHECKED" then server.checked[tonumber(num)] = true
+    elseif word == "MISSING" then server.missing[tonumber(num)] = true end
+    -- SCOUT <location> <own 0/1> <item> <flags>: what is behind a location still to do
+    local sl, so, si, sf = line:match("^SCOUT (%d+) (%d) (%d+) (%d+)$")
+    if sl then server.scouts[tonumber(sl)] = { own = so == "1", item = tonumber(si), flags = tonumber(sf) } end
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
+    if idx then own_item(owned, tonumber(code)) end
     if idx and tonumber(idx) >= AP.applied then
       apply_item(tonumber(code))
       AP.applied = tonumber(idx) + 1
@@ -153,12 +368,18 @@ local function poll()
       end)
     end
   end
+  AP.received = owned
+  AP.server = server
   if changed then save_state() end
+  local ms = (os.clock() - t0) * 1000
+  if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
 end
 
 LoopAsync(2000, function()
   local ok, err = pcall(poll)
   if not ok then log("poll error: " .. tostring(err)) end
+  local okh, errh = pcall(AP.flush_held)
+  if not okh then log("held checks error: " .. tostring(errh)) end
   return false -- keep looping
 end)
 

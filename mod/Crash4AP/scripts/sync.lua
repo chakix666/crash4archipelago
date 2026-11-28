@@ -1,0 +1,241 @@
+-- SAVE RE-SYNC: make the game's save match Archipelago every time the client (re)connects.
+--
+-- Why: the save can hold progress that does not belong to this seed (another seed, normal play), or miss
+-- progress the server knows about (you played on another PC, or the save was reset). After a re-sync the save
+-- shows exactly what Archipelago says is checked, so you can load ANY save file and carry on.
+--
+-- How:
+--   1. The client writes SESSION / CHECKED / MISSING lines into inbox.txt (main.lua reads them into AP.server).
+--   2. While a session is not synced yet, main.lua sends no checks (AP.sync_pending).
+--   3. Once the map is loaded (so the save is loaded too), every location of this seed is compared with the save:
+--        should be done = checked on the server, or sent by this game and not yet seen by the server.
+--   4. The differences are written into the save with the game's own save functions (in memory; the game
+--      writes it to disk when it next saves). Then the save is read again and check sending is switched back on.
+--      Time-trial relics: the save holds ONE number per level (the best tier: -1 none, 0 Sapphire .. 3 Developer), so
+--      the mod writes the highest tier whose relic ITEM was received (relics are progressive in game anyway).
+local D = require("generated_data")
+
+local Sync = {}
+Sync.write = true -- false = dry run (only log what would change)
+
+-- location kind -> how it is stored in the save (FLevelCompletionData field)
+local Kinds = require("kinds")
+local GEM_FIELDS = Kinds.save_gem_field       -- gem kind 1-6 -> "bHasWumpaLowPctGem" ...
+local BZ_GEM_FIELDS = Kinds.save_nv_gem_field -- gem kind 1-6 -> "bHasBZWumpaLowPctGem" ...
+local RELIC_NAMES = Kinds.RELIC_NAMES
+local K = D.kind                -- location kinds (clear, nv_clear, tape, nsane, relic_base), from data.py
+local NG = Kinds.gem_count      -- 6 gems; gem kinds are 1..NG
+local NV = D.nv_gem_offset      -- N. Verted gem kind = NV + gem kind
+local function is_relic(kind) return kind >= K.relic_base and kind < K.relic_base + Kinds.RELIC_TIERS end
+
+-- id -> { level = level table, key = save key, kind = number }
+local by_id = {}
+for _, lv in ipairs(D.levels) do
+  for kind = 0, 99 do
+    by_id[D.location_base + lv.index * 100 + kind] = { level = lv, key = D.game_keys[lv.name], kind = kind }
+  end
+end
+
+-- Describe a location and read its current state from a FLevelCompletionData.
+-- Returns label, have (bool), or nil for kinds the sync does not handle.
+local function read(r, kind)
+  if kind == K.clear then return "clear", r.bCompleted == true end
+  if kind == K.nv_clear then return "N. Verted clear", r.bBizarroCompleted == true end
+  if kind >= 1 and kind <= NG then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
+  if kind > NV and kind <= NV + NG then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - NV], r[BZ_GEM_FIELDS[kind - NV]] == true end
+  if kind == K.tape then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
+  if kind == K.nsane then return "N. Sane relic", r.bHasNSaneSkull == true end
+  if is_relic(kind) then
+    local t = kind - K.relic_base + 1
+    -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
+    -- 3 Developer (confirmed 2026-11-27). Progressive: a Gold relic also shows the Sapphire one.
+    return RELIC_NAMES[t] .. " relic", (tonumber(r.TimeTrialRelic) or -1) >= t - 1
+  end
+  return nil
+end
+
+-- Write one location's state into the save. Returns true if written.
+local function write(sm, e, value)
+  local k = e.kind
+  if k == K.clear then sm:SetLevelComplete(e.key, value); return true end
+  if k == K.nv_clear then sm:SetBizarroLevelComplete(e.key, value); return true end
+  if k >= 1 and k <= NG then sm:SetHasGem(e.key, false, k - 1, value); return true end      -- ELavaGemType 0..5
+  if k > NV and k <= NV + NG then sm:SetHasGem(e.key, true, k - NV - 1, value); return true end    -- N. Verted gems
+  if k == K.tape then sm:SetHasVHSFlashbackCollectible(e.key, value); return true end
+  if k == K.nsane then sm:SetHasNSaneSkull(e.key, value); return true end
+  return false -- relic tiers (40-43): written per level by write_relic
+end
+
+-- Time-trial relics, per level: the save number that matches what Archipelago says (the highest RECEIVED tier,
+-- -1 = none). Only levels with relic locations in this seed. Returns { [save key] = { level = ..., value = n } }.
+local function relic_targets(want)
+  local out = {}
+  for id, should in pairs(want) do
+    local e = by_id[id]
+    if e and e.key and is_relic(e.kind) then
+      local t = out[e.key] or { level = e.level, value = -1 }
+      if should and e.kind - K.relic_base > t.value then t.value = e.kind - K.relic_base end
+      out[e.key] = t
+    end
+  end
+  return out
+end
+local function relic_label(n) return n >= 0 and (RELIC_NAMES[n + 1] .. " relic") or "no relic" end
+local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); return true end
+
+-- Gems, relics, N. Sane relics and tapes are ITEMS: the save shows one only once its item was received.
+-- Level clears are not items: the save shows a clear once its location is checked.
+local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
+
+local function map_loaded()
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
+  local ok = false
+  pcall(function() ok = gf ~= nil and gf:IsValid() end)
+  return ok
+end
+
+-- What the save SHOULD show, per location id of this seed.
+function Sync.wanted(AP)
+  local want = {}
+  local collect = (AP.received and AP.received.collect) or {}
+  local function decide(id)
+    local e = by_id[id]
+    if not e then return end
+    if item_backed(e.kind) then
+      want[id] = collect[id] == true
+    else
+      -- done on the server, written to the outbox, or held to be written after the re-sync (made before it finished)
+      want[id] = AP.server.checked[id] == true or (AP.sent or {})[id] == true or (AP.held or {})[id] == true
+    end
+  end
+  for id in pairs(AP.server.checked) do decide(id) end
+  for id in pairs(AP.server.missing) do decide(id) end
+  return want
+end
+
+-- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
+-- items arrive and after every level (the game writes what you collected; that is taken out again unless its
+-- item was received). Checks never come from here: they come from the level's own results (diagnostics.lua).
+function Sync.enforce(AP)
+  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+  local want = Sync.wanted(AP)
+  local cache, removed, added = {}, {}, {}
+  for id, should in pairs(want) do
+    local e = by_id[id]
+    if e and e.key and item_backed(e.kind) and e.kind < K.relic_base then -- relic tiers: not written yet
+      if cache[e.key] == nil then
+        local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
+        cache[e.key] = ok and r or false
+      end
+      local r = cache[e.key]
+      if r then
+        local label, have = read(r, e.kind)
+        if label and have ~= should and pcall(write, sm, e, should) then
+          local t = should and added or removed
+          t[#t + 1] = e.level.name .. " (" .. label .. ")"
+        end
+      end
+    end
+  end
+  for key, t in pairs(relic_targets(want)) do
+    local ok, r = pcall(function() return sm:GetLevelCompletionData(key) end)
+    local have = ok and r and tonumber(r.TimeTrialRelic) or nil
+    if have and have ~= t.value and pcall(write_relic, sm, key, t.value) then
+      local list = t.value > have and added or removed
+      list[#list + 1] = t.level.name .. " (time trial: " .. relic_label(have) .. " -> " .. relic_label(t.value) .. ")"
+    end
+  end
+  if #removed > 0 then AP.log("[sync] collected in a level, removed until its item arrives: " .. table.concat(removed, ", ")) end
+  if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
+end
+
+-- Called every 2 s on the game thread (diagnostics watcher).
+function Sync.tick(AP)
+  if not AP.sync_pending or not AP.sync_pending() then return end
+  local session = AP.server.session
+  if Sync.dry_done == session then return end -- dry run already logged for this session
+  if not map_loaded() then return end
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (sm and sm:IsValid()) then return end
+
+  -- a clear made during the level just left (e.g. a boss, which has no finish-line signal) is noticed first, so it
+  -- is held as played instead of being taken out of the save as unknown progress
+  if AP.before_resync then pcall(AP.before_resync) end
+  local want, n_seed = Sync.wanted(AP), 0
+  for id in pairs(AP.server.missing) do n_seed = n_seed + 1 end
+  for id in pairs(AP.server.checked) do n_seed = n_seed + 1 end
+
+  local cache = {}
+  local to_set, to_clear, skipped = 0, 0, 0
+  local lines, changes = {}, {}
+  local function consider(id)
+    local e = by_id[id]
+    if not (e and e.key) then skipped = skipped + 1; return end
+    -- the two intro levels always stay "completed" in the save (the game needs that); never change that flag
+    if e.kind == K.clear and AP.intro_levels and AP.intro_levels[e.level.name] then skipped = skipped + 1; return end
+    if not cache[e.key] then
+      local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
+      cache[e.key] = ok and r or false
+    end
+    local r = cache[e.key]
+    if not r then skipped = skipped + 1; return end
+    local label, have = read(r, e.kind)
+    if not label then skipped = skipped + 1; return end
+    local should = want[id] == true
+    if is_relic(e.kind) then return end -- relic tiers: handled per level below
+    if have ~= should then
+      if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
+      changes[#changes + 1] = { e = e, value = should, label = label }
+      lines[#lines + 1] = string.format("[sync]   %s %s (%s): save=%s, Archipelago=%s",
+        should and "SET  " or "CLEAR", e.level.name, label, tostring(have), tostring(should))
+    end
+  end
+  for id in pairs(AP.server.checked) do consider(id) end
+  for id in pairs(AP.server.missing) do consider(id) end
+  -- time-trial relics: one save number per level
+  for key, t in pairs(relic_targets(want)) do
+    local r = cache[key]
+    if r == nil then
+      local ok, rr = pcall(function() return sm:GetLevelCompletionData(key) end)
+      r = ok and rr or false
+      cache[key] = r
+    end
+    local have = r and tonumber(r.TimeTrialRelic) or nil
+    if have and have ~= t.value then
+      if t.value > have then to_set = to_set + 1 else to_clear = to_clear + 1 end
+      changes[#changes + 1] = { relic_key = key, value = t.value, e = { level = t.level }, label = "time trial relic" }
+      lines[#lines + 1] = string.format("[sync]   %s %s (time trial): save=%s, Archipelago=%s",
+        t.value > have and "SET  " or "CLEAR", t.level.name, relic_label(have), relic_label(t.value))
+    end
+  end
+
+  table.sort(lines)
+  AP.log(string.format("[sync] %s for session %s: %d locations in this seed, %d to set, %d to clear, %d skipped",
+    Sync.write and "RE-SYNC" or "DRY RUN", tostring(session), n_seed, to_set, to_clear, skipped))
+  for _, l in ipairs(lines) do AP.log(l) end
+  if Sync.write then
+    local ok_n, fail_n, notyet = 0, 0, 0
+    for _, c in ipairs(changes) do
+      local ok, res
+      if c.relic_key then ok, res = pcall(write_relic, sm, c.relic_key, c.value)
+      else ok, res = pcall(write, sm, c.e, c.value) end
+      if ok and res then ok_n = ok_n + 1
+      elseif ok then notyet = notyet + 1
+      else fail_n = fail_n + 1; AP.log("[sync]   FAILED " .. c.e.level.name .. " (" .. c.label .. "): " .. tostring(res)) end
+    end
+    AP.log(string.format("[sync] wrote %d changes into the save (%d failed, %d not written)", ok_n, fail_n, notyet))
+    -- Read the save again with sending still paused, then switch sending back on. From now on only NEW
+    -- progress differs from Archipelago, so only new progress is sent.
+    if AP.scan then pcall(AP.scan) end
+    AP.synced_session = session
+    AP.log("[sync] save is in sync with Archipelago; sending checks again")
+    if AP.flush_held then pcall(AP.flush_held) end -- checks made while the re-sync was waiting
+  else
+    AP.log("[sync] dry run only: the save was NOT changed; check sending stays paused for this session")
+  end
+  Sync.dry_done = session
+end
+
+return Sync

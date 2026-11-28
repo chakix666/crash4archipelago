@@ -1,0 +1,113 @@
+-- Run by tools/lua_check.py with texlua: loads the whole mod (main.lua -> hooks.lua -> diagnostics.lua and the rest)
+-- with stand-ins for the UE4SS API, then runs its set-up, the 2 s loops, the "game flow created" events of a level and
+-- of the map, and the delayed callbacks they start. The game objects do not exist here (every search finds nothing),
+-- so this cannot test what the mod does in game; it catches errors in the code paths themselves: a call to a missing
+-- function, arithmetic on nil, a module that does not load. arg[1] = the scripts folder.
+local scripts = arg[1]
+package.path = scripts .. "/?.lua;" .. package.path
+
+local fails = 0
+local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
+
+-- ---------------------------------------------------------------- UE4SS stand-ins
+local loops, delayed, notify, hooks, keys = {}, {}, {}, {}, {}
+local errors = {}
+local function guard(where, fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok then errors[#errors + 1] = where .. ": " .. tostring(err) end
+end
+LoopAsync = function(ms, fn) loops[#loops + 1] = fn end
+ExecuteInGameThread = function(fn) guard("game thread", fn) end
+ExecuteWithDelay = function(ms, fn) delayed[#delayed + 1] = fn end
+ExecuteAsync = function(fn) delayed[#delayed + 1] = fn end
+NotifyOnNewObject = function(cls, fn) notify[cls] = fn end
+RegisterHook = function(path, fn) hooks[path] = fn; return 1, 2 end
+RegisterKeyBind = function(...) keys[#keys + 1] = { ... } end
+FindFirstOf = function() return nil end
+FindAllOf = function() return nil end
+FindObject = function() return nil end
+StaticFindObject = function() return nil end
+StaticConstructObject = function() return nil end
+ForEachUObject = function() end
+FName = function(s) return s end
+FText = function(s) return s end
+local enum = { __index = function(_, k) return k end }
+Key = setmetatable({}, enum)
+ModifierKey = setmetatable({}, enum)
+
+-- a game object stand-in: any field is another stand-in, any method call returns nil
+local function fake(name)
+  local o = {}
+  return setmetatable(o, { __index = function(_, k)
+    if k == "GetFullName" then return function() return name end end
+    if k == "IsValid" then return function() return true end end
+    return function() return nil end
+  end })
+end
+
+local function run_delayed(rounds)
+  for _ = 1, rounds do
+    local now = delayed
+    delayed = {}
+    for _, fn in ipairs(now) do guard("delayed callback", fn) end
+    if #delayed == 0 then return end
+  end
+end
+
+-- ---------------------------------------------------------------- load
+local ok, err = pcall(require, "main")
+check(ok, "main.lua loads (and with it hooks.lua, diagnostics.lua, sync.lua, generated_data.lua)" ..
+  (ok and "" or (": " .. tostring(err))))
+check(#loops >= 2, "the 2 s loops are started (bridge poll and the game-side watcher): " .. #loops)
+check(next(hooks) ~= nil, "hooks are registered")
+local D = require("generated_data")
+check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
+
+-- ---------------------------------------------------------------- run the moving parts once
+for i = 1, 3 do for _, fn in ipairs(loops) do guard("loop", fn) end end
+for cls, fn in pairs(notify) do
+  guard("notify " .. cls, fn, fake("LavaSPGameFlow /L057/Maps/L057_MASTER.L057_MASTER:PersistentLevel.LavaSPGameFlow_1"))
+end
+run_delayed(6)
+for _, fn in ipairs(loops) do guard("loop", fn) end
+for cls, fn in pairs(notify) do
+  guard("notify " .. cls, fn, fake("BP_GameFlow_MapCrash_C /L111/Maps/L111_MASTER.L111_MASTER:PersistentLevel.Map_1"))
+end
+run_delayed(6)
+for _, fn in ipairs(loops) do guard("loop", fn) end
+for path, fn in pairs(hooks) do guard("hook " .. path, fn, fake("self")) end
+run_delayed(6)
+
+-- ---------------------------------------------------------------- level generation (code review D4)
+local Diag = require("diag")
+local ran = 0
+delayed = {}
+Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+run_delayed(1)
+check(ran == 1, "delayed level work runs when no new level started")
+Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+local stale = delayed -- hold the old level's delayed work back until the next level has started
+delayed = {}
+local gen = Diag.level_gen
+for cls, fn in pairs(notify) do
+  if cls:find("GameFlow", 1, true) then
+    guard("notify " .. cls, fn, fake("LavaSPGameFlow /L058/Maps/L058_MASTER.L058_MASTER:PersistentLevel.LavaSPGameFlow_1"))
+  end
+end
+run_delayed(1) -- the game flow's 300 ms step: a level started
+check(Diag.level_gen == gen + 1, "entering a level counts up the level number")
+for _, fn in ipairs(stale) do guard("delayed callback", fn) end
+check(ran == 1, "delayed work from the level before is skipped once a new level started")
+delayed = {}
+local AP_main = Diag.AP -- main.lua's AP table (diagnostics.lua keeps it)
+check(AP_main ~= nil, "AP.on_level_end exists")
+if AP_main then
+  AP_main.on_level_end(); AP_main.on_level_end(); AP_main.on_level_end()
+  check(#delayed == 3, "a level end starts ONE batch of 3 save scans, however often the game calls it (" .. #delayed .. ")")
+end
+run_delayed(2)
+
+check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
+for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
+
+os.exit(fails == 0 and 0 or 1)

@@ -5,216 +5,350 @@
 -- UpdateCrateCounts fires on every crate and a dump per call froze the game.
 
 local D = require("generated_data")
-local Diag = {}
-
-local function try(f)
-  local ok, v = pcall(f)
-  if ok then return tostring(v) end
-  return "ERR " .. tostring(v)
-end
-
-local function text_of(v)
-  if type(v) == "userdata" and v.ToString then return v:ToString() end
-  return tostring(v)
-end
-
-local LEVEL_TABLES = {
-  "/UserInterfaceSPProduction/Data/SP_GameLevels.SP_GameLevels",
-  "/UserInterfaceSPProduction/Data/SP_SPLevelList.SP_SPLevelList",
-}
-
--- NOTE: reading the level table's rows from Lua crashed the game (an out-array
--- parameter can't be faked with a Lua table). The keys are captured instead
--- when a level finishes (see hook_level_end). Do not call
--- GetDataTableRowNames / ForEachRow from here.
-local function dump_table(AP, path)
-  local ok, tbl = pcall(StaticFindObject, path)
-  AP.log("[diag] table " .. path .. " exists=" .. tostring(ok and tbl and tbl:IsValid()))
-  return {}
-end
-
-local function probe_keys(AP, sm, names)
-  local shown = 0
-  for _, n in ipairs(names) do
-    local ok, res = pcall(function() return sm:IsLevelUnlocked(n) end)
-    if shown < 3 then
-      shown = shown + 1
-      AP.log("[diag] IsLevelUnlocked('" .. n .. "') ok=" .. tostring(ok) .. " -> " .. tostring(res))
-    end
-    if ok and res == true then AP.log("[diag] unlocked key: " .. n) end
-  end
-end
-
-local function describe_class(AP, cls, fields)
-  local ok, objs = pcall(FindAllOf, cls)
-  if not ok or not objs then AP.log("[diag] " .. cls .. ": none"); return end
-  AP.log("[diag] " .. cls .. ": count=" .. #objs)
-  for i, o in ipairs(objs) do
-    if i > 2 then break end
-    AP.log("[diag]   " .. try(function() return o:GetFullName() end))
-    for _, f in ipairs(fields or {}) do
-      AP.log("[diag]     " .. f .. " = " .. try(function() return text_of(o[f]) end))
-    end
-  end
-end
-
-function Diag.dump(AP, label)
-  AP.log("[diag] ===== snapshot " .. (label or "") .. " =====")
-  AP.log("[diag] world: " .. try(function() return FindFirstOf("World"):GetFullName() end))
-
-  local names = {}
-  for _, path in ipairs(LEVEL_TABLES) do
-    for _, n in ipairs(dump_table(AP, path)) do names[#names + 1] = n end
-  end
-
-  local sm = FindFirstOf("LavaSaveManager")
-  if sm and sm:IsValid() then probe_keys(AP, sm, names) else AP.log("[diag] no save manager") end
-
-  describe_class(AP, "LavaPlayerState", { "CollectedWumpa", "TotalWumpa", "LivesWumpaKey" })
-  describe_class(AP, "LD_LevelEnd_C", { "CurrentLevel", "LevelEnded", "Int_ClearGem", "Int_VHS" })
-  describe_class(AP, "LavaCollectibleGem", { "GemType" })
-  AP.log("[diag] ===== end snapshot =====")
-end
-
--- Count calls of the level-end Blueprint's functions (cheap, no dumping).
-local counts = {}
-local level_end_hooked = false
-local LEVEL_END_FUNCS = { "Calculate Values", "Force Level End", "Update_OLMap_Data",
-                          "OnLevelRestart", "UpdateCrateCounts", "Show All Crate Gem?" }
-
--- Ask the save for completion data under guessed key spellings built from the
--- map id (e.g. /L134/Maps/... -> "L134"). The right spelling returns bCompleted
--- = true / a non-zero crate count for a level you have finished.
-local probed = {}
-local function probe_save(AP, world)
-  local n = world:match("/L(%d+)/")
-  if not n or probed[n] then return end
-  probed[n] = true
-  local sm = FindFirstOf("LavaSaveManager")
-  if not (sm and sm:IsValid()) then AP.log("[diag] probe: no save manager"); return end
-  local cands = { "L" .. n, n, "Level" .. n, "Level_" .. n, "L" .. n .. "_Main", "LS" .. n,
-                  "L" .. n .. "_Gameplay", "L0" .. n, "RudeAwakening", "Rude Awakening", "Rude_Awakening" }
-  for _, c in ipairs(cands) do
-    local ok, r = pcall(function() return sm:GetLevelCompletionData(c) end)
-    local desc = tostring(ok)
-    if ok and r ~= nil then
-      desc = desc .. " type=" .. type(r)
-      pcall(function()
-        desc = desc .. " completed=" .. tostring(r.bCompleted) .. " unlocked=" .. tostring(r.bUnlocked) ..
-          " crates=" .. tostring(r.NumCratesCollected) .. " hidden=" .. tostring(r.bHasHiddenGem) ..
-          " deaths=" .. tostring(r.DeathCount)
-      end)
-    end
-    local ok2, dc = pcall(function() return sm:GetDeathCountInLevel(c, false) end)
-    AP.log("[diag] probe key [" .. c .. "]: " .. desc .. " | deathCount ok=" .. tostring(ok2) .. " -> " .. tostring(dc))
-  end
-end
-
-local LEVEL_END_PATH = "/GP_LevelMechanics/Blueprints/LD_LevelEnd.LD_LevelEnd_C"
-local seen_keys = {}
-local function read_level(self)
-  local key, display, idx = "?", "?", "?"
-  pcall(function()
-    local o = self:get()
-    key = text_of(o.CurrentLevel)
-    display = text_of(o.DataTableRow.DisplayName)
-    idx = tostring(o.LevelDataIndex)
-  end)
-  return key, display, idx
-end
-local function hook_level_end(AP)
-  if level_end_hooked then return end
-  local okc = 0
-  for _, fn in ipairs(LEVEL_END_FUNCS) do
-    local quiet = (fn == "UpdateCrateCounts" or fn == "Show All Crate Gem?")
-    local ok = pcall(RegisterHook, LEVEL_END_PATH .. ":" .. fn, function(self)
-      counts[fn] = (counts[fn] or 0) + 1
-      if counts[fn] == 1 or counts[fn] % 200 == 0 then
-        AP.log("[diag] level-end function " .. fn .. " calls so far: " .. counts[fn])
-      end
-      if quiet or fn == "Calculate Values" or fn == "OnLevelRestart" then return end
-      -- The fields are only filled in after the function has run, so read them later.
-      local obj
-      pcall(function() obj = self:get() end)
-      for _, delay in ipairs({ 300, 1500, 4000 }) do
-        ExecuteWithDelay(delay, function()
-          ExecuteInGameThread(function()
-            pcall(function()
-              if not (obj and obj:IsValid()) then return end
-              local key = text_of(obj.CurrentLevel)
-              local disp = try(function() return text_of(obj.DataTableRow.DisplayName) end)
-              AP.log("[diag] " .. fn .. " +" .. delay .. "ms: key=[" .. key .. "] display=[" .. disp ..
-                "] idx=" .. tostring(obj.LevelDataIndex) .. " clearGem=" .. tostring(obj.Int_ClearGem) ..
-                " vhs=" .. tostring(obj.Int_VHS) .. " world=" ..
-                try(function() return FindFirstOf("World"):GetFullName() end))
-              if delay == 300 and AP.on_level_end then AP.on_level_end() end
-            end)
-          end)
-        end)
-      end
-    end)
-    if ok then okc = okc + 1 end
-  end
-  -- Test_Current_OLMapData(inString) is called with candidate level keys: log each once.
-  local okt = pcall(RegisterHook, LEVEL_END_PATH .. ":Test_Current_OLMapData", function(self, inString)
-    local s = "?"
-    pcall(function() s = text_of(inString:get()) end)
-    if not seen_keys[s] then
-      seen_keys[s] = true
-      AP.log("[diag] OLMap candidate key: [" .. s .. "]")
-    end
-  end)
-  AP.log("[diag] Test_Current_OLMapData hook: " .. tostring(okt))
-  if okc == #LEVEL_END_FUNCS then
-    level_end_hooked = true
-    AP.log("[diag] level-end class hooked (" .. okc .. " functions)")
-  end
-end
-
--- Death detection: the game's death events are native C++ and never reach Lua
--- hooks, so we watch ALavaGameMode:GetPlayerDeaths() instead. The object is
--- cached; FindFirstOf only runs when the cache is invalid (level change).
-local gm, last_deaths
-local function check_deaths(AP)
-  if not (gm and gm:IsValid()) then
-    gm = FindFirstOf("BP_GameState_Crash_C") or FindFirstOf("LavaSPGameState") or FindFirstOf("LavaGameState")
-    last_deaths = nil
-    if not (gm and gm:IsValid()) then return end
-  end
-  local ok, n = pcall(function() return gm:GetPlayerDeaths() end)
-  if not ok or type(n) ~= "number" then
-    if not ok and not Diag.warned then Diag.warned = true; AP.log("[diag] GetPlayerDeaths error on " .. try(function() return gm:GetFullName() end) .. ": " .. type(n)) end
-    return
-  end
-  if last_deaths == nil then
-    last_deaths = n
-    AP.log("[diag] death watcher attached, deaths=" .. n)
-  elseif n > last_deaths then
-    AP.log("[diag] DEATH detected: " .. last_deaths .. " -> " .. n)
-    last_deaths = n
-    if AP.died then AP.died() end
-  elseif n < last_deaths then
-    last_deaths = n
-  end
-end
+local Diag = require("diag")
+local U = require("util")
+local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+-- The game-side features, one file each (split out of this file on 2026-11-28; see each file's header):
+require("locks")
+require("level_panel")
+require("map_shuffle")
+require("level_results")
+require("effects")
+require("debug_probes")
+-- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
+-- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
+-- one back a moment later (the panel and loader read the target after that).
+Diag.cam_fix = true
+Diag.cam_invert = true
+Diag.uncull_target = true
+Diag.uncull_all = true -- after every map load: load every island
+Diag.open_all = true    -- after every map load: open every path and node
+Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
+Diag.probe_timetrial = false -- RESEARCH (done 2026-11-27, relic detection): log what the game knows during / after a Time Trial
+Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
+Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
+Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
+Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
+Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
+Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
+Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
+Diag.unlock_node = false
+Diag.arrive_node = false
+Diag.cull_activate = false
+Diag.lock_controls_test = false
+Diag.lock_active_test = false
+Diag.lock_invalid_test = true
+Diag.lock_text_test = true
+Diag.timing_on = true -- TIMING LOG: set true to get '[time]' lines measuring each node move in milliseconds
+Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
+Diag.level_end_hooks = false
+Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 
 function Diag.install(AP)
+  Diag.AP = AP
+  -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
+  if AP.on_slot then
+    AP.on_slot[#AP.on_slot + 1] = function(slot)
+      Diag.apply_slot(slot)
+      ExecuteInGameThread(function()
+        pcall(Diag.apply_nverted_block, AP)
+        if Diag.overlay_key then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true) end
+      end)
+    end
+  end
+  if AP.slot then pcall(Diag.apply_slot, AP.slot) end
+  -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
+  local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
+    Diag.gameflow = obj
+    local map_t = Diag.now_ms()
+    -- Back on the map (2026-11-28 bug: after a Time Trial the panel still listed the relics just earned until you
+    -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
+    -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
+    Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
+    Diag.top_empty = false
+    Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
+    -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
+    -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
+    -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).
+    Diag.redraw_key = Diag.came_from_level and Diag.entered_level or nil
+    Diag.came_from_level = false
+    ExecuteWithDelay(500, function() ExecuteInGameThread(function()
+      pcall(Diag.hook_camera, AP)
+      if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
+      if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
+    end) end)
+    -- once the player has been placed on the map: open everything and load every island
+    ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
+    -- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
+    -- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
+    -- These passes redraw every path with the game's own "path unlocked" event, which also moves the map camera.
+    -- Run while you were walking, that made the camera jump (2026-11-28, Stage Dive -> Blast to the Past, at map
+    -- load and after a level). So each pass waits until you are STANDING on a node (arrived at least 1 s ago),
+    -- checking again every 0.5 s.
+    local map_gen = (Diag.map_gen or 0) + 1
+    Diag.map_gen = map_gen
+    local function repeat_pass(ms, tries)
+      if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
+      local now = Diag.now_ms()
+      local walking = Diag.t_left ~= nil and (Diag.t_arrive == nil or Diag.t_left > Diag.t_arrive)
+      local just_arrived = Diag.t_arrive ~= nil and now - Diag.t_arrive < 1000
+      if (walking or just_arrived) and tries < 60 then
+        if tries == 0 then AP.log("[mapready] pass at " .. ms .. " ms waits until you stand still on a node") end
+        ExecuteWithDelay(500, function() ExecuteInGameThread(function() repeat_pass(ms, tries + 1) end) end)
+        return
+      end
+      pcall(Diag.open_everything, AP, true)
+      -- the paths' own Unlock() also moves the camera: only if you have not walked anywhere since the map loaded
+      local moved = Diag.t_left ~= nil and Diag.t_left > map_t
+      if ms == 8000 and Diag.paths_unlock_call and moved then
+        AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
+      end
+      if ms == 8000 and Diag.paths_unlock_call and not moved then
+        local n = 0
+        for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+          pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
+        end
+        AP.log("[mapready] called the game's own path Unlock() on " .. n .. " paths")
+      end
+      if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+      AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))
+    end
+    for _, ms in ipairs({ 4000, 8000 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() repeat_pass(ms, 0) end) end)
+    end
+  end)
+  Diag.map_notify_ok = okn
+  -- LEVEL END (clear detection that does not rely on the save): every level has one finish-line actor
+  -- (LD_LevelEnd_C) whose LevelEnded flag turns true when you finish. The game tells us when it is created;
+  -- the 2 s watcher then only reads one flag. Used for the two intro levels, whose "completed" save flag the
+  -- mod sets itself (see AP.intro_levels).
+  -- (registered on the game's own C++ class: the Blueprint class is not loaded yet when the mod starts, and a
+  --  notification on it never fired)
+  local okle = pcall(NotifyOnNewObject, "/Script/Lava.LavaLevelEnd", function(obj)
+    Diag.level_end_actor = obj
+    Diag.level_end_reported = false
+  end)
+  AP.log("[diag] level-end notification: " .. tostring(okle))
+  -- the tape object of a level: remember its state shortly after the level starts (to tell "collected in this
+  -- run" from "already collected before")
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj)
+    Diag.tape_start_state = nil
+    ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+      pcall(function() if obj:IsValid() then Diag.tape_start_state = tonumber(obj:GetCurrentFlashbackCollectibleState()) end end)
+      AP.log("[results] tape at level start: state " .. tostring(Diag.tape_start_state))
+    end) end)
+  end)
+  -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
+  -- save state of the first levels at that moment. Read-only.
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
+    ExecuteWithDelay(300, function() ExecuteInGameThread(function()
+      local name = "?"
+      pcall(function() name = obj:GetFullName() end)
+      local st = {}
+      pcall(function()
+        local sm = FindFirstOf("LavaSaveManager")
+        for _, k in ipairs({ "1-1", "1-2", "2-1" }) do
+          local r = sm:GetLevelCompletionData(k)
+          st[#st + 1] = k .. " unlocked=" .. tostring(r.bUnlocked) .. " completed=" .. tostring(r.bCompleted)
+        end
+      end)
+      AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+      if not name:find("LavaSPGameFlow", 1, true) and Diag.level_watch then
+        -- left the level (map / menu): one last look, then stop watching
+        pcall(Diag.watch_level_poll, AP, "leaving the level")
+        Diag.level_watch = nil
+      end
+      if name:find("LavaSPGameFlow", 1, true) then
+        Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
+        -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
+        Diag.level_gen = (Diag.level_gen or 0) + 1
+        Diag.came_from_level = true -- the next map load comes back from this level
+        -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
+        --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
+        Diag.results_reset_ok = false
+        Diag.tt_reported, Diag.tt_active, Diag.tt_completed = false, false, false
+      end
+      pcall(Diag.relic_hooks, AP)
+      pcall(Diag.eol_hooks, AP)
+      -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
+      AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
+      pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
+      if name:find("LavaSPGameFlow", 1, true) then
+        pcall(Diag.watch_level_start, AP)
+        ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
+        ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
+      end
+      if Diag.death_probe then
+        Diag.death_objs = nil
+        if name:find("LavaSPGameFlow", 1, true) then
+          ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.death_setup, AP) end) end)
+        end
+      end
+      if Diag.probe_timetrial then
+        pcall(Diag.tt_hooks, AP)
+        -- level start: the save record of the level being entered, before the run (the rules exist after loading)
+        if name:find("LavaSPGameFlow", 1, true) then
+          ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+            pcall(Diag.tt_probe, AP, "level start")
+          end) end)
+        end
+      end
+      -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
+      -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
+      -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
+      -- still loading at first, so the map request is repeated every 5 s until the map appears.
+      if Diag.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
+        local sm, fresh = FindFirstOf("LavaSaveManager"), false
+        pcall(function()
+          fresh = not sm:GetLevelCompletionData("1-1").bCompleted or not sm:GetLevelCompletionData("1-2").bCompleted
+        end)
+        if fresh then
+          pcall(function() sm:SetLevelComplete("1-1", true) end)
+          pcall(function() sm:SetLevelComplete("1-2", true) end)
+          Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
+          AP.log("[newsave] intro levels marked completed; going to the world map")
+          Diag.skip_gen = (Diag.skip_gen or 0) + 1
+          local g = Diag.skip_gen
+          for i = 1, 6 do
+            ExecuteWithDelay(i * 5000, function() ExecuteInGameThread(function()
+              if Diag.skip_gen ~= g or Diag.on_map() then return end -- map reached (or a newer attempt)
+              local ok, err = pcall(function() obj:LoadLevel(FName("L111_MASTER")) end)
+              AP.log("[newsave] try " .. i .. ": LoadLevel('L111_MASTER') ok=" .. tostring(ok) .. " " .. tostring(err))
+            end) end)
+          end
+        end
+      end
+    end) end)
+  end)
+  AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
+  local oks, sync = pcall(require, "sync")
+  if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
   local ok, err = pcall(RegisterKeyBind, Key.F9, function()
     ExecuteInGameThread(function()
-      pcall(hook_level_end, AP)
+      pcall(Diag.hook_level_end, AP)
       Diag.dump(AP, "F9")
     end)
   end)
+  pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
+  -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
+  -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
+  -- 2nd press: both completed again, skip back on.
+  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
+    local sm = FindFirstOf("LavaSaveManager")
+    if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
+    Diag.intro_test = not Diag.intro_test
+    local done = not Diag.intro_test
+    pcall(function() sm:SetLevelComplete("1-1", done) end)
+    pcall(function() sm:SetLevelComplete("1-2", done) end)
+    Diag.auto_skip_intro = done
+    AP.log("[keys] F2: intro levels completed=" .. tostring(done) .. ", automatic skip " .. (done and "ON" or "OFF"))
+  end) end)
+  -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
+  -- Each press tries the next way of naming the map.
+  pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
+  -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
+  pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function()
+    Diag.locks_off = not Diag.locks_off
+    AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
+  end) end)
+  pcall(Diag.hook_map_events, AP)
+  -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
+  pcall(RegisterKeyBind, Key.F4, function() ExecuteInGameThread(function()
+    pcall(function()
+      Diag.hook_auto_shuffle(AP)
+      Diag.auto_shuffle = not Diag.auto_shuffle
+      AP.log("[keys] F4: full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
+      if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
+    end)
+  end) end)
+  -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
+  -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
+  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
+  pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
+  -- death / lives / Wumpa probe keys (see Diag.death_probe): only when the probe is on (Ctrl+K kills Crash!)
+  if Diag.death_probe then
+  local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
+  pcall(RegisterKeyBind, Key.H, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "H") end) end)
+  pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
+  pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
+  AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
+  end
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
   local ok2, err2 = pcall(LoopAsync, 2000, function()
     ExecuteInGameThread(function()
-      if not level_end_hooked then pcall(hook_level_end, AP) end
+      local t0 = Diag.now_ms()
       Diag.tick = (Diag.tick or 0) + 1
-      if Diag.tick % 5 == 0 and AP.scan then pcall(AP.scan) end  -- every ~10 s
-      local okd, e = pcall(check_deaths, AP)
-      if not okd and not Diag.werr then Diag.werr = true; AP.log("[diag] death watcher error: " .. tostring(e)) end
+      -- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
+      -- map, or every 10 s as a fallback. The map notification also triggers them at once.
+      -- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
+      --  the map notification sets the hooks up as soon as the map exists)
+      if Diag.on_map() or (not Diag.map_notify_ok and Diag.tick % 5 == 0) then
+        if not Diag.level_end_hooked then pcall(Diag.hook_level_end, AP) end
+        if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
+        pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
+        if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
+      end
+      pcall(Diag.load_debug_state, AP)
+      pcall(Diag.poll_level_end, AP)
+      -- (text_test removed: finished experiment that read a file every 2 s)
+      -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
+      -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
+      local on_map = Diag.on_map()
+      if on_map and Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only
+      -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
+      -- Cheap: apply_level_overlay returns at once when nothing changed.
+      -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
+      -- just back on the map: redraw the panel of the node you stand on once the new panel exists
+      if on_map and Diag.redraw_after_map and (Diag.redraw_key or Diag.overlay_key) and not Diag.lock_pending then
+        Diag.redraw_after_map = Diag.redraw_after_map > 1 and Diag.redraw_after_map - 1 or nil
+        local live = Diag.live_panel()
+        if live then
+          Diag.redraw_after_map = nil
+          local key = Diag.redraw_key or Diag.overlay_key
+          Diag.overlay_key = key
+          pcall(Diag.apply_level_overlay, AP, key, true)
+          AP.log("[mapready] level panel redrawn after coming back: " .. tostring(key) ..
+            " -> " .. tostring(Diag.top_text))
+        end
+      end
+      if on_map and Diag.overlay_key and not Diag.lock_pending then
+        local pc, alive = Diag.panel_cache, false
+        if pc then pcall(function() alive = pc:IsValid() end) end
+        if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
+      end
+      pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
+      if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
+      pcall(Diag.poll_bz, AP)
+
+      -- Save scan (43 save reads): on the map only. Level results are picked up as soon as you are back on the map.
+      if on_map and (Diag.tick % 5 == 0 or Diag.scan_on_map_return) and AP.scan then
+        Diag.scan_on_map_return = false
+        pcall(AP.scan)
+        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks).
+        -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
+        local nrec = 0
+        for _ in pairs((AP.received and AP.received.collect) or {}) do nrec = nrec + 1 end
+        if Diag.sync and Diag.sync.enforce and (Diag.after_level or nrec ~= Diag.enforced_count) then
+          pcall(Diag.sync.enforce, AP)
+          Diag.enforced_count = nrec
+          Diag.after_level = false
+        end
+      end
+      if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
+      if not on_map and Diag.death_probe then pcall(Diag.death_poll, AP) end
+      if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
+      -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
+      -- game-state object that can be mid-destruction when a level is torn down.
+      if Diag.poll_deaths then
+        local okd, e = pcall(Diag.check_deaths, AP)
+        if not okd and not Diag.werr then Diag.werr = true; AP.log("[diag] death watcher error: " .. tostring(e)) end
+      end
+      local dt = Diag.now_ms() - t0
+      if Diag.timing_on and dt >= 4 then
+        AP.log(string.format("[time] background check took %.1f ms (%s)", dt, on_map and "on map" or "in a level"))
+      end
     end)
     return false
   end)

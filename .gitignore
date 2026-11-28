@@ -7,3 +7,6 @@ __pycache__/
 UE4SS.log
 observed_keys.txt
 .DS_Store
+dist/
+# Lua compiler output from checking by hand
+*.out
