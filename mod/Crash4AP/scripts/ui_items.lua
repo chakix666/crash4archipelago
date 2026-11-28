@@ -13,7 +13,8 @@ local valid = U.valid
 
 Diag.items_on = true
 Diag.items_size = 22     -- font size
-Diag.items_line_h = 32   -- row height
+Diag.items_line_h = 32   -- row height (text-only rows)
+Diag.items_row_gap = 8   -- extra space under a row of pictures (they are taller than text)
 Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
 Diag.items_right = 0     -- margin from the right edge of that overlay
 Diag.items_per_row = 2   -- passes per row (owner's choice 2026-11-28: narrower, taller)
@@ -88,43 +89,46 @@ end
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
 -- logged once ("[items] texture ..."). Mask pictures: UI_OptionsMasks_001..004 = Lani-Loli, Kupuna-Wa, Akano,
 -- Ika-Ika (found in the FModel export, confirmed by the owner); they are NOT loaded on the map (20:28 log), so they
--- need loading by path (to do: the folder from the FModel export). Characters: the rich-text icons, loaded on the map
+-- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
+-- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
 -- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
 Diag.items_tex = nil -- name -> Texture2D
-local MASK_TEX = { ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
-                   ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004" }
+local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n .. "." .. n end
+local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
+                   ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
+Diag.items_mask_tex = MASK_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
   Dingodile = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Dingo.RichIcons_Dingo",
   Cortex = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_NeoCortex.RichIcons_NeoCortex",
 }
+-- Find a texture by its path; if the game has not loaded it yet, ask UE4SS to load it (game thread only).
+-- Returns the texture and how it was found ("found", "loaded" or nil).
+local function get_texture(path)
+  local t = StaticFindObject(path)
+  if valid(t) then return t, "found" end
+  if type(LoadAsset) ~= "function" then return nil end
+  local ok, r = pcall(LoadAsset, path)
+  if ok and valid(r) then return r, "loaded" end
+  t = StaticFindObject(path) -- LoadAsset may return nothing useful but still load it
+  if valid(t) then return t, "loaded" end
+  return nil
+end
+
 function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
-  local tex, logged = {}, 0
-  for name, path in pairs(CHAR_TEX) do
-    local t = StaticFindObject(path)
-    if valid(t) then tex[name] = t end
-  end
-  local want = { "optionsmask", "ui_mask", "maskicon", "mask_icon" } -- (20:28: the broad search found the characters)
+  local tex, report = {}, {}
   local t0 = Diag.now_ms()
-  for _, t in ipairs(FindAllOf("Texture2D") or {}) do
-    pcall(function()
-      local full = t:GetFullName()
-      local low = full:lower()
-      local hit = false
-      for _, w in ipairs(want) do if low:find(w, 1, true) then hit = true; break end end
-      if not hit then return end
-      if logged < 60 then logged = logged + 1; AP.log("[items] texture " .. full) end
-      local short = full:match("%.([%w_]+)$")
-      for mask, tname in pairs(MASK_TEX) do if short == tname then tex[mask] = t end end
-    end)
+  for _, set in ipairs({ CHAR_TEX, MASK_TEX }) do
+    for name, path in pairs(set) do
+      local t, how = get_texture(path)
+      if t then tex[name] = t end
+      report[#report + 1] = name .. "=" .. (how or "MISSING")
+    end
   end
-  local n = 0
-  for _ in pairs(tex) do n = n + 1 end
-  local c = 0
-  for name in pairs(CHAR_TEX) do if tex[name] then c = c + 1 end end
-  AP.log(string.format("[items] texture search: %d logged, %d of 4 mask pictures, %d of 3 character pictures found (%.0f ms)",
-    logged, n - c, c, Diag.now_ms() - t0))
+  table.sort(report)
+  AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms)",
+    type(LoadAsset) == "function" and "available" or "NOT available", table.concat(report, ", "), Diag.now_ms() - t0))
   Diag.items_tex = tex
   return tex
 end
@@ -140,6 +144,18 @@ function Diag.items_image(tree, texture, owned)
   end)
   if not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
   return img
+end
+
+-- How tall a row is: a text line, or a picture plus a small gap when the row shows pictures.
+function Diag.items_row_height(row)
+  if Diag.items_icons then
+    for _, seg in ipairs(row) do
+      if seg.pic and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")] then
+        return math.max(Diag.items_line_h, Diag.items_icon_size + Diag.items_row_gap)
+      end
+    end
+  end
+  return Diag.items_line_h
 end
 
 local function sig_of(rows)
@@ -174,7 +190,10 @@ function Diag.items_render(AP, rows)
   if not (host and valid(host.overlay)) then return end
   local old_size = Diag.feed_size
   Diag.feed_size = Diag.items_size -- Diag.feed_text uses the feed's font size
+  local top = Diag.items_top
   for i, row in ipairs(rows) do
+    local row_top = top
+    top = top + Diag.items_row_height(row)
     local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
     if box then
       for _, seg in ipairs(row) do
@@ -191,7 +210,7 @@ function Diag.items_render(AP, rows)
       if valid(slot) then
         pcall(function() slot:SetHorizontalAlignment(3) end) -- right
         pcall(function() slot:SetVerticalAlignment(1) end)   -- top
-        pcall(function() slot:SetPadding({ Left = 0, Top = Diag.items_top + (i - 1) * Diag.items_line_h,
+        pcall(function() slot:SetPadding({ Left = 0, Top = row_top,
           Right = Diag.items_right, Bottom = 0 }) end)
         Diag.items_widgets[#Diag.items_widgets + 1] = box
       end

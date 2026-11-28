@@ -163,6 +163,15 @@ local all = ""
 for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
 check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 6,
   "items panel: 9 passes + Final Boss in rows of 2 (white = have), " .. #rows .. " rows in all")
+local saved_tex = Diag.items_tex
+Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
+local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
+Diag.items_tex = saved_tex
+check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
+  "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
+local mt = Diag.items_mask_tex["Ika-Ika"]
+check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
+  "items panel: mask pictures are loaded from the ICONS folder")
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
