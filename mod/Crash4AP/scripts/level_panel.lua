@@ -46,7 +46,7 @@ end
 
 -- Leaving a node: hide our top line and forget our text at once (called straight from the "player left" hook).
 function Diag.clear_top(AP)
-  Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil; Diag.title_last = nil
+  Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil; Diag.title_last = nil; Diag.top_empty = false
   local live = Diag.live_panel()
   if not live then return end
   pcall(function()
@@ -58,9 +58,31 @@ function Diag.clear_top(AP)
   end)
 end
 
+-- Hide the top line (both the game's scramble text and our rich-text line).
+function Diag.hide_top(AP)
+  local live = Diag.live_panel()
+  if not live then return end
+  pcall(function()
+    local sw = live.UI_SP_TextScramble_Widget
+    if sw and sw:IsValid() then sw:SetVisibility(1) end
+  end)
+  pcall(function()
+    local wn = live.WorldName
+    if wn and wn:IsValid() then
+      if wn:GetText():ToString() ~= "" then wn:SetTextAndRebuild(FText("")) end
+      wn:SetVisibility(1)
+    end
+  end)
+end
+
 function Diag.apply_top_text(AP)
   local text = Diag.top_text
-  if not text then return end
+  if not text then
+    -- nothing left to do on an open level: keep the top line empty. Without this, coming back to the map on such a
+    -- level showed the game's placeholder "Island Name" (2026-11-28, Stage Dive).
+    if Diag.top_empty then pcall(Diag.hide_top, AP) end
+    return
+  end
   local live = Diag.live_panel()
   if not live then return end
   if Diag.lock_title then
@@ -200,6 +222,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
+  Diag.top_empty = (text == nil) -- an open level with nothing left: the top line stays empty
   Diag.lock_title = nil -- unlocked level: the game draws the real name
   Diag.top_last = nil -- force a rewrite
   pcall(Diag.apply_top_text, AP)

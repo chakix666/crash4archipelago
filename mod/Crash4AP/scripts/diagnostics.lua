@@ -65,6 +65,7 @@ function Diag.install(AP)
     -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
     -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
     Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
+    Diag.top_empty = false
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
     ExecuteWithDelay(500, function() ExecuteInGameThread(function()
       pcall(Diag.hook_camera, AP)
@@ -75,26 +76,40 @@ function Diag.install(AP)
     ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
     -- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
     -- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
+    -- These passes redraw every path with the game's own "path unlocked" event, which also moves the map camera.
+    -- Run while you were walking, that made the camera jump (2026-11-28, Stage Dive -> Blast to the Past, at map
+    -- load and after a level). So each pass waits until you are STANDING on a node (arrived at least 1 s ago),
+    -- checking again every 0.5 s.
+    local map_gen = (Diag.map_gen or 0) + 1
+    Diag.map_gen = map_gen
+    local function repeat_pass(ms, tries)
+      if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
+      local now = Diag.now_ms()
+      local walking = Diag.t_left ~= nil and (Diag.t_arrive == nil or Diag.t_left > Diag.t_arrive)
+      local just_arrived = Diag.t_arrive ~= nil and now - Diag.t_arrive < 1000
+      if (walking or just_arrived) and tries < 60 then
+        if tries == 0 then AP.log("[mapready] pass at " .. ms .. " ms waits until you stand still on a node") end
+        ExecuteWithDelay(500, function() ExecuteInGameThread(function() repeat_pass(ms, tries + 1) end) end)
+        return
+      end
+      pcall(Diag.open_everything, AP, true)
+      -- the paths' own Unlock() also moves the camera: only if you have not walked anywhere since the map loaded
+      local moved = Diag.t_left ~= nil and Diag.t_left > map_t
+      if ms == 8000 and Diag.paths_unlock_call and moved then
+        AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
+      end
+      if ms == 8000 and Diag.paths_unlock_call and not moved then
+        local n = 0
+        for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+          pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
+        end
+        AP.log("[mapready] called the game's own path Unlock() on " .. n .. " paths")
+      end
+      if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+      AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))
+    end
     for _, ms in ipairs({ 4000, 8000 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-        if not Diag.on_map() then return end
-        pcall(Diag.open_everything, AP, true)
-        -- The paths' own Unlock() moves the map camera. If you have already started walking (left a node since
-        -- the map loaded), skip it: calling it mid-walk made the camera jump (2026-11-28, Stage Dive -> 7-1).
-        local moved = Diag.t_left ~= nil and Diag.t_left > map_t
-        if ms == 8000 and Diag.paths_unlock_call and moved then
-          AP.log("[mapready] skipped the path Unlock() call: you are already walking on the map")
-        end
-        if ms == 8000 and Diag.paths_unlock_call and not moved then
-          local n = 0
-          for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
-            pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
-          end
-          AP.log("[mapready] called the game's own path Unlock() on " .. n .. " paths")
-        end
-        if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
-        AP.log("[mapready] repeat pass at " .. ms .. " ms done")
-      end) end)
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() repeat_pass(ms, 0) end) end)
     end
   end)
   Diag.map_notify_ok = okn
