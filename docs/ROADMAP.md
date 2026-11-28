@@ -29,7 +29,7 @@ at one thing.
 - [x] **TEST** Read relic fields from the level record: Time Trial relic and its tier (2026-11-27:
       `TimeTrialRelic` = ELavaMedalType, -1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer).
       N. Sane relic (`bHasNSaneSkull`) still to check against a save that has one.
-- [ ] **TEST** Time-trial relic checks + received relics in the save (built 2026-11-27, see Notes).
+- [x] **TEST** Time-trial relic checks + received relics in the save (tested 2026-11-27/28, see Notes).
 - [ ] **TEST** Read the Wumpa gem flags (40/60/80%) end to end (fields already
       read; confirm with a level that has them).
 - [ ] **TEST** N. Verted flags: clear and gems (needs N. Verted unlocked; first
@@ -337,6 +337,8 @@ Next up, in order:
   Modern has no lives: bCanLoseLives false). Wumpa: `LavaPlayerState:AddWumpa(n)` is real, the HUD counter only
   catches up at the next fruit picked up (`GameEvent_WumpaCollected` does nothing). Wumpa Drain = AddWumpa(-n),
   untested. Effects received outside a level wait for the next level (not kept over a restart).
+- Tested 2026-11-28 on a fresh seed (death_link + include_nsane on): relics on the Tawna / Dingodile / Cortex levels,
+  N. Sanely Perfect relic checks, DeathLink both ways, the lives reset at the first level (counter redraws).
 - UE4SS keys: Ctrl+J dumps every object to UE4SS_ObjectDump.txt (~130 MB): useful to find asset paths.
 - Map panel: levels of other characters (Tawna / Dingodile / Cortex) use another info panel than Crash's; the gem
   outlines are drawn on the panel the game's DataUpdate hands over (fixed 2026-11-27).
