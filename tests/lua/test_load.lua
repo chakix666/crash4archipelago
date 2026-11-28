@@ -107,6 +107,16 @@ if AP_main then
 end
 run_delayed(2)
 
+-- ---------------------------------------------------------------- UI overlay helpers (ui_overlay.lua)
+local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
+local m = Diag.ui_linear("EE00EE")
+check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
+  "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
+local scr = { { name = "UI_SP_Map_Level_Info_C", root_class = "CanvasPanel" }, { name = "UI_Thing_C", root_class = "Overlay" },
+  { name = "UI_Other_C", root_class = "CanvasPanel" }, { name = "UI_SP_OverlandMap_HUD_C", root_class = "CanvasPanel" } }
+check(Diag.ui_pick_host(scr, "map").name == "UI_SP_OverlandMap_HUD_C", "the UI host on the map: a map screen on a CanvasPanel, never the level panel")
+check(Diag.ui_pick_host({ scr[1], scr[2] }, "map") == nil, "no usable host: nothing is added")
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

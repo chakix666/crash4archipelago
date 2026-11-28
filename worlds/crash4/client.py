@@ -25,6 +25,9 @@ outbox.txt lines:
     GOAL                            the game was beaten
     DEATH                           the player died (for DeathLink)
 
+feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
+    <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
+
 client_state.txt (the client's own memory for this seed, see bridge_io.py):
     OUTBOX_DONE <bytes>             how much of outbox.txt is handled (old deaths are never sent again)
     DEATHS <n>                      DeathLinks received so far (kept over client restarts)
@@ -42,6 +45,10 @@ from NetUtils import ClientStatus
 
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
+from .feed import concerns_us, feed_line, keep_last, parse_line, segments
+
+FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
+FEED_KEEP_LINES = 50
 
 
 def default_bridge_root() -> str:
@@ -85,6 +92,7 @@ class Crash4Context(CommonContext):
         self.scouted: set = set()  # locations already asked about (LocationScouts) this connection
         self.goal_sent = False
         self.session = 0
+        self.feed_number = 0  # number of the last feed.txt line written (only ever grows)
         os.makedirs(bridge_root, exist_ok=True)
 
     # --------------------------------------------------------- AP events
@@ -122,6 +130,42 @@ class Crash4Context(CommonContext):
             self.scouted |= ask
             asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
                                                  "locations": sorted(ask)}]))
+
+    def on_print_json(self, args: dict) -> None:
+        super().on_print_json(args)  # the client window and its log, as usual
+        try:
+            self._feed(args)
+        except Exception:
+            logger.exception("Could not write the in-game message feed")
+
+    def _feed(self, args: dict) -> None:
+        """Write a server message that involves this slot to feed.txt for the in-game message feed."""
+        if not self.bridge_dir or self.slot is None or not concerns_us(args, self.slot_concerns_self):
+            return
+        segs = segments(args.get("data", []), self.slot_concerns_self,
+                        lambda p: self.player_names.get(p, f"Player {p}"),
+                        lambda i, p: self.item_names.lookup_in_slot(i, p),
+                        lambda loc, p: self.location_names.lookup_in_slot(loc, p))
+        path = os.path.join(self.bridge_dir, "feed.txt")
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.readlines()
+        except FileNotFoundError:
+            lines = []
+        # The number only grows, also over client restarts: above the last line already in the file, and never
+        # below the clock in milliseconds (in case the file was deleted).
+        last = parse_line(lines[-1]) if lines else None
+        number = max(self.feed_number + 1, (last[0] + 1) if last else 0, int(time.time() * 1000))
+        line = feed_line(number, segs)
+        if line is None:
+            return
+        self.feed_number = number
+        lines.append(line)
+        if len(lines) > FEED_MAX_LINES:
+            _atomic_write(path, "".join(keep_last(lines, FEED_KEEP_LINES)))
+        else:
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
+                f.write(line)  # one write: the game only reads complete lines
 
     def own_name(self):
         """This slot's player name (the "source" the server puts on our own DeathLinks)."""

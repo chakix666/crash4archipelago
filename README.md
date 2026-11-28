@@ -39,6 +39,7 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   client.py               the client: Archipelago server <-> bridge folder
   bridge_io.py            the client's file handling, as plain testable functions
   bridge_format.py        writes slot_data.lua
+  feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
 mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
   main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
@@ -52,6 +53,7 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     map_shuffle.lua       level shuffle on the map nodes, arrival / Enter hooks, islands
     level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
     effects.lua           deaths, DeathLink, item effects, lives
+    ui_overlay.lua        our own text on screen (in-game message feed, collected-items panel; in progress)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,
@@ -70,6 +72,7 @@ Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Arc
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
+python -I tests/test_feed.py         the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
 python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects

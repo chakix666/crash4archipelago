@@ -42,6 +42,22 @@ class _CommonContext:
     def on_deathlink(self, data):
         pass
 
+    def on_print_json(self, args):
+        self.printed = getattr(self, "printed", 0) + 1  # the client window would show it
+
+    def slot_concerns_self(self, slot):
+        return slot == self.slot
+
+    class _Names:
+        def __init__(self, table):
+            self.table = table
+
+        def lookup_in_slot(self, code, slot=None):
+            return self.table.get(code, f"Unknown {code}")
+
+    item_names = _Names({4950806: "Hidden Gem (Booty Calls)"})
+    location_names = _Names({4941140: "Rude Awakening - Sapphire Relic", 500: "Blizzard Bluff: Trophy Race"})
+
 
 fake = {
     "Utils": types.SimpleNamespace(init_logging=lambda *a, **k: None),
@@ -167,6 +183,38 @@ with tempfile.TemporaryDirectory() as root:
         await asyncio.sleep(0)
         check(not [m for m in sc2.sent if m.get("cmd") == "LocationScouts"], "show_level_items off: nothing scouted")
     asyncio.run(scouting())
+
+    # the in-game message feed: server messages that involve us go to feed.txt (see test_feed.py for the details)
+    fd = connect(root)
+    fd.player_names = {1: "Chaki", 2: "Chaki2", 3: "Bob"}
+    def send(finder, receiver, item, loc):
+        return {"cmd": "PrintJSON", "type": "ItemSend", "receiving": receiver,
+                "item": {"item": item, "location": loc, "player": finder, "flags": 1},
+                "data": [{"type": "player_id", "text": str(finder)}, {"text": " sent "},
+                         {"type": "item_id", "text": str(item), "player": receiver, "flags": 1}, {"text": " to "},
+                         {"type": "player_id", "text": str(receiver)}, {"text": " ("},
+                         {"type": "location_id", "text": str(loc), "player": finder}, {"text": ")"}]}
+    feed_path = os.path.join(fd.bridge_dir, "feed.txt")
+    fd.on_print_json(send(2, 1, 4950806, 500))
+    fd.on_print_json(send(2, 3, 77, 600))          # Chaki2 -> Bob: not about us
+    fd.on_print_json({"type": "Join", "slot": 2, "data": [{"text": "Chaki2 joined"}]})
+    fd.on_print_json({"type": "Chat", "slot": 2, "message": "hi", "data": [{"text": "Chaki2: hi"}]})
+    lines = open(feed_path, encoding="utf-8").read().splitlines()
+    check(fd.printed == 4, "every message still goes to the client window")
+    check(len(lines) == 2 and "\tplum\tHidden Gem (Booty Calls)\t" in lines[0] and lines[1].endswith("\tChaki2: hi"),
+          "feed.txt gets the item for us (colour coded) and the chat, not the others' swap or the join")
+    nums = [int(l.split("\t")[0]) for l in lines]
+    check(nums[1] > nums[0], "feed line numbers grow")
+    for _ in range(client.FEED_MAX_LINES):
+        fd.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "spam"}]})
+    lines = open(feed_path, encoding="utf-8").read().splitlines()
+    check(len(lines) <= client.FEED_MAX_LINES, f"feed.txt is cut back when it grows too long ({len(lines)} lines)")
+    later = connect(root)  # a client restart: numbers must still grow past the old ones
+    later.player_names = fd.player_names
+    later.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "after restart"}]})
+    last = open(feed_path, encoding="utf-8").read().splitlines()[-1]
+    check(int(last.split("\t")[0]) > max(int(l.split("\t")[0]) for l in lines),
+          "after a client restart the numbers still grow (the game never shows a line twice or skips one)")
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)

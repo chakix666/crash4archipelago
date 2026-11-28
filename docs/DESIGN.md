@@ -147,17 +147,36 @@ Deaths are left for later (Phase 6).
 instead of the test switches; the client bridge (send checks, receive items);
 dimension pass locks in game; filler and trap effects; DeathLink.
 
-**In-game client UI [stretch, requested 2026-11-26].** Make playing feel snappier, with less switching to the
-Python client window:
-* **Connect from inside the game:** a small in-game screen to type the server address (ip:port), slot name and
-  password and press Connect. Note: the Lua mod cannot open network connections itself, so the screen would hand
-  the details to the client over the bridge folder (e.g. a `connect.txt` the client watches), and the client keeps
-  doing the networking. It could also show the connection status (connected / reconnecting / wrong slot).
-* **Item notifications:** an on-screen message feed for items you **send** (to whom) and **receive** (from whom),
-  colour coded like Archipelago's own text client: progression = plum, useful = slate blue, filler = cyan,
-  trap = salmon, plus colours for player and location names. The client would pass the server's item messages
-  (PrintJSON) to the mod through the inbox; the mod draws them with a game text widget (rich-text colours).
-  Messages should fade after a few seconds and stack without covering the gameplay.
+**In-game client UI [in progress on branch `feature/ingame-ui`, planned 2026-11-28].** Less switching to the
+Python client window. The Lua mod cannot open network connections, so the Python client keeps doing all the
+networking and the game shows (and later sends) what goes through the bridge folder.
+
+Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connection status, 4. connect screen,
+5. sending chat. 1 and 2 need no typing; typing in game (4, 5) is the big unknown and comes last.
+
+1. **Message feed** (bottom left, just above the game's "Enter PLAY LEVEL" prompt; in levels too).
+   * Shows only what involves this slot: items we send or receive (also our own items), hints about our items or
+     locations, plus chat and server messages. Other players' swaps with each other are left out.
+   * Colours as in Archipelago's own client: our slot magenta `EE00EE`, other players yellow `FAFAD2`,
+     progression items plum `AF99EF`, useful slate blue `6D8BE8`, filler cyan `00EEEE`, traps salmon `FA8072`,
+     locations green `00FF7F`, entrances blue `6495ED`, plain text white.
+   * A few lines at most, newest at the bottom; each line fades after a few seconds.
+   * Bridge: the client turns each server message (PrintJSON) into one line of `feed.txt`:
+     `<number>\t<colour>\t<text>\t<colour>\t<text>...` (colour names as above, empty = white). The number only grows,
+     so the mod shows each line once, also after the file was shortened or the game restarted (it starts at the end).
+2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt).
+   * All four masks, the three characters and the Dimension Passes (+ Final Boss Pass), the ones you have in full
+     colour and the missing ones in grey. Built from the items the mod already tracks (no new bridge data).
+   * Characters can use the game's text icons (Tawna, Dingo, Cortex); masks are names until mask pictures work.
+3. **Connection status** (connected / reconnecting / wrong slot), from the client through the bridge.
+4. **Connect screen:** server address, slot name, password; the mod writes `connect.txt`, the client connects.
+   Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
+5. **Sending chat** from the game (typing again).
+
+How to draw our own text (to test first in game): UE4SS can make game widgets from Lua. Plan A: add our own
+text blocks (one per colour, side by side) to a game screen that is already shown (the map's prompt bar, the
+level HUD), instead of creating a whole new screen. Rich text with colour tags would only allow colour styles the
+game already defines, so separate text blocks per colour are the safer way to get Archipelago's exact colours.
 
 **Known limits:** masks have no inline icon (the game's icon table cannot be
 extended from Lua); with the shuffle switched off, mask/character/count locks

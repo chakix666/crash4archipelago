@@ -14,6 +14,7 @@ require("level_panel")
 require("map_shuffle")
 require("level_results")
 require("effects")
+require("ui_overlay")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
@@ -116,6 +117,12 @@ function Diag.install(AP)
     for _, ms in ipairs({ 4000, 8000 }) do
       ExecuteWithDelay(ms, function() ExecuteInGameThread(function() repeat_pass(ms, 0) end) end)
     end
+    -- UI experiment 1 (ui_overlay.lua): our own text on the map screen, once the map is set up
+    if Diag.ui_test then
+      ExecuteWithDelay(10000, function() ExecuteInGameThread(function()
+        if Diag.map_gen == map_gen and Diag.on_map() then pcall(Diag.ui_experiment, AP, "map") end
+      end) end)
+    end
   end)
   Diag.map_notify_ok = okn
   -- LEVEL END (clear detection that does not rely on the save): every level has one finish-line actor
@@ -175,6 +182,13 @@ function Diag.install(AP)
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
         pcall(Diag.watch_level_start, AP)
+        -- UI experiment 1 (ui_overlay.lua): our own text in a level too, once per game start
+        if Diag.ui_test and not Diag.ui_level_tried then
+          Diag.ui_level_tried = true
+          ExecuteWithDelay(8000, function() ExecuteInGameThread(function()
+            if not Diag.on_map() then pcall(Diag.ui_experiment, AP, "level") end
+          end) end)
+        end
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
