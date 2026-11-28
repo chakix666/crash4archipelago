@@ -3166,9 +3166,11 @@ function Diag.relic_hooks(AP)
   local base = "/Script/Lava.ObjectRules_TimeAttack:"
   local ok1 = pcall(RegisterHook, base .. "SetTimeTrialStartTime", function(self)
     Diag.tt_reported = false
+    Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
+    Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
     ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Diag.time_trial_result, AP, "finish") end) end)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
@@ -3727,7 +3729,12 @@ function Diag.poll_level_end(AP)
     bz = gs:GetIsInBZMode(a) == true
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
-  if name and AP.intro_levels and AP.intro_levels[name] and not bz and AP.check_clear then AP.check_clear(name, false) end
+  -- LEVEL CLEAR from the finish line (2026-11-28; before, only the two intro levels: other clears were read from the
+  -- save on the map). Reading the save failed after a reconnect in the middle of a level: during the pending re-sync
+  -- save-read checks are dropped (old-save protection) and the re-sync then took the new clear out of the save.
+  -- From here it counts as played, so it is held if the re-sync is still waiting. The save scan still finds clears
+  -- too (bosses, and anything missed here); a check is only ever sent once. Not after a completed Time Trial run.
+  if name and AP.check_clear and not Diag.tt_completed then AP.check_clear(name, bz) end
   -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed on
 --  2026-11-27: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
   if name then
@@ -3864,7 +3871,7 @@ function Diag.install(AP)
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false
-        Diag.tt_reported, Diag.tt_active = false, false
+        Diag.tt_reported, Diag.tt_active, Diag.tt_completed = false, false, false
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
