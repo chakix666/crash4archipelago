@@ -107,6 +107,8 @@ local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
 Diag.items_mask_tex = MASK_TEX -- (for the tests)
+-- The badge behind owned pictures (see items_image): the map's round boss-icon base, 200x200.
+local BADGE_TEX = icon("UI_Map_Icon_Boss_Base") -- 200x200, in the same ICONS folder as the masks
 -- Passes: a skin portrait for each dimension (owner's picks 2026-11-28 20:53, changed 20:58; The 11th Dimension was not picked,
 -- so Shreddin' the Gnar is a stand-in). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
 local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
@@ -155,6 +157,7 @@ function Diag.items_find_textures(AP)
   table.sort(report)
   AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms)",
     type(LoadAsset) == "function" and "available" or "NOT available", table.concat(report, ", "), Diag.now_ms() - t0))
+  Diag.items_badge_tex = get_texture(BADGE_TEX)
   Diag.items_tex = tex
   return tex
 end
@@ -165,15 +168,15 @@ function Diag.items_icon_size_of(pic)
   return (kind and Diag.items_icon_sizes[kind]) or Diag.items_icon_size
 end
 
--- Outline (20:59 owner: "an outline to each of the icons"). UMG has no outline setting for a picture, so the
--- picture is drawn 8 times in one colour (white), nudged by Diag.items_outline_px in each direction, with the real picture on
--- top; the coloured copies peek out around its edges. Only for owned items: a faded (see-through) picture would show
--- the black copies through it and look muddy.
-Diag.items_outline = false -- OFF (21:06): a white tint cannot work (UI colours only multiply, and are capped at
--- full brightness), and the map paths were missing in that test; off to see if the extra pictures were the cause.
-Diag.items_outline_px = 3
-Diag.items_outline_rgb = { 1, 1, 1 } -- white (21:02 owner: the map behind is usually dark)
-Diag.items_outline_stats = { outlined = 0, failed = 0 }
+-- Badge behind owned pictures (21:11 owner's choice). History: 20:59 an outline made of 8 nudged copies of each
+-- picture; a white one is impossible that way (UI colours only multiply and are capped at full brightness), and
+-- the ~150 extra pictures made the map's paths disappear (21:06; back with it off, 21:11). Now: ONE extra picture
+-- per owned item, the game's round base for boss icons on the map, a little bigger than the picture, behind it.
+-- Missing items get the same empty border, so all pictures line up.
+Diag.items_badge = true
+Diag.items_badge_px = 4 -- how far the badge sticks out around the picture
+Diag.items_badge_tex = nil
+Diag.items_badge_stats = { badges = 0, failed = 0 }
 
 local function plain_image(tree, texture, size)
   local img = new_widget("/Script/UMG.Image", tree)
@@ -186,52 +189,39 @@ local function plain_image(tree, texture, size)
   return img
 end
 
--- The 9 places (left, top) inside the outline box: 8 nudged black copies, then the picture itself in the middle.
-function Diag.items_outline_offsets(t)
-  local spots = {}
-  for _, dy in ipairs({ -t, 0, t }) do
-    for _, dx in ipairs({ -t, 0, t }) do
-      if dx ~= 0 or dy ~= 0 then spots[#spots + 1] = { t + dx, t + dy, black = true } end
-    end
-  end
-  spots[#spots + 1] = { t, t }
-  return spots
-end
-
-local function outlined_image(tree, texture, size, faded)
+-- An Overlay with (badge, if any) and the picture, both centred; the picture is added last, so it is on top.
+local function badged_image(tree, texture, size, badge)
   local box = new_widget("/Script/UMG.Overlay", tree)
   if not box then return nil end
-  local t = Diag.items_outline_px
-  local spots = Diag.items_outline_offsets(t)
-  if faded then spots = { spots[#spots] } end -- a missing item: no black copies, just the same empty border
-  for _, spot in ipairs(spots) do
-    local img = plain_image(tree, texture, size)
+  local t = Diag.items_badge_px
+  local layers = {}
+  if badge then layers[#layers + 1] = { badge, size + 2 * t, 0 } end
+  layers[#layers + 1] = { texture, size, t }
+  for _, layer in ipairs(layers) do
+    local img = plain_image(tree, layer[1], layer[2])
     if not img then return nil end
-    if spot.black then
-      local c = img.ColorAndOpacity -- written in place (a whole new table arrives as zeros)
-      c.R = Diag.items_outline_rgb[1]; c.G = Diag.items_outline_rgb[2]; c.B = Diag.items_outline_rgb[3]; c.A = 1
-    end
     local slot = box:AddChildToOverlay(img)
     slot:SetHorizontalAlignment(1) -- left
     slot:SetVerticalAlignment(1)   -- top
-    slot:SetPadding({ Left = spot[1], Top = spot[2], Right = 2 * t - spot[1], Bottom = 2 * t - spot[2] })
+    slot:SetPadding({ Left = layer[3], Top = layer[3], Right = layer[3], Bottom = layer[3] })
   end
-  if faded then box:SetRenderOpacity(Diag.items_missing_opacity) end
   return box
 end
 
--- One picture with the game texture: outlined when owned, see-through when missing.
+-- One picture with the game texture: on a badge when owned, see-through when missing.
 function Diag.items_image(tree, texture, owned, size)
   size = size or Diag.items_icon_size
-  if Diag.items_outline then
-    local ok, box = pcall(outlined_image, tree, texture, size, not owned)
-    local st = Diag.items_outline_stats
+  if Diag.items_badge then
+    local badge = owned and Diag.items_badge_tex or nil
+    local ok, box = pcall(badged_image, tree, texture, size, badge)
+    local st = Diag.items_badge_stats
     if ok and box then
-      if owned then st.outlined = st.outlined + 1 end
+      if badge then st.badges = st.badges + 1 end
+      if not owned then pcall(function() box:SetRenderOpacity(Diag.items_missing_opacity) end) end
       return box
     end
     st.failed = st.failed + 1
-    if st.failed == 1 and Diag.items_log then Diag.items_log("[items] outline failed: " .. tostring(box)) end
+    if st.failed == 1 and Diag.items_log then Diag.items_log("[items] badge failed: " .. tostring(box)) end
   end
   local img = plain_image(tree, texture, size)
   if img and not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
@@ -253,7 +243,7 @@ function Diag.items_row_height(row)
   for _, seg in ipairs(row) do
     if seg.pic then h = math.max(h, Diag.items_icon_size_of(seg.pic)) end
   end
-  if Diag.items_outline then h = h + 2 * Diag.items_outline_px end -- the outline border around each picture
+  if Diag.items_badge then h = h + 2 * Diag.items_badge_px end -- the badge border around each picture
   return math.max(Diag.items_line_h, h + Diag.items_row_gap)
 end
 
@@ -286,7 +276,7 @@ end
 function Diag.items_render(AP, rows)
   clear()
   Diag.items_log = AP.log
-  Diag.items_outline_stats = { outlined = 0, failed = 0 }
+  Diag.items_badge_stats = { badges = 0, failed = 0 }
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then return end
   local old_size = Diag.feed_size
@@ -325,9 +315,9 @@ function Diag.items_render(AP, rows)
     end
   end
   Diag.feed_size = old_size
-  local st = Diag.items_outline_stats
-  AP.log(string.format("[items] panel drawn: %d rows, %d pictures outlined, %d outlines failed",
-    #rows, st.outlined, st.failed))
+  local st = Diag.items_badge_stats
+  AP.log(string.format("[items] panel drawn: %d rows, %d badges, %d badge failures (badge picture %s)",
+    #rows, st.badges, st.failed, Diag.items_badge_tex and "found" or "MISSING"))
 end
 
 -- Once a second (from the feed's loop): on the map only; redraw when the content or the map screen changed.
