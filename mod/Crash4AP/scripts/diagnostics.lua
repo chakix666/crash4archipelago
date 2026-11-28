@@ -3179,7 +3179,7 @@ end
 --   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
 --   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
 --     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
---   test keys in a level: Ctrl+K / Ctrl+J = kill Crash (ApplyMaxDamage / health 0), Ctrl+L = +1 life,
+--   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
 --     Ctrl+W = +10 Wumpa
 Diag.death_probe = true
 function Diag.death_hooks(AP)
@@ -3277,9 +3277,17 @@ function Diag.death_poll(AP)
     d.last_lives, d.last_deaths = lives, deaths
   end
 end
--- Ctrl+K / Ctrl+J: kill Crash. (The console command KillMe is not in the released game: tested 2026-11-28.)
---   Ctrl+K: the character's own ApplyMaxDamage() (TfbCombatCharacter, Crash's base class)
---   Ctrl+J: the character's SetActorHealth(0)
+-- KILL CRASH (for a received DeathLink and the Nitro Trap). Tried and failed on 2026-11-28: the console command
+-- KillMe (not in the released game), the character's ApplyMaxDamage() / SetActorHealth(0) (Crash has no health:
+-- -1/-1, every hit is lethal). Now: the combat library's KillPlayer(controller, instigator, victim, damage type),
+-- the same kind of call the game's hazards make. The damage type picks the death:
+--   Ctrl+K: Nitro      /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
+--   Ctrl+H: fall       /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
+-- (paths from the UE4SS object dump; Ctrl+J is UE4SS's own "dump all objects" key, so it is not used)
+Diag.kill_damage_types = {
+  nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
+  fall = "/DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C",
+}
 function Diag.player_pawn()
   local pc = FindFirstOf("LavaPlayerController")
   if not valid(pc) then return nil, nil end
@@ -3288,22 +3296,20 @@ function Diag.player_pawn()
   if not valid(pawn) then pcall(function() pawn = pc.Pawn end) end
   return pawn, pc
 end
+-- kind = "nitro" or "fall". Returns true when the game accepted the call.
+function Diag.kill_player(AP, kind)
+  local pawn, pc = Diag.player_pawn()
+  if not (valid(pawn) and valid(pc)) then AP.log("[death] kill: no player character (in a level?)"); return false end
+  local lib = StaticFindObject("/Script/TfbCombat.Default__TfbCombatFunctionLibrary")
+  local dt = StaticFindObject(Diag.kill_damage_types[kind] or Diag.kill_damage_types.nitro)
+  if not valid(lib) then AP.log("[death] kill: combat library not found"); return false end
+  if not valid(dt) then AP.log("[death] kill: damage type " .. tostring(kind) .. " not loaded"); return false end
+  local ok, err = pcall(function() lib:KillPlayer(pc, pawn, pawn, dt) end)
+  AP.log("[death] kill (" .. tostring(kind) .. "): KillPlayer " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+  return ok
+end
 function Diag.try_kill(AP, way)
-  local pawn = Diag.player_pawn()
-  if not valid(pawn) then AP.log("[death] kill: no player character (in a level?)"); return end
-  local hp = "?"
-  pcall(function() hp = val(pawn:GetActorHealth()) .. "/" .. val(pawn:GetActorMaxHealth()) end)
-  local ok, err
-  if way == "J" then
-    ok, err = pcall(function() pawn:SetActorHealth(0) end)
-  else
-    ok, err = pcall(function() pawn:ApplyMaxDamage() end)
-  end
-  local hp2 = "?"
-  pcall(function() hp2 = val(pawn:GetActorHealth()) end)
-  AP.log("[death] Ctrl+" .. (way or "K") .. ": " .. (way == "J" and "SetActorHealth(0)" or "ApplyMaxDamage()") ..
-    ": " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " | health " .. hp .. " -> " .. hp2 ..
-    " | " .. pawn:GetFullName():sub(-50))
+  Diag.kill_player(AP, way == "H" and "fall" or "nitro")
 end
 -- Ctrl+L: one extra life, then ask the lives rules to redraw the lives counter
 function Diag.try_extra_life(AP)
@@ -3319,7 +3325,7 @@ function Diag.try_extra_life(AP)
   AP.log("[death] Ctrl+L: +1 life: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. ", redraw: " ..
     tostring(okui) .. (okui and "" or (" " .. tostring(errui))) .. " | lives " .. tostring(before) .. " -> " .. tostring(after))
 end
--- Ctrl+W: ten Wumpa through the game's own "Wumpa collected" event (what picking up fruit runs)
+-- Ctrl+W: ten Wumpa (AddWumpa)
 function Diag.try_wumpa(AP)
   local pawn, pc = Diag.player_pawn()
   local ps = FindFirstOf("LavaPlayerState")
@@ -3332,8 +3338,10 @@ function Diag.try_wumpa(AP)
     return out
   end
   local before = counts()
-  local ok, err = pcall(function() gm:GameEvent_WumpaCollected(pawn, pc, ps, 10.0) end)
-  AP.log("[death] Ctrl+W: GameEvent_WumpaCollected(10): " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
+  -- (the game mode's GameEvent_WumpaCollected changed nothing, 2026-11-28; AddWumpa raises the count but the
+  --  counter on screen is only redrawn when real fruit is picked up: does it then show the added fruit too?)
+  local ok, err = pcall(function() ps:AddWumpa(10) end)
+  AP.log("[death] Ctrl+W: AddWumpa(10): " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
     " | " .. before .. " -> " .. counts())
 end
 
@@ -3849,10 +3857,10 @@ function Diag.install(AP)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   -- death / lives / Wumpa probe keys (see Diag.death_probe)
   local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
-  pcall(RegisterKeyBind, Key.J, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "J") end) end)
+  pcall(RegisterKeyBind, Key.H, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "H") end) end)
   pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
   pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
-  AP.log("[death] test keys Ctrl+K / Ctrl+L / Ctrl+W: " .. tostring(okk))
+  AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
