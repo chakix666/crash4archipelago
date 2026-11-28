@@ -98,19 +98,30 @@ function Diag.shuffle_apply(AP, startup)
             local inf = FindFirstOf("BP_L111_CameraInfluencer_C")
             if not (mover and mover:IsValid() and inf and inf:IsValid()) then AP.log("[cam] nudge: no mover/influencer"); return end
             local p = mover:K2_GetActorLocation()
-            local best, bestd, beste
+            -- The node you stand on: the nearest of ALL map nodes. (Before 2026-11-28 only the shuffled nodes were
+            -- searched; bosses are not shuffled, so standing on Stage Dive (2-BOSS) the camera was told you stood
+            -- on its neighbour 2-3, and walking onto 2-3 the first time made the camera jump.)
+            local best, bestd
+            for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+              pcall(function()
+                if nd:IsValid() then
+                  local q = nd:K2_GetActorLocation()
+                  local dd = (q.X - p.X) ^ 2 + (q.Y - p.Y) ^ 2 + (q.Z - p.Z) ^ 2
+                  if not bestd or dd < bestd then best, bestd = nd, dd end
+                end
+              end)
+            end
+            -- its shuffle entry, if it has one (bosses and flashback nodes have none: nothing to hold for them)
+            local beste
+            local best_name = best and try(function() return best:GetFullName() end)
             for _, e in ipairs(list) do
-              if e.node:IsValid() then
-                local q = e.node:K2_GetActorLocation()
-                local dd = (q.X - p.X) ^ 2 + (q.Y - p.Y) ^ 2 + (q.Z - p.Z) ^ 2
-                if not bestd or dd < bestd then best, bestd, beste = e.node, dd, e end
-              end
+              pcall(function() if e.node:IsValid() and e.node:GetFullName() == best_name then beste = e end end)
             end
             if best then
               Diag.cam_bypass = true
               local okn, errn = pcall(function() inf:ArrivedAtLocation(best) end)
               Diag.cam_bypass = false
-              AP.log("[camfix] nudge ArrivedAtLocation on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okn) .. " " .. tostring(errn))
+              AP.log("[camfix] nudge ArrivedAtLocation on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okn) .. " " .. tostring(errn))
               -- Also ask that node to load ("un-cull") its own island: after coming back from a shuffled level
               -- the island of the node you stand on sometimes stayed unloaded.
               -- LOAD EVERY ISLAND: the game picks which island to show from the level you just played, so
@@ -118,12 +129,12 @@ function Diag.shuffle_apply(AP, startup)
               -- the node you stand on last.
               if Diag.uncull_all then pcall(Diag.load_all_islands, AP) end
               local okp, errp = pcall(function() best:PreArrive(false) end)
-              AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
+              AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
               -- until the player leaves it. Wait for the camera to settle first.
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
                 local alive = false
-                pcall(function() alive = beste.node:IsValid() end)
+                pcall(function() alive = beste ~= nil and beste.node:IsValid() end)
                 if alive and Diag.auto_shuffle then
                   pcall(function() beste.node.TargetLevel.RowName = FName(beste.new) end)
                   Diag.held = beste
