@@ -6,7 +6,7 @@ Status: living document, updated 2026-11-24. Each part is marked:
 * **[planned]**: decided, not built yet.
 * **OPEN**: not decided yet. The owner decides.
 
-Technical detail (hooks, widgets, lessons learned) lives in `ROADMAP.md`, mostly in the TEST sections.
+Technical detail (hooks, widgets, lessons learned) lives in `ROADMAP.md` ("Findings worth keeping" and "Test history").
 
 ## 1. Goal
 
@@ -72,7 +72,7 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 * **Skins (stretch goal, not in the first build; option default off).** One option turns on both halves: unlocking a skin in
   game becomes a location, and the skins themselves go into the item pool. When off,
   skins work as in the normal game. Technical warning: hooking
-  `LavaSaveManager:SetRewardUnLocked` crashes the skins menu (ROADMAP TEST I), so the mod
+  `LavaSaveManager:SetRewardUnLocked` crashes the skins menu (ROADMAP, TEST G, I), so the mod
   must detect skin unlocks by reading the save, and give skins by *calling* that function, not hooking it.
 * **Skin locks (stretch, separate option, default off).** Lets level locks also require
   specific skins (e.g. "needs the Tawna skin X") or a number of skins ("needs 3 skins").
@@ -121,7 +121,7 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 
 ## 5. In-game behaviour (mod)
 
-**Level info panel [built, see ROADMAP TEST J].** Standing on a node shows the
+**Level info panel [built, see ROADMAP TEST F, H, J].** Standing on a node shows the
 Archipelago state of the level that node really loads:
 
 * Gem outlines: red = check still to do, green = done, purple = not a check in this seed.

@@ -25,9 +25,9 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   behind them; the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
   Universal Tracker support.
 
-Everything above is built and tested in game (see `docs/ROADMAP.md`, "Current position" and the notes at the end, for how each part works and what was
-tested). Still to do: the stretch goals in `docs/DESIGN.md` (in-game connect screen and item feed, more traps and
-power-ups), and the mask data of six levels that share a map file with another level.
+Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the ordered to-do list ("Still to
+do": merge into main, the mask data of six levels that share a map file, the on-screen counters, ...), the stretch
+goals, the findings and the test history.
 
 ## Layout
 
@@ -54,7 +54,8 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     effects.lua           deaths, DeathLink, item effects, lives
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
-tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py
+tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,
+                          lua_check.py, real_generate.py
 tests/                    python -I tests/<file>.py for each test_*.py (no Archipelago install needed)
 docs/                     DESIGN.md (what and why), ROADMAP.md (progress, findings), GAME_DATA.md, FINDING_HOOKS.md
 ```
@@ -74,5 +75,6 @@ python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
 ```
 
-The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself; a run of Archipelago's real generator
-with a few extreme YAMLs is still worth doing before a release.
+The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself. Against real Archipelago (a copy of its
+source with `worlds/crash4` added): `python -m pytest test/general` there, and `python tools/real_generate.py
+<archipelago folder>` for real `Generate.py` runs with five extreme option sets (both passed on 2026-11-28).
