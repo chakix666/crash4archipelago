@@ -224,16 +224,21 @@ One risky call per round.
 
 ## Current position
 
-(Updated 2026-11-24.) Map spikes work: level shuffle, locks on nodes, check state and lock requirements
-shown on the level info panel with game icons, fast and in sync (TEST J). Relic tiers, N. Sane relic and
-N. Verted clear/gems exist as locations (698 total, tests pass).
+(Updated 2026-11-28.) The core is built and tested in game: every check type is detected (clears, gems, tapes,
+time-trial relics on all 38 normal levels, N. Sanely Perfect relics, N. Verted), every item has an effect (passes,
+masks, characters, collectibles in the save, Extra Life, Wumpa Bundle, Wumpa Drain, Nitro Trap), DeathLink works
+both ways, the save re-syncs on connect, Universal Tracker works. 748 locations at most. The code-review fixes of
+2026-11-28 (client bridge state, held checks, GOAL once, N. Verted event) are in; see "Code review 2026-11-28" below.
+How each part works and what was tested: the TEST sections and the notes at the end of this file.
+
+Next: the restructure of diagnostics.lua (code review phase D), a real Archipelago generation run, the stretch goals.
 
 Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
-- [ ] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
-- [ ] apworld: character items (Tawna, Dingodile, Cortex).
-- [ ] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
+- [x] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
+- [x] apworld: character items (Tawna, Dingodile, Cortex).
+- [x] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
 - [ ] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token).
-- [ ] apworld: model the level shuffle and level locks in the generator.
+- [x] apworld: model the level shuffle and level locks in the generator.
 - [~] New save: skip the two opening levels (2026-11-25). Works by hand (F3 = LavaSPGameFlow:LoadLevel("L111_MASTER")).
       Automatic: on a new save with a seed, the mod marks 1-1 and 1-2 COMPLETED (otherwise the game keeps sending you
       back into Rude Awakening) and loads the map, retrying every 5 s. Consequence: those two "completed" flags mean
@@ -352,3 +357,20 @@ Next up, in order:
 - Lua syntax check without the game: `texlua` (a small script that calls `loadfile` on each file) catches typos before deploy.
 - Debug state: `debug_panel.py` writes `%LOCALAPPDATA%\Crash4AP\debug_state.lua` (re-read every 2 s); its lock requirements
   OVERRIDE `requirements.lua`.
+
+
+## Code review 2026-11-28
+
+Three code reviews (by other AI agents, on older commits) were checked against the code. Done:
+- Client (A): client_state.txt keeps the outbox position and the DeathLink count, so a reconnect never re-sends old
+  deaths and a client restart keeps counting DeathLinks; only complete outbox lines are read; seed names are cleaned
+  before becoming folder names; missing scouts are asked again. Plain functions in bridge_io.py, with tests.
+- Mod (B): checks made during the pending re-sync, or whose outbox write failed, are held and written later (also
+  over a restart) and the re-sync does not clear them; GOAL is written once; waiting effects are kept in
+  lua_state.txt; bridge folder fallback agrees with the client; active.txt must be a plain folder name.
+- Logic (C1): N. Verted checks need the event item "N. Verted Unlocked" from Trouble Brewing.
+- Docs (E1): README, DESIGN counts, FINDING_HOOKS.md, CLAUDE.md.
+Still to do: phase D (split diagnostics.lua into production modules and an optional debug module, remove dead
+hooks in hooks.lua, take check-kind numbers from generated_data.lua, timer generations for delayed callbacks, one
+level-end run per level), a real Archipelago generation run (E2), optional CI and merging into main (E3), and the
+mask data of the six shared-map levels (C2, needs the game).

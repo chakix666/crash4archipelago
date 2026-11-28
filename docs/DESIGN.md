@@ -16,24 +16,25 @@ every level or every gem. Which levels you actually need depends on the seed.
 
 ## 2. Checks (locations: what you do to send items out)
 
-The game has 43 levels across 10 dimensions: 28 normal levels, 5 bosses and
-10 "B" levels (the alternate-timeline levels played as Tawna, Dingodile or Cortex).
+The game has 43 levels across 10 dimensions: 38 normal levels (28 Crash / Coco levels and 10 "B" levels, the
+alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bosses.
 
 | Check | Where | Default | Status |
 |---|---|---|---|
 | Level clear | every level | always on | [built] |
 | Three gems: All Crates, Deaths 3 or Fewer, Hidden Gem | every non-boss level | on | [built] |
-| Three Wumpa gems: 40% / 60% / 80% Wumpa | every non-boss level | on, **own toggle** | toggle [planned] (today one toggle covers all six gems) |
+| Three Wumpa gems: 40% / 60% / 80% Wumpa | every non-boss level | on, **own toggle** (`include_wumpa_gems`) | [built] |
 | Flashback Tape | the 21 levels that have one | on | [built] |
-| Time Trial relics | the 28 normal levels | one choice: none / Sapphire / **Sapphire + Gold** / + Platinum / + Developer | [built] |
-| N. Sane relic (N. Sanely Perfect) | the 28 normal levels | off | [built] |
+| Time Trial relics | all 38 normal levels | one choice: none / Sapphire / **Sapphire + Gold** / + Platinum / + Developer | [built, tested] |
+| N. Sane relic (N. Sanely Perfect) | all 38 normal levels | off | [built, tested] |
 | N. Verted clear and N. Verted gems | every level that has N. Verted | off | [built] |
 | Skin unlocks: each skin the game unlocks (e.g. for collecting gems) | game-wide | off | **stretch** (not in the first build) |
 
-* With everything on there are 698 locations.
+* With everything on there are 748 locations (until 2026-11-27 the B levels had no relics: 698).
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked.
   The game unlocks it after the N. Brio boss (Trouble Brewing, save key 4-BOSS). The mod asks the
-  game directly (`IsAnyBZModeUnlocked`).
+  game directly (`IsAnyBZModeUnlocked`). In the apworld, N. Verted checks need the event item
+  "N. Verted Unlocked", collected once Trouble Brewing can be played.
 * **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
   flashback levels as their own levels.
 

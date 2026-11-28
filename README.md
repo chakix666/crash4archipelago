@@ -1,31 +1,70 @@
-# Crash Bandicoot 4 - Archipelago (v0.1 scaffold)
+# Crash Bandicoot 4: It's About Time - Archipelago
+
+An [Archipelago](https://archipelago.gg) multiworld randomiser for Crash Bandicoot 4 (PC / Steam), in three parts that
+talk to each other:
 
 ```
-worlds/crash4/        the apworld (generation logic). Zip the folder as crash4.apworld.
-  data.py             levels, tapes, gem objectives, id scheme (no Archipelago imports)
-  items.py locations.py options.py __init__.py   standard AP world files
-  client.py           Python client: AP server <-> bridge folder
-mod/Crash4AP/         UE4SS Lua mod. Copy into UE4SS's Mods folder.
-  scripts/main.lua    bridge + state (done, untested in game)
-  scripts/hooks.lua   game-specific hooks (TODO, see docs/FINDING_HOOKS.md)
-  scripts/generated_data.lua   generated from data.py: python tools/gen_lua_data.py
-tests/                stub-based logic tests: python -I tests/test_world.py
+Archipelago server  <-websocket->  client (Python)  <-files ("bridge")->  game mod (UE4SS Lua, inside Crash 4)
 ```
 
-## What exists
-- 43 levels, 5 bosses, 21 tapes, 6 gem objectives per level, N. Verted checks (558 locations at most)
-- Items: 9 dimension passes, 4 masks, extra lives, wumpa, 2 traps
-- Logic: levels chain in story order, a pass opens each dimension, N. Verted needs Stage Dive,
-  masks gate levels listed in `LEVEL_MASK_REQUIREMENTS` (currently empty, fill in while playing)
+UE4SS Lua cannot open network connections, so the client and the mod share a folder,
+`%LOCALAPPDATA%\Crash4AP\<seed>_<slot>\` (inbox.txt, outbox.txt, slot_data.lua; see `worlds/crash4/client.py`).
 
-## What does not exist yet
-- Any code that detects checks in the real game (hooks.lua TARGETS are empty)
-- Enforcement of passes/masks inside the game
-- Timeline levels (Cortex / Dingodile / Tawna), boss N. Verted, Flashback levels as locations
-- Verification against a real Archipelago install (see below)
+## What it does
 
-## Before trusting it
-1. Drop `worlds/crash4` into Archipelago's `worlds` folder (or zip it as `crash4.apworld`), then generate a
-   seed with the real generator; the stubs in tests/ only prove my code is self-consistent.
-2. `archipelago.json` is minimal; check the apworld spec for the version of Archipelago you use.
-3. The Lua has not been run: no Lua interpreter was available here, and it needs the game anyway.
+- **Shuffle:** the 38 non-boss levels are shuffled over the map nodes (bosses stay), with an optional difficulty
+  curve (easier levels on early nodes).
+- **Items:** Dimension Passes open dimensions; Quantum Masks and Tawna / Dingodile / Cortex gate the levels that need
+  them; every gem, relic, N. Sane relic and Flashback Tape is an item for its own level; random level locks ask for
+  a number of gem / relic / tape items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
+  relic counts open The Past Unmasked. Filler: Extra Life, Wumpa Bundle. Traps: Wumpa Drain, Nitro.
+- **Checks:** level clears, the 6 gems per level (Wumpa gems have their own toggle), Flashback Tapes, Time Trial
+  relics (all 38 normal levels, tiers chosen in the YAML), N. Sanely Perfect relics, N. Verted clears and gems.
+  Up to 748 locations.
+- **In game:** locked nodes say what they need; the level panel shows which checks are left and what items are
+  behind them; the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
+  Universal Tracker support.
+
+Everything above is built and tested in game (see `docs/ROADMAP.md`, "Current position" and the notes at the end, for how each part works and what was
+tested). Still to do: the stretch goals in `docs/DESIGN.md` (in-game connect screen and item feed, more traps and
+power-ups), and the mask data of six levels that share a map file with another level.
+
+## Layout
+
+```
+worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dist/crash4.apworld)
+  data.py                 game data: levels, keys, masks, difficulty, relic times, ids (no Archipelago imports)
+  __init__.py             generation: shuffle, locks, early progress, regions and rules, slot data
+  items.py locations.py options.py
+  client.py               the client: Archipelago server <-> bridge folder
+  bridge_io.py            the client's file handling, as plain testable functions
+  bridge_format.py        writes slot_data.lua
+mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
+  main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
+  sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
+  diagnostics.lua         most of the game-side features (map shuffle and locks, level panel, level results,
+                          relics, tapes, deaths, item effects) plus finished research probes; to be split up
+  hooks.lua               save scan, effect / DeathLink entry points, old hooks
+  generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
+tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py
+tests/                    python -I tests/<file>.py for each test_*.py (no Archipelago install needed)
+docs/                     DESIGN.md (what and why), ROADMAP.md (progress, findings), GAME_DATA.md, FINDING_HOOKS.md
+```
+
+## Setup
+
+See `worlds/crash4/docs/setup_en.md`: UE4SS in the game folder, the mod in `Mods`, `crash4.apworld` in
+Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Archipelago launcher.
+
+## Tests
+
+```
+python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
+python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
+python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
+python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
+python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
+```
+
+The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself; a run of Archipelago's real generator
+with a few extreme YAMLs is still worth doing before a release.

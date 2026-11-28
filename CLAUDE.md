@@ -1,4 +1,29 @@
+# Crash 4 Archipelago
+
+An Archipelago multiworld randomiser for Crash Bandicoot 4 (PC): an **apworld** (`worlds/crash4/`, Python, the
+generation logic), a **client** (`worlds/crash4/client.py`, talks to the Archipelago server) and a **UE4SS Lua mod**
+(`mod/Crash4AP/scripts/`, runs inside the game). Client and mod talk through files in `%LOCALAPPDATA%\Crash4AP\`
+(see the top of `client.py`). Start with `README.md`; `docs/DESIGN.md` (what and why) and `docs/ROADMAP.md`
+(progress, test history, how each game part works) are the source of truth; `docs/FINDING_HOOKS.md` sums up what
+works for reading and changing the game.
+
+## Rules
+
+- Run the tests after every change: `python -I tests/<name>.py` for each `tests/test_*.py` (no Archipelago install
+  needed; `test_mod_main.py` and the Lua round trip need `texlua`). Add a test for each bug fixed where Python or
+  plain Lua can reach it.
+- Never edit `mod/Crash4AP/scripts/generated_data.lua` by hand: change `worlds/crash4/data.py`, run
+  `python tools/gen_lua_data.py`, commit both (`test_world.py` checks they match).
+- Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per
+  round, add a log line that proves it worked, and say exactly what to do in game and what to look for. Check Lua
+  syntax with `texluac -p`.
+- Build the apworld with `python tools/build_apworld.py` (writes `dist/crash4.apworld`).
+- The owner is learning: explain changes in plain, step-by-step language (commit messages too).
+- Commits end with the attribution lines the session gives; push only when asked.
+
 ## Agent skills
+
+(`GLOSSARY.md` and `docs/adr/` below do not exist yet.)
 
 ### Issue tracker
 
