@@ -64,13 +64,14 @@ end
 local function state_path() return AP.dir .. "lua_state.txt" end
 
 local function load_state()
-  AP.applied, AP.deaths_applied, AP.sent = 0, 0, {}
+  AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
   for _, line in ipairs(read_lines(state_path()) or {}) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
     elseif k == "DEATHS" then AP.deaths_applied = tonumber(v)
-    elseif k == "SENT" then AP.sent[tonumber(v)] = true end
+    elseif k == "SENT" then AP.sent[tonumber(v)] = true
+    elseif k == "LIVES_RESET" then AP.lives_reset = v == "1" end
   end
 end
 
@@ -78,9 +79,11 @@ local function save_state()
   local f = io.open(state_path(), "w")
   if not f then return end
   f:write("APPLIED " .. AP.applied .. "\nDEATHS " .. AP.deaths_applied .. "\n")
+  if AP.lives_reset then f:write("LIVES_RESET 1\n") end
   for id in pairs(AP.sent) do f:write("SENT " .. id .. "\n") end
   f:close()
 end
+AP.save_state = save_state
 
 -- ------------------------------------------------------------ game -> AP --
 local function location_id(level_index, kind)

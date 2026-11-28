@@ -3355,6 +3355,27 @@ function Diag.apply_effect(AP, name)
   if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #Diag.pending_effects .. " waiting)")
 end
+-- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
+-- seed. The first time a level is played with a seed, lives are set back to the game's default (4) with the lives
+-- rules' own SetPlayerLivesToDefault. Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
+-- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).
+function Diag.reset_lives_once(AP)
+  if not AP.slot or AP.lives_reset then return end
+  local rules = FindFirstOf("ObjectRules_PlayerLives") -- normal levels only (Time Trial / flashback lives are other classes)
+  local pc = FindFirstOf("LavaPlayerController")
+  if not (valid(rules) and valid(pc)) then return end
+  local before, after
+  pcall(function() before = rules:GetPlayerLives(pc) end)
+  local ok, err = pcall(function() rules:SetPlayerLivesToDefault(pc) end)
+  pcall(function() after = rules:GetPlayerLives(pc) end)
+  AP.log("[lives] first level of this seed: lives " .. tostring(before) .. " -> " .. tostring(after) ..
+    (ok and "" or (" (failed: " .. tostring(err) .. ")")))
+  if ok then
+    AP.lives_reset = true
+    if AP.save_state then pcall(AP.save_state) end
+  end
+end
+
 -- level start: apply what waited, one every 4 s (so two Nitro Traps are two deaths, not one)
 function Diag.flush_effects(AP)
   if #Diag.pending_effects == 0 or Diag.flushing then return end
@@ -3837,6 +3858,7 @@ function Diag.install(AP)
       pcall(Diag.eol_hooks, AP)
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
+        ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
       if Diag.death_probe then
