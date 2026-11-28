@@ -165,11 +165,17 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    * Bridge: the client turns each server message (PrintJSON) into one line of `feed.txt`:
      `<number>\t<colour>\t<text>\t<colour>\t<text>...` (colour names as above, empty = white). The number only grows,
      so the mod shows each line once, also after the file was shortened or the game restarted (it starts at the end).
-2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt). In progress
-   (`ui_items.lua`).
-   * All four masks, the three characters and the Dimension Passes (+ Final Boss Pass), the ones you have in full
-     colour and the missing ones in grey. Built from the items the mod already tracks (no new bridge data).
-   * Characters can use the game's text icons (Tawna, Dingo, Cortex); masks are names until mask pictures work.
+2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt). DONE
+   2026-11-28 (`ui_items.lua`), tested in game.
+   * Rows "Masks:", "Characters:", "Passes:" (only the kinds shuffled in this seed), all as pictures: owned ones in
+     full colour, missing ones faded (30% opacity). Built from the items the mod already tracks (no new bridge data).
+   * Pictures: masks `UI_OptionsMasks_001..004` (Lani-Loli, Kupuna-Wa, Akano, Ika-Ika); characters the rich-text
+     icons `RichIcons_Tawna / _Dingo / _NeoCortex`; passes a skin portrait per dimension (owner's picks):
+     Hazardous Wastes Rawkit Hed, Salty Wharf Booty Seeker, Tranquility Falls Papercut (Coco), Mosquito Marsh Party
+     Gras, 11th Dimension Shreddin' the Gnar, Eggipus Marsupus Erectus (Coco), Bermugula's Orbit Interstellar
+     Buccaneer, Sn@xx Future Past, Cortex Island The Classic, Final Boss Through the Wringer (Crash unless noted).
+     Passes go 5 per row. If a picture cannot be found the name is shown instead (2 passes per row).
+   * Tried and dropped: bigger pictures and labels, an outline around pictures, a white round badge behind them.
 3. **Connection status** (connected / reconnecting / wrong slot), from the client through the bridge.
 4. **Connect screen:** server address, slot name, password; the mod writes `connect.txt`, the client connects.
    Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
@@ -181,8 +187,8 @@ only drawn when added to an Overlay panel: on the map the map screen's `Overlay_
 `Overlay_Button_Bottom_Right` (a still spot for the items panel), in levels the HUD's root Overlay. Widgets added
 to a CanvasPanel never show, and a layer of our own (a copied screen in the viewport) never showed either.
 
-**Known limits:** masks have no inline icon (the game's icon table cannot be
-extended from Lua); with the shuffle switched off, mask/character/count locks
+**Known limits:** masks have no inline icon in the game's own rich text (its icon table cannot be
+extended from Lua; our own pictures next to text work, see the items panel); with the shuffle switched off, mask/character/count locks
 are not applied yet.
 
 ## 6. Mask and character data (Decision E)

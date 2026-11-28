@@ -26,6 +26,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   the save re-syncs with Archipelago on every connect.
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
+- **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Next: connection status.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -52,13 +54,24 @@ In order:
    play: make it optional or drop what is no longer used. The test lock list in `requirements.lua` and the
    debug panel file (`debug_state.lua`) are only for testing without a seed.
 
+7. [~] **In-game client UI (branch `feature/ingame-ui`, plan in DESIGN.md).**
+   - [x] Step 1, message feed (`ui_feed.lua`): bottom left on the map and in levels, only what involves us, colours
+         as in Archipelago's client, lines fade after 10 s.
+   - [x] Step 2, collected-items panel (`ui_items.lua`): masks, characters and passes as pictures, missing ones
+         faded; passes use a skin portrait per dimension.
+   - [ ] Step 3, connection status (connected / reconnecting / wrong slot) from the client through the bridge.
+   - [ ] Step 4, connect screen in game (typing in game is the big unknown; fallback "press Enter to connect").
+   - [ ] Step 5, sending chat from the game.
+   - [ ] Merge into `main` once the branch is tested.
+
 Smaller, when there is time:
 
 - [ ] N. Verted gem outlines on the level panel look dimmer than the normal six. Check whether our recolour reaches
       them or whether it is the game's own look.
 - [ ] Mask icons on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
       are not in the rich-text icon table and the table cannot be changed from Lua. Options: separate Image widgets
-      next to the line (all Lua), or a patch pak with extra icon rows (needs UAssetGUI, breaks on game updates).
+      next to the line (all Lua; the items panel shows this works, pictures loaded with `LoadAsset`), or a patch pak
+      with extra icon rows (needs UAssetGUI, breaks on game updates).
 - [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not played a level in can
       vanish until you play one. Decision (owner): leave it unless it becomes a problem. Fallback idea: load and quit
       one level automatically on a new save.
@@ -69,11 +82,13 @@ Smaller, when there is time:
 
 ## Stretch goals
 
-- [ ] In-game client UI: connect and see received items inside the game (DESIGN.md, requested 2026-11-26).
+- [~] In-game client UI: now item 7 of "Still to do" (steps 1 and 2 done).
 - [ ] More fun traps and power-ups (DESIGN.md, requested 2026-11-26).
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Skins as locations and items (option, default off); skin locks as a separate option. Detect skins from the save,
-      never hook `SetRewardUnLocked` (crashes the skins menu).
+      never hook `SetRewardUnLocked` (crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`, in
+      `Plugins/Global/GlobalDataTables`) gives every skin's name, Crash or Coco, the level that unlocks it and its
+      portrait (`/UserInterfaceArtProduction/Textures/Portraits/UI_Portrait_...`).
 - [ ] Crate checks (every N crates, or each crate), colour gems, flashback levels as checks.
 - [ ] Co-op / second-player awareness.
 
@@ -192,6 +207,17 @@ How the game's parts behave, learnt by testing. The short version of what works 
 - **Never:** call `DataTableFunctionLibrary:GetDataTableRowNames` (crash); hook `LavaSaveManager:SetRewardUnLocked`
   (crashes the skins menu); declare more hook parameters than the function has (memory corruption); hook functions
   with FText parameters (slow and noisy); bind F10 (Windows system key).
+- **Drawing our own UI:** text blocks and pictures only show when added to an Overlay panel (map:
+  `Overlay_Button_Bottom_Left` / `_Right` of `UI_SP_Map_Screen_C`; levels: the HUD's root Overlay), never in a
+  CanvasPanel or a screen of our own. Write colours into the widget's own struct (a new table arrives as zeros).
+  Pictures: `UMG.Image` + `SetBrushFromTexture`, size via `Brush.ImageSize`; textures the map has not loaded are
+  loaded with UE4SS `LoadAsset(path)` on the game thread. UI colours only multiply and are capped at full
+  brightness, so a picture can be darkened but never turned white. Too many widgets (an outline of 8 copies per
+  picture, ~150 pictures) made the map's paths disappear: keep the widget count low.
+- **Finding game pictures:** the FModel export has every texture as a `.json` file; the asset path is
+  `/<Plugin>/<folder under Content>/<name>.<name>` (e.g. `Plugins/UserInterfaceArtProduction/Content/Textures/ICONS/
+  UI_OptionsMasks_001` -> `/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_001.UI_OptionsMasks_001`).
+  Its size is in the `.json` (`SizeX`, `SizeY`). Windows search does not index the export; list the folders instead.
 - **Windows server console:** clicking inside it pauses the program until Esc (the 7-minute "freeze" of 2026-11-28).
 - **Tools:** Ctrl+J in UE4SS dumps every object (~130 MB). FModel exports: `D:\Downloads\0b91b3ee...\Output\Exports\Lava\`.
   `tools/lua_check.py` checks the mod without the game. `UE4SS.log` is wiped on relaunch: read it before restarting
@@ -246,3 +272,9 @@ Nitro Trap, reconnect and boss clear all worked. Found and fixed during the test
 killed Crash again; camera jump on the first walk after a map load; stale or placeholder panel top line after
 coming back (now redrawn from the level you played). If the mod ever needs to go back to before phase D:
 `git checkout ea8aa4c -- mod/`.
+
+### TEST Q: in-game UI steps 1 and 2 (PASSED 2026-11-28, branch `feature/ingame-ui`)
+Message feed on the map and in levels, and the collected-items panel with mask, character and pass pictures, all
+showing and updating. Found on the way: only Overlay panels draw added widgets; colours must be written in place;
+the mask pictures are not loaded on the map (`LoadAsset` fixes it); an 8-copy outline per picture hid the map's
+paths (dropped); a white badge behind pictures looked wrong (dropped).

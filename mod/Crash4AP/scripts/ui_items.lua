@@ -1,6 +1,7 @@
 -- COLLECTED-ITEMS PANEL (in-game UI step 2, DESIGN.md "In-game client UI"): on the world map, top right below the
--- lives counter and the Tab prompt: the masks, characters and Dimension Passes of this seed, the ones you have in
--- white and the missing ones in grey. Only the kinds that are shuffled in this seed are listed.
+-- lives counter and the Tab prompt: the masks, characters and Dimension Passes of this seed as pictures, the ones
+-- you have in full colour and the missing ones faded (names in white / grey if a picture is not found). Only the
+-- kinds that are shuffled in this seed are listed. Done and tested in game 2026-11-28.
 --
 -- Drawn like the message feed (ui_feed.lua): new text blocks added to an OVERLAY of the map screen (the only kind of
 -- panel that draws added widgets). The still overlay closest to that corner is Overlay_Button_Bottom_Right (the

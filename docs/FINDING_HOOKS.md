@@ -40,9 +40,20 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 | Wumpa | `LavaPlayerState:AddWumpa(n)` (the counter catches up at the next fruit) |
 | Kill Crash (DeathLink, Nitro Trap) | `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, DT_NitroDamage_C)` (`/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C`); Crash has no health, so damage / health functions do nothing |
 
+## Drawing on screen (in-game UI)
+
+| What | How |
+|---|---|
+| Where widgets show | only inside an **Overlay** panel: map `UI_SP_Map_Screen_C`'s `Overlay_Button_Bottom_Left` / `_Right`, levels the root Overlay of `UI_SP_HUD_Screen_PC_C`. A CanvasPanel or our own screen never draws them |
+| Text | `UMG.TextBlock`; colour written in place (`tb.ColorAndOpacity.SpecifiedColor.R = ...`), font `UI_Body_Font` via `tb.Font.FontObject` / `tb.Font.Size` |
+| Pictures | `UMG.Image`, `SetBrushFromTexture(tex, false)`, size `img.Brush.ImageSize.X/Y`, faded `SetRenderOpacity(0.3)` |
+| A texture the screen has not loaded | `StaticFindObject(path)`, else UE4SS `LoadAsset(path)` (game thread) |
+| Limits | colours only darken (no white tint); too many widgets (~150 extra) hid the map's paths |
+
 ## Finding something new
 
 1. Search the header dump (`...\Win64\CXXHeaderDump\`, made by UE4SS) for the class or function name.
-2. For asset paths (damage types, Blueprints), press Ctrl+J in game and search `UE4SS_ObjectDump.txt`.
+2. For asset paths (damage types, Blueprints), press Ctrl+J in game and search `UE4SS_ObjectDump.txt`. For
+   textures that are not loaded yet, look in the FModel export instead (see ROADMAP "Finding game pictures").
 3. Add a read-only probe that logs what it finds (see the `*_probe` functions in `diagnostics.lua`), play, read
    `UE4SS.log`, then build the real thing.
