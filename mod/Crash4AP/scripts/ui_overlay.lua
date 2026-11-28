@@ -38,6 +38,11 @@
 --   a CanvasPanel; every working one (level HUD) into an Overlay. Guess: this engine version does not redraw a
 --   CanvasPanel when a child is added at run time. Try 8 (map): add to other panel kinds: "H" into the prompt's own
 --   HorizontalBox (next to PLAY LEVEL), "O1".."O4" into the map screen's Overlays.
+--   Result of try 8 (19:43): O3 and O4 SHOWED, bouncing: they were inside UI_SP_Breadcrumb (the bouncing "!" hint),
+--   which repaints all the time because it is animated. H and the still overlays did not show. So it IS the cache:
+--   on the map a panel only shows new children when it repaints. Try 9 forces one repaint after adding, two ways:
+--   V (top right, below Tab): hide and show our own line right after adding it (should show at once if enough);
+--   R (bottom left, a feed sample line): 5 s later hide and show the whole map screen root for one moment.
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -496,61 +501,58 @@ function Diag.ui_map_copies(AP)
     "Is there an 'M1' / 'M2' line bottom left?")
 end
 
--- Try 8 (map): new widgets into a HorizontalBox and into Overlays of the map screen.
-function Diag.ui_map_panels(AP)
+-- Try 9 (map): add to the map screen's root canvas, then force a repaint.
+function Diag.ui_map_repaint(AP)
   local screen = FindFirstOf("UI_SP_Map_Screen_C")
-  if not valid(screen) then AP.log("[ui] try 8: no map screen"); return end
-  local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
-  local tree = screen.WidgetTree
-  -- H: next to the PLAY LEVEL prompt, in the prompt's own row
-  for _, t in ipairs(FindAllOf("TextBlock") or {}) do
-    local done = false
+  if not valid(screen) then AP.log("[ui] try 9: no map screen"); return end
+  local tree, root = screen.WidgetTree, nil
+  pcall(function() root = tree.RootWidget end)
+  if not valid(root) then AP.log("[ui] try 9: no root panel"); return end
+  local function add(widget, ax, ay, x, y)
+    local slot
+    pcall(function() slot = root:AddChildToCanvas(widget) end)
     pcall(function()
-      if not t:IsValid() or not t:GetFullName():find(spath, 1, true) then return end
-      if t:GetText():ToString():upper() ~= "PLAY LEVEL" then return end
-      local row = t:GetParent()
-      AP.log("[ui] H: the prompt's parent is " .. class_name(row))
-      local h = Diag.ui_text2(AP, tree, "  H: next to the prompt", "cyan")
-      if class_name(row) == "HorizontalBox" and h then
-        local ok = pcall(function() row:AddChildToHorizontalBox(h) end)
-        Diag.ui_volatile(AP, { h, row }, "H")
-        AP.log("[ui] H added to the prompt's HorizontalBox: " .. tostring(ok))
-      end
-      done = true
+      slot:SetAnchors({ Minimum = { X = ax, Y = ay }, Maximum = { X = ax, Y = ay } })
+      slot:SetAlignment({ X = ax, Y = ay })
+      slot:SetPosition({ X = x, Y = y })
+      slot:SetAutoSize(true)
+      slot:SetZOrder(1000)
     end)
-    if done then break end
+    return valid(slot)
   end
-  -- O: the map screen's Overlays (shown ones first), up to 4
-  local n = 0
-  for _, o in ipairs(FindAllOf("Overlay") or {}) do
-    if n >= 4 then break end
-    pcall(function()
-      if not o:IsValid() then return end
-      local full = o:GetFullName()
-      if not full:find(spath, 1, true) or full:find("Crash4AP_", 1, true) then return end
-      local vis = -1
-      pcall(function() vis = tonumber(o:GetVisibility()) or -1 end)
-      if vis == 1 or vis == 2 then return end -- hidden
-      n = n + 1
-      local tag = "O" .. n
-      AP.log("[ui] " .. tag .. ": " .. full:match("WidgetTree[^ ]*$"))
-      local t = Diag.ui_text2(AP, tree, tag .. ": in a map Overlay", ({ "yellow", "plum", "green", "salmon" })[n])
-      if not t then return end
-      local slot
-      pcall(function() slot = o:AddChildToOverlay(t) end)
-      pcall(function() slot:SetHorizontalAlignment(1); slot:SetVerticalAlignment(1) end)
-      pcall(function() slot:SetPadding({ Left = 0, Top = -40 * n, Right = 0, Bottom = 0 }) end)
-      Diag.ui_volatile(AP, { t, o }, tag)
-      AP.log("[ui] " .. tag .. " added: " .. tostring(valid(slot)))
-    end)
+  -- V: top right, below the Tab prompt; repaint by hiding and showing the line itself
+  local v = Diag.ui_text2(AP, tree, "V: items panel goes here", "cyan")
+  if v then
+    AP.log("[ui] V added: " .. tostring(add(v, 1, 0, -110, 250)))
+    ExecuteWithDelay(200, function() ExecuteInGameThread(function()
+      local ok = pcall(function() v:SetVisibility(1) end)
+      ExecuteWithDelay(100, function() ExecuteInGameThread(function()
+        local ok2 = pcall(function() v:SetVisibility(4) end)
+        AP.log("[ui] V hidden and shown again: " .. tostring(ok and ok2) .. " -> LOOK: did 'V' appear top right right away?")
+      end) end)
+    end) end)
   end
-  AP.log("[ui] try 8 done (" .. n .. " overlays used) -> LOOK: an 'H:' text right of PLAY LEVEL? Any 'O1'..'O4' line anywhere?")
+  -- R: bottom left, a feed sample line; 5 s later repaint the whole screen by hiding and showing its root
+  local box = Diag.ui_sample_line(AP, tree, "R:")
+  if box then
+    AP.log("[ui] R added: " .. tostring(add(box, 0, 1, 70, -150)))
+    ExecuteWithDelay(5000, function() ExecuteInGameThread(function()
+      local before = 4
+      pcall(function() before = tonumber(root:GetVisibility()) or 4 end)
+      local ok = pcall(function() root:SetVisibility(1) end)
+      ExecuteWithDelay(50, function() ExecuteInGameThread(function()
+        local ok2 = pcall(function() root:SetVisibility(before) end)
+        AP.log("[ui] R: map screen root hidden and shown again (visibility " .. before .. "): " .. tostring(ok and ok2) ..
+          " -> LOOK: did the 'R:' line appear bottom left now (5 s in)? Did 'V' appear only now too?")
+      end) end)
+    end) end)
+  end
 end
 
 -- Run the experiment (called a few seconds after the map / a level appears).
 function Diag.ui_experiment(AP, where)
   if not Diag.ui_test then return end
-  if where == "map" then return Diag.ui_map_panels(AP) end
+  if where == "map" then return Diag.ui_map_repaint(AP) end
   -- level: the way that works (try 6, A): our line in the shown HUD
   local host = Diag.ui_pick_host(Diag.ui_screens(AP, where), where)
   if not host then AP.log("[ui] no shown screen to use (" .. where .. ")"); return end
