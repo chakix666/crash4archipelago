@@ -2,6 +2,8 @@
 -- "In-game client UI"). Part of the game-side mod; diagnostics.lua loads it.
 --
 -- EXPERIMENT 1 (2026-11-28): can we put our own coloured text on screen at all?
+--   Result of try 1: making the text works (every step ok), but it went onto a HIDDEN screen: the game keeps all
+--   its menus "in the viewport" and only hides them. Try 2 picks a screen that is shown (logs each one's visibility).
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -46,27 +48,36 @@ function Diag.ui_screens(AP, where)
       if not w:IsInViewport() then return end
       local root
       pcall(function() root = w.WidgetTree.RootWidget end)
-      local e = { widget = w, name = class_name(w), root = root, root_class = root and class_name(root) or "none" }
+      -- "in the viewport" is not "shown": the game keeps all its menus in the viewport and hides them
+      -- (ESlateVisibility: 0 Visible, 1 Collapsed, 2 Hidden, 3 HitTestInvisible, 4 SelfHitTestInvisible)
+      local vis = -1
+      pcall(function() vis = tonumber(w:GetVisibility()) or -1 end)
+      local e = { widget = w, name = class_name(w), root = root, root_class = root and class_name(root) or "none",
+                  vis = vis, shown = vis ~= 1 and vis ~= 2 }
       out[#out + 1] = e
     end)
   end
   AP.log("[ui] screens shown " .. where .. ": " .. #out)
   for i, e in ipairs(out) do
     if i > 25 then AP.log("[ui]   ..."); break end
-    AP.log("[ui] screen " .. e.name .. " (root: " .. e.root_class .. ")")
+    AP.log("[ui] screen " .. e.name .. " (root: " .. e.root_class .. ", visibility " .. e.vis ..
+      (e.shown and ", SHOWN" or ", hidden") .. ")")
   end
   return out
 end
 
--- Pick the screen to host our text: one built on a CanvasPanel (free positioning). On the map prefer the map's
--- own screens, in a level the HUD.
+-- Pick the screen to host our text: one that is SHOWN and built on a CanvasPanel (free positioning). On the map
+-- the map screen itself (UI_SP_Map_Screen_C: it has the Enter / PLAY LEVEL prompt; experiment 1 picked the hidden
+-- map pause menu, UI_SP_Map_Menu_Screen_C), in a level the HUD.
 function Diag.ui_pick_host(screens, where)
   local best, best_score
   for _, e in ipairs(screens) do
-    if e.root_class == "CanvasPanel" then
+    if e.root_class == "CanvasPanel" and e.shown ~= false then
       local n = e.name:lower()
       local score = 1
       if where == "map" and (n:find("map") or n:find("overland")) then score = 3 end
+      if where == "map" and n == "ui_sp_map_screen_c" then score = 5 end
+      if n:find("menu") or n:find("options") or n:find("gallery") or n:find("journal") then score = 0 end
       if where == "level" and n:find("hud") then score = 3 end
       if n:find("level_info") then score = 0 end -- the level panel moves and fades: not a good host
       if score > 0 and (not best_score or score > best_score) then best, best_score = e, score end
@@ -108,6 +119,7 @@ end
 -- Step 2: a two-colour line, bottom left, on the host screen.
 function Diag.ui_hello(AP, host, where)
   local tree, root = host.widget.WidgetTree, host.root
+  if valid(Diag.ui_line) then pcall(function() Diag.ui_line:RemoveFromParent() end) end -- no doubles
   local box = new_widget(AP, "/Script/UMG.HorizontalBox", tree, "Line")
   if not box then return end
   local a = Diag.ui_text(AP, tree, "Archipelago", "magenta")

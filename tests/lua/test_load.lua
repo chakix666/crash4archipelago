@@ -112,9 +112,16 @@ local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
 local m = Diag.ui_linear("EE00EE")
 check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
   "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
-local scr = { { name = "UI_SP_Map_Level_Info_C", root_class = "CanvasPanel" }, { name = "UI_Thing_C", root_class = "Overlay" },
-  { name = "UI_Other_C", root_class = "CanvasPanel" }, { name = "UI_SP_OverlandMap_HUD_C", root_class = "CanvasPanel" } }
-check(Diag.ui_pick_host(scr, "map").name == "UI_SP_OverlandMap_HUD_C", "the UI host on the map: a map screen on a CanvasPanel, never the level panel")
+local scr = { { name = "UI_SP_Map_Level_Info_C", root_class = "CanvasPanel", shown = true },
+  { name = "UI_Thing_C", root_class = "Overlay", shown = true },
+  { name = "UI_SP_Map_Menu_Screen_C", root_class = "CanvasPanel", shown = true },
+  { name = "UI_SP_Map_Screen_C", root_class = "CanvasPanel", shown = false },
+  { name = "UI_Other_C", root_class = "CanvasPanel", shown = true },
+  { name = "UI_SP_OverlandMap_HUD_C", root_class = "CanvasPanel", shown = true } }
+check(Diag.ui_pick_host(scr, "map").name == "UI_SP_OverlandMap_HUD_C",
+  "the UI host on the map: a SHOWN map screen on a CanvasPanel, never a menu or the level panel")
+scr[4].shown = true
+check(Diag.ui_pick_host(scr, "map").name == "UI_SP_Map_Screen_C", "UI_SP_Map_Screen_C wins on the map when it is shown")
 check(Diag.ui_pick_host({ scr[1], scr[2] }, "map") == nil, "no usable host: nothing is added")
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
