@@ -1,0 +1,236 @@
+-- MESSAGE FEED (in-game UI step 1, DESIGN.md "In-game client UI"): the server messages that involve this slot,
+-- in Archipelago's colours, bottom left, the newest at the bottom, each one fading after a few seconds.
+--
+-- Where the client puts them: feed.txt in the seed's bridge folder (worlds/crash4/feed.py), one message per line:
+--     <number> TAB <colour> TAB <text> TAB <colour> TAB <text> ...
+-- The number only grows: a line is shown once. At start-up the mod skips what is already in the file.
+--
+-- How it is drawn (found by UI experiment 1 in ui_overlay.lua, 2026-11-28):
+--   * only widgets added to an OVERLAY panel are drawn (added to a CanvasPanel they never show);
+--   * map: the map screen's Overlay_Button_Bottom_Left (the area of the "Enter PLAY LEVEL" prompt);
+--   * level: the HUD screen's root Overlay (UI_SP_HUD_Screen_PC_C);
+--   * colour and font are written into the text block's own structs (a Set...() call with a table arrives as zeros).
+-- When anything changes (a new message, one timing out, a new map / level) all lines are taken off and added again:
+-- adding is what is known to work, moving widgets that are already shown is not tested.
+local Diag = require("diag")
+local U = require("util")
+local valid = U.valid
+
+Diag.feed_on = true
+Diag.feed_max = 5          -- lines on screen at most
+Diag.feed_show_ms = 10000  -- how long a line stays fully shown
+Diag.feed_fade_ms = 1500   -- then it fades out over this long
+Diag.feed_line_h = 38      -- height of one line (layout units)
+Diag.feed_size = 26        -- font size
+Diag.feed_level_pad = { left = 70, bottom = 150 } -- level HUD: from the bottom left corner
+Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest line
+
+Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms }
+Diag.feed_last = nil       -- number of the last feed.txt line handled (nil = not read yet)
+Diag.feed_widgets = {}
+Diag.feed_host = nil       -- { overlay, tree, kind = "map"/"level", key }
+
+local made = 0
+local function new_widget(class_path, outer)
+  local cls = StaticFindObject(class_path)
+  if not valid(cls) then return nil end
+  made = made + 1
+  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_Feed_" .. made))
+  if ok and valid(w) then return w end
+  return nil
+end
+
+-- One coloured text block (colour and font written into its own structs: what worked in experiment 1).
+function Diag.feed_text(tree, text, colour)
+  local tb = new_widget("/Script/UMG.TextBlock", tree)
+  if not tb then return nil end
+  pcall(function() tb:SetText(FText(text)) end)
+  local c = Diag.ui_linear(Diag.ui_colours[colour] or "FFFFFF")
+  pcall(function()
+    local s = tb.ColorAndOpacity.SpecifiedColor
+    s.R, s.G, s.B, s.A = c.R, c.G, c.B, 1.0
+    tb.ColorAndOpacity.ColorUseRule = 0
+  end)
+  pcall(function()
+    tb.ShadowOffset.X, tb.ShadowOffset.Y = 2, 2
+    local sc = tb.ShadowColorAndOpacity
+    sc.R, sc.G, sc.B, sc.A = 0, 0, 0, 0.85
+  end)
+  local font = StaticFindObject("/UserInterfaceArtProduction/Fonts/UI_Body_Font.UI_Body_Font")
+  pcall(function() if valid(font) then tb.Font.FontObject = font end end)
+  pcall(function() tb.Font.Size = Diag.feed_size end)
+  return tb
+end
+
+-- Parse one feed.txt line: number, {{colour, text}, ...} (nil if broken).
+function Diag.feed_parse(line)
+  local fields = {}
+  for f in (line .. "\t"):gmatch("([^\t]*)\t") do fields[#fields + 1] = f end
+  local num = tonumber(fields[1] or "")
+  if not num or #fields < 3 or #fields % 2 == 0 then return nil end
+  local segs = {}
+  for i = 2, #fields, 2 do segs[#segs + 1] = { fields[i], fields[i + 1] } end
+  return num, segs
+end
+
+-- Read new lines of feed.txt. The first read only notes where the file ends (old messages are not shown again).
+function Diag.feed_read(AP, now)
+  if not AP.dir then return false end
+  local first = Diag.feed_last == nil
+  local f = io.open(AP.dir .. "feed.txt", "r")
+  if not f then Diag.feed_last = Diag.feed_last or 0; return false end
+  local last, added = Diag.feed_last or 0, false
+  for line in f:lines() do
+    local num, segs = Diag.feed_parse(line)
+    if num then
+      if not first and num > (Diag.feed_last or 0) then Diag.feed_add(segs, now); added = true end
+      if num > last then last = num end
+    end
+  end
+  f:close()
+  Diag.feed_last = last
+  return added
+end
+
+function Diag.feed_add(segs, now)
+  table.insert(Diag.feed_msgs, { segs = segs, born = now })
+  while #Diag.feed_msgs > Diag.feed_max do table.remove(Diag.feed_msgs, 1) end
+end
+
+-- Where to draw: the map screen's bottom-left prompt overlay, or the level HUD's root overlay.
+function Diag.feed_find_host(AP)
+  if Diag.on_map() then
+    local screen = FindFirstOf("UI_SP_Map_Screen_C")
+    if not valid(screen) then return nil end
+    local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
+    for _, o in ipairs(FindAllOf("Overlay") or {}) do
+      local found
+      pcall(function()
+        local full = o:GetFullName()
+        if full:find(spath, 1, true) and full:sub(-27) == ".Overlay_Button_Bottom_Left" then found = o end
+      end)
+      if found then return { overlay = found, tree = screen.WidgetTree, kind = "map" } end
+    end
+    return nil
+  end
+  for _, h in ipairs(FindAllOf("UI_SP_HUD_Screen_PC_C") or {}) do
+    local ok = false
+    pcall(function()
+      ok = h:IsValid() and h:IsInViewport() and tonumber(h:GetVisibility()) ~= 1 and not h:GetFullName():find("Default__", 1, true)
+    end)
+    if ok then
+      local root
+      pcall(function() root = h.WidgetTree.RootWidget end)
+      if valid(root) then return { overlay = root, tree = h.WidgetTree, kind = "level" } end
+    end
+  end
+  return nil
+end
+
+local function clear_widgets()
+  for _, w in ipairs(Diag.feed_widgets) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
+  Diag.feed_widgets = {}
+end
+
+-- Take all lines off and add the current ones again (newest at the bottom).
+function Diag.feed_render(AP)
+  clear_widgets()
+  local host = Diag.feed_host
+  if not (host and valid(host.overlay)) then return end
+  local n = #Diag.feed_msgs
+  for i, m in ipairs(Diag.feed_msgs) do
+    local k = n - i -- 0 = newest (lowest line)
+    local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
+    if box then
+      for _, seg in ipairs(m.segs) do
+        local tb = Diag.feed_text(host.tree, seg[2], seg[1] ~= "" and seg[1] or "white")
+        if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
+      end
+      local slot
+      pcall(function() slot = host.overlay:AddChildToOverlay(box) end)
+      if valid(slot) then
+        pcall(function() slot:SetHorizontalAlignment(1) end) -- left
+        if host.kind == "map" then
+          -- above the prompt area: lines stack upwards from the top of the bottom-left prompt overlay
+          pcall(function() slot:SetVerticalAlignment(1) end) -- top
+          pcall(function() slot:SetPadding({ Left = 0, Top = -(k + 1) * Diag.feed_line_h - Diag.feed_map_gap, Right = 0, Bottom = 0 }) end)
+        else
+          pcall(function() slot:SetVerticalAlignment(3) end) -- bottom
+          pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
+            Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h }) end)
+        end
+        m.widget = box
+        Diag.feed_widgets[#Diag.feed_widgets + 1] = box
+      end
+    end
+  end
+end
+
+-- Every 250 ms on the game thread: read new messages, time old ones out, fade, redraw when something changed.
+function Diag.feed_tick(AP)
+  if not Diag.feed_on then return end
+  local now = Diag.now_ms()
+  Diag.feed_read_due = (Diag.feed_read_due or 0) - 1
+  local changed = false
+  if Diag.feed_read_due <= 0 then
+    Diag.feed_read_due = 4 -- read the file once a second
+    if Diag.feed_read(AP, now) then changed = true end
+  end
+  -- drop lines that have faded out
+  for i = #Diag.feed_msgs, 1, -1 do
+    if now - Diag.feed_msgs[i].born > Diag.feed_show_ms + Diag.feed_fade_ms then
+      table.remove(Diag.feed_msgs, i)
+      changed = true
+    end
+  end
+  -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
+  local host = Diag.feed_host
+  if not (host and valid(host.overlay)) then
+    Diag.feed_host = nil
+    if #Diag.feed_msgs > 0 and now >= (Diag.feed_host_retry or 0) then
+      Diag.feed_host_retry = now + 2000
+      Diag.feed_host = Diag.feed_find_host(AP)
+      if Diag.feed_host then
+        AP.log("[feed] drawing on the " .. Diag.feed_host.kind .. (Diag.feed_host.kind == "map" and " (bottom-left prompt area)" or " (level HUD)"))
+        changed = true
+      end
+    end
+  end
+  if changed then pcall(Diag.feed_render, AP) end
+  -- fade
+  for _, m in ipairs(Diag.feed_msgs) do
+    local age = now - m.born
+    if valid(m.widget) and age > Diag.feed_show_ms then
+      local a = 1 - (age - Diag.feed_show_ms) / Diag.feed_fade_ms
+      pcall(function() m.widget:SetRenderOpacity(math.max(0, a)) end)
+    end
+  end
+end
+
+-- Called when a map or level appears: the old host is gone with it.
+function Diag.feed_new_screen()
+  Diag.feed_host = nil
+  Diag.feed_widgets = {}
+  Diag.feed_host_retry = 0
+end
+
+function Diag.feed_install(AP)
+  if Diag.feed_installed then return end
+  Diag.feed_installed = true
+  pcall(LoopAsync, 250, function()
+    ExecuteInGameThread(function()
+      local ok, err = pcall(Diag.feed_tick, AP)
+      if not ok and not Diag.feed_err_logged then Diag.feed_err_logged = true; AP.log("[feed] error: " .. tostring(err)) end
+    end)
+    return false
+  end)
+  AP.log("[feed] message feed on (feed.txt, " .. Diag.feed_max .. " lines, " .. Diag.feed_show_ms / 1000 .. " s each)")
+end
+
+-- A line from the mod itself (e.g. "feed ready"), shown like a server message.
+function Diag.feed_local(segs)
+  Diag.feed_add(segs, Diag.now_ms())
+  Diag.feed_host, Diag.feed_host_retry = nil, 0 -- draw at the next tick
+end
+
+return Diag

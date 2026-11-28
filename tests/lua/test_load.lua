@@ -127,6 +127,31 @@ check(Diag.ui_pick_host({ { name = "UI_SP_HUD_Screen_PC_C", root_class = "Overla
   { name = "UI_SP_Pause_Screen_C", root_class = "CanvasPanel", shown = false } }, "level").name == "UI_SP_HUD_Screen_PC_C",
   "in a level the shown HUD (an Overlay screen) hosts our text, not the hidden pause screen")
 
+-- ---------------------------------------------------------------- message feed (ui_feed.lua)
+local num, segs = Diag.feed_parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
+check(num == 17 and #segs == 3 and segs[1][1] == "magenta" and segs[2][1] == "" and segs[3][2] == "Gem",
+  "a feed.txt line reads as number + coloured pieces (empty colour = plain)")
+check(Diag.feed_parse("x\ty\tz") == nil and Diag.feed_parse("5\tonly") == nil, "broken feed lines are skipped")
+local tmp = os.tmpname()
+os.remove(tmp)
+local dir = tmp .. "_feed/"
+os.execute('mkdir "' .. dir .. '" 2>nul || mkdir -p "' .. dir .. '"')
+local function write_feed(text) local f = assert(io.open(dir .. "feed.txt", "w")); f:write(text); f:close() end
+write_feed("5\t\told message\n")
+local fake_ap = { dir = dir }
+Diag.feed_last, Diag.feed_msgs = nil, {}
+Diag.feed_read(fake_ap, 0)
+check(#Diag.feed_msgs == 0 and Diag.feed_last == 5, "at start-up the feed skips the messages already in the file")
+write_feed("5\t\told message\n6\tyellow\tChaki2\t\t sent you\n7\t\tsecond\n")
+check(Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2 and Diag.feed_last == 7, "new lines are added once")
+check(not Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
+write_feed("8\t\tafter the client cut the file\n")
+Diag.feed_read(fake_ap, 0)
+check(#Diag.feed_msgs == 3, "after the file was cut back, a newer number is still shown")
+for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
+check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
+os.remove(dir .. "feed.txt")
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

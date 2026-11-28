@@ -173,10 +173,11 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
 5. **Sending chat** from the game (typing again).
 
-How to draw our own text (to test first in game): UE4SS can make game widgets from Lua. Plan A: add our own
-text blocks (one per colour, side by side) to a game screen that is already shown (the map's prompt bar, the
-level HUD), instead of creating a whole new screen. Rich text with colour tags would only allow colour styles the
-game already defines, so separate text blocks per colour are the safer way to get Archipelago's exact colours.
+How to draw our own text (UI experiment 1, 2026-11-28, details at the top of `ui_overlay.lua`): new text blocks
+(one per colour, side by side), colour and the game's font (UI_Body_Font) written into their own structs. They are
+only drawn when added to an Overlay panel: on the map the map screen's `Overlay_Button_Bottom_Left` (feed) and
+`Overlay_Button_Bottom_Right` (a still spot for the items panel), in levels the HUD's root Overlay. Widgets added
+to a CanvasPanel never show, and a layer of our own (a copied screen in the viewport) never showed either.
 
 **Known limits:** masks have no inline icon (the game's icon table cannot be
 extended from Lua); with the shuffle switched off, mask/character/count locks

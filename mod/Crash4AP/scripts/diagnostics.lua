@@ -15,6 +15,7 @@ require("map_shuffle")
 require("level_results")
 require("effects")
 require("ui_overlay")
+require("ui_feed")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
@@ -47,6 +48,7 @@ Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (s
 
 function Diag.install(AP)
   Diag.AP = AP
+  pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
   if AP.on_slot then
     AP.on_slot[#AP.on_slot + 1] = function(slot)
@@ -68,6 +70,11 @@ function Diag.install(AP)
     Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
     Diag.top_empty = false
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
+    pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
+    if not Diag.feed_ready_shown then
+      Diag.feed_ready_shown = true
+      pcall(Diag.feed_local, { { "magenta", "Crash 4 AP" }, { "", ": message feed ready" } })
+    end
     -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
     -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
     -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).
@@ -169,6 +176,7 @@ function Diag.install(AP)
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
         Diag.level_gen = (Diag.level_gen or 0) + 1
+        pcall(Diag.feed_new_screen) -- the message feed moves to the level HUD
         Diag.came_from_level = true -- the next map load comes back from this level
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)

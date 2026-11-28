@@ -56,7 +56,7 @@ local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
 
-Diag.ui_test = true
+Diag.ui_test = false -- experiment 1 is finished (results above); the feed (ui_feed.lua) uses what it found
 
 -- Archipelago's colours (worlds/crash4/feed.py COLOURS), as hex.
 Diag.ui_colours = {
