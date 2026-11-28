@@ -34,7 +34,12 @@ check(#AP.pending_effects == 2, "received filler / trap effects wait in AP.pendi
 check(read(dir .. "lua_state.txt"):find("EFFECT 4940200") and read(dir .. "lua_state.txt"):find("EFFECT 4940301"),
   "...and are kept in lua_state.txt")
 
--- the save re-sync has not run yet for session 5: a check made now is held, not dropped
+-- the save re-sync has not run yet for session 5. The save scan finds a clear in the SAVE (maybe another seed's or
+-- normal play's progress, which the re-sync is about to take out): it must be neither held nor sent.
+AP.check_clear("Rude Awakening", false, true)
+check(not AP.held[4941100] and read(dir .. "outbox.txt") == "",
+  "a clear read from the save during the pending re-sync is not held (old saves send nothing into a new seed)")
+-- a check made by PLAYING now is held, not dropped
 AP.check_clear("Rude Awakening", false)
 check(read(dir .. "outbox.txt") == "", "a check during the pending re-sync is not written yet")
 check(read(dir .. "lua_state.txt"):find("HELD 4941100") ~= nil, "...it is held (kept in lua_state.txt)")

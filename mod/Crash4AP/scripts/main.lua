@@ -134,8 +134,13 @@ end
 --   * a check was marked "sent" even when writing the outbox failed, so it was never tried again: it is now held
 --     and retried every 2 s instead
 -- Held checks are kept in lua_state.txt (HELD lines), so they also survive a game restart.
-local function send_location(id)
+-- from_save = true: the check was found by reading the SAVE (the save scan). Such a check is never held during the
+-- pending re-sync: the save may still hold another seed's or normal play's progress, which the re-sync is about to
+-- take out (otherwise an old save would send its progress into a new seed). Checks from PLAYING (level results,
+-- tapes, relics, N. Sane, the intro clears at the finish line) are held.
+local function send_location(id, from_save)
   if not AP.dir or AP.sent[id] or AP.suppress_checks then return end
+  if from_save and AP.sync_pending() then return end
   local srv = AP.server
   if srv and (next(srv.missing) or next(srv.checked)) then
     if srv.checked[id] then AP.sent[id] = true; AP.held[id] = nil; return end -- the server already has it
@@ -166,24 +171,25 @@ function AP.flush_held()
 end
 
 -- Called by hooks.lua. level = level name exactly as in data.py.
-function AP.check_clear(level, n_verted)
+-- from_save: true when found by reading the save (hooks.lua), see send_location
+function AP.check_clear(level, n_verted, from_save)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
-  send_location(location_id(lv.index, n_verted and D.kind.nv_clear or D.kind.clear))
+  send_location(location_id(lv.index, n_verted and D.kind.nv_clear or D.kind.clear), from_save)
 end
 
 -- objective = one of the names in D.gem_kinds, e.g. "All Crates"
-function AP.check_gem(level, objective, n_verted)
+function AP.check_gem(level, objective, n_verted, from_save)
   local lv = level_by_name[level]
   local kind = D.gem_kinds[objective]
   if not lv or not kind then return log("unknown gem " .. tostring(level) .. "/" .. tostring(objective)) end
-  send_location(location_id(lv.index, n_verted and (D.nv_gem_offset + kind) or kind))
+  send_location(location_id(lv.index, n_verted and (D.nv_gem_offset + kind) or kind), from_save)
 end
 
-function AP.check_tape(level)
+function AP.check_tape(level, from_save)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
-  send_location(location_id(lv.index, D.kind.tape))
+  send_location(location_id(lv.index, D.kind.tape), from_save)
 end
 
 -- N. Sanely Perfect relic (all gems except the hidden one in one run, no deaths)
