@@ -123,11 +123,18 @@ with tempfile.TemporaryDirectory() as root:
     inbox = open(os.path.join(ctx.bridge_dir, "inbox.txt")).read()
     check("DEATHS 2" in inbox, "two DeathLinks received: inbox says DEATHS 2")
 
+    # our OWN death coming back from the server (it goes to everyone with DeathLink, the sender too) is ignored
+    ctx.player_names = {1: "Chaki", 2: "Chaki2"}
+    ctx.on_deathlink({"source": "Chaki", "cause": "Crash died", "time": 1.0})
+    inbox = open(os.path.join(ctx.bridge_dir, "inbox.txt")).read()
+    check("DEATHS 2" in inbox and "DEATHS 3" not in inbox, "our own death bounced back is NOT applied (still DEATHS 2)")
+
     # the client is closed and started again
     ctx2 = connect(root, missing={4941102})
     poll(ctx2)
     check(ctx2.deaths_sent == 0, "client restart: old deaths are NOT sent again")
-    ctx2.on_deathlink({})
+    ctx2.player_names = {1: "Chaki", 2: "Chaki2"}
+    ctx2.on_deathlink({"source": "Chaki2", "cause": "Chaki2 wiped out", "time": 2.0})
     inbox = open(os.path.join(ctx2.bridge_dir, "inbox.txt")).read()
     check("DEATHS 3" in inbox, "client restart: the next DeathLink is number 3, so the game applies it")
     append(ctx2, "DEATH\nGOAL\n")

@@ -60,6 +60,12 @@ function Diag.install(AP)
   -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
   local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
     Diag.gameflow = obj
+    local map_t = Diag.now_ms()
+    -- Back on the map (2026-11-28 bug: after a Time Trial the panel still listed the relics just earned until you
+    -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
+    -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
+    Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
+    Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
     ExecuteWithDelay(500, function() ExecuteInGameThread(function()
       pcall(Diag.hook_camera, AP)
       if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
@@ -73,7 +79,13 @@ function Diag.install(AP)
       ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
         if not Diag.on_map() then return end
         pcall(Diag.open_everything, AP, true)
-        if ms == 8000 and Diag.paths_unlock_call then
+        -- The paths' own Unlock() moves the map camera. If you have already started walking (left a node since
+        -- the map loaded), skip it: calling it mid-walk made the camera jump (2026-11-28, Stage Dive -> 7-1).
+        local moved = Diag.t_left ~= nil and Diag.t_left > map_t
+        if ms == 8000 and Diag.paths_unlock_call and moved then
+          AP.log("[mapready] skipped the path Unlock() call: you are already walking on the map")
+        end
+        if ms == 8000 and Diag.paths_unlock_call and not moved then
           local n = 0
           for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
             pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
@@ -267,6 +279,17 @@ function Diag.install(AP)
       -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
       -- Cheap: apply_level_overlay returns at once when nothing changed.
       -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
+      -- just back on the map: redraw the panel of the node you stand on once the new panel exists
+      if on_map and Diag.redraw_after_map and Diag.overlay_key and not Diag.lock_pending then
+        Diag.redraw_after_map = Diag.redraw_after_map > 1 and Diag.redraw_after_map - 1 or nil
+        local live = Diag.live_panel()
+        if live then
+          Diag.redraw_after_map = nil
+          pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true)
+          AP.log("[mapready] level panel redrawn after coming back: " .. tostring(Diag.overlay_key) ..
+            " -> " .. tostring(Diag.top_text))
+        end
+      end
       if on_map and Diag.overlay_key and not Diag.lock_pending then
         local pc, alive = Diag.panel_cache, false
         if pc then pcall(function() alive = pc:IsValid() end) end

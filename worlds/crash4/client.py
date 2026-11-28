@@ -123,7 +123,18 @@ class Crash4Context(CommonContext):
             asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
                                                  "locations": sorted(ask)}]))
 
+    def own_name(self):
+        """This slot's player name (the "source" the server puts on our own DeathLinks)."""
+        names = getattr(self, "player_names", None) or {}
+        return names.get(self.slot) or getattr(self, "auth", None)
+
     def on_deathlink(self, data: dict) -> None:
+        # The server sends every DeathLink to everyone with the DeathLink tag, the sender too. Archipelago's
+        # client only recognises the LAST death it sent (by its time), so when two deaths went out together (e.g.
+        # both saved up during a reconnect) the first came back and killed Crash again (seen 2026-11-28).
+        # A death that comes from this slot is never applied.
+        if data.get("source") is not None and data.get("source") == self.own_name():
+            return
         self.state.deaths += 1
         self._save_state()  # kept over client restarts (the game only applies DEATHS when it grows)
         self._write_inbox()
