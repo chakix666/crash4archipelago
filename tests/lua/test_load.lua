@@ -175,6 +175,11 @@ check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
   if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end
+local spots = Diag.items_outline_offsets(3)
+local blacks, centre = 0, spots[#spots]
+for _, sp in ipairs(spots) do if sp.black then blacks = blacks + 1 end end
+check(#spots == 9 and blacks == 8 and centre[1] == 3 and centre[2] == 3 and not centre.black,
+  "items panel: outline = 8 black copies around the picture, the picture last (on top) in the middle")
 local mt = Diag.items_mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")

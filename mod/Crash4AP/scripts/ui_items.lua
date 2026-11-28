@@ -163,8 +163,15 @@ function Diag.items_icon_size_of(pic)
   return (kind and Diag.items_icon_sizes[kind]) or Diag.items_icon_size
 end
 
-function Diag.items_image(tree, texture, owned, size)
-  size = size or Diag.items_icon_size
+-- Outline (20:59 owner: "an outline to each of the icons"). UMG has no outline setting for a picture, so the
+-- picture is drawn 8 times in black, nudged by Diag.items_outline_px in each direction, with the real picture on
+-- top; the black copies peek out around its edges. Only for owned items: a faded (see-through) picture would show
+-- the black copies through it and look muddy.
+Diag.items_outline = true
+Diag.items_outline_px = 3
+Diag.items_outline_stats = { outlined = 0, failed = 0 }
+
+local function plain_image(tree, texture, size)
   local img = new_widget("/Script/UMG.Image", tree)
   if not img then return nil end
   pcall(function() img:SetBrushFromTexture(texture, false) end)
@@ -172,7 +179,58 @@ function Diag.items_image(tree, texture, owned, size)
     img.Brush.ImageSize.X = size
     img.Brush.ImageSize.Y = size
   end)
-  if not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
+  return img
+end
+
+-- The 9 places (left, top) inside the outline box: 8 nudged black copies, then the picture itself in the middle.
+function Diag.items_outline_offsets(t)
+  local spots = {}
+  for _, dy in ipairs({ -t, 0, t }) do
+    for _, dx in ipairs({ -t, 0, t }) do
+      if dx ~= 0 or dy ~= 0 then spots[#spots + 1] = { t + dx, t + dy, black = true } end
+    end
+  end
+  spots[#spots + 1] = { t, t }
+  return spots
+end
+
+local function outlined_image(tree, texture, size, faded)
+  local box = new_widget("/Script/UMG.Overlay", tree)
+  if not box then return nil end
+  local t = Diag.items_outline_px
+  local spots = Diag.items_outline_offsets(t)
+  if faded then spots = { spots[#spots] } end -- a missing item: no black copies, just the same empty border
+  for _, spot in ipairs(spots) do
+    local img = plain_image(tree, texture, size)
+    if not img then return nil end
+    if spot.black then
+      local c = img.ColorAndOpacity -- written in place (a whole new table arrives as zeros)
+      c.R = 0; c.G = 0; c.B = 0; c.A = 1
+    end
+    local slot = box:AddChildToOverlay(img)
+    slot:SetHorizontalAlignment(1) -- left
+    slot:SetVerticalAlignment(1)   -- top
+    slot:SetPadding({ Left = spot[1], Top = spot[2], Right = 2 * t - spot[1], Bottom = 2 * t - spot[2] })
+  end
+  if faded then box:SetRenderOpacity(Diag.items_missing_opacity) end
+  return box
+end
+
+-- One picture with the game texture: outlined when owned, see-through when missing.
+function Diag.items_image(tree, texture, owned, size)
+  size = size or Diag.items_icon_size
+  if Diag.items_outline then
+    local ok, box = pcall(outlined_image, tree, texture, size, not owned)
+    local st = Diag.items_outline_stats
+    if ok and box then
+      if owned then st.outlined = st.outlined + 1 end
+      return box
+    end
+    st.failed = st.failed + 1
+    if st.failed == 1 and Diag.items_log then Diag.items_log("[items] outline failed: " .. tostring(box)) end
+  end
+  local img = plain_image(tree, texture, size)
+  if img and not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
   return img
 end
 
@@ -222,6 +280,8 @@ end
 
 function Diag.items_render(AP, rows)
   clear()
+  Diag.items_log = AP.log
+  Diag.items_outline_stats = { outlined = 0, failed = 0 }
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then return end
   local old_size = Diag.feed_size
@@ -258,7 +318,9 @@ function Diag.items_render(AP, rows)
     end
   end
   Diag.feed_size = old_size
-  AP.log("[items] panel drawn: " .. #rows .. " rows")
+  local st = Diag.items_outline_stats
+  AP.log(string.format("[items] panel drawn: %d rows, %d pictures outlined, %d outlines failed",
+    #rows, st.outlined, st.failed))
 end
 
 -- Once a second (from the feed's loop): on the map only; redraw when the content or the map screen changed.
