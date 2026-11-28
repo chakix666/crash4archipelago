@@ -33,6 +33,11 @@
 --   Try 7 (map only): is the map screen we add to really the one on screen? Every UI_SP_Map_Screen_C is listed (in the
 --   viewport or not, with its parents), each gets its own labelled line "M1", "M2" ..., and every "PLAY LEVEL" text
 --   gets " *" appended (the visible prompt tells which copy is drawn).
+--   Result of try 7 (19:39): ONE map screen, and it is the drawn one ("PLAY LEVEL *1" showed; the footer rebuilds its
+--   text when you move). Changing existing text works; ADDED widgets never show on the map. Every failed add went into
+--   a CanvasPanel; every working one (level HUD) into an Overlay. Guess: this engine version does not redraw a
+--   CanvasPanel when a child is added at run time. Try 8 (map): add to other panel kinds: "H" into the prompt's own
+--   HorizontalBox (next to PLAY LEVEL), "O1".."O4" into the map screen's Overlays.
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -491,10 +496,61 @@ function Diag.ui_map_copies(AP)
     "Is there an 'M1' / 'M2' line bottom left?")
 end
 
+-- Try 8 (map): new widgets into a HorizontalBox and into Overlays of the map screen.
+function Diag.ui_map_panels(AP)
+  local screen = FindFirstOf("UI_SP_Map_Screen_C")
+  if not valid(screen) then AP.log("[ui] try 8: no map screen"); return end
+  local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
+  local tree = screen.WidgetTree
+  -- H: next to the PLAY LEVEL prompt, in the prompt's own row
+  for _, t in ipairs(FindAllOf("TextBlock") or {}) do
+    local done = false
+    pcall(function()
+      if not t:IsValid() or not t:GetFullName():find(spath, 1, true) then return end
+      if t:GetText():ToString():upper() ~= "PLAY LEVEL" then return end
+      local row = t:GetParent()
+      AP.log("[ui] H: the prompt's parent is " .. class_name(row))
+      local h = Diag.ui_text2(AP, tree, "  H: next to the prompt", "cyan")
+      if class_name(row) == "HorizontalBox" and h then
+        local ok = pcall(function() row:AddChildToHorizontalBox(h) end)
+        Diag.ui_volatile(AP, { h, row }, "H")
+        AP.log("[ui] H added to the prompt's HorizontalBox: " .. tostring(ok))
+      end
+      done = true
+    end)
+    if done then break end
+  end
+  -- O: the map screen's Overlays (shown ones first), up to 4
+  local n = 0
+  for _, o in ipairs(FindAllOf("Overlay") or {}) do
+    if n >= 4 then break end
+    pcall(function()
+      if not o:IsValid() then return end
+      local full = o:GetFullName()
+      if not full:find(spath, 1, true) or full:find("Crash4AP_", 1, true) then return end
+      local vis = -1
+      pcall(function() vis = tonumber(o:GetVisibility()) or -1 end)
+      if vis == 1 or vis == 2 then return end -- hidden
+      n = n + 1
+      local tag = "O" .. n
+      AP.log("[ui] " .. tag .. ": " .. full:match("WidgetTree[^ ]*$"))
+      local t = Diag.ui_text2(AP, tree, tag .. ": in a map Overlay", ({ "yellow", "plum", "green", "salmon" })[n])
+      if not t then return end
+      local slot
+      pcall(function() slot = o:AddChildToOverlay(t) end)
+      pcall(function() slot:SetHorizontalAlignment(1); slot:SetVerticalAlignment(1) end)
+      pcall(function() slot:SetPadding({ Left = 0, Top = -40 * n, Right = 0, Bottom = 0 }) end)
+      Diag.ui_volatile(AP, { t, o }, tag)
+      AP.log("[ui] " .. tag .. " added: " .. tostring(valid(slot)))
+    end)
+  end
+  AP.log("[ui] try 8 done (" .. n .. " overlays used) -> LOOK: an 'H:' text right of PLAY LEVEL? Any 'O1'..'O4' line anywhere?")
+end
+
 -- Run the experiment (called a few seconds after the map / a level appears).
 function Diag.ui_experiment(AP, where)
   if not Diag.ui_test then return end
-  if where == "map" then return Diag.ui_map_copies(AP) end
+  if where == "map" then return Diag.ui_map_panels(AP) end
   -- level: the way that works (try 6, A): our line in the shown HUD
   local host = Diag.ui_pick_host(Diag.ui_screens(AP, where), where)
   if not host then AP.log("[ui] no shown screen to use (" .. where .. ")"); return end
