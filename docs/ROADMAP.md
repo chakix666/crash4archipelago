@@ -35,8 +35,8 @@ Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece
 
 In order:
 
-1. [x] **Merge into `main` (E3).** Done 2026-11-28 (pull request #3). Still optional: GitHub Actions running the
-   tests on every push.
+1. [x] **Merge into `main` (E3).** Done 2026-11-28 (pull request #3). GitHub checks (`.github/workflows/tests.yml`)
+   run the tests and the real Archipelago check on every push and pull request.
 2. [ ] **Mask data for the six shared-map levels (C2, needs the game).** Six map folders hold two levels each (a
    Crash level and its "B" level) and their mask pickups cannot be split from the files. Unchecked levels, so
    the generator does not ask for masks there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
@@ -149,7 +149,7 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   tapes only + 100% traps; gems+relics goal at the maximum 456 / 140). Re-run with `tools/real_generate.py`.
   The workspace had no package downloads: schema 0.7.8 and jellyfish 0.10 (pure Python) came from GitHub, bsdiff4
   was a stand-in (only ROM games use it), `SKIP_REQUIREMENTS_UPDATE=1` stops `Generate.py` asking to install packages.
-- **Merge (E3):** into `main` on 2026-11-28, pull request #3 (optional CI still open).
+- **Merge and GitHub checks (E3):** into `main` on 2026-11-28 (pull request #3); GitHub checks added the same day.
 - Left: C2 (mask data), see "Still to do".
 
 ---
