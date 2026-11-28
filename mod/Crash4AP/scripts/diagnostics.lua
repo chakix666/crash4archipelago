@@ -3356,17 +3356,24 @@ function Diag.apply_effect(AP, name)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #Diag.pending_effects .. " waiting)")
 end
 -- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
--- seed. The first time a level is played with a seed, lives are set back to the game's default (4) with the lives
--- rules' own SetPlayerLivesToDefault. Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
+-- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
+-- difference with the lives rules' UpdatePlayerLives (which also redraws the counter). Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
 -- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).
 function Diag.reset_lives_once(AP)
   if not AP.slot or AP.lives_reset then return end
   local rules = FindFirstOf("ObjectRules_PlayerLives") -- normal levels only (Time Trial / flashback lives are other classes)
   local pc = FindFirstOf("LavaPlayerController")
   if not (valid(rules) and valid(pc)) then return end
-  local before, after
-  pcall(function() before = rules:GetPlayerLives(pc) end)
-  local ok, err = pcall(function() rules:SetPlayerLivesToDefault(pc) end)
+  -- (SetPlayerLivesToDefault changed the value but not the counter on screen, 2026-11-28; UpdatePlayerLives redraws
+  --  it, so the difference to the default is added with that instead)
+  local before, after, default
+  pcall(function() before = tonumber(rules:GetPlayerLives(pc)) end)
+  pcall(function() default = tonumber(rules:GetDefaultLives()) end)
+  default = default or 4
+  local ok, err = true, nil
+  if before and before ~= default then
+    ok, err = pcall(function() rules:UpdatePlayerLives(pc, default - before, false) end)
+  end
   pcall(function() after = rules:GetPlayerLives(pc) end)
   AP.log("[lives] first level of this seed: lives " .. tostring(before) .. " -> " .. tostring(after) ..
     (ok and "" or (" (failed: " .. tostring(err) .. ")")))
