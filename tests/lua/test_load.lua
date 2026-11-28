@@ -169,6 +169,12 @@ local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows
 Diag.items_tex = saved_tex
 check(pic_h == Diag.items_icon_sizes.mask + Diag.items_row_gap and text_h == Diag.items_line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
+local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, true, 5)
+check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].owned == true,
+  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), Final Boss last and owned")
+for _, row in ipairs(prow) do for _, seg in ipairs(row) do
+  if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
+end end
 local mt = Diag.items_mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")

@@ -17,7 +17,8 @@ Diag.items_line_h = 32   -- row height (text-only rows)
 Diag.items_row_gap = 8   -- extra space under a row of pictures (they are taller than text)
 Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
 Diag.items_right = 0     -- margin from the right edge of that overlay
-Diag.items_per_row = 2   -- passes per row (owner's choice 2026-11-28: narrower, taller)
+Diag.items_per_row = 2   -- passes per row as names (owner's choice 2026-11-28: narrower, taller)
+Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (10 passes -> 2 rows)
 
 Diag.ui_colours.grey = Diag.ui_colours.grey or "6E6E6E"
 Diag.items_widgets = {}
@@ -42,7 +43,9 @@ end
 
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
-function Diag.items_rows(has, shuffled, final_pass)
+-- per_row: passes per row (optional; pictures fit more per row than names).
+function Diag.items_rows(has, shuffled, final_pass, per_row)
+  per_row = per_row or Diag.items_per_row
   local rows = {}
   local function list_row(label, names, kind)
     local row = { { "orange", label } }
@@ -61,13 +64,13 @@ function Diag.items_rows(has, shuffled, final_pass)
     local names = {}
     for _, p in ipairs(passes) do names[#names + 1] = p.name end
     names[#names + 1] = "Final Boss"
-    for i = 1, #names, Diag.items_per_row do
+    for i = 1, #names, per_row do
       local chunk = {}
-      for j = i, math.min(i + Diag.items_per_row - 1, #names) do chunk[#chunk + 1] = names[j] end
+      for j = i, math.min(i + per_row - 1, #names) do chunk[#chunk + 1] = names[j] end
       local row = { { "orange", i == 1 and "Passes: " or "" } }
       for j, n in ipairs(chunk) do
         local owned = (n == "Final Boss") and final_pass or has("pass", n)
-        row[#row + 1] = { owned and "white" or "grey", n }
+        row[#row + 1] = { owned and "white" or "grey", n, pic = "pass:" .. n, owned = owned }
         if j < #chunk then row[#row + 1] = { "grey", "  " } end
       end
       rows[#rows + 1] = row
@@ -86,7 +89,9 @@ function Diag.items_current_rows(AP)
     return slot.shuffle_dimensions ~= false
   end
   local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end
-  return Diag.items_rows(has, shuffled, rec.finalpass == true)
+  local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Final Boss"]
+  return Diag.items_rows(has, shuffled, rec.finalpass == true,
+    pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
 end
 
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
@@ -100,6 +105,22 @@ local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
 Diag.items_mask_tex = MASK_TEX -- (for the tests)
+-- Passes: a skin portrait for each dimension (owner's picks 2026-11-28 20:53; The 11th Dimension was not picked,
+-- so Shreddin' the Gnar is a stand-in). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
+local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
+local PASS_TEX = {
+  ["The Hazardous Wastes"] = portrait("UI_Portrait_Coco_RawkitHed_2160PlatformOnly"),
+  ["Salty Wharf"] = portrait("UI_Portrait_Crash_BootySeeker_2160PlatformOnly"),
+  ["Tranquility Falls"] = portrait("UI_Portrait_Coco_Papercut_2160PlatformOnly"),
+  ["Mosquito Marsh"] = portrait("UI_Portrait_Crash_PartyGras_2160PlatformOnly"),
+  ["The 11th Dimension"] = portrait("UI_Portrait_Crash_ShreddinTheGnar_2160PlatformOnly"),
+  ["Eggipus Dimension"] = portrait("UI_Portrait_Coco_LivingFossil_2160PlatformOnly"),
+  ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
+  ["The Sn@xx Dimension"] = portrait("UI_Portrait_Coco_FuturePast_2160PlatformOnly"),
+  ["Cortex Island"] = portrait("UI_Portrait_Crash_GoneBatty_2160PlatformOnly"), -- Subject #299
+  ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
+}
+Diag.items_pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
   Dingodile = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Dingo.RichIcons_Dingo",
@@ -122,7 +143,7 @@ function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
   local tex, report = {}, {}
   local t0 = Diag.now_ms()
-  for _, set in ipairs({ CHAR_TEX, MASK_TEX }) do
+  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX }) do
     for name, path in pairs(set) do
       local t, how = get_texture(path)
       if t then tex[name] = t end
