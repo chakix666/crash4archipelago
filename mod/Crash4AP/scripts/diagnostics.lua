@@ -3179,7 +3179,7 @@ end
 --   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
 --   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
 --     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
---   test keys in a level: Ctrl+K / Ctrl+J = kill Crash (console command KillMe, two ways), Ctrl+L = +1 life,
+--   test keys in a level: Ctrl+K / Ctrl+J = kill Crash (ApplyMaxDamage / health 0), Ctrl+L = +1 life,
 --     Ctrl+W = +10 Wumpa
 Diag.death_probe = true
 function Diag.death_hooks(AP)
@@ -3277,50 +3277,64 @@ function Diag.death_poll(AP)
     d.last_lives, d.last_deaths = lives, deaths
   end
 end
--- Ctrl+K / Ctrl+J: kill Crash by running the developer console command KillMe, as if typed into the console.
--- (Calling the cheat object's KillMe directly failed on 2026-11-28.) Two ways to run a console command:
---   Ctrl+K: the player controller's own ConsoleCommand
---   Ctrl+J: the engine's KismetSystemLibrary.ExecuteConsoleCommand
-function Diag.try_kill(AP, way)
+-- Ctrl+K / Ctrl+J: kill Crash. (The console command KillMe is not in the released game: tested 2026-11-28.)
+--   Ctrl+K: the character's own ApplyMaxDamage() (TfbCombatCharacter, Crash's base class)
+--   Ctrl+J: the character's SetActorHealth(0)
+function Diag.player_pawn()
   local pc = FindFirstOf("LavaPlayerController")
-  if not valid(pc) then AP.log("[death] kill: no player controller (in a level?)"); return end
+  if not valid(pc) then return nil, nil end
+  local pawn
+  pcall(function() pawn = pc:K2_GetPawn() end)
+  if not valid(pawn) then pcall(function() pawn = pc.Pawn end) end
+  return pawn, pc
+end
+function Diag.try_kill(AP, way)
+  local pawn = Diag.player_pawn()
+  if not valid(pawn) then AP.log("[death] kill: no player character (in a level?)"); return end
+  local hp = "?"
+  pcall(function() hp = val(pawn:GetActorHealth()) .. "/" .. val(pawn:GetActorMaxHealth()) end)
   local ok, err
   if way == "J" then
-    ok, err = pcall(function()
-      local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-      ksl:ExecuteConsoleCommand(pc, "KillMe", pc)
-    end)
+    ok, err = pcall(function() pawn:SetActorHealth(0) end)
   else
-    ok, err = pcall(function() pc:ConsoleCommand("KillMe", false) end)
+    ok, err = pcall(function() pawn:ApplyMaxDamage() end)
   end
-  AP.log("[death] Ctrl+" .. (way or "K") .. ": console command KillMe sent: " .. tostring(ok) ..
-    (ok and "" or (" " .. tostring(err))))
+  local hp2 = "?"
+  pcall(function() hp2 = val(pawn:GetActorHealth()) end)
+  AP.log("[death] Ctrl+" .. (way or "K") .. ": " .. (way == "J" and "SetActorHealth(0)" or "ApplyMaxDamage()") ..
+    ": " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " | health " .. hp .. " -> " .. hp2 ..
+    " | " .. pawn:GetFullName():sub(-50))
 end
--- Ctrl+L: one extra life
+-- Ctrl+L: one extra life, then ask the lives rules to redraw the lives counter
 function Diag.try_extra_life(AP)
   local d = Diag.death_objs or {}
   local rules, pc = d.lives, d.pc
   if not valid(rules) then rules = FindFirstOf("ObjectRules_PlayerLives") end
   if not valid(pc) then pc = FindFirstOf("LavaPlayerController") end
-  local before = nil
+  local before, after
   pcall(function() before = rules:GetPlayerLives(pc) end)
   local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-  local after = nil
+  local okui, errui = pcall(function() rules:UpdateUI(pc, false) end)
   pcall(function() after = rules:GetPlayerLives(pc) end)
-  AP.log("[death] Ctrl+L: +1 life: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
-    " lives " .. tostring(before) .. " -> " .. tostring(after))
+  AP.log("[death] Ctrl+L: +1 life: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. ", redraw: " ..
+    tostring(okui) .. (okui and "" or (" " .. tostring(errui))) .. " | lives " .. tostring(before) .. " -> " .. tostring(after))
 end
--- Ctrl+W: ten Wumpa (the Wumpa Bundle code)
+-- Ctrl+W: ten Wumpa through the game's own "Wumpa collected" event (what picking up fruit runs)
 function Diag.try_wumpa(AP)
+  local pawn, pc = Diag.player_pawn()
   local ps = FindFirstOf("LavaPlayerState")
-  if not valid(ps) then AP.log("[death] Ctrl+W: no player state"); return end
-  local before = "?"
-  pcall(function() before = val(ps.CollectedWumpa) end)
-  local ok, err = pcall(function() ps:AddWumpa(10) end)
-  local after = "?"
-  pcall(function() after = val(ps.CollectedWumpa) end)
-  AP.log("[death] Ctrl+W: +10 Wumpa: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
-    " CollectedWumpa " .. before .. " -> " .. after)
+  local gm = FindFirstOf("LavaGameMode")
+  if not (valid(ps) and valid(gm) and valid(pc)) then AP.log("[death] Ctrl+W: missing player state / game mode"); return end
+  local function counts()
+    local out = "?"
+    pcall(function() out = "Collected " .. val(ps.CollectedWumpa) .. " Scored " .. val(ps.ScoredWumpa) ..
+      " Total " .. val(ps.TotalWumpa) .. " TotalCollected " .. val(ps.TotalCollectedWumpa) end)
+    return out
+  end
+  local before = counts()
+  local ok, err = pcall(function() gm:GameEvent_WumpaCollected(pawn, pc, ps, 10.0) end)
+  AP.log("[death] Ctrl+W: GameEvent_WumpaCollected(10): " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
+    " | " .. before .. " -> " .. counts())
 end
 
 -- CHECKS FROM THE LEVEL ITSELF (Option A): what was earned in THIS run, read from the game's results, never
