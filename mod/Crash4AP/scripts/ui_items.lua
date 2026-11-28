@@ -107,8 +107,8 @@ local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
 Diag.items_mask_tex = MASK_TEX -- (for the tests)
--- Passes: a skin portrait for each dimension (owner's picks 2026-11-28 20:53, changed 20:58; The 11th Dimension was not picked,
--- so Shreddin' the Gnar is a stand-in). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
+-- Passes: a skin portrait for each dimension (owner's picks 2026-11-28 20:53, changed 20:58 and 21:18; Shreddin' the Gnar for
+-- The 11th Dimension confirmed 21:18). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
 local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
 local PASS_TEX = {
   ["The Hazardous Wastes"] = portrait("UI_Portrait_Crash_RawkitHed_2160PlatformOnly"),
@@ -118,7 +118,7 @@ local PASS_TEX = {
   ["The 11th Dimension"] = portrait("UI_Portrait_Crash_ShreddinTheGnar_2160PlatformOnly"),
   ["Eggipus Dimension"] = portrait("UI_Portrait_Coco_MarsupusErectus_2160PlatformOnly"),
   ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
-  ["The Sn@xx Dimension"] = portrait("UI_Portrait_Coco_FuturePast_2160PlatformOnly"),
+  ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
   ["Cortex Island"] = portrait("UI_Portrait_Crash_GoneBatty_2160PlatformOnly"), -- Subject #299
   ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
 }
