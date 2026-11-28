@@ -59,7 +59,7 @@ Smaller, when there is time:
 - [ ] Mask icons on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
       are not in the rich-text icon table and the table cannot be changed from Lua. Options: separate Image widgets
       next to the line (all Lua), or a patch pak with extra icon rows (needs UAssetGUI, breaks on game updates).
-- [ ] Islands when a save is loaded straight from the menu: islands of dimensions you have not played a level in can
+- [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not played a level in can
       vanish until you play one. Decision (owner): leave it unless it becomes a problem. Fallback idea: load and quit
       one level automatically on a new save.
 - [ ] "N. Verted Unlock" as an item instead of beating Trouble Brewing. Feasible: the mod already blocks N. Verted
