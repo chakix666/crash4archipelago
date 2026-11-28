@@ -231,7 +231,7 @@ both ways, the save re-syncs on connect, Universal Tracker works. 748 locations 
 2026-11-28 (client bridge state, held checks, GOAL once, N. Verted event) are in; see "Code review 2026-11-28" below.
 How each part works and what was tested: the TEST sections and the notes at the end of this file.
 
-Next: the in-game test of the phase D restructure (TEST P), a real Archipelago generation run, the stretch goals.
+Next: a real Archipelago generation run (E2), the stretch goals.
 
 Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [x] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
@@ -370,15 +370,23 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   lua_state.txt; bridge folder fallback agrees with the client; active.txt must be a plain folder name.
 - Logic (C1): N. Verted checks need the event item "N. Verted Unlocked" from Trouble Brewing.
 - Docs (E1): README, DESIGN counts, FINDING_HOOKS.md, CLAUDE.md.
-- Mod restructure (D, in code 2026-11-28, NOT yet tested in game): diagnostics.lua split into one file per
+- Mod restructure (D, 2026-11-28, TESTED in game the same day, TEST P): diagnostics.lua split into one file per
   feature (see README layout; moved byte for byte, same 196 Diag names); hooks.lua lost the save-setter hooks,
   learn mode and probes that never fired; kinds.lua builds the check kind numbers and save gem fields from
   generated_data.lua; Diag.level_gen / Diag.level_later skip delayed result reads once a new level has started;
   one batch of save scans per level end. In-game checklist: "TEST P" below.
-Still to do: the phase D game test (TEST P), a real Archipelago generation run (E2), optional CI and merging into
+Still to do: a real Archipelago generation run (E2), optional CI and merging into
 main (E3), and the mask data of the six shared-map levels (C2, needs the game).
 
-### TEST P - phase D restructure (to do)
+### TEST P - phase D restructure (PASSED 2026-11-28)
+Result: map, shuffle, clears, gems, Hidden Gem, N. Sane relic, relics (Sapphire + Gold), tape, Wumpa effects, DeathLink,
+Nitro Trap, reconnect and boss clear all worked. Found and fixed during the test: own DeathLink bounced back and killed
+Crash again (client ignores deaths from its own slot); camera jump on the first walk after a map load (the camera
+nudge used the nearest SHUFFLED node, so on a boss node it named the neighbour; path redraws also wait until you
+stand still); stale / placeholder panel top line after coming back (redrawn from the level you played; empty line on
+finished levels). Not a mod problem: the server froze for 7 min (most likely a click in its console window, which
+pauses a Windows console program until Esc).
+Checklist used:
 Copy ALL files in mod/Crash4AP/scripts (there are new ones) and delete nothing else. Then, with the seed connected:
 1. Start the game. UE4SS.log: no "[Crash4AP] diagnostics not loaded" and no Lua errors; "[slot] checks: ..." appears.
 2. World map: the shuffle is applied, locked nodes show "Locked: ..." with the requirement line; the level panel of
