@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 lua = shutil.which("texlua") or shutil.which("lua") or shutil.which("lua5.4")
 if not lua:
     print("skipped: no texlua / lua found")
-    sys.exit(0)
+    sys.exit(1 if os.environ.get("C4_REQUIRE_LUA") else 0)  # the GitHub checks set C4_REQUIRE_LUA: no skipping there
 with tempfile.TemporaryDirectory() as tmp:
     res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_main.lua"),
                           os.path.join(ROOT, "mod", "Crash4AP", "scripts"), tmp + os.sep],

@@ -40,7 +40,7 @@ def luac() -> str:
     exe = shutil.which("texluac") or shutil.which("luac") or shutil.which("luac5.3") or shutil.which("luac5.4")
     if not exe:
         print("skipped: no texluac / luac found")
-        sys.exit(0)
+        sys.exit(1 if os.environ.get("C4_REQUIRE_LUA") else 0)  # the GitHub checks set C4_REQUIRE_LUA: no skipping there
     return exe
 
 
@@ -79,6 +79,9 @@ def main() -> int:
         else:
             print(f"ok  : {name}: syntax, and every name it uses is defined ({len(used)} built-in / UE4SS names)")
     lua = shutil.which("texlua") or shutil.which("lua") or shutil.which("lua5.4")
+    if not lua and os.environ.get("C4_REQUIRE_LUA"):
+        print("FAIL: no Lua interpreter for the load test (C4_REQUIRE_LUA is set)")
+        problems += 1
     if lua:
         res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_load.lua"), SCRIPTS],
                              capture_output=True, text=True)

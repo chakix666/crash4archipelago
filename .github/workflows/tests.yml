@@ -1,0 +1,74 @@
+# GitHub checks: GitHub runs these on its own computers for every push and pull request, and shows a green tick
+# or a red cross on the commit. Nothing here can test the game itself; game tests stay by hand (docs/ROADMAP.md).
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # 1. The project's own tests: generator (on stand-ins), bridge, client, the mod's Lua.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Lua 5.4 is the Lua that UE4SS uses. It provides lua5.4 and luac5.4, which the Lua tests look for.
+      - name: Install Lua 5.4
+        run: sudo apt-get update && sudo apt-get install -y lua5.4
+
+      # C4_REQUIRE_LUA: here a missing Lua is an error, not a "skipped" (so a broken setup cannot look green).
+      - name: Run every tests/test_*.py
+        env:
+          C4_REQUIRE_LUA: "1"
+        run: |
+          set -e
+          for t in tests/test_*.py; do
+            echo "::group::$t"
+            python -I "$t"
+            echo "::endgroup::"
+          done
+
+  # 2. Against real Archipelago 0.6.7 (the version the owner plays with): its own test suite and real Generate.py
+  #    runs. Only the Crash 4 world and the two worlds Archipelago's tests need (generic, APQuest) are kept, so the
+  #    other ~100 games and their extra packages are not needed.
+  archipelago:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Get Archipelago 0.6.7
+        run: git clone --depth 1 --branch 0.6.7 https://github.com/ArchipelagoMW/Archipelago ap
+
+      - name: Keep only the worlds the tests need, add Crash 4
+        run: |
+          cd ap/worlds
+          find . -mindepth 1 -maxdepth 1 -type d ! -name generic ! -name apquest -exec rm -rf {} +
+          cp -r ../../worlds/crash4 .
+          ls
+
+      # Archipelago's packages that its core and these tests use (not the game client UI: kivy is not needed).
+      - name: Install Archipelago's packages
+        run: >
+          pip install pytest pyyaml "schema==0.7.8" jellyfish bsdiff4 "websockets==13.1" colorama jinja2
+          platformdirs certifi typing_extensions pathspec orjson cymem
+
+      # SKIP_REQUIREMENTS_UPDATE: stops Archipelago asking (and waiting) to install its other packages.
+      - name: Archipelago's own tests (test/general)
+        working-directory: ap
+        env:
+          SKIP_REQUIREMENTS_UPDATE: "1"
+        run: python -m pytest test/general -q -p no:cacheprovider
+
+      - name: Real Generate.py runs (5 option sets x 3 seeds)
+        env:
+          SKIP_REQUIREMENTS_UPDATE: "1"
+        run: python tools/real_generate.py ap 3

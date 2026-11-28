@@ -29,8 +29,10 @@ sample = {
     "list": ["a", 1, None],
 }
 text = bf.slot_data_file(sample, "S1", 3)
-lua = shutil.which("texlua") or shutil.which("lua")
+lua = shutil.which("texlua") or shutil.which("lua") or shutil.which("lua5.4")
 if not lua:
+    if os.environ.get("C4_REQUIRE_LUA"):  # set by the GitHub checks: there a missing Lua is an error
+        check(False, "no Lua interpreter found (C4_REQUIRE_LUA is set)")
     print("skip: no Lua interpreter, round trip not tested")
 else:
     with tempfile.TemporaryDirectory() as d:
