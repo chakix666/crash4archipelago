@@ -157,6 +157,9 @@ function Sync.tick(AP)
   local sm = FindFirstOf("LavaSaveManager")
   if not (sm and sm:IsValid()) then return end
 
+  -- a clear made during the level just left (e.g. a boss, which has no finish-line signal) is noticed first, so it
+  -- is held as played instead of being taken out of the save as unknown progress
+  if AP.before_resync then pcall(AP.before_resync) end
   local want, n_seed = Sync.wanted(AP), 0
   for id in pairs(AP.server.missing) do n_seed = n_seed + 1 end
   for id in pairs(AP.server.checked) do n_seed = n_seed + 1 end

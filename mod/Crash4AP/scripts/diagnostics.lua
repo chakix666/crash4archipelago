@@ -3313,6 +3313,46 @@ end
 function Diag.try_kill(AP, way)
   Diag.kill_player(AP, way == "H" and "fall" or "nitro")
 end
+-- LEVEL WATCH (2026-11-28): a clear seen happening DURING this visit, from the save's completed flags. Bosses have no
+-- finish-line object and their end-of-level code does not fire, so their clear was only read from the save on the
+-- map, and after a reconnect the re-sync took it back out (seen with Stage Dive). At the level start the level's
+-- bCompleted / bBizarroCompleted are noted; every 2 s in the level (one save read, objects cached) and once when the
+-- map flow is created they are read again. A flag that switched on during the visit = beaten now: the clear is sent
+-- as played (held through a pending re-sync). Also a backup for normal levels; a check is only ever sent once.
+function Diag.watch_level_start(AP)
+  Diag.level_watch = nil
+  local key = Diag.entered_level
+  local name = key and Diag.key_to_name[key]
+  local sm = FindFirstOf("LavaSaveManager")
+  if not (name and valid(sm)) then return end
+  local done, bz = false, false
+  local ok = pcall(function()
+    local r = sm:GetLevelCompletionData(key)
+    done, bz = r.bCompleted == true, r.bBizarroCompleted == true
+  end)
+  if ok then Diag.level_watch = { key = key, name = name, sm = sm, done = done, bz = bz } end
+end
+function Diag.watch_level_poll(AP, why)
+  local w = Diag.level_watch
+  if not (w and valid(w.sm)) then return end
+  local done, bz
+  local ok = pcall(function()
+    local r = w.sm:GetLevelCompletionData(w.key)
+    done, bz = r.bCompleted == true, r.bBizarroCompleted == true
+  end)
+  if not ok then return end
+  if done and not w.done then
+    w.done = true
+    AP.log("[levelwatch] " .. w.name .. " was beaten during this visit (" .. why .. ")")
+    if AP.check_clear and not Diag.tt_completed then AP.check_clear(w.name, false) end
+  end
+  if bz and not w.bz then
+    w.bz = true
+    AP.log("[levelwatch] " .. w.name .. " was beaten in N. Verted during this visit (" .. why .. ")")
+    if AP.check_clear then AP.check_clear(w.name, true) end
+  end
+end
+
 -- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
 --   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real, counter redraws (Retro mode;
 --                    Modern mode has no lives, so nothing happens there)
@@ -3866,6 +3906,11 @@ function Diag.install(AP)
         end
       end)
       AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+      if not name:find("LavaSPGameFlow", 1, true) and Diag.level_watch then
+        -- left the level (map / menu): one last look, then stop watching
+        pcall(Diag.watch_level_poll, AP, "leaving the level")
+        Diag.level_watch = nil
+      end
       if name:find("LavaSPGameFlow", 1, true) then
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
@@ -3875,8 +3920,11 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
+      -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
+      AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
+        pcall(Diag.watch_level_start, AP)
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
@@ -4027,6 +4075,7 @@ function Diag.install(AP)
       end
       if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
       if not on_map and Diag.death_probe then pcall(Diag.death_poll, AP) end
+      if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
       -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
       -- game-state object that can be mid-destruction when a level is torn down.
       if Diag.poll_deaths then
