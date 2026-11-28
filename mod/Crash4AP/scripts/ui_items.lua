@@ -169,7 +169,8 @@ end
 -- picture is drawn 8 times in one colour (white), nudged by Diag.items_outline_px in each direction, with the real picture on
 -- top; the coloured copies peek out around its edges. Only for owned items: a faded (see-through) picture would show
 -- the black copies through it and look muddy.
-Diag.items_outline = true
+Diag.items_outline = false -- OFF (21:06): a white tint cannot work (UI colours only multiply, and are capped at
+-- full brightness), and the map paths were missing in that test; off to see if the extra pictures were the cause.
 Diag.items_outline_px = 3
 Diag.items_outline_rgb = { 1, 1, 1 } -- white (21:02 owner: the map behind is usually dark)
 Diag.items_outline_stats = { outlined = 0, failed = 0 }
