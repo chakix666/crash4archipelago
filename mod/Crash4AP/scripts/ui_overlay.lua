@@ -16,6 +16,12 @@
 --   * font: change the font object and size inside our text's own font struct instead of copying a struct;
 --   * map: log where things are on screen (size and position of the screen's root panel and of our line), and add
 --     a second line next to the game's "PLAY LEVEL" prompt, in that prompt's own parent panel.
+--   Result of try 4 (19:27): COLOUR WORKS by writing the numbers into the text block's own colour struct (way 2);
+--   way 1 (a new table) hands over zeros (the "grey" text was only its shadow). Set...() calls that take a struct
+--   report a strange error (a function) although the write happened. The map screen draws NOTHING we add, not even
+--   in the prompt's own panel; the level HUD does. Screen positions from GetCachedGeometry read as 0 x 0 everywhere
+--   (not usable). Try 5: our OWN layer on top of the game: a copy of the game's simplest screen (the movie player,
+--   UI_SP_MovieScreen_C, built on an Overlay like the HUD), emptied, ignoring input, on map and in levels.
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -318,14 +324,102 @@ function Diag.ui_next_to_prompt(AP, host)
   ExecuteWithDelay(1500, function() ExecuteInGameThread(function() pcall(Diag.ui_where, AP, t, "the prompt line") end) end)
 end
 
+-- TRY 5: our own layer. Text blocks get their colour and font by writing into their own structs (what worked).
+function Diag.ui_text2(AP, outer, text, colour, size)
+  local tb = new_widget(AP, "/Script/UMG.TextBlock", outer, "Text")
+  if not tb then return nil end
+  pcall(function() tb:SetText(FText(text)) end)
+  local c = Diag.ui_linear(Diag.ui_colours[colour] or "FFFFFF")
+  pcall(function()
+    local s = tb.ColorAndOpacity.SpecifiedColor
+    s.R, s.G, s.B, s.A = c.R, c.G, c.B, 1.0
+    tb.ColorAndOpacity.ColorUseRule = 0
+  end)
+  pcall(function()
+    tb.ShadowOffset.X, tb.ShadowOffset.Y = 2, 2
+    local sc = tb.ShadowColorAndOpacity
+    sc.R, sc.G, sc.B, sc.A = 0, 0, 0, 0.85
+  end)
+  local font = StaticFindObject("/UserInterfaceArtProduction/Fonts/UI_Body_Font.UI_Body_Font")
+  pcall(function() if valid(font) then tb.Font.FontObject = font end end)
+  pcall(function() tb.Font.Size = size or 26 end)
+  local now = "?"
+  pcall(function()
+    now = string.format("colour %.2f %.2f %.2f, font %s size %s", tb.ColorAndOpacity.SpecifiedColor.R,
+      tb.ColorAndOpacity.SpecifiedColor.G, tb.ColorAndOpacity.SpecifiedColor.B,
+      tb.Font.FontObject:GetFName():ToString(), tostring(tb.Font.Size))
+  end)
+  AP.log("[ui] text '" .. text .. "': " .. now)
+  return tb
+end
+
+-- Our own layer: made once per map / level load (the old one goes with the old level).
+function Diag.ui_make_layer(AP, where)
+  if valid(Diag.ui_layer) then return Diag.ui_layer, Diag.ui_layer_root end
+  local template = FindFirstOf("UI_SP_MovieScreen_C")
+  if not valid(template) then AP.log("[ui] layer: no UI_SP_MovieScreen_C to copy (" .. where .. ")"); return nil end
+  local cls = template:GetClass()
+  local pc = FindFirstOf("LavaPlayerController") or FindFirstOf("PlayerController")
+  local lib = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+  if not (valid(pc) and valid(lib)) then AP.log("[ui] layer: no player controller or widget library"); return nil end
+  local w
+  local ok, err = pcall(function() w = lib:Create(pc, cls, pc) end)
+  AP.log("[ui] layer: copy of UI_SP_MovieScreen_C made: " .. tostring(valid(w)) .. (ok and "" or (" (call said " .. tostring(err) .. ")")))
+  if not valid(w) then return nil end
+  local okv = pcall(function() w:AddToViewport(500) end)
+  local root
+  pcall(function() root = w.WidgetTree.RootWidget end)
+  local hidden = 0
+  pcall(function()
+    for i = 0, root:GetChildrenCount() - 1 do
+      local c = root:GetChildAt(i)
+      if valid(c) then c:SetVisibility(1); hidden = hidden + 1 end
+    end
+  end)
+  pcall(function() w:SetVisibility(3) end) -- HitTestInvisible: never takes clicks or keys
+  local inv = "?"
+  pcall(function() inv = tostring(w:IsInViewport()) end)
+  AP.log("[ui] layer: on screen " .. tostring(okv) .. " (in viewport " .. inv .. "), root " ..
+    (valid(root) and class_name(root) or "none") .. ", " .. hidden .. " of its own parts hidden")
+  if not valid(root) then return nil end
+  Diag.ui_layer, Diag.ui_layer_root = w, root
+  return w, root
+end
+
+-- Add a widget to the layer's Overlay: h = 1 left / 3 right, v = 1 top / 3 bottom, with margins.
+function Diag.ui_place(AP, root, widget, h, v, pad, label)
+  local slot
+  pcall(function() slot = root:AddChildToOverlay(widget) end)
+  if not valid(slot) then AP.log("[ui] " .. label .. ": could not add it to the layer"); return false end
+  pcall(function() slot:SetHorizontalAlignment(h) end)
+  pcall(function() slot:SetVerticalAlignment(v) end)
+  -- (a flat struct as a table works: try 4 placed the level line with SetPadding. Only nested ones, like a text's
+  --  colour, arrive as zeros.)
+  pcall(function() slot:SetPadding({ Left = pad[1], Top = pad[2], Right = pad[3], Bottom = pad[4] }) end)
+  AP.log("[ui] " .. label .. " placed")
+  return true
+end
+
 -- Run the experiment (called a few seconds after the map / a level appears).
 function Diag.ui_experiment(AP, where)
   if not Diag.ui_test then return end
-  local screens = Diag.ui_screens(AP, where)
-  local host = Diag.ui_pick_host(screens, where)
-  if not host then AP.log("[ui] no screen built on a CanvasPanel found (" .. where .. "): nothing added"); return end
-  AP.log("[ui] host for our text (" .. where .. "): " .. host.name)
-  Diag.ui_hello(AP, host, where)
+  Diag.ui_layer = nil -- a new map / level: a new layer
+  local w, root = Diag.ui_make_layer(AP, where)
+  if not root then return end
+  local tree = w.WidgetTree
+  -- the feed line, bottom left above the game's prompt
+  local box = new_widget(AP, "/Script/UMG.HorizontalBox", tree, "Line")
+  local a = Diag.ui_text2(AP, tree, "Chaki2", "yellow")
+  local b = Diag.ui_text2(AP, tree, " sent you ", "white")
+  local c = Diag.ui_text2(AP, tree, "Hidden Gem (Booty Calls)", "plum")
+  if not (box and a and b and c) then return end
+  pcall(function() box:AddChildToHorizontalBox(a); box:AddChildToHorizontalBox(b); box:AddChildToHorizontalBox(c) end)
+  Diag.ui_place(AP, root, box, 1, 3, { 70, 0, 0, 160 }, "feed test line (bottom left)")
+  -- where the items panel will go: top right, below the lives counter
+  local p = Diag.ui_text2(AP, tree, "Items panel will be here", "cyan")
+  if p then Diag.ui_place(AP, root, p, 3, 1, { 0, 250, 110, 0 }, "items panel test line (top right)") end
+  AP.log("[ui] try 5 (" .. where .. ") done -> LOOK: 'Chaki2 sent you Hidden Gem (Booty Calls)' bottom left " ..
+    "(yellow / white / purple) and 'Items panel will be here' (cyan) top right below the lives")
 end
 
 return Diag
