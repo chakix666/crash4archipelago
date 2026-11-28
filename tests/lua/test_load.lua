@@ -113,7 +113,7 @@ local m = Diag.ui_linear("EE00EE")
 check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
   "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
 local scr = { { name = "UI_SP_Map_Level_Info_C", root_class = "CanvasPanel", shown = true },
-  { name = "UI_Thing_C", root_class = "Overlay", shown = true },
+  { name = "UI_Thing_C", root_class = "VerticalBox", shown = true },
   { name = "UI_SP_Map_Menu_Screen_C", root_class = "CanvasPanel", shown = true },
   { name = "UI_SP_Map_Screen_C", root_class = "CanvasPanel", shown = false },
   { name = "UI_Other_C", root_class = "CanvasPanel", shown = true },
@@ -123,6 +123,9 @@ check(Diag.ui_pick_host(scr, "map").name == "UI_SP_OverlandMap_HUD_C",
 scr[4].shown = true
 check(Diag.ui_pick_host(scr, "map").name == "UI_SP_Map_Screen_C", "UI_SP_Map_Screen_C wins on the map when it is shown")
 check(Diag.ui_pick_host({ scr[1], scr[2] }, "map") == nil, "no usable host: nothing is added")
+check(Diag.ui_pick_host({ { name = "UI_SP_HUD_Screen_PC_C", root_class = "Overlay", shown = true },
+  { name = "UI_SP_Pause_Screen_C", root_class = "CanvasPanel", shown = false } }, "level").name == "UI_SP_HUD_Screen_PC_C",
+  "in a level the shown HUD (an Overlay screen) hosts our text, not the hidden pause screen")
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
