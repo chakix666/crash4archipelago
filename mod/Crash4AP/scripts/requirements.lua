@@ -24,7 +24,7 @@ R.by_level = {
   ["10-3B"] = { character = "Cortex" },
 }
 -- PLACEHOLDER count requirements: how many of something you must have to enter the level.
--- Change the numbers freely to test. Kinds: gems, relics, tapes, clears.
+-- Change the numbers freely to test. Kinds: gems, relics, tapes.
 R.counts = {
   ["1-2"] = { gems = 20, relics = 3, tapes = 2 }, -- TEST: first dimension, shows all icons on the Requires: line
   ["5-1"] = { gems = 3 },

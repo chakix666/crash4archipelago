@@ -237,7 +237,7 @@ Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [x] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
 - [x] apworld: character items (Tawna, Dingodile, Cortex).
 - [x] Shuffle: include the 10 B levels; bosses stay on their own nodes (stretch: shuffle bosses between boss nodes).
-- [ ] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token).
+- [x] Mod: remove the "clears" lock count kind (Level Clear is a location, not a token). Done 2026-11-28.
 - [x] apworld: model the level shuffle and level locks in the generator.
 - [~] New save: skip the two opening levels (2026-11-25). Works by hand (F3 = LavaSPGameFlow:LoadLevel("L111_MASTER")).
       Automatic: on a new save with a seed, the mod marks 1-1 and 1-2 COMPLETED (otherwise the game keeps sending you
