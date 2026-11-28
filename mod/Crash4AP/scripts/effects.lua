@@ -76,7 +76,8 @@ function Diag.kill_player(AP, kind)
 end
 
 -- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
---   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real, counter redraws (Retro mode;
+--   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real; the counter on screen only catches up
+--                    at the next life gained or lost (2026-11-28 game test), like the Wumpa counter (Retro mode;
 --                    Modern mode has no lives, so nothing happens there)
 --   Wumpa Bundle     player state AddWumpa(10): real; the counter on screen catches up at the next fruit picked up
 --   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)

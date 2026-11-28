@@ -36,7 +36,7 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 |---|---|
 | Collectibles in the save | `SetHasGem`, `SetHasVHSFlashbackCollectible`, `SetHasNSaneSkull`, `SetTimeTrialRelic(key, tier)` (-1 none, 0 Sapphire .. 3 Developer), `SetLevelComplete` |
 | Map shuffle and locks | the map nodes' `TargetLevel` rows, swapped around the game's own arrival / panel code (see `diagnostics.lua`) |
-| Extra Life | `ObjectRules_PlayerLives:UpdatePlayerLives(pc, n, false)` (Retro mode; Modern has no lives) |
+| Extra Life | `ObjectRules_PlayerLives:UpdatePlayerLives(pc, n, false)` (Retro mode; Modern has no lives). The life is real, but the counter on screen only catches up at the next life gained or lost (confirmed 2026-11-28) |
 | Wumpa | `LavaPlayerState:AddWumpa(n)` (the counter catches up at the next fruit) |
 | Kill Crash (DeathLink, Nitro Trap) | `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, DT_NitroDamage_C)` (`/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C`); Crash has no health, so damage / health functions do nothing |
 
