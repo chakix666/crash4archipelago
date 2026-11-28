@@ -119,7 +119,7 @@ local PASS_TEX = {
   ["Eggipus Dimension"] = portrait("UI_Portrait_Coco_MarsupusErectus_2160PlatformOnly"),
   ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
   ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
-  ["Cortex Island"] = portrait("UI_Portrait_Crash_GoneBatty_2160PlatformOnly"), -- Subject #299
+  ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
   ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
 }
 Diag.items_pass_tex = PASS_TEX -- (for the tests)
