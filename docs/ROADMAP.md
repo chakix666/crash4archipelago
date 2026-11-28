@@ -231,7 +231,7 @@ both ways, the save re-syncs on connect, Universal Tracker works. 748 locations 
 2026-11-28 (client bridge state, held checks, GOAL once, N. Verted event) are in; see "Code review 2026-11-28" below.
 How each part works and what was tested: the TEST sections and the notes at the end of this file.
 
-Next: a real Archipelago generation run (E2), the stretch goals.
+Next: merge into main (E3), the stretch goals.
 
 Follow-ups from the 2026-11-24 design decisions (see DESIGN.md):
 - [x] apworld: separate "Wumpa Gem Checks" toggle (40/60/80%), default on.
@@ -375,7 +375,14 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   learn mode and probes that never fired; kinds.lua builds the check kind numbers and save gem fields from
   generated_data.lua; Diag.level_gen / Diag.level_later skip delayed result reads once a new level has started;
   one batch of save scans per level end. In-game checklist: "TEST P" below.
-Still to do: a real Archipelago generation run (E2), optional CI and merging into
+- Real Archipelago check (E2, 2026-11-28): with Archipelago 0.6.7's own source (only Crash 4, the generic world and
+  its APQuest example loaded), Archipelago's test suite `test/general` passed (208 tests, 3677 sub-checks: ids,
+  names, options, fill, reachability, ...), and its real Generate.py made 50/50 seeds (5 option sets x 10 seeds,
+  two Crash 4 players each: example YAML; everything on + hard locks; clears only, nothing shuffled; classic locks +
+  tapes only + 100% traps; gems+relics goal at the maximum 456 / 140). Re-run with `tools/real_generate.py`. The
+  workspace had no package downloads: schema 0.7.8 and jellyfish 0.10 (pure Python) came from GitHub, bsdiff4 was a
+  stand-in (only ROM games use it), SKIP_REQUIREMENTS_UPDATE=1 stops Generate.py asking to install packages.
+Still to do:, optional CI and merging into
 main (E3), and the mask data of the six shared-map levels (C2, needs the game).
 
 ### TEST P - phase D restructure (PASSED 2026-11-28)
