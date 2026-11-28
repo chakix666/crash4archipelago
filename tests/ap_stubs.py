@@ -107,6 +107,26 @@ class CollectionState:
         pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
         for it in list(owned) + pre:
             self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
+        self._collect_events()
+
+    def _collect_events(self):
+        """Like Archipelago's sweep: event items (locked items on locations without an address, e.g. Victory or
+        "N. Verted Unlocked") are picked up as soon as their location is reachable, until nothing new is found."""
+        players = {r.player for r in self.multiworld.regions}
+        got = set()
+        while True:
+            new = []
+            for player in players:
+                for l in self.reachable_locations(player):
+                    if l.address is None and l.item is not None and id(l) not in got:
+                        new.append(l)
+            if not new:
+                return
+            for l in new:
+                got.add(id(l))
+                key = (l.item.name, l.item.player)
+                self.owned[key] = self.owned.get(key, 0) + 1
+            self.__dict__.pop("_region_cache", None)  # reachability can grow with the new event items
 
     def has(self, name, player, count=1):
         return self.owned.get((name, player), 0) >= count
@@ -142,10 +162,7 @@ class CollectionState:
                 if l.parent_region.name in regs and l.access_rule(self)]
 
     def has_victory(self, player):
-        # Victory is a locked event item; "collect" it if its location is reachable.
-        extra = [l.item for l in self.reachable_locations(player)
-                 if l.item is not None and l.address is None]
-        return any(i.name == "Victory" for i in extra)
+        return self.has("Victory", player)  # an event item: collected by _collect_events
 
 
 # ------------------------------------------------------------------ Options

@@ -194,6 +194,26 @@ kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_scaling=0, loc
 check(kinds["relics"] == 0 and kinds["gems"] > 0, f"classic locks follow the weights too ({dict(kinds)})")
 check(all(assumed_fill(build(seed=s, lock_scaling=0)[0], s) for s in range(5)), "classic locks still generate")
 
+# --------------------------------------------------- N. Verted opens when Trouble Brewing (N. Brio) can be beaten
+mw, w = build(seed=3, include_nverted=1, lock_strictness=0)
+tb_node = w.level_to_node[data.GAME_KEYS[data.NVERTED_UNLOCK_LEVEL]]
+tb_pass = item_mod.dimension_pass_name(data.DIMENSIONS[data.dimension_number(tb_node) - 1])
+others = [i for i in mw.itempool if i.advancement and i.name != tb_pass]
+probe = next(lv for lv in data.LEVELS if not lv.is_boss
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != data.dimension_number(tb_node)
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != 1)
+st = ap_stubs.CollectionState(mw, others)
+reach = {l.name for l in st.reachable_locations(1)}
+check(f"{probe.name} - Clear" in reach and f"{probe.name} (N. Verted) - Clear" not in reach,
+      f"without Trouble Brewing's pass ({tb_pass}): {probe.name} is in logic, its N. Verted clear is not")
+check(not st.has("N. Verted Unlocked", 1), "...and the 'N. Verted Unlocked' event is not collected")
+st = ap_stubs.CollectionState(mw, others + [i for i in mw.itempool if i.name == tb_pass])
+check(f"{probe.name} (N. Verted) - Clear" in {l.name for l in st.reachable_locations(1)},
+      "with it, Trouble Brewing can be beaten and N. Verted checks are in logic")
+mw, w = build(seed=3, include_nverted=0)
+check("N. Verted Unlocked" not in {l.name for l in mw.get_locations(1)}, "no N. Verted event without N. Verted checks")
+
+
 # --------------------------------------------------- generated_data.lua is up to date with data.py
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402

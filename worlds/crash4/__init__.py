@@ -44,6 +44,8 @@ except Exception:  # pragma: no cover
     pass
 
 
+# Event item (and its location) for "N. Brio beaten: N. Verted is open"; see create_regions.
+NVERTED_EVENT = "N. Verted Unlocked"
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
@@ -492,14 +494,23 @@ class Crash4World(World):
         victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
         self.level_regions[FINAL_LEVEL].locations.append(victory)
 
+        # N. Verted opens once N. Brio is beaten (Trouble Brewing). An EVENT models that: a location without an id
+        # in Trouble Brewing, holding the item "N. Verted Unlocked" (Archipelago collects it as soon as the level can
+        # be played). N. Verted checks need that item. (Until 2026-11-28 they asked "can Trouble Brewing be
+        # reached?", which meant the same here, but an event is Archipelago's usual, faster way.)
+        if self.options.include_nverted:
+            nv_region = self.level_regions[NVERTED_UNLOCK_LEVEL]
+            nv_event = Crash4Location(player, NVERTED_EVENT, None, nv_region)
+            nv_event.place_locked_item(Crash4Item(NVERTED_EVENT, ItemClassification.progression, None, player))
+            nv_region.locations.append(nv_event)
+
     def set_rules(self) -> None:
         player = self.player
-        nv_region = NVERTED_UNLOCK_LEVEL
         for lv in LEVELS:
             for loc_name in self._level_locations(lv):
                 if "(N. Verted)" in loc_name:
                     add_rule(self.multiworld.get_location(loc_name, player),
-                             lambda state: state.can_reach_region(nv_region, player))
+                             lambda state: state.has(NVERTED_EVENT, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
         self._keep_key_items_off_start()
 
