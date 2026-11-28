@@ -45,7 +45,8 @@ from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 
 
 def default_bridge_root() -> str:
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    # the same folder the game mod uses: %LOCALAPPDATA%\Crash4AP, else <home>\AppData\Local\Crash4AP
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
     return os.path.join(base, "Crash4AP")
 
 

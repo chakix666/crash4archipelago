@@ -3318,8 +3318,8 @@ end
 --   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)
 --   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
--- a few seconds into the next level. (They are not kept over a game restart.)
-Diag.pending_effects = {}
+-- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
+-- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
 Diag.WUMPA_BUNDLE, Diag.WUMPA_DRAIN = 10, 25
 function Diag.in_level()
   if Diag.on_map() then return false end
@@ -3351,9 +3351,11 @@ function Diag.run_effect(AP, name)
   end
 end
 function Diag.apply_effect(AP, name)
-  Diag.pending_effects[#Diag.pending_effects + 1] = name
+  AP.pending_effects = AP.pending_effects or {}
+  AP.pending_effects[#AP.pending_effects + 1] = name
+  if AP.save_state then pcall(AP.save_state) end
   if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
-  AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #Diag.pending_effects .. " waiting)")
+  AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
 end
 -- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
 -- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
@@ -3385,11 +3387,14 @@ end
 
 -- level start: apply what waited, one every 4 s (so two Nitro Traps are two deaths, not one)
 function Diag.flush_effects(AP)
-  if #Diag.pending_effects == 0 or Diag.flushing then return end
+  local q = AP.pending_effects or {}
+  if #q == 0 or Diag.flushing then return end
   Diag.flushing = true
   local function step()
-    if #Diag.pending_effects == 0 or not Diag.in_level() then Diag.flushing = false; return end
-    local name = table.remove(Diag.pending_effects, 1)
+    local q2 = AP.pending_effects or {}
+    if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; return end
+    local name = table.remove(q2, 1)
+    if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
     pcall(Diag.run_effect, AP, name)
     ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
   end

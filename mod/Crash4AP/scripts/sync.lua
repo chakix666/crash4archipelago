@@ -101,7 +101,8 @@ function Sync.wanted(AP)
     if item_backed(e.kind) then
       want[id] = collect[id] == true
     else
-      want[id] = AP.server.checked[id] == true or (AP.sent or {})[id] == true
+      -- done on the server, written to the outbox, or held to be written after the re-sync (made before it finished)
+      want[id] = AP.server.checked[id] == true or (AP.sent or {})[id] == true or (AP.held or {})[id] == true
     end
   end
   for id in pairs(AP.server.checked) do decide(id) end
@@ -224,6 +225,7 @@ function Sync.tick(AP)
     if AP.scan then pcall(AP.scan) end
     AP.synced_session = session
     AP.log("[sync] save is in sync with Archipelago; sending checks again")
+    if AP.flush_held then pcall(AP.flush_held) end -- checks made while the re-sync was waiting
   else
     AP.log("[sync] dry run only: the save was NOT changed; check sending stays paused for this session")
   end
