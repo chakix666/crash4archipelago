@@ -43,6 +43,10 @@
 --   on the map a panel only shows new children when it repaints. Try 9 forces one repaint after adding, two ways:
 --   V (top right, below Tab): hide and show our own line right after adding it (should show at once if enough);
 --   R (bottom left, a feed sample line): 5 s later hide and show the whole map screen root for one moment.
+--   Result of try 9 (19:52): the map UI flashed (the forced repaint happened), neither V nor R showed. So widgets
+--   added to the map screen's root CanvasPanel are never drawn, repaint or not; widgets added to Overlays are (level
+--   HUD, the "!" breadcrumb). Try 10 (map): every Overlay of the map screen except the "!" ones gets a labelled line
+--   S1, S2 ... (its own colour); the ones that show, and where, are homes for the feed and the items panel.
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -549,10 +553,42 @@ function Diag.ui_map_repaint(AP)
   end
 end
 
+-- Try 10 (map): a labelled line in every still Overlay of the map screen.
+function Diag.ui_map_overlays(AP)
+  local screen = FindFirstOf("UI_SP_Map_Screen_C")
+  if not valid(screen) then AP.log("[ui] try 10: no map screen"); return end
+  local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
+  local tree = screen.WidgetTree
+  local colours = { "yellow", "plum", "green", "salmon", "cyan", "orange", "slateblue", "magenta", "red", "white" }
+  local n = 0
+  for _, o in ipairs(FindAllOf("Overlay") or {}) do
+    if n >= 10 then break end
+    pcall(function()
+      if not o:IsValid() then return end
+      local full = o:GetFullName()
+      if not full:find(spath, 1, true) or full:find("Crash4AP_", 1, true) then return end
+      if full:find("Breadcrumb", 1, true) then return end -- the bouncing "!" (try 8)
+      local vis = -1
+      pcall(function() vis = tonumber(o:GetVisibility()) or -1 end)
+      n = n + 1
+      local tag = "S" .. n
+      local tail = full:match("WidgetTree_0%.(.*)$") or full
+      AP.log("[ui] " .. tag .. ": " .. tail .. " (visibility " .. vis .. ")")
+      local t = Diag.ui_text2(AP, tree, tag, colours[n], 30)
+      if not t then return end
+      local slot
+      pcall(function() slot = o:AddChildToOverlay(t) end)
+      pcall(function() slot:SetHorizontalAlignment(1); slot:SetVerticalAlignment(1) end)
+      AP.log("[ui] " .. tag .. " added: " .. tostring(valid(slot)))
+    end)
+  end
+  AP.log("[ui] try 10 done: " .. n .. " overlays -> LOOK: which of S1..S" .. n .. " show, and where?")
+end
+
 -- Run the experiment (called a few seconds after the map / a level appears).
 function Diag.ui_experiment(AP, where)
   if not Diag.ui_test then return end
-  if where == "map" then return Diag.ui_map_repaint(AP) end
+  if where == "map" then return Diag.ui_map_overlays(AP) end
   -- level: the way that works (try 6, A): our line in the shown HUD
   local host = Diag.ui_pick_host(Diag.ui_screens(AP, where), where)
   if not host then AP.log("[ui] no shown screen to use (" .. where .. ")"); return end
