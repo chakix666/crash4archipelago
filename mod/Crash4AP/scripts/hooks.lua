@@ -292,9 +292,8 @@ function Hooks.register(AP)
   pcall(RegisterKeyBind, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
 
   hook("/Script/Lava.LavaGameMode:GameEvent_PlayerDied", function(self)
-    AP.log("player died (hook fired)")
-    AP.died()
-    AP.suppress_death_report = false
+    -- (never fires in this game: deaths are detected by the death rule's OnPlayerDied, see diagnostics.lua)
+    AP.log("player died (GameEvent hook fired)")
   end)
 end
 

@@ -3179,7 +3179,7 @@ end
 --   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
 --   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
 --     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
---   test keys in a level: Ctrl+K = kill Crash (the developer cheat object's KillMe), Ctrl+L = +1 life,
+--   test keys in a level: Ctrl+K / Ctrl+J = kill Crash (console command KillMe, two ways), Ctrl+L = +1 life,
 --     Ctrl+W = +10 Wumpa
 Diag.death_probe = true
 function Diag.death_hooks(AP)
@@ -3190,8 +3190,21 @@ function Diag.death_hooks(AP)
       "/Script/Lava.ObjectRules_PlayerLives:OnPlayerDied", "/Script/Lava.LavaGameMode:GameEvent_PlayerRespawn",
       "/Script/Lava.LavaGameMode:RespawnPlayer", "/Script/Lava.ObjectRules_PlayerLives:UpdatePlayerLives" }) do
     local name = path:match("%.([%w_]+:[%w_]+)$")
+    local is_death = name == "ObjectRules_PlayerDeaths:OnPlayerDied"
     local ok = pcall(RegisterHook, path, function(self)
-      AP.log("[death] game ran " .. name)
+      if Diag.death_probe then AP.log("[death] game ran " .. name) end
+      -- DEATHS (confirmed 2026-11-28): the death rule's OnPlayerDied runs once per death. Tell the client (it
+      -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
+      -- not reported back (suppress_death_report, set before killing).
+      if is_death then
+        if not AP.suppress_death_report then
+          AP.log("[death] Crash died")
+          if AP.died then AP.died() end
+        else
+          AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
+        end
+        AP.suppress_death_report = false
+      end
     end)
     res[#res + 1] = name .. "=" .. tostring(ok)
   end
@@ -3264,22 +3277,24 @@ function Diag.death_poll(AP)
     d.last_lives, d.last_deaths = lives, deaths
   end
 end
--- Ctrl+K: kill Crash with the developer cheat object (created if the game has none)
-function Diag.try_kill(AP)
+-- Ctrl+K / Ctrl+J: kill Crash by running the developer console command KillMe, as if typed into the console.
+-- (Calling the cheat object's KillMe directly failed on 2026-11-28.) Two ways to run a console command:
+--   Ctrl+K: the player controller's own ConsoleCommand
+--   Ctrl+J: the engine's KismetSystemLibrary.ExecuteConsoleCommand
+function Diag.try_kill(AP, way)
   local pc = FindFirstOf("LavaPlayerController")
-  if not valid(pc) then AP.log("[death] Ctrl+K: no player controller (in a level?)"); return end
-  local cm
-  pcall(function() cm = pc.CheatManager end)
-  if not valid(cm) then
-    local cls = StaticFindObject("/Script/Lava.LavaCheatManager")
-    local ok, res = pcall(function() return StaticConstructObject(cls, pc) end)
-    AP.log("[death] Ctrl+K: no cheat object, made one: " .. tostring(ok) .. " " .. tostring(valid(res) and res:GetFullName() or res))
-    cm = res
-    if valid(cm) then pcall(function() pc.CheatManager = cm end) end
+  if not valid(pc) then AP.log("[death] kill: no player controller (in a level?)"); return end
+  local ok, err
+  if way == "J" then
+    ok, err = pcall(function()
+      local ksl = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+      ksl:ExecuteConsoleCommand(pc, "KillMe", pc)
+    end)
+  else
+    ok, err = pcall(function() pc:ConsoleCommand("KillMe", false) end)
   end
-  if not valid(cm) then AP.log("[death] Ctrl+K: no cheat object"); return end
-  local ok, err = pcall(function() cm:KillMe() end)
-  AP.log("[death] Ctrl+K: KillMe called: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+  AP.log("[death] Ctrl+" .. (way or "K") .. ": console command KillMe sent: " .. tostring(ok) ..
+    (ok and "" or (" " .. tostring(err))))
 end
 -- Ctrl+L: one extra life
 function Diag.try_extra_life(AP)
@@ -3730,8 +3745,8 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
+      pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if Diag.death_probe then
-        pcall(Diag.death_hooks, AP)
         Diag.death_objs = nil
         if name:find("LavaSPGameFlow", 1, true) then
           ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.death_setup, AP) end) end)
@@ -3819,7 +3834,8 @@ function Diag.install(AP)
   pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   -- death / lives / Wumpa probe keys (see Diag.death_probe)
-  local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP) end) end)
+  local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
+  pcall(RegisterKeyBind, Key.J, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "J") end) end)
   pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
   pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
   AP.log("[death] test keys Ctrl+K / Ctrl+L / Ctrl+W: " .. tostring(okk))
