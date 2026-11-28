@@ -67,6 +67,11 @@ function Diag.install(AP)
     Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
     Diag.top_empty = false
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
+    -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
+    -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
+    -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).
+    Diag.redraw_key = Diag.came_from_level and Diag.entered_level or nil
+    Diag.came_from_level = false
     ExecuteWithDelay(500, function() ExecuteInGameThread(function()
       pcall(Diag.hook_camera, AP)
       if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
@@ -157,6 +162,7 @@ function Diag.install(AP)
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
         Diag.level_gen = (Diag.level_gen or 0) + 1
+        Diag.came_from_level = true -- the next map load comes back from this level
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false
@@ -295,13 +301,15 @@ function Diag.install(AP)
       -- Cheap: apply_level_overlay returns at once when nothing changed.
       -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
       -- just back on the map: redraw the panel of the node you stand on once the new panel exists
-      if on_map and Diag.redraw_after_map and Diag.overlay_key and not Diag.lock_pending then
+      if on_map and Diag.redraw_after_map and (Diag.redraw_key or Diag.overlay_key) and not Diag.lock_pending then
         Diag.redraw_after_map = Diag.redraw_after_map > 1 and Diag.redraw_after_map - 1 or nil
         local live = Diag.live_panel()
         if live then
           Diag.redraw_after_map = nil
-          pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true)
-          AP.log("[mapready] level panel redrawn after coming back: " .. tostring(Diag.overlay_key) ..
+          local key = Diag.redraw_key or Diag.overlay_key
+          Diag.overlay_key = key
+          pcall(Diag.apply_level_overlay, AP, key, true)
+          AP.log("[mapready] level panel redrawn after coming back: " .. tostring(key) ..
             " -> " .. tostring(Diag.top_text))
         end
       end
