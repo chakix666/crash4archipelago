@@ -24,9 +24,11 @@ Diag.ui_colours.grey = Diag.ui_colours.grey or "6E6E6E"
 Diag.items_widgets = {}
 Diag.items_icons = true  -- pictures for masks / characters when the game's textures are found (else names)
 Diag.items_icon_size = 44 -- default picture size
--- Per kind (20:39 owner: masks looked small; their pictures have empty space around them, so they get more room).
-Diag.items_icon_sizes = { mask = 60, character = 48 }
-Diag.items_pic_label_size = 30 -- the "Masks:" / "Characters:" label on a picture row, to match the pictures' height
+-- Per kind, if ever wanted (20:39 tried masks 60 / characters 48; 20:47 owner preferred all at 44).
+Diag.items_icon_sizes = {}
+Diag.items_pic_label_size = 22 -- label on a picture row (20:39 tried 30; owner preferred the normal 22)
+Diag.items_centre_labels = false -- centre labels next to pictures (tried 20:39; owner preferred the old look)
+Diag.items_pic_gap = " " -- space between two pictures (21:02 owner: a bit less than the two spaces between names)
 Diag.items_missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
 Diag.items_sig = nil
@@ -164,11 +166,12 @@ function Diag.items_icon_size_of(pic)
 end
 
 -- Outline (20:59 owner: "an outline to each of the icons"). UMG has no outline setting for a picture, so the
--- picture is drawn 8 times in black, nudged by Diag.items_outline_px in each direction, with the real picture on
--- top; the black copies peek out around its edges. Only for owned items: a faded (see-through) picture would show
+-- picture is drawn 8 times in one colour (white), nudged by Diag.items_outline_px in each direction, with the real picture on
+-- top; the coloured copies peek out around its edges. Only for owned items: a faded (see-through) picture would show
 -- the black copies through it and look muddy.
 Diag.items_outline = true
 Diag.items_outline_px = 3
+Diag.items_outline_rgb = { 1, 1, 1 } -- white (21:02 owner: the map behind is usually dark)
 Diag.items_outline_stats = { outlined = 0, failed = 0 }
 
 local function plain_image(tree, texture, size)
@@ -205,7 +208,7 @@ local function outlined_image(tree, texture, size, faded)
     if not img then return nil end
     if spot.black then
       local c = img.ColorAndOpacity -- written in place (a whole new table arrives as zeros)
-      c.R = 0; c.G = 0; c.B = 0; c.A = 1
+      c.R = Diag.items_outline_rgb[1]; c.G = Diag.items_outline_rgb[2]; c.B = Diag.items_outline_rgb[3]; c.A = 1
     end
     local slot = box:AddChildToOverlay(img)
     slot:SetHorizontalAlignment(1) -- left
@@ -249,6 +252,7 @@ function Diag.items_row_height(row)
   for _, seg in ipairs(row) do
     if seg.pic then h = math.max(h, Diag.items_icon_size_of(seg.pic)) end
   end
+  if Diag.items_outline then h = h + 2 * Diag.items_outline_px end -- the outline border around each picture
   return math.max(Diag.items_line_h, h + Diag.items_row_gap)
 end
 
@@ -299,10 +303,12 @@ function Diag.items_render(AP, rows)
           local w
           local tex = seg.pic and Diag.items_icons and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")]
           if tex then w = Diag.items_image(host.tree, tex, seg.owned, Diag.items_icon_size_of(seg.pic)) end
-          if not w then w = Diag.feed_text(host.tree, seg[2], seg[1]) end
+          local text = seg[2]
+          if pics and not seg.pic and text == "  " then text = Diag.items_pic_gap end
+          if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1]) end
           if w then pcall(function()
             local hs = box:AddChildToHorizontalBox(w)
-            if pics then hs:SetVerticalAlignment(2) end -- centre the label next to the pictures
+            if pics and Diag.items_centre_labels then hs:SetVerticalAlignment(2) end -- centre labels by pictures
           end) end
         end
       end
