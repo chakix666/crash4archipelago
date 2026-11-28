@@ -87,14 +87,25 @@ end
 
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
 -- logged once ("[items] texture ..."). Mask pictures: UI_OptionsMasks_001..004 = Lani-Loli, Kupuna-Wa, Akano,
--- Ika-Ika (found in the FModel export, confirmed by the owner). Characters: chosen from the logged names later.
+-- Ika-Ika (found in the FModel export, confirmed by the owner); they are NOT loaded on the map (20:28 log), so they
+-- need loading by path (to do: the folder from the FModel export). Characters: the rich-text icons, loaded on the map
+-- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
 Diag.items_tex = nil -- name -> Texture2D
 local MASK_TEX = { ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
                    ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004" }
+local CHAR_TEX = {
+  Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
+  Dingodile = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Dingo.RichIcons_Dingo",
+  Cortex = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_NeoCortex.RichIcons_NeoCortex",
+}
 function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
   local tex, logged = {}, 0
-  local want = { "mask", "tawna", "dingo", "cortex", "character", "icon_char", "portrait" }
+  for name, path in pairs(CHAR_TEX) do
+    local t = StaticFindObject(path)
+    if valid(t) then tex[name] = t end
+  end
+  local want = { "optionsmask", "ui_mask", "maskicon", "mask_icon" } -- (20:28: the broad search found the characters)
   local t0 = Diag.now_ms()
   for _, t in ipairs(FindAllOf("Texture2D") or {}) do
     pcall(function()
@@ -110,7 +121,10 @@ function Diag.items_find_textures(AP)
   end
   local n = 0
   for _ in pairs(tex) do n = n + 1 end
-  AP.log(string.format("[items] texture search: %d logged, %d of 4 mask pictures found (%.0f ms)", logged, n, Diag.now_ms() - t0))
+  local c = 0
+  for name in pairs(CHAR_TEX) do if tex[name] then c = c + 1 end end
+  AP.log(string.format("[items] texture search: %d logged, %d of 4 mask pictures, %d of 3 character pictures found (%.0f ms)",
+    logged, n - c, c, Diag.now_ms() - t0))
   Diag.items_tex = tex
   return tex
 end
