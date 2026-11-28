@@ -22,6 +22,12 @@
 --   in the prompt's own panel; the level HUD does. Screen positions from GetCachedGeometry read as 0 x 0 everywhere
 --   (not usable). Try 5: our OWN layer on top of the game: a copy of the game's simplest screen (the movie player,
 --   UI_SP_MovieScreen_C, built on an Overlay like the HUD), emptied, ignoring input, on map and in levels.
+--   Result of try 5 (19:31): the layer is made and in the viewport, texts have the right colour and the game font,
+--   but NOTHING shows, on the map nor in the level. Best explanation: Slate draws from a cache and only repaints a
+--   widget when told it changed. The level HUD repaints all the time (timers, counters), so try 3/4's line got drawn
+--   with it; the still map screen and our new layer never repaint. Try 6, both side by side, labelled:
+--   A = our line in the game's own screen (map screen / level HUD), B = our own layer; every new widget is marked
+--   VOLATILE (bIsVolatile: repaint every frame, never cached) and asked to InvalidateLayoutAndVolatility.
 --   Step 1 (read only): log the game's screens (UserWidgets) that are shown right now, with the kind of panel each
 --                       one is built on. Lines start with "[ui] screen".
 --   Step 2: add a short line made of two text blocks (two colours, Archipelago's magenta and plum) to one of those
@@ -400,26 +406,85 @@ function Diag.ui_place(AP, root, widget, h, v, pad, label)
   return true
 end
 
+-- Try 6: make widgets repaint every frame (volatile) and ask them and their parents to redraw.
+function Diag.ui_volatile(AP, widgets, label)
+  local set, inv = 0, 0
+  for _, w in ipairs(widgets) do
+    if pcall(function() w.bIsVolatile = true end) then set = set + 1 end
+    if pcall(function() w:InvalidateLayoutAndVolatility() end) then inv = inv + 1 end
+  end
+  AP.log("[ui] " .. label .. ": volatile on " .. set .. "/" .. #widgets .. ", redraw asked " .. inv .. "/" .. #widgets)
+end
+
+-- A feed sample line: three texts in a horizontal box. Returns box and its texts.
+function Diag.ui_sample_line(AP, tree, tag)
+  local box = new_widget(AP, "/Script/UMG.HorizontalBox", tree, "Line")
+  local a = Diag.ui_text2(AP, tree, tag .. " Chaki2", "yellow")
+  local b = Diag.ui_text2(AP, tree, " sent you ", "white")
+  local c = Diag.ui_text2(AP, tree, "Hidden Gem (Booty Calls)", "plum")
+  if not (box and a and b and c) then return nil end
+  Diag.ui_volatile(AP, { box, a, b, c }, tag .. " line (before adding)")
+  pcall(function() box:AddChildToHorizontalBox(a); box:AddChildToHorizontalBox(b); box:AddChildToHorizontalBox(c) end)
+  return box, { a, b, c }
+end
+
 -- Run the experiment (called a few seconds after the map / a level appears).
 function Diag.ui_experiment(AP, where)
   if not Diag.ui_test then return end
-  Diag.ui_layer = nil -- a new map / level: a new layer
-  local w, root = Diag.ui_make_layer(AP, where)
-  if not root then return end
-  local tree = w.WidgetTree
-  -- the feed line, bottom left above the game's prompt
-  local box = new_widget(AP, "/Script/UMG.HorizontalBox", tree, "Line")
-  local a = Diag.ui_text2(AP, tree, "Chaki2", "yellow")
-  local b = Diag.ui_text2(AP, tree, " sent you ", "white")
-  local c = Diag.ui_text2(AP, tree, "Hidden Gem (Booty Calls)", "plum")
-  if not (box and a and b and c) then return end
-  pcall(function() box:AddChildToHorizontalBox(a); box:AddChildToHorizontalBox(b); box:AddChildToHorizontalBox(c) end)
-  Diag.ui_place(AP, root, box, 1, 3, { 70, 0, 0, 160 }, "feed test line (bottom left)")
-  -- where the items panel will go: top right, below the lives counter
-  local p = Diag.ui_text2(AP, tree, "Items panel will be here", "cyan")
-  if p then Diag.ui_place(AP, root, p, 3, 1, { 0, 250, 110, 0 }, "items panel test line (top right)") end
-  AP.log("[ui] try 5 (" .. where .. ") done -> LOOK: 'Chaki2 sent you Hidden Gem (Booty Calls)' bottom left " ..
-    "(yellow / white / purple) and 'Items panel will be here' (cyan) top right below the lives")
+  -- A: inside the game's own shown screen (map screen / level HUD)
+  local host = Diag.ui_pick_host(Diag.ui_screens(AP, where), where)
+  if host then
+    local tree, root = host.widget.WidgetTree, host.root
+    if valid(Diag.ui_line) then pcall(function() Diag.ui_line:RemoveFromParent() end) end
+    local box, texts = Diag.ui_sample_line(AP, tree, "A:")
+    if box then
+      local slot
+      pcall(function()
+        if host.root_class == "CanvasPanel" then slot = root:AddChildToCanvas(box) else slot = root:AddChildToOverlay(box) end
+      end)
+      if valid(slot) then
+        if host.root_class == "CanvasPanel" then
+          pcall(function()
+            slot:SetAnchors({ Minimum = { X = 0, Y = 1 }, Maximum = { X = 0, Y = 1 } })
+            slot:SetAlignment({ X = 0, Y = 1 })
+            slot:SetPosition({ X = 70, Y = -150 })
+            slot:SetAutoSize(true)
+            slot:SetZOrder(1000)
+          end)
+        else
+          pcall(function() slot:SetHorizontalAlignment(1); slot:SetVerticalAlignment(3) end)
+          pcall(function() slot:SetPadding({ Left = 70, Top = 0, Right = 0, Bottom = 150 }) end)
+        end
+        Diag.ui_line = box
+        Diag.ui_volatile(AP, { box, root, host.widget }, "A: line, its screen panel and screen (after adding)")
+        AP.log("[ui] A: line added to " .. host.name)
+      else
+        AP.log("[ui] A: could not add the line to " .. host.name)
+      end
+    end
+  else
+    AP.log("[ui] A: no shown screen to use (" .. where .. ")")
+  end
+  -- B: our own layer, top right (where the items panel will go)
+  Diag.ui_layer = nil
+  local w, lroot = Diag.ui_make_layer(AP, where)
+  if lroot then
+    local t = Diag.ui_text2(AP, w.WidgetTree, "B: items panel will be here", "cyan")
+    if t then
+      Diag.ui_volatile(AP, { t }, "B: text (before adding)")
+      Diag.ui_place(AP, lroot, t, 3, 1, { 0, 250, 110, 0 }, "B: text (top right)")
+      Diag.ui_volatile(AP, { t, lroot, w }, "B: text, layer panel and layer (after adding)")
+    end
+    ExecuteWithDelay(2000, function() ExecuteInGameThread(function()
+      local vis, inv = "?", "?"
+      pcall(function() vis = tostring(w:GetVisibility()) end)
+      pcall(function() inv = tostring(w:IsInViewport()) end)
+      AP.log("[ui] B: 2 s later the layer has visibility " .. vis .. " (3 = as we set it), in viewport " .. inv)
+      pcall(function() w:SetVisibility(3) end)
+    end) end)
+  end
+  AP.log("[ui] try 6 (" .. where .. ") done -> LOOK: 'A: Chaki2 sent you Hidden Gem (Booty Calls)' bottom left, " ..
+    "'B: items panel will be here' (cyan) top right")
 end
 
 return Diag
