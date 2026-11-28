@@ -22,7 +22,10 @@ Diag.items_per_row = 2   -- passes per row (owner's choice 2026-11-28: narrower,
 Diag.ui_colours.grey = Diag.ui_colours.grey or "6E6E6E"
 Diag.items_widgets = {}
 Diag.items_icons = true  -- pictures for masks / characters when the game's textures are found (else names)
-Diag.items_icon_size = 44
+Diag.items_icon_size = 44 -- default picture size
+-- Per kind (20:39 owner: masks looked small; their pictures have empty space around them, so they get more room).
+Diag.items_icon_sizes = { mask = 60, character = 48 }
+Diag.items_pic_label_size = 30 -- the "Masks:" / "Characters:" label on a picture row, to match the pictures' height
 Diag.items_missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
 Diag.items_sig = nil
@@ -134,28 +137,40 @@ function Diag.items_find_textures(AP)
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
-function Diag.items_image(tree, texture, owned)
+function Diag.items_icon_size_of(pic)
+  local kind = pic and pic:match("^(.-):")
+  return (kind and Diag.items_icon_sizes[kind]) or Diag.items_icon_size
+end
+
+function Diag.items_image(tree, texture, owned, size)
+  size = size or Diag.items_icon_size
   local img = new_widget("/Script/UMG.Image", tree)
   if not img then return nil end
   pcall(function() img:SetBrushFromTexture(texture, false) end)
   pcall(function()
-    img.Brush.ImageSize.X = Diag.items_icon_size
-    img.Brush.ImageSize.Y = Diag.items_icon_size
+    img.Brush.ImageSize.X = size
+    img.Brush.ImageSize.Y = size
   end)
   if not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
   return img
 end
 
 -- How tall a row is: a text line, or a picture plus a small gap when the row shows pictures.
-function Diag.items_row_height(row)
-  if Diag.items_icons then
-    for _, seg in ipairs(row) do
-      if seg.pic and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")] then
-        return math.max(Diag.items_line_h, Diag.items_icon_size + Diag.items_row_gap)
-      end
-    end
+function Diag.items_row_has_pics(row)
+  if not (Diag.items_icons and Diag.items_tex) then return false end
+  for _, seg in ipairs(row) do
+    if seg.pic and Diag.items_tex[seg.pic:match(":(.*)$")] then return true end
   end
-  return Diag.items_line_h
+  return false
+end
+
+function Diag.items_row_height(row)
+  if not Diag.items_row_has_pics(row) then return Diag.items_line_h end
+  local h = 0
+  for _, seg in ipairs(row) do
+    if seg.pic then h = math.max(h, Diag.items_icon_size_of(seg.pic)) end
+  end
+  return math.max(Diag.items_line_h, h + Diag.items_row_gap)
 end
 
 local function sig_of(rows)
@@ -195,14 +210,19 @@ function Diag.items_render(AP, rows)
     local row_top = top
     top = top + Diag.items_row_height(row)
     local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
+    local pics = Diag.items_row_has_pics(row)
+    Diag.feed_size = pics and Diag.items_pic_label_size or Diag.items_size
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
           local w
           local tex = seg.pic and Diag.items_icons and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")]
-          if tex then w = Diag.items_image(host.tree, tex, seg.owned) end
+          if tex then w = Diag.items_image(host.tree, tex, seg.owned, Diag.items_icon_size_of(seg.pic)) end
           if not w then w = Diag.feed_text(host.tree, seg[2], seg[1]) end
-          if w then pcall(function() box:AddChildToHorizontalBox(w) end) end
+          if w then pcall(function()
+            local hs = box:AddChildToHorizontalBox(w)
+            if pics then hs:SetVerticalAlignment(2) end -- centre the label next to the pictures
+          end) end
         end
       end
       local slot
