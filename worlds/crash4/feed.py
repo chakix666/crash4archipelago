@@ -52,8 +52,8 @@ def concerns_us(args: dict, concerns_self: Callable[[int], bool]) -> bool:
         finder = item.get("player") if isinstance(item, dict) else getattr(item, "player", None)
         receiver = args.get("receiving")
         return any(p is not None and concerns_self(p) for p in (finder, receiver))
-    if kind in ALWAYS_TYPES:
-        return True
+    if kind in ALWAYS_TYPES or kind == "":
+        return True  # chat, and server-wide notices without a type (e.g. "Cheat console: sending ... to ...")
     if kind in ("Goal", "Release", "Collect"):
         slot = args.get("slot")
         return slot is not None and concerns_self(slot)

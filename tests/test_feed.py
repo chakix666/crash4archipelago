@@ -50,6 +50,8 @@ check(feed.concerns_us({"type": "Goal", "slot": US, "data": []}, me), "our own g
 check(feed.concerns_us({"type": "Hint", "receiving": US, "item": {"player": OTHER}, "data": []}, me),
       "a hint about an item for us is shown")
 check(not feed.concerns_us({"type": "Tutorial", "data": [{"text": "help"}]}, me), "tutorial text is not shown")
+check(feed.concerns_us({"data": [{"text": 'Cheat console: sending "Wumpa Bundle" to Chaki'}]}, me),
+      "a server-wide notice without a type (the server console's /send) is shown")
 
 # --- colours (as Archipelago's own client)
 segs = feed.segments(item_send(OTHER, US, 4950806, 1, 500)["data"], *names)
