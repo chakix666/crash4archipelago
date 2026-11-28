@@ -235,13 +235,8 @@ end
 
 -- ARCHIPELAGO CHECK STATE per level (what is still "to do"), shown on the info panel of an unlocked level.
 -- check kinds: key used by the debug panel, and the location kind number (see generated_data.lua D.kind)
-Diag.check_kinds = {
-  { "clear", 0 }, { "nvclear", 11 },
-  { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
-  { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
-  { "tape", 30 }, { "nsane", 31 },
-  { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 }, -- time-trial relics: Sapphire, Gold, Platinum, Developer
-}
+Diag.check_kinds = require("kinds").check_kinds -- built from generated_data.lua (see kinds.lua)
+Diag.check_kind = require("kinds").by_key   -- e.g. Diag.check_kind.tape
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
 Diag.relic_enabled = { true, true, true, true } -- Sapphire, Gold, Platinum, Developer (TEST: all on; default is Sapphire + Gold)
 -- WHICH CHECKS EXIST in this seed. The real defaults (apworld) are: N. Verted OFF, N. Sane relic OFF, relics Sapphire+Gold.
@@ -351,7 +346,7 @@ end
 function Diag.nverted_unlocked()
   if Diag.nverted_force ~= nil then return Diag.nverted_force end
   if Diag.bz_real ~= nil then return Diag.bz_real end
-  return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kinds[1]) == "done"
+  return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kind.clear) == "done"
 end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
 function Diag.check_state(key, ck)

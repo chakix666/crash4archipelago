@@ -19,11 +19,14 @@ local Sync = {}
 Sync.write = true -- false = dry run (only log what would change)
 
 -- location kind -> how it is stored in the save (FLevelCompletionData field)
-local GEM_FIELDS = { "bHasWumpaLowPctGem", "bHasWumpaMediumPctGem", "bHasWumpaHighPctGem",
-                     "bHasCratesGem", "bHasLowDeathsGem", "bHasHiddenGem" }
-local BZ_GEM_FIELDS = { "bHasBZWumpaLowPctGem", "bHasBZWumpaMediumPctGem", "bHasBZWumpaHighPctGem",
-                        "bHasBZCratesGem", "bHasBZLowDeathsGem", "bHasBZHiddenGem" }
-local RELIC_NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
+local Kinds = require("kinds")
+local GEM_FIELDS = Kinds.save_gem_field       -- gem kind 1-6 -> "bHasWumpaLowPctGem" ...
+local BZ_GEM_FIELDS = Kinds.save_nv_gem_field -- gem kind 1-6 -> "bHasBZWumpaLowPctGem" ...
+local RELIC_NAMES = Kinds.RELIC_NAMES
+local K = D.kind                -- location kinds (clear, nv_clear, tape, nsane, relic_base), from data.py
+local NG = Kinds.gem_count      -- 6 gems; gem kinds are 1..NG
+local NV = D.nv_gem_offset      -- N. Verted gem kind = NV + gem kind
+local function is_relic(kind) return kind >= K.relic_base and kind < K.relic_base + Kinds.RELIC_TIERS end
 
 -- id -> { level = level table, key = save key, kind = number }
 local by_id = {}
@@ -36,14 +39,14 @@ end
 -- Describe a location and read its current state from a FLevelCompletionData.
 -- Returns label, have (bool), or nil for kinds the sync does not handle.
 local function read(r, kind)
-  if kind == 0 then return "clear", r.bCompleted == true end
-  if kind == 11 then return "N. Verted clear", r.bBizarroCompleted == true end
-  if kind >= 1 and kind <= 6 then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
-  if kind >= 12 and kind <= 17 then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - 11], r[BZ_GEM_FIELDS[kind - 11]] == true end
-  if kind == 30 then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
-  if kind == 31 then return "N. Sane relic", r.bHasNSaneSkull == true end
-  if kind >= 40 and kind <= 43 then
-    local t = kind - 39
+  if kind == K.clear then return "clear", r.bCompleted == true end
+  if kind == K.nv_clear then return "N. Verted clear", r.bBizarroCompleted == true end
+  if kind >= 1 and kind <= NG then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
+  if kind > NV and kind <= NV + NG then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - NV], r[BZ_GEM_FIELDS[kind - NV]] == true end
+  if kind == K.tape then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
+  if kind == K.nsane then return "N. Sane relic", r.bHasNSaneSkull == true end
+  if is_relic(kind) then
+    local t = kind - K.relic_base + 1
     -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
     -- 3 Developer (confirmed 2026-11-27). Progressive: a Gold relic also shows the Sapphire one.
     return RELIC_NAMES[t] .. " relic", (tonumber(r.TimeTrialRelic) or -1) >= t - 1
@@ -54,12 +57,12 @@ end
 -- Write one location's state into the save. Returns true if written.
 local function write(sm, e, value)
   local k = e.kind
-  if k == 0 then sm:SetLevelComplete(e.key, value); return true end
-  if k == 11 then sm:SetBizarroLevelComplete(e.key, value); return true end
-  if k >= 1 and k <= 6 then sm:SetHasGem(e.key, false, k - 1, value); return true end      -- ELavaGemType 0..5
-  if k >= 12 and k <= 17 then sm:SetHasGem(e.key, true, k - 12, value); return true end    -- N. Verted gems
-  if k == 30 then sm:SetHasVHSFlashbackCollectible(e.key, value); return true end
-  if k == 31 then sm:SetHasNSaneSkull(e.key, value); return true end
+  if k == K.clear then sm:SetLevelComplete(e.key, value); return true end
+  if k == K.nv_clear then sm:SetBizarroLevelComplete(e.key, value); return true end
+  if k >= 1 and k <= NG then sm:SetHasGem(e.key, false, k - 1, value); return true end      -- ELavaGemType 0..5
+  if k > NV and k <= NV + NG then sm:SetHasGem(e.key, true, k - NV - 1, value); return true end    -- N. Verted gems
+  if k == K.tape then sm:SetHasVHSFlashbackCollectible(e.key, value); return true end
+  if k == K.nsane then sm:SetHasNSaneSkull(e.key, value); return true end
   return false -- relic tiers (40-43): written per level by write_relic
 end
 
@@ -69,9 +72,9 @@ local function relic_targets(want)
   local out = {}
   for id, should in pairs(want) do
     local e = by_id[id]
-    if e and e.key and e.kind >= 40 and e.kind <= 43 then
+    if e and e.key and is_relic(e.kind) then
       local t = out[e.key] or { level = e.level, value = -1 }
-      if should and e.kind - 40 > t.value then t.value = e.kind - 40 end
+      if should and e.kind - K.relic_base > t.value then t.value = e.kind - K.relic_base end
       out[e.key] = t
     end
   end
@@ -82,7 +85,7 @@ local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); ret
 
 -- Gems, relics, N. Sane relics and tapes are ITEMS: the save shows one only once its item was received.
 -- Level clears are not items: the save shows a clear once its location is checked.
-local function item_backed(kind) return kind ~= 0 and kind ~= 11 end
+local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
 
 local function map_loaded()
   local gf = FindFirstOf("LavaOverlandMapGameFlow")
@@ -121,7 +124,7 @@ function Sync.enforce(AP)
   local cache, removed, added = {}, {}, {}
   for id, should in pairs(want) do
     local e = by_id[id]
-    if e and e.key and item_backed(e.kind) and e.kind < 40 then -- relic tiers: not written yet
+    if e and e.key and item_backed(e.kind) and e.kind < K.relic_base then -- relic tiers: not written yet
       if cache[e.key] == nil then
         local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
         cache[e.key] = ok and r or false
@@ -171,7 +174,7 @@ function Sync.tick(AP)
     local e = by_id[id]
     if not (e and e.key) then skipped = skipped + 1; return end
     -- the two intro levels always stay "completed" in the save (the game needs that); never change that flag
-    if e.kind == 0 and AP.intro_levels and AP.intro_levels[e.level.name] then skipped = skipped + 1; return end
+    if e.kind == K.clear and AP.intro_levels and AP.intro_levels[e.level.name] then skipped = skipped + 1; return end
     if not cache[e.key] then
       local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
       cache[e.key] = ok and r or false
@@ -181,7 +184,7 @@ function Sync.tick(AP)
     local label, have = read(r, e.kind)
     if not label then skipped = skipped + 1; return end
     local should = want[id] == true
-    if e.kind >= 40 and e.kind <= 43 then return end -- relic tiers: handled per level below
+    if is_relic(e.kind) then return end -- relic tiers: handled per level below
     if have ~= should then
       if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
       changes[#changes + 1] = { e = e, value = should, label = label }

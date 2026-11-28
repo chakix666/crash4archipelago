@@ -93,4 +93,36 @@ AP.server.missing[4941100] = true
 AP.held[4941100] = true
 check(Sync.wanted(AP)[4941100] == true, "a held level clear counts as done for the save re-sync")
 
+-- kinds.lua builds from generated_data.lua the tables that used to be typed in by hand (code review D3).
+-- These are the old hand-written tables: the built ones must match them exactly, in the same order.
+local Kinds = require("kinds")
+local old_kinds = {
+  { "clear", 0 }, { "nvclear", 11 },
+  { "g1", 1 }, { "g2", 2 }, { "g3", 3 }, { "g4", 4 }, { "g5", 5 }, { "g6", 6 },
+  { "n1", 12 }, { "n2", 13 }, { "n3", 14 }, { "n4", 15 }, { "n5", 16 }, { "n6", 17 },
+  { "tape", 30 }, { "nsane", 31 }, { "r1", 40 }, { "r2", 41 }, { "r3", 42 }, { "r4", 43 },
+}
+local same = #Kinds.check_kinds == #old_kinds
+for i, ck in ipairs(old_kinds) do
+  local got = Kinds.check_kinds[i]
+  same = same and got ~= nil and got[1] == ck[1] and got[2] == ck[2]
+end
+check(same, "check kinds built from generated_data match the old hand-written list (20, same order)")
+local old_flags = {
+  { "bHasWumpaLowPctGem", "40% Fruit", false }, { "bHasWumpaMediumPctGem", "60% Fruit", false },
+  { "bHasWumpaHighPctGem", "80% Fruit", false }, { "bHasCratesGem", "All Crates", false },
+  { "bHasLowDeathsGem", "Deaths 3 or Fewer", false }, { "bHasHiddenGem", "Hidden Gem", false },
+  { "bHasBZWumpaLowPctGem", "40% Fruit", true }, { "bHasBZWumpaMediumPctGem", "60% Fruit", true },
+  { "bHasBZWumpaHighPctGem", "80% Fruit", true }, { "bHasBZCratesGem", "All Crates", true },
+  { "bHasBZLowDeathsGem", "Deaths 3 or Fewer", true }, { "bHasBZHiddenGem", "Hidden Gem", true },
+}
+same = #Kinds.save_gem_flags == #old_flags
+for i, f in ipairs(old_flags) do
+  local got = Kinds.save_gem_flags[i]
+  same = same and got ~= nil and got[1] == f[1] and got[2] == f[2] and got[3] == f[3]
+end
+check(same, "save gem fields built from generated_data match the old hand-written list (12, same order)")
+check(Kinds.by_key.tape[2] == 30 and Kinds.by_key.r4[2] == 43 and Kinds.relic(2) == 41 and Kinds.nv_gem(6) == 17,
+  "named kind lookups: tape 30, Developer relic 43, Gold relic 41, N. Verted Hidden Gem 17")
+
 os.exit(fails == 0 and 0 or 1)

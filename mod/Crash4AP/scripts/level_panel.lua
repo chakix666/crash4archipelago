@@ -99,7 +99,7 @@ end
 function Diag.apply_level_overlay(AP, key, force, all_state)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
-  for i = 1, 20 do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
+  for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
@@ -176,17 +176,17 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   end
   if all_state then c.sig = nil; return end -- outlines only; the next real level is drawn in full again
   local left = {}
-  if Diag.check_state(key, Diag.check_kinds[1]) == "todo" then
+  if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
   end
-  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kinds[2]) == "todo" then
+  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
   end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kinds[15]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kinds[16]) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
   if Diag.level_has_relic(key) then
     for t = 1, 4 do
-      if Diag.check_state(key, Diag.check_kinds[16 + t]) == "todo" then
+      if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
         local ic = Diag.relic_tiers[t][1]
         left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
       end

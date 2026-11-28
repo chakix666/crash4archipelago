@@ -260,10 +260,10 @@ local function item_label(item)
   local k = item.loc_kind
   if k then
     local what
-    if k == 30 then what = "Flashback Tape"
-    elseif k == 31 then what = "N. Sanely Perfect Relic"
-    elseif k >= 40 then what = RELIC_LABELS[k - 39] or "Relic"
-    elseif k >= 12 then what = "N. Verted " .. (GEM_NAMES[k - 11] or "") .. " Gem"
+    if k == D.kind.tape then what = "Flashback Tape"
+    elseif k == D.kind.nsane then what = "N. Sanely Perfect Relic"
+    elseif k >= D.kind.relic_base then what = RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic"
+    elseif k > D.nv_gem_offset then what = "N. Verted " .. (GEM_NAMES[k - D.nv_gem_offset] or "") .. " Gem"
     else what = (GEM_NAMES[k] or "") .. " Gem" end
     return what .. " (" .. item.name .. ")"
   end
