@@ -3,6 +3,8 @@ import importlib
 import os
 import sys
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ap_stubs  # noqa: E402
 
@@ -190,7 +192,19 @@ check(kinds["tapes"] == 0 and kinds["gems"] > kinds["relics"] > 0, f"lock weight
 kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_scaling=0, lock_weight_relics=0)[1].locks.values()
                 for k in lk)
 check(kinds["relics"] == 0 and kinds["gems"] > 0, f"classic locks follow the weights too ({dict(kinds)})")
-check(all(assumed_fill(*[build(seed=s, lock_scaling=0)[0], s]) for s in range(5)), "classic locks still generate")
+check(all(assumed_fill(build(seed=s, lock_scaling=0)[0], s) for s in range(5)), "classic locks still generate")
+
+# --------------------------------------------------- generated_data.lua is up to date with data.py
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    out = os.path.join(tmp, "generated_data.lua")
+    subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_lua_data.py")], check=True,
+                   env={**os.environ, "C4_LUA_OUT": out}, stdout=subprocess.DEVNULL)
+    committed = open(os.path.join(ROOT, "mod", "Crash4AP", "scripts", "generated_data.lua"), encoding="utf-8").read()
+    check(open(out, encoding="utf-8").read() == committed,
+          "mod/.../generated_data.lua matches data.py (if not: run python tools/gen_lua_data.py)")
 
 
 # --------------------------------------------------- Universal Tracker: rebuild from slot data

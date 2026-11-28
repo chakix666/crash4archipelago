@@ -47,11 +47,15 @@ BOXES = {"Rude Awakening":104,"N. Sanity Peak":86,"A Real Grind":153,"Crash Comp
 RELIC_TIMES = d.RELIC_TIMES_TEXT  # level | Sapphire | Gold | Platinum | Developer (see data.py)
 def secs(t: str) -> float:
     p = t.replace(".", ":").split(":")
+    if len(p) != 3:
+        raise ValueError(f"time {t!r} is not m:ss.cc")
     return int(p[0]) * 60 + int(p[1]) + int(p[2]) / 100
 
 
 def scaled(values):
     lo, hi = min(values.values()), max(values.values())
+    if hi == lo:  # every value the same: no spread to scale
+        return {k: 0.0 for k in values}
     return {k: (v - lo) / (hi - lo) for k, v in values.items()}
 
 

@@ -33,8 +33,8 @@ class IncludeNSaneRelics(Toggle):
 
 
 class RelicChecks(Choice):
-    """Which time-trial relic tiers become locations on every normal level (not bosses or B levels).
-    Each tier includes the ones below it."""
+    """Which time-trial relic tiers become locations on every normal level (all 38 levels that are not bosses,
+    the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it."""
     display_name = "Time Trial Relic Checks"
     option_none = 0
     option_sapphire = 1
@@ -94,6 +94,7 @@ class FinalBossRelics(Range):
 
 class LockStrictness(Choice):
     """How often levels are locked behind gem / relic / tape items, and how many they need.
+    Masks and characters always gate the levels that need them, whatever this is set to.
     none: only Dimension Passes (and masks / characters) lock levels."""
     display_name = "Level Lock Strictness"
     option_none = 0

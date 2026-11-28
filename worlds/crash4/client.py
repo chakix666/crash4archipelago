@@ -24,6 +24,10 @@ outbox.txt lines:
     LOC <location_code>             a check was made
     GOAL                            the game was beaten
     DEATH                           the player died (for DeathLink)
+
+client_state.txt (the client's own memory for this seed, see bridge_io.py):
+    OUTBOX_DONE <bytes>             how much of outbox.txt is handled (old deaths are never sent again)
+    DEATHS <n>                      DeathLinks received so far (kept over client restarts)
 """
 import asyncio
 import os
@@ -37,6 +41,7 @@ from CommonClient import (ClientCommandProcessor, CommonContext, get_base_parser
 from NetUtils import ClientStatus
 
 from .bridge_format import slot_data_file
+from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 
 
 def default_bridge_root() -> str:
@@ -74,8 +79,9 @@ class Crash4Context(CommonContext):
         self.bridge_root = bridge_root
         self.bridge_dir: Optional[str] = None
         self.slot_data: dict = {}
-        self.outbox_lines_done = 0
-        self.death_counter = 0
+        self.state = ClientState()  # loaded from the seed folder when the bridge opens
+        self.sent_this_connection: set = set()
+        self.scouted: set = set()  # locations already asked about (LocationScouts) this connection
         self.goal_sent = False
         self.session = 0
         os.makedirs(bridge_root, exist_ok=True)
@@ -97,16 +103,28 @@ class Crash4Context(CommonContext):
             self._open_bridge()
             if self.slot_data.get("death_link"):
                 asyncio.create_task(self.update_death_link(True))
-            if self.slot_data.get("show_level_items", True) and self.missing_locations:
-                # ask once what is behind every location still to do (create_as_hint 0: no hint, nobody is told)
-                asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
-                                                     "locations": sorted(self.missing_locations)}]))
+            self.scouted = set()
+            self._scout_missing()
             self._write_inbox()
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
+            if cmd == "RoomUpdate":
+                self._scout_missing()
             self._write_inbox()
 
+    def _scout_missing(self) -> None:
+        """Ask what is behind every location still to do that has no answer yet and was not asked this connection
+        (create_as_hint 0: no hint, nobody is told). Used by the level panel's "Items:" line."""
+        if not self.slot_data.get("show_level_items", True):
+            return
+        ask = set(self.missing_locations) - set(self.locations_info) - self.scouted
+        if ask:
+            self.scouted |= ask
+            asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
+                                                 "locations": sorted(ask)}]))
+
     def on_deathlink(self, data: dict) -> None:
-        self.death_counter += 1
+        self.state.deaths += 1
+        self._save_state()  # kept over client restarts (the game only applies DEATHS when it grows)
         self._write_inbox()
         super().on_deathlink(data)
 
@@ -123,18 +141,30 @@ class Crash4Context(CommonContext):
     # ------------------------------------------------------------ bridge
     def _open_bridge(self) -> None:
         seed = self.seed_name or getattr(self, "room_seed", None) or "unknown_seed"
-        name = f"{seed}_{self.slot}"
-        self.bridge_dir = os.path.join(self.bridge_root, name)
+        # the seed name comes from the server: cleaned before it becomes a folder name, and checked to stay inside
+        name = bridge_folder_name(seed, self.slot)
+        folder = os.path.join(self.bridge_root, name)
+        if not is_inside(self.bridge_root, folder):
+            raise ValueError(f"bridge folder {folder!r} is not inside {self.bridge_root!r}")
+        self.bridge_dir = folder
         os.makedirs(self.bridge_dir, exist_ok=True)
         outbox = os.path.join(self.bridge_dir, "outbox.txt")
         open(outbox, "a").close()
-        self.outbox_lines_done = 0  # re-read everything; the server de-duplicates
+        # what this seed folder already handled: old deaths in outbox.txt are never sent again, and the DeathLink
+        # count carries on from where it was (also after a client restart)
+        self.state = ClientState.load(self.bridge_dir)
+        self._save_state()
+        self.sent_this_connection = set()
         self.goal_sent = False
         # Settings first, then active.txt: when the game sees the new seed, its settings are already there.
         _atomic_write(os.path.join(self.bridge_dir, "slot_data.lua"),
-                      slot_data_file(self.slot_data, seed, self.slot))
+                      slot_data_file(self.slot_data, name, self.slot))
         _atomic_write(os.path.join(self.bridge_root, "active.txt"), name)
         logger.info(f"Bridge ready at {self.bridge_dir}. Start Crash 4 with the Crash4AP mod.")
+
+    def _save_state(self) -> None:
+        if self.bridge_dir:
+            _atomic_write(os.path.join(self.bridge_dir, ClientState.FILE), self.state.text())
 
     def _write_inbox(self) -> None:
         if not self.bridge_dir:
@@ -143,7 +173,7 @@ class Crash4Context(CommonContext):
         lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
             lines.append(f"ITEM {index} {item.item}")
-        lines.append(f"DEATHS {self.death_counter}")
+        lines.append(f"DEATHS {self.state.deaths}")
         lines.append(f"SESSION {self.session}")
         lines += [f"CHECKED {loc}" for loc in sorted(self.checked_locations)]
         lines += [f"MISSING {loc}" for loc in sorted(self.missing_locations)]
@@ -156,31 +186,29 @@ class Crash4Context(CommonContext):
         _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n")
 
     async def poll_outbox(self) -> None:
+        """Send what the game wrote to outbox.txt (only complete lines; see bridge_io.read_outbox)."""
         if not self.bridge_dir:
             return
-        path = os.path.join(self.bridge_dir, "outbox.txt")
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                lines = f.read().splitlines()
+            with open(os.path.join(self.bridge_dir, "outbox.txt"), "rb") as f:
+                data = f.read()
         except FileNotFoundError:
             return
-        new_lines = lines[self.outbox_lines_done:]
-        self.outbox_lines_done = len(lines)
-
-        locations = set()
-        for raw in new_lines:
-            parts = raw.strip().split()
-            if not parts:
-                continue
-            if parts[0] == "LOC" and len(parts) == 2 and parts[1].isdigit():
-                locations.add(int(parts[1]))
-            elif parts[0] == "GOAL" and not self.goal_sent:
-                self.goal_sent = True
-                await self.send_msgs([{"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_GOAL}])
-            elif parts[0] == "DEATH" and self.slot_data.get("death_link"):
+        read = read_outbox(data, self.state.outbox_done)
+        if read.end != self.state.outbox_done:
+            # saved BEFORE sending the deaths: a death goes out at most once, even if the client stops right here
+            self.state.outbox_done = read.end
+            self._save_state()
+        if read.goal and not self.goal_sent:
+            self.goal_sent = True
+            await self.send_msgs([{"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_GOAL}])
+        if self.slot_data.get("death_link"):
+            for _ in range(read.new_deaths):
                 await self.send_death("Crash died.")
-        new_checks = locations - set(self.checked_locations)
+        # every location still to do on the server, sent once per connection (a reconnect sends any left again)
+        new_checks = (read.locations & set(self.missing_locations)) - self.sent_this_connection
         if new_checks:
+            self.sent_this_connection |= new_checks
             await self.send_msgs([{"cmd": "LocationChecks", "locations": sorted(new_checks)}])
 
 
