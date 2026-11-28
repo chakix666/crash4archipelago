@@ -7,6 +7,23 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
+-- LEVEL GENERATION (code review D4, 2026-11-28): Diag.level_gen goes up by one each time a level is entered
+-- (diagnostics.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
+-- the results, the N. Sane relic) remembers the number it started with; if a NEW level has started by the time it
+-- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
+-- not count as a new level, so results read on the map still work.
+Diag.level_gen = Diag.level_gen or 0
+function Diag.level_later(AP, ms, what, fn)
+  local gen = Diag.level_gen
+  ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    if Diag.level_gen ~= gen then
+      AP.log("[results] skipped " .. what .. ": a new level started before it ran")
+      return
+    end
+    pcall(fn)
+  end) end)
+end
+
 -- Count calls of the level-end Blueprint's functions (cheap, no dumping).
 local counts = {}
 Diag.level_end_hooked = false
@@ -256,7 +273,7 @@ function Diag.level_results(AP, name, bz, try)
   local gems = Diag.read_result_gems()
   if not gems then
     if try < 5 then
-      ExecuteWithDelay(2000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, try + 1) end) end)
+      Diag.level_later(AP, 2000, "the results of " .. name, function() Diag.level_results(AP, name, bz, try + 1) end)
     else
       AP.log("[results] " .. name .. ": no gem results found on the results screen")
     end
@@ -266,7 +283,7 @@ function Diag.level_results(AP, name, bz, try)
   -- end-of-level code ran in this level (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
   if not Diag.results_reset_ok and not Diag.eol_fresh then
     if try < 5 then
-      ExecuteWithDelay(2000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, try + 1) end) end)
+      Diag.level_later(AP, 2000, "the results of " .. name, function() Diag.level_results(AP, name, bz, try + 1) end)
       return
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
@@ -344,7 +361,7 @@ function Diag.level_nsane(AP, name, bz, gems, try)
   end)
   local earned = now and not st.had
   if not earned and try < 3 then
-    ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_nsane, AP, name, bz, gems, try + 1) end) end)
+    Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Diag.level_nsane(AP, name, bz, gems, try + 1) end)
     return
   end
   -- cross-check with the rule: the four non-hidden gems this run and no deaths. (The death hook does not fire in
@@ -415,7 +432,7 @@ function Diag.poll_level_end(AP)
 --  2026-11-27: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
   if name then
     pcall(Diag.level_tape, AP, name)
-    ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.level_results, AP, name, bz, 1) end) end)
+    Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)
   end
 end
 

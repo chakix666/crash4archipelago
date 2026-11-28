@@ -128,6 +128,8 @@ function Diag.install(AP)
       end
       if name:find("LavaSPGameFlow", 1, true) then
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
+        -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
+        Diag.level_gen = (Diag.level_gen or 0) + 1
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false

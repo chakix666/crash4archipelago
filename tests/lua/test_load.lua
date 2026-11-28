@@ -78,6 +78,35 @@ for _, fn in ipairs(loops) do guard("loop", fn) end
 for path, fn in pairs(hooks) do guard("hook " .. path, fn, fake("self")) end
 run_delayed(6)
 
+-- ---------------------------------------------------------------- level generation (code review D4)
+local Diag = require("diag")
+local ran = 0
+delayed = {}
+Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+run_delayed(1)
+check(ran == 1, "delayed level work runs when no new level started")
+Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+local stale = delayed -- hold the old level's delayed work back until the next level has started
+delayed = {}
+local gen = Diag.level_gen
+for cls, fn in pairs(notify) do
+  if cls:find("GameFlow", 1, true) then
+    guard("notify " .. cls, fn, fake("LavaSPGameFlow /L058/Maps/L058_MASTER.L058_MASTER:PersistentLevel.LavaSPGameFlow_1"))
+  end
+end
+run_delayed(1) -- the game flow's 300 ms step: a level started
+check(Diag.level_gen == gen + 1, "entering a level counts up the level number")
+for _, fn in ipairs(stale) do guard("delayed callback", fn) end
+check(ran == 1, "delayed work from the level before is skipped once a new level started")
+delayed = {}
+local AP_main = Diag.AP -- main.lua's AP table (diagnostics.lua keeps it)
+check(AP_main ~= nil, "AP.on_level_end exists")
+if AP_main then
+  AP_main.on_level_end(); AP_main.on_level_end(); AP_main.on_level_end()
+  check(#delayed == 3, "a level end starts ONE batch of 3 save scans, however often the game calls it (" .. #delayed .. ")")
+end
+run_delayed(2)
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

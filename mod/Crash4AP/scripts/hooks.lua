@@ -114,8 +114,16 @@ function Hooks.register(AP)
   AP.scan = scan
 
   -- Called by diagnostics.lua when a level finishes. The save may be written a
-  -- moment later, so scan a few times.
+  -- moment later, so scan a few times. The level-end Blueprint calls this once for EACH of its functions that runs
+  -- (several per finish), so only the first call per level visit starts the scans (code review D4). A second
+  -- finish in the same visit (more than 15 s later) scans again.
+  local last_gen, last_time = nil, -1000
   function AP.on_level_end()
+    local gen = Hooks.diag and Hooks.diag.level_gen
+    local now = os.time()
+    if gen ~= nil and gen == last_gen and now - last_time < 15 then return end
+    last_gen, last_time = gen, now
+    AP.log("[scan] level end: save scans in 0.5 / 3 / 8 s (once per level end)")
     for _, delay in ipairs({ 500, 3000, 8000 }) do
       ExecuteWithDelay(delay, function() ExecuteInGameThread(function() pcall(scan) end) end)
     end
