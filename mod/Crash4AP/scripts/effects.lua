@@ -1,0 +1,179 @@
+-- EFFECTS AND DEATHS: death detection (DeathLink out), killing Crash (DeathLink in, Nitro Trap), received filler and
+-- trap effects (waiting for a level when needed), the lives reset at a seed's first level. Part of the game-side mod;
+-- diagnostics.lua loads it.
+local D = require("generated_data")
+local Diag = require("diag")
+local U = require("util")
+local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+
+
+-- DEATH / LIVES / WUMPA PROBE (2026-11-27, research for DeathLink, the Nitro Trap and Extra Life). Lines start with
+-- [death]. The game's GameEvent_PlayerDied hook never fires, so this tries other signals and logs which ones work:
+--   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
+--   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
+--     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
+--   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
+--     Ctrl+W = +10 Wumpa
+Diag.death_probe = false -- research done 2026-11-28; true = [death] logging + the Ctrl test keys
+function Diag.death_hooks(AP)
+  if Diag.death_hooked then return end
+  Diag.death_hooked = true
+  local res = {}
+  for _, path in ipairs({ "/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied",
+      "/Script/Lava.ObjectRules_PlayerLives:OnPlayerDied", "/Script/Lava.LavaGameMode:GameEvent_PlayerRespawn",
+      "/Script/Lava.LavaGameMode:RespawnPlayer", "/Script/Lava.ObjectRules_PlayerLives:UpdatePlayerLives" }) do
+    local name = path:match("%.([%w_]+:[%w_]+)$")
+    local is_death = name == "ObjectRules_PlayerDeaths:OnPlayerDied"
+    local ok = pcall(RegisterHook, path, function(self)
+      if Diag.death_probe then AP.log("[death] game ran " .. name) end
+      -- DEATHS (confirmed 2026-11-28): the death rule's OnPlayerDied runs once per death. Tell the client (it
+      -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
+      -- not reported back (suppress_death_report, set before killing).
+      if is_death then
+        if not AP.suppress_death_report then
+          AP.log("[death] Crash died")
+          if AP.died then AP.died() end
+        else
+          AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
+        end
+        AP.suppress_death_report = false
+      end
+    end)
+    res[#res + 1] = name .. "=" .. tostring(ok)
+  end
+  AP.log("[death] hooks: " .. table.concat(res, " "))
+end
+-- KILL CRASH (for a received DeathLink and the Nitro Trap). Tried and failed on 2026-11-28: the console command
+-- KillMe (not in the released game), the character's ApplyMaxDamage() / SetActorHealth(0) (Crash has no health:
+-- -1/-1, every hit is lethal). Now: the combat library's KillPlayer(controller, instigator, victim, damage type),
+-- the same kind of call the game's hazards make. The damage type picks the death:
+--   Ctrl+K: Nitro      /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
+--   Ctrl+H: fall       /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
+-- (paths from the UE4SS object dump; Ctrl+J is UE4SS's own "dump all objects" key, so it is not used)
+Diag.kill_damage_types = {
+  nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
+  fall = "/DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C",
+}
+function Diag.player_pawn()
+  local pc = FindFirstOf("LavaPlayerController")
+  if not valid(pc) then return nil, nil end
+  local pawn
+  pcall(function() pawn = pc:K2_GetPawn() end)
+  if not valid(pawn) then pcall(function() pawn = pc.Pawn end) end
+  return pawn, pc
+end
+-- kind = "nitro" or "fall". Returns true when the game accepted the call.
+function Diag.kill_player(AP, kind)
+  local pawn, pc = Diag.player_pawn()
+  if not (valid(pawn) and valid(pc)) then AP.log("[death] kill: no player character (in a level?)"); return false end
+  local lib = StaticFindObject("/Script/TfbCombat.Default__TfbCombatFunctionLibrary")
+  local dt = StaticFindObject(Diag.kill_damage_types[kind] or Diag.kill_damage_types.nitro)
+  if not valid(lib) then AP.log("[death] kill: combat library not found"); return false end
+  if not valid(dt) then AP.log("[death] kill: damage type " .. tostring(kind) .. " not loaded"); return false end
+  local ok, err = pcall(function() lib:KillPlayer(pc, pawn, pawn, dt) end)
+  AP.log("[death] kill (" .. tostring(kind) .. "): KillPlayer " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+  return ok
+end
+
+-- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
+--   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real, counter redraws (Retro mode;
+--                    Modern mode has no lives, so nothing happens there)
+--   Wumpa Bundle     player state AddWumpa(10): real; the counter on screen catches up at the next fruit picked up
+--   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)
+--   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
+-- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
+-- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
+-- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
+Diag.WUMPA_BUNDLE, Diag.WUMPA_DRAIN = 10, 25
+function Diag.in_level()
+  if Diag.on_map() then return false end
+  local pawn = Diag.player_pawn()
+  return valid(pawn)
+end
+function Diag.run_effect(AP, name)
+  local pawn, pc = Diag.player_pawn()
+  if name == "Extra Life" then
+    local rules = FindFirstOf("ObjectRules_PlayerLives")
+    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
+    AP.log("[effect] Extra Life: " .. (ok and "+1 life" or ("failed " .. tostring(err))))
+  elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
+    local ps = FindFirstOf("LavaPlayerState")
+    local have = 0
+    pcall(function() have = tonumber(ps.CollectedWumpa) or 0 end)
+    local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
+    local ok, err = true, nil
+    if n ~= 0 then ok, err = pcall(function() ps:AddWumpa(n) end) end
+    local now = "?"
+    pcall(function() now = val(ps.CollectedWumpa) end)
+    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s)", name, n, ok and "" or ("failed " .. tostring(err)),
+      have, now))
+  elseif name == "Nitro Trap" then
+    local ok = Diag.kill_player(AP, "nitro")
+    AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
+  else
+    AP.log("[effect] " .. tostring(name) .. ": no effect for this item")
+  end
+end
+function Diag.apply_effect(AP, name)
+  AP.pending_effects = AP.pending_effects or {}
+  AP.pending_effects[#AP.pending_effects + 1] = name
+  if AP.save_state then pcall(AP.save_state) end
+  if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
+  AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
+end
+-- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
+-- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
+-- difference with the lives rules' UpdatePlayerLives (which also redraws the counter). Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
+-- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).
+function Diag.reset_lives_once(AP)
+  if not AP.slot or AP.lives_reset then return end
+  local rules = FindFirstOf("ObjectRules_PlayerLives") -- normal levels only (Time Trial / flashback lives are other classes)
+  local pc = FindFirstOf("LavaPlayerController")
+  if not (valid(rules) and valid(pc)) then return end
+  -- (SetPlayerLivesToDefault changed the value but not the counter on screen, 2026-11-28; UpdatePlayerLives redraws
+  --  it, so the difference to the default is added with that instead)
+  local before, after, default
+  pcall(function() before = tonumber(rules:GetPlayerLives(pc)) end)
+  pcall(function() default = tonumber(rules:GetDefaultLives()) end)
+  default = default or 4
+  local ok, err = true, nil
+  if before and before ~= default then
+    ok, err = pcall(function() rules:UpdatePlayerLives(pc, default - before, false) end)
+  end
+  pcall(function() after = rules:GetPlayerLives(pc) end)
+  AP.log("[lives] first level of this seed: lives " .. tostring(before) .. " -> " .. tostring(after) ..
+    (ok and "" or (" (failed: " .. tostring(err) .. ")")))
+  if ok then
+    AP.lives_reset = true
+    if AP.save_state then pcall(AP.save_state) end
+  end
+end
+
+-- level start: apply what waited, one every 4 s (so two Nitro Traps are two deaths, not one)
+function Diag.flush_effects(AP)
+  local q = AP.pending_effects or {}
+  if #q == 0 or Diag.flushing then return end
+  Diag.flushing = true
+  local function step()
+    local q2 = AP.pending_effects or {}
+    if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; return end
+    local name = table.remove(q2, 1)
+    if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
+    pcall(Diag.run_effect, AP, name)
+    ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
+  end
+  step()
+end
+-- A received DeathLink: kill Crash with Nitro. Only in a level (on the map there is nothing to kill: the death is
+-- skipped, as most Archipelago games do). The death it causes is not sent back (suppress_death_report).
+function Diag.deathlink_kill(AP)
+  if not Diag.in_level() then
+    AP.suppress_death_report = false
+    AP.log("[deathlink] received a death while not in a level: skipped")
+    return
+  end
+  AP.log("[deathlink] received a death: Crash goes boom")
+  if not Diag.kill_player(AP, "nitro") then AP.suppress_death_report = false end
+end
+
+return Diag
