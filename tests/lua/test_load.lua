@@ -161,8 +161,8 @@ check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find(
 check(not row_text(rows[2]):find("Tawna", 1, true), "items panel: a kind that is not shuffled is not listed")
 local all = ""
 for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
-check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 5,
-  "items panel: 9 passes + Final Boss in rows of 3 (white = have), " .. #rows .. " rows in all")
+check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 6,
+  "items panel: 9 passes + Final Boss in rows of 2 (white = have), " .. #rows .. " rows in all")
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end

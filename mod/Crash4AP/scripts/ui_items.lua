@@ -16,10 +16,13 @@ Diag.items_size = 22     -- font size
 Diag.items_line_h = 32   -- row height
 Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
 Diag.items_right = 0     -- margin from the right edge of that overlay
-Diag.items_per_row = 3   -- passes per row
+Diag.items_per_row = 2   -- passes per row (owner's choice 2026-11-28: narrower, taller)
 
 Diag.ui_colours.grey = Diag.ui_colours.grey or "6E6E6E"
 Diag.items_widgets = {}
+Diag.items_icons = true  -- pictures for masks / characters when the game's textures are found (else names)
+Diag.items_icon_size = 44
+Diag.items_missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
 Diag.items_sig = nil
 
@@ -40,7 +43,7 @@ function Diag.items_rows(has, shuffled, final_pass)
   local function list_row(label, names, kind)
     local row = { { "orange", label } }
     for i, n in ipairs(names) do
-      row[#row + 1] = { has(kind, n) and "white" or "grey", n }
+      row[#row + 1] = { has(kind, n) and "white" or "grey", n, pic = kind .. ":" .. n, owned = has(kind, n) }
       if i < #names then row[#row + 1] = { "grey", "  " } end
     end
     return row
@@ -82,6 +85,49 @@ function Diag.items_current_rows(AP)
   return Diag.items_rows(has, shuffled, rec.finalpass == true)
 end
 
+-- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
+-- logged once ("[items] texture ..."). Mask pictures: UI_OptionsMasks_001..004 = Lani-Loli, Kupuna-Wa, Akano,
+-- Ika-Ika (found in the FModel export, confirmed by the owner). Characters: chosen from the logged names later.
+Diag.items_tex = nil -- name -> Texture2D
+local MASK_TEX = { ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
+                   ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004" }
+function Diag.items_find_textures(AP)
+  if Diag.items_tex then return Diag.items_tex end
+  local tex, logged = {}, 0
+  local want = { "mask", "tawna", "dingo", "cortex", "character", "icon_char", "portrait" }
+  local t0 = Diag.now_ms()
+  for _, t in ipairs(FindAllOf("Texture2D") or {}) do
+    pcall(function()
+      local full = t:GetFullName()
+      local low = full:lower()
+      local hit = false
+      for _, w in ipairs(want) do if low:find(w, 1, true) then hit = true; break end end
+      if not hit then return end
+      if logged < 60 then logged = logged + 1; AP.log("[items] texture " .. full) end
+      local short = full:match("%.([%w_]+)$")
+      for mask, tname in pairs(MASK_TEX) do if short == tname then tex[mask] = t end end
+    end)
+  end
+  local n = 0
+  for _ in pairs(tex) do n = n + 1 end
+  AP.log(string.format("[items] texture search: %d logged, %d of 4 mask pictures found (%.0f ms)", logged, n, Diag.now_ms() - t0))
+  Diag.items_tex = tex
+  return tex
+end
+
+-- One picture (UImage) with the game texture; see-through when the item is missing.
+function Diag.items_image(tree, texture, owned)
+  local img = new_widget("/Script/UMG.Image", tree)
+  if not img then return nil end
+  pcall(function() img:SetBrushFromTexture(texture, false) end)
+  pcall(function()
+    img.Brush.ImageSize.X = Diag.items_icon_size
+    img.Brush.ImageSize.Y = Diag.items_icon_size
+  end)
+  if not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
+  return img
+end
+
 local function sig_of(rows)
   local parts = {}
   for _, row in ipairs(rows) do for _, seg in ipairs(row) do parts[#parts + 1] = seg[1] .. ":" .. seg[2] end end
@@ -119,8 +165,11 @@ function Diag.items_render(AP, rows)
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
-          local tb = Diag.feed_text(host.tree, seg[2], seg[1])
-          if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
+          local w
+          local tex = seg.pic and Diag.items_icons and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")]
+          if tex then w = Diag.items_image(host.tree, tex, seg.owned) end
+          if not w then w = Diag.feed_text(host.tree, seg[2], seg[1]) end
+          if w then pcall(function() box:AddChildToHorizontalBox(w) end) end
         end
       end
       local slot
@@ -152,6 +201,7 @@ function Diag.items_tick(AP, now)
     Diag.items_host = Diag.items_find_host()
     if not Diag.items_host then return end
     Diag.items_sig = nil -- new screen: draw again
+    if Diag.items_icons then pcall(Diag.items_find_textures, AP) end
   end
   if sig ~= Diag.items_sig then
     Diag.items_sig = sig
