@@ -382,7 +382,7 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   tapes only + 100% traps; gems+relics goal at the maximum 456 / 140). Re-run with `tools/real_generate.py`. The
   workspace had no package downloads: schema 0.7.8 and jellyfish 0.10 (pure Python) came from GitHub, bsdiff4 was a
   stand-in (only ROM games use it), SKIP_REQUIREMENTS_UPDATE=1 stops Generate.py asking to install packages.
-Still to do:, optional CI and merging into
+Still to do: optional CI and merging into
 main (E3), and the mask data of the six shared-map levels (C2, needs the game).
 
 ### TEST P - phase D restructure (PASSED 2026-11-28)
