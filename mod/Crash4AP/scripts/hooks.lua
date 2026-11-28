@@ -103,7 +103,7 @@ end
 
 function Hooks.register(AP)
   local okd, diag = pcall(require, "diagnostics")
-  if okd then diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
+  if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
 
   hook(SAVE .. "SetLevelComplete", function(self, levelName, done)
     local key, complete = unwrap(levelName), unwrap(done)
@@ -298,22 +298,18 @@ function Hooks.register(AP)
 end
 
 -- Effects for received filler / traps. Runs on the game thread.
+-- Effects for received filler / traps, and DeathLink deaths. Run on the game thread. The work is done in
+-- diagnostics.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
 function Hooks.apply_effect(item, AP)
-  if item.name == "Wumpa Bundle" then
-    local ps = FindFirstOf("LavaPlayerState")  -- ALavaPlayerState:AddWumpa(int32)
-    if ps and ps:IsValid() then pcall(function() ps:AddWumpa(10) end)
-    else AP.log("no player state yet (not in a level?)") end
-  elseif item.name == "Extra Life" then
-    AP.log("TODO: add a life (look at UObjectRules_PlayerLives / ULavaState_ExtraLifeCollected)")
-  elseif item.name == "Wumpa Drain Trap" then
-    AP.log("TODO: remove wumpa (ALavaPlayerState has CollectedWumpa / ScoredWumpa)")
-  elseif item.name == "Nitro Trap" then
-    AP.log("TODO: kill player")
-  end
+  local Diag = Hooks.diag
+  if Diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
+  else AP.log("[effect] " .. tostring(item.name) .. ": diagnostics not loaded") end
 end
 
 function Hooks.kill_player(AP)
-  AP.log("TODO: kill player (DeathLink)")
+  local Diag = Hooks.diag
+  if Diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
+  else AP.suppress_death_report = false; AP.log("[deathlink] diagnostics not loaded") end
 end
 
 return Hooks

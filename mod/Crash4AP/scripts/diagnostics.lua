@@ -3181,7 +3181,7 @@ end
 --     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
 --   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
 --     Ctrl+W = +10 Wumpa
-Diag.death_probe = true
+Diag.death_probe = false -- research done 2026-11-28; true = [death] logging + the Ctrl test keys
 function Diag.death_hooks(AP)
   if Diag.death_hooked then return end
   Diag.death_hooked = true
@@ -3311,6 +3311,74 @@ end
 function Diag.try_kill(AP, way)
   Diag.kill_player(AP, way == "H" and "fall" or "nitro")
 end
+-- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
+--   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real, counter redraws (Retro mode;
+--                    Modern mode has no lives, so nothing happens there)
+--   Wumpa Bundle     player state AddWumpa(10): real; the counter on screen catches up at the next fruit picked up
+--   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)
+--   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
+-- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
+-- a few seconds into the next level. (They are not kept over a game restart.)
+Diag.pending_effects = {}
+Diag.WUMPA_BUNDLE, Diag.WUMPA_DRAIN = 10, 25
+function Diag.in_level()
+  if Diag.on_map() then return false end
+  local pawn = Diag.player_pawn()
+  return valid(pawn)
+end
+function Diag.run_effect(AP, name)
+  local pawn, pc = Diag.player_pawn()
+  if name == "Extra Life" then
+    local rules = FindFirstOf("ObjectRules_PlayerLives")
+    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
+    AP.log("[effect] Extra Life: " .. (ok and "+1 life" or ("failed " .. tostring(err))))
+  elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
+    local ps = FindFirstOf("LavaPlayerState")
+    local have = 0
+    pcall(function() have = tonumber(ps.CollectedWumpa) or 0 end)
+    local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
+    local ok, err = true, nil
+    if n ~= 0 then ok, err = pcall(function() ps:AddWumpa(n) end) end
+    local now = "?"
+    pcall(function() now = val(ps.CollectedWumpa) end)
+    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s)", name, n, ok and "" or ("failed " .. tostring(err)),
+      have, now))
+  elseif name == "Nitro Trap" then
+    local ok = Diag.kill_player(AP, "nitro")
+    AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
+  else
+    AP.log("[effect] " .. tostring(name) .. ": no effect for this item")
+  end
+end
+function Diag.apply_effect(AP, name)
+  Diag.pending_effects[#Diag.pending_effects + 1] = name
+  if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
+  AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #Diag.pending_effects .. " waiting)")
+end
+-- level start: apply what waited, one every 4 s (so two Nitro Traps are two deaths, not one)
+function Diag.flush_effects(AP)
+  if #Diag.pending_effects == 0 or Diag.flushing then return end
+  Diag.flushing = true
+  local function step()
+    if #Diag.pending_effects == 0 or not Diag.in_level() then Diag.flushing = false; return end
+    local name = table.remove(Diag.pending_effects, 1)
+    pcall(Diag.run_effect, AP, name)
+    ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
+  end
+  step()
+end
+-- A received DeathLink: kill Crash with Nitro. Only in a level (on the map there is nothing to kill: the death is
+-- skipped, as most Archipelago games do). The death it causes is not sent back (suppress_death_report).
+function Diag.deathlink_kill(AP)
+  if not Diag.in_level() then
+    AP.suppress_death_report = false
+    AP.log("[deathlink] received a death while not in a level: skipped")
+    return
+  end
+  AP.log("[deathlink] received a death: Crash goes boom")
+  if not Diag.kill_player(AP, "nitro") then AP.suppress_death_report = false end
+end
+
 -- Ctrl+L: one extra life, then ask the lives rules to redraw the lives counter
 function Diag.try_extra_life(AP)
   local d = Diag.death_objs or {}
@@ -3768,6 +3836,9 @@ function Diag.install(AP)
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
+      if name:find("LavaSPGameFlow", 1, true) then
+        ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
+      end
       if Diag.death_probe then
         Diag.death_objs = nil
         if name:find("LavaSPGameFlow", 1, true) then
@@ -3855,12 +3926,14 @@ function Diag.install(AP)
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
   pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
-  -- death / lives / Wumpa probe keys (see Diag.death_probe)
+  -- death / lives / Wumpa probe keys (see Diag.death_probe): only when the probe is on (Ctrl+K kills Crash!)
+  if Diag.death_probe then
   local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
   pcall(RegisterKeyBind, Key.H, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "H") end) end)
   pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
   pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
   AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
+  end
   AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.

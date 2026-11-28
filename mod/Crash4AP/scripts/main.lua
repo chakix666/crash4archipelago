@@ -184,10 +184,30 @@ local function empty_owned()
                       relics_platinum = 0, relics_developer = 0 } }
 end
 
+-- A readable item name for the log, e.g. "Gold Relic (Stay Frosty)", "Salty Wharf Pass", "Akano Mask".
+local GEM_NAMES = {}
+for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = name end
+local RELIC_LABELS = { "Sapphire Relic", "Gold Relic", "Platinum Relic", "Developer Relic" }
+local function item_label(item)
+  local k = item.loc_kind
+  if k then
+    local what
+    if k == 30 then what = "Flashback Tape"
+    elseif k == 31 then what = "N. Sanely Perfect Relic"
+    elseif k >= 40 then what = RELIC_LABELS[k - 39] or "Relic"
+    elseif k >= 12 then what = "N. Verted " .. (GEM_NAMES[k - 11] or "") .. " Gem"
+    else what = (GEM_NAMES[k] or "") .. " Gem" end
+    return what .. " (" .. item.name .. ")"
+  end
+  if item.kind == "pass" then return item.name .. " Pass" end
+  if item.kind == "mask" then return item.name .. " Mask" end
+  return item.name
+end
+
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
-  log("received " .. item.name)
+  log("received " .. item_label(item))
   if AP.received[item.kind] or item.loc_kind or item.kind == "finalpass" then
     -- pass / mask / character / collectible / final boss pass: ownership is handled by own_item
   else

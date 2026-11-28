@@ -326,8 +326,18 @@ Next up, in order:
 - N. Sanely Perfect relic (2026-11-27, tested on Rude Awakening): the save flag `bHasNSaneSkull` switches on at
   the finish of a perfect run (all gems but the hidden one, no deaths). Checks = flag off at Enter, on after the
   finish; a received one is hidden for the run like the tape.
-- The death hook `LavaGameMode:GameEvent_PlayerDied` never fires (native call): DeathLink cannot see deaths yet.
-  TODO: find another death signal (the save's DeathCount changes after a run; something live is needed).
+- Deaths (2026-11-28, tested): `LavaGameMode:GameEvent_PlayerDied` never fires, but
+  `ObjectRules_PlayerDeaths:OnPlayerDied` (and `ObjectRules_PlayerLives:OnPlayerDied`) fire once per death; the HUD
+  blackboard key `totalDeaths` counts them. Used for DeathLink out.
+- Killing Crash (2026-11-28, tested): `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, damage type)` with
+  `/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C` = Nitro explosion death. Did NOT work: console `KillMe`
+  (not in the release build), the cheat object's KillMe, `ApplyMaxDamage` / `SetActorHealth(0)` (Crash has no
+  health, -1/-1), `DT_FallToDeath` (needs a pit?). Used for DeathLink in and the Nitro Trap.
+- Extra life: `ObjectRules_PlayerLives:UpdatePlayerLives(pc, 1, false)` is real and the counter redraws (Retro;
+  Modern has no lives: bCanLoseLives false). Wumpa: `LavaPlayerState:AddWumpa(n)` is real, the HUD counter only
+  catches up at the next fruit picked up (`GameEvent_WumpaCollected` does nothing). Wumpa Drain = AddWumpa(-n),
+  untested. Effects received outside a level wait for the next level (not kept over a restart).
+- UE4SS keys: Ctrl+J dumps every object to UE4SS_ObjectDump.txt (~130 MB): useful to find asset paths.
 - Map panel: levels of other characters (Tawna / Dingodile / Cortex) use another info panel than Crash's; the gem
   outlines are drawn on the panel the game's DataUpdate hands over (fixed 2026-11-27).
 - Inbox: re-read only when the file changed (it was rebuilt from ~700 lines every 2 s; suspected small hitch).
