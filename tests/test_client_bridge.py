@@ -336,6 +336,15 @@ with tempfile.TemporaryDirectory() as root:
     check(typed == ["hello", "!hint Akano"], "not logged in: a chat line is not sent")
     check(ch.take_chat() == [], "no chat.txt: nothing")
 
+    # /show opens the hidden client's window (once)
+    sh = connect(root)
+    opened = []
+    sh.ui = None
+    sh.run_gui = lambda: (opened.append(True), setattr(sh, "ui", object()))
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    check(opened == [True], "/show opens the client window, a second /show does not open another")
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}

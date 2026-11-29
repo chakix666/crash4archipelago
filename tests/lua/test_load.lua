@@ -64,6 +64,16 @@ local D = require("generated_data")
 check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
 
 -- ---------------------------------------------------------------- run the moving parts once
+-- the mod's bridge folder: a temporary one (on Linux there is no LOCALAPPDATA, and the loops write files such as the
+-- game's heartbeat game.txt; it must never land in the repository)
+do
+  local Dg = require("diag")
+  local root = os.tmpname()
+  os.remove(root)
+  root = root .. "_root/"
+  os.execute('mkdir "' .. root .. '" 2>nul || mkdir -p "' .. root .. '"')
+  if Dg.AP then Dg.AP.root = root end
+end
 for i = 1, 3 do for _, fn in ipairs(loops) do guard("loop", fn) end end
 for cls, fn in pairs(notify) do
   guard("notify " .. cls, fn, fake("LavaSPGameFlow /L057/Maps/L057_MASTER.L057_MASTER:PersistentLevel.LavaSPGameFlow_1"))
@@ -107,25 +117,11 @@ if AP_main then
 end
 run_delayed(2)
 
--- ---------------------------------------------------------------- UI overlay helpers (ui_overlay.lua)
+-- ---------------------------------------------------------------- shared UI helpers (ui_common.lua)
 local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
 local m = Diag.ui_linear("EE00EE")
 check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
   "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
-local scr = { { name = "UI_SP_Map_Level_Info_C", root_class = "CanvasPanel", shown = true },
-  { name = "UI_Thing_C", root_class = "VerticalBox", shown = true },
-  { name = "UI_SP_Map_Menu_Screen_C", root_class = "CanvasPanel", shown = true },
-  { name = "UI_SP_Map_Screen_C", root_class = "CanvasPanel", shown = false },
-  { name = "UI_Other_C", root_class = "CanvasPanel", shown = true },
-  { name = "UI_SP_OverlandMap_HUD_C", root_class = "CanvasPanel", shown = true } }
-check(Diag.ui_pick_host(scr, "map").name == "UI_SP_OverlandMap_HUD_C",
-  "the UI host on the map: a SHOWN map screen on a CanvasPanel, never a menu or the level panel")
-scr[4].shown = true
-check(Diag.ui_pick_host(scr, "map").name == "UI_SP_Map_Screen_C", "UI_SP_Map_Screen_C wins on the map when it is shown")
-check(Diag.ui_pick_host({ scr[1], scr[2] }, "map") == nil, "no usable host: nothing is added")
-check(Diag.ui_pick_host({ { name = "UI_SP_HUD_Screen_PC_C", root_class = "Overlay", shown = true },
-  { name = "UI_SP_Pause_Screen_C", root_class = "CanvasPanel", shown = false } }, "level").name == "UI_SP_HUD_Screen_PC_C",
-  "in a level the shown HUD (an Overlay screen) hosts our text, not the hidden pause screen")
 
 -- ---------------------------------------------------------------- message feed (ui_feed.lua)
 local num, segs = Diag.feed_parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
@@ -219,6 +215,10 @@ check(fed == 2 and Diag.status_row[2][1] == "amber", "a change of status gives a
 os.remove(sdir .. "status.txt")
 Diag.status_tick(sap)
 check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
+local _, off_map = Diag.status_view(nil, 0)
+local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
+check(Diag.status_level_wanted(false, off_map) and not Diag.status_level_wanted(false, on_map_ok)
+  and not Diag.status_level_wanted(true, off_map), "level marker: only in a level, only while not connected")
 -- starting the client
 local now_s = os.time()
 check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
@@ -285,6 +285,13 @@ check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
 Diag.cbox_key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
 Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
+-- the form opens by itself for a new player
+local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
+check(Diag.cbox_should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
+check(not Diag.cbox_should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
+check(not Diag.cbox_should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
+check(not Diag.cbox_should_auto_open(none, nil, false, true, false) and not Diag.cbox_should_auto_open(none, nil, true, false, false)
+  and not Diag.cbox_should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
 -- the Connect button
 check(Diag.cbox_is_click(true, false, false, 1000, nil) and Diag.cbox_is_click(false, false, true, 1000, nil)
   and not Diag.cbox_is_click(false, true, false, 1000, nil) and not Diag.cbox_is_click(false, false, false, 1000, nil),
@@ -341,6 +348,33 @@ Diag.chat = { widget = fake_box }
 Diag.chat_key({ log = function() end }, "escape")
 check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
 Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+-- chat history (Up / Down)
+local hist = { "first", "second", "third" }
+local p1, t1 = Diag.chat_hist_step(hist, nil, -1)
+local p2, t2 = Diag.chat_hist_step(hist, p1, -1)
+local p3, t3 = Diag.chat_hist_step(hist, 1, -1)
+check(t1 == "third" and t2 == "second" and p3 == 1 and t3 == "first", "chat history: Up goes back, newest first, stops at the oldest")
+local p4, t4 = Diag.chat_hist_step(hist, 2, 1)
+local p5, t5 = Diag.chat_hist_step(hist, 3, 1)
+check(t4 == "third" and p5 == nil and t5 == nil, "chat history: Down goes forward; past the newest = the line being typed")
+check(select(1, Diag.chat_hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
+Diag.chat_history = {}
+for i = 1, Diag.chat_history_max + 5 do Diag.chat_remember("m" .. i) end
+Diag.chat_remember("m" .. (Diag.chat_history_max + 5))
+check(#Diag.chat_history == Diag.chat_history_max and Diag.chat_history[#Diag.chat_history] == "m" .. (Diag.chat_history_max + 5),
+  "chat history: kept to the last " .. Diag.chat_history_max .. ", a repeat is stored once")
+Diag.chat_history = {}
+local shown = {}
+local hbox = { GetText = function() return { ToString = function() return "half typed" end } end,
+  SetText = function(_, t) shown[#shown + 1] = t end }
+local o_ftext = FText
+FText = function(s) return s end
+Diag.chat_history = { "one", "two" }
+Diag.chat = { widget = hbox }
+Diag.chat_key({}, "up"); Diag.chat_key({}, "up"); Diag.chat_key({}, "down"); Diag.chat_key({}, "down")
+check(shown[1] == "two" and shown[2] == "one" and shown[3] == "two" and shown[4] == "half typed",
+  "chat history: Up, Up, Down, Down shows two, one, two, then what was being typed")
+FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
@@ -374,6 +408,32 @@ Diag.items_tex = { Akano = {} }
 Diag.items_tick({ slot = {}, received = {} }, 0)
 check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
 Diag.on_map = old_on_map
+-- a status change redraws only the status lines, a change in what you own the whole panel
+do
+  local full, status_only = 0, 0
+  local o_render, o_srender, o_rows, o_onmap = Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map
+  local o_host, o_srow, o_hrow = Diag.items_host, Diag.status_row, Diag.status_hint_row
+  Diag.items_render = function() full = full + 1 end
+  Diag.items_status_render = function() status_only = status_only + 1; Diag.items_status_sig = "drawn" end
+  Diag.on_map = function() return true end
+  local owned = { { { "white", "Akano" } } }
+  Diag.items_current_rows = function() return owned end
+  Diag.items_host = { overlay = { IsValid = function() return true end } }
+  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Diag.status_row = { { "orange", "Archipelago: " }, { "green", "Connected" } }
+  Diag.items_tick({}, 0)
+  check(full == 1, "items panel: first tick draws the whole panel")
+  Diag.items_status_sig = "drawn"
+  Diag.status_row = { { "orange", "Archipelago: " }, { "red", "Offline" } }
+  Diag.items_tick({}, 0)
+  check(full == 1 and status_only == 1, "items panel: a status change redraws only the status lines")
+  owned = { { { "white", "Akano" }, { "white", "Ika-Ika" } } }
+  Diag.items_tick({}, 0)
+  check(full == 2, "items panel: a new item redraws the whole panel")
+  Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
+  Diag.items_host, Diag.status_row, Diag.status_hint_row = o_host, o_srow, o_hrow
+  Diag.items_sig, Diag.items_status_sig = nil, nil
+end
 local mt = Diag.items_mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")

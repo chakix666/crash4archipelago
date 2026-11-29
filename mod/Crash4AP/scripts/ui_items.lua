@@ -21,8 +21,8 @@ Diag.items_right = 0     -- margin from the right edge of that overlay
 Diag.items_per_row = 2   -- passes per row as names (owner's choice 2026-11-28: narrower, taller)
 Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (10 passes -> 2 rows)
 
-Diag.ui_colours.grey = Diag.ui_colours.grey or "6E6E6E"
 Diag.items_widgets = {}
+Diag.items_status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
 Diag.items_icons = true  -- pictures for masks / characters when the game's textures are found (else names)
 Diag.items_icon_size = 44 -- default picture size
 -- Per kind, if ever wanted (20:39 tried masks 60 / characters 48; 20:47 owner preferred all at 44).
@@ -225,25 +225,19 @@ function Diag.items_find_host()
   return nil
 end
 
-local function clear()
-  for _, w in ipairs(Diag.items_widgets) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
-  Diag.items_widgets = {}
+local function clear(list)
+  for _, w in ipairs(list) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
 end
 
-function Diag.items_render(AP, rows)
-  local t0 = Diag.now_ms()
-  clear()
-  local host = Diag.items_host
-  if not (host and valid(host.overlay)) then return end
+-- Draw rows into the panel's overlay from `top` down; the boxes go into `list`. Returns where the rows end.
+local function draw_rows(host, rows, top, list)
   local old_size = Diag.feed_size
-  Diag.feed_size = Diag.items_size -- Diag.feed_text uses the feed's font size
-  local top = Diag.items_top
-  for i, row in ipairs(rows) do
+  for _, row in ipairs(rows) do
     local row_top = top
     top = top + Diag.items_row_height(row)
     local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
     local pics = Diag.items_row_has_pics(row)
-    Diag.feed_size = pics and Diag.items_pic_label_size or Diag.items_size
+    Diag.feed_size = pics and Diag.items_pic_label_size or Diag.items_size -- Diag.feed_text uses the feed's size
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
@@ -264,26 +258,55 @@ function Diag.items_render(AP, rows)
       if valid(slot) then
         pcall(function() slot:SetHorizontalAlignment(3) end) -- right
         pcall(function() slot:SetVerticalAlignment(1) end)   -- top
-        pcall(function() slot:SetPadding({ Left = 0, Top = row_top,
-          Right = Diag.items_right, Bottom = 0 }) end)
-        Diag.items_widgets[#Diag.items_widgets + 1] = box
+        pcall(function() slot:SetPadding({ Left = 0, Top = row_top, Right = Diag.items_right, Bottom = 0 }) end)
+        list[#list + 1] = box
       end
     end
   end
   Diag.feed_size = old_size
-  Diag.items_bottom = top -- where the panel ends (the connect box opens just below it)
-  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
+  return top
 end
 
--- Once a second (from the feed's loop): on the map only; redraw when the content or the map screen changed.
+-- The item rows (pictures). The status rows under them are drawn again too, as they start where the items end.
+function Diag.items_render(AP, rows)
+  local t0 = Diag.now_ms()
+  clear(Diag.items_widgets)
+  Diag.items_widgets = {}
+  local host = Diag.items_host
+  if not (host and valid(host.overlay)) then return end
+  Diag.items_rows_end = draw_rows(host, rows, Diag.items_top, Diag.items_widgets)
+  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
+  Diag.items_status_render(AP)
+end
+
+-- The connection status and key hints under the items (ui_status.lua): on a status change only these two lines are
+-- replaced, not the whole panel with its pictures (owner's polish list 2026-11-29).
+function Diag.items_status_rows()
+  local rows = {}
+  if Diag.status_row then rows[#rows + 1] = Diag.status_row end
+  if Diag.status_hint_row then rows[#rows + 1] = Diag.status_hint_row end
+  return rows
+end
+
+function Diag.items_status_render(AP)
+  clear(Diag.items_status_widgets)
+  Diag.items_status_widgets = {}
+  local host = Diag.items_host
+  if not (host and valid(host.overlay)) then return end
+  local rows = Diag.items_status_rows()
+  Diag.items_status_sig = sig_of(rows)
+  -- where the panel ends (the connect box opens just below it)
+  Diag.items_bottom = draw_rows(host, rows, Diag.items_rows_end or Diag.items_top, Diag.items_status_widgets)
+end
+
+-- Once a second (from the feed's loop): on the map only. The item rows are drawn again when what you own or the
+-- map screen changed; the status rows alone when only the status changed.
 function Diag.items_tick(AP, now)
   if not Diag.items_on then return end
   if not Diag.on_map() then Diag.items_host, Diag.items_tex = nil, nil; return end
   local rows = Diag.items_current_rows(AP) or {}
-  if Diag.status_row then rows[#rows + 1] = Diag.status_row end -- the connection status line (ui_status.lua)
-  if Diag.status_hint_row then rows[#rows + 1] = Diag.status_hint_row end -- and the key hints under it
-  if #rows == 0 then return end
-  local sig = sig_of(rows)
+  local status_rows = Diag.items_status_rows()
+  if #rows == 0 and #status_rows == 0 then return end
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then
     if now < (Diag.items_host_retry or 0) then return end
@@ -293,14 +316,18 @@ function Diag.items_tick(AP, now)
     Diag.items_sig = nil -- new screen: draw again
     if Diag.items_icons then pcall(Diag.items_find_textures, AP) end
   end
+  local sig = sig_of(rows)
   if sig ~= Diag.items_sig then
     Diag.items_sig = sig
     pcall(Diag.items_render, AP, rows)
+  elseif sig_of(status_rows) ~= Diag.items_status_sig then
+    pcall(Diag.items_status_render, AP)
   end
 end
 
 function Diag.items_new_screen()
   Diag.items_host, Diag.items_sig, Diag.items_widgets, Diag.items_host_retry = nil, nil, {}, 0
+  Diag.items_status_widgets, Diag.items_status_sig = {}, nil
   Diag.items_tex = nil -- pictures of an older map may be freed: find them again (see Diag.items_tex)
 end
 

@@ -40,6 +40,9 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   bridge_io.py            the client's file handling, as plain testable functions
   bridge_format.py        writes slot_data.lua
   feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
+  status.py               the connection status for the game (status.txt), closing with the game
+  last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  chat.py                 chat from the game (chat.txt)
 mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
   main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
@@ -55,7 +58,10 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     effects.lua           deaths, DeathLink, item effects, lives
     ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
     ui_items.lua          the collected-items panel on the map (masks, characters, passes as pictures; missing faded)
-    ui_overlay.lua        UI experiment 1 (how to draw our own text; finished, results at its top)
+    ui_common.lua         shared UI helpers (colours) and what UI experiment 1 taught us
+    ui_status.lua         the connection status (map line, feed lines) and starting / closing the client
+    ui_connectbox.lua     the connect box (F1 on the map)
+    ui_chat.lua           the chat box (F2 on the map)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,

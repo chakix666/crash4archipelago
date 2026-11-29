@@ -90,6 +90,33 @@ local function read_lines(path)
   return lines
 end
 
+-- The last details that worked (last_connect.txt), or empty fields.
+function Diag.cbox_saved(AP)
+  return Diag.cbox_parse(read_lines(AP.root .. "last_connect.txt"))
+end
+
+-- Should the form open by itself? (pure, tested) Once per game session, for a new player: on the map with the items
+-- panel drawn, not connected, and no saved details to connect with (owner's polish list 2026-11-29).
+function Diag.cbox_should_auto_open(saved, st, on_map, panel_drawn, already)
+  if already or not on_map or not panel_drawn then return false end
+  if st and st.state == "connected" then return false end
+  return saved.server == "" or trim(saved.slot) == ""
+end
+
+function Diag.cbox_auto_open(AP)
+  if Diag.cbox_auto_done or Diag.cbox or Diag.chat then return end
+  if Diag.status and Diag.status.state == "connected" then Diag.cbox_auto_done = true; return end -- not needed
+  local saved = Diag.cbox_saved(AP)
+  if not Diag.cbox_should_auto_open(saved, Diag.status, Diag.on_map(), Diag.items_bottom ~= nil, false) then
+    if saved.server ~= "" and trim(saved.slot) ~= "" then Diag.cbox_auto_done = true end -- details saved: never
+    return
+  end
+  Diag.cbox_auto_done = true
+  AP.log("[cbox] no saved details: opening the connect box for a new player")
+  Diag.cbox_open(AP)
+  if Diag.cbox and Diag.ap_say then Diag.ap_say("Enter your server and slot name to connect") end
+end
+
 -- Written whole, then renamed into place, so the client never reads half a file.
 function Diag.cbox_write_request(AP, text)
   local tmp, final = AP.root .. "connect.txt.tmp", AP.root .. "connect.txt"
@@ -199,15 +226,18 @@ function Diag.cbox_open(AP)
   local tree = host.tree
   local root = new_widget("/Script/UMG.VerticalBox", tree)
   if not root then AP.log("[cbox] could not make the form"); return end
-  local last = Diag.cbox_parse(read_lines(AP.root .. "last_connect.txt"))
+  local last = Diag.cbox_saved(AP)
   local values = { last.server, last.slot, last.password }
   local names = { "Server", "Slot name", "Password" }
+  -- grey hints in empty fields (owner's polish list 2026-11-29). No port: Archipelago itself uses 38281.
+  local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
   local c = { root = root, fields = {}, focus = 1 }
   add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)
     c.fields[i] = text_box(tree, values[i], i == 3)
     if not c.fields[i] then AP.log("[cbox] could not make the text boxes"); return end
+    pcall(function() c.fields[i]:SetHintText(FText(hints[i])) end)
     add(root, c.fields[i], 6)
   end
   c.button = make_button(tree, "Connect")
@@ -360,6 +390,9 @@ function Diag.cbox_install(AP)
   bind(Key.RETURN, function() key("enter") end)
   bind(Key.TAB, function() key("tab") end)
   bind(Key.ESCAPE, function() key("escape") end)
+  -- Up / Down: the chat box's history (only while the chat box is open; the connect box ignores them)
+  bind(Key.UP_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "up") end end)
+  bind(Key.DOWN_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "down") end end)
   pcall(LoopAsync, 50, function()
     if Diag.cbox then ExecuteInGameThread(function() pcall(Diag.cbox_tick, AP) end) end
     return false

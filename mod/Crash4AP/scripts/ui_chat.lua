@@ -7,6 +7,8 @@
 --   own window (worlds/crash4/chat.py): text is chat for the server, "!hint ..." and other "!" commands go to the
 --   server, "/" commands run in the client. The server sends chat back, so the message shows in the feed.
 -- * Not connected: the box says so in the feed and keeps the text (nothing is lost).
+-- * History (owner's polish list 2026-11-29): Up / Down bring back the messages sent before (newest first); going
+--   down past the newest brings back what was being typed. Kept for the game session (Diag.chat_history_max).
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -14,7 +16,9 @@ local valid = U.valid
 Diag.chat_on = true
 Diag.chat_width = 640
 Diag.chat_h = 42           -- room the box takes above the prompt (the feed moves up by this much)
-Diag.chat = nil            -- the open box: { widget, pc }
+Diag.chat = nil            -- the open box: { widget, pc, hist_pos, draft }
+Diag.chat_history = {}     -- messages sent this session, oldest first
+Diag.chat_history_max = 20
 
 local made = 0
 local function new_widget(class_path, outer)
@@ -31,6 +35,26 @@ function Diag.chat_line(text)
   local line = ((text or ""):gsub("[\r\n]+", " "):gsub("^%s+", ""):gsub("%s+$", ""))
   if line == "" then return nil end
   return line
+end
+
+-- One step through the history (pure, tested). pos: the history entry shown now (nil = the line being typed);
+-- dir -1 = Up (older), +1 = Down (newer). Returns the new pos and the text to show (nil = show the draft).
+function Diag.chat_hist_step(hist, pos, dir)
+  local n = #hist
+  if n == 0 then return nil, nil end
+  if dir < 0 then
+    pos = math.max(1, (pos or (n + 1)) - 1)
+    return pos, hist[pos]
+  end
+  if not pos then return nil, nil end
+  if pos >= n then return nil, nil end
+  return pos + 1, hist[pos + 1]
+end
+
+function Diag.chat_remember(line)
+  local h = Diag.chat_history
+  if h[#h] ~= line then h[#h + 1] = line end
+  while #h > Diag.chat_history_max do table.remove(h, 1) end
 end
 
 -- Append one message to chat.txt (the client takes the whole file every 0.5 s).
@@ -101,15 +125,25 @@ function Diag.chat_send(AP)
     return
   end
   local ok = Diag.chat_write(AP, line)
+  if ok then Diag.chat_remember(line) end
   AP.log("[chat] " .. (ok and "sent" or "could NOT write chat.txt") .. " (" .. #line .. " characters)")
   Diag.chat_close(AP, "sent")
 end
 
--- Enter / Esc while the box is open (routed here by the connect box's key binds).
+-- Enter / Esc / Up / Down while the box is open (routed here by the connect box's key binds).
 function Diag.chat_key(AP, key)
-  if not Diag.chat then return end
+  local c = Diag.chat
+  if not c then return end
   if key == "enter" then Diag.chat_send(AP)
-  elseif key == "escape" then Diag.chat_close(AP, "Esc") end
+  elseif key == "escape" then Diag.chat_close(AP, "Esc")
+  elseif key == "up" or key == "down" then
+    if not c.hist_pos then pcall(function() c.draft = c.widget:GetText():ToString() end) end -- keep what was typed
+    local pos, text = Diag.chat_hist_step(Diag.chat_history, c.hist_pos, key == "up" and -1 or 1)
+    if pos == c.hist_pos and text == nil and pos == nil and key == "up" then return end -- no history
+    c.hist_pos = pos
+    local show = text or c.draft or ""
+    pcall(function() c.widget:SetText(FText(show)) end)
+  end
 end
 
 -- Once a second (from the feed's loop): close the box when the map is gone.

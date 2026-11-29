@@ -28,7 +28,9 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
   collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. All five UI steps done and tested 2026-11-29 (feed, items panel, status + the game starting the client, F1
-  connect box, F2 chat). Next: push, the developer-mode tidy-up, then merge into `main`.
+  connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
+  hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
+  Down), a status marker in levels while disconnected. Next: push, the developer-mode tidy-up, then merge.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 

@@ -9,7 +9,9 @@
 --   * on the world map: a short line under the collected-items panel ("Archipelago: Connected"), then the key hints
 --     "[F1] Connect  [F2] Chat" (ui_items.lua adds Diag.status_row and Diag.status_hint_row);
 --   * on the map and in levels: a fuller message-feed line whenever the status changes (e.g. "Refused: wrong slot
---     name. Press F1 to change it."). Owner's design 2026-11-29: short on the map, the wordy part in the feed.
+--     name. Press F1 to change it."). Owner's design 2026-11-29: short on the map, the wordy part in the feed;
+--   * in levels, only while NOT connected: the same short line stays at the bottom right of the level screen, so a
+--     lost connection is not missed once its feed line faded (owner's polish list 2026-11-29).
 --
 -- STARTING THE CLIENT (2026-11-29, "option 1": the Python client keeps the networking, the game starts it):
 --   * once, at game start, if no client is running: run ArchipelagoLauncher.exe "Crash Bandicoot 4 Client"
@@ -18,6 +20,7 @@
 --   * every 5 s the game writes <bridge root>\game.txt ("TIME <seconds>"); a client the game started closes itself
 --     when that stops (worlds/crash4/status.py game_gone): closing the game closes its client.
 local Diag = require("diag")
+local U = require("util")
 
 Diag.status_on = true
 Diag.status_stale_s = 10   -- no new TIME for this long = the client is not running
@@ -26,7 +29,6 @@ Diag.status = nil          -- what status.txt said last: { state, server, slot, 
 Diag.status_key = nil      -- the status shown last (state + reason), to notice changes
 Diag.status_row = nil      -- the map line: { {colour, text}, ... }
 Diag.status_hint_row = nil -- the key hints under it ([F1] Connect [F2] Chat)
-Diag.ui_colours.amber = Diag.ui_colours.amber or "FFD24D" -- "in progress" / "needs you" (owner 2026-11-29)
 
 Diag.client_autostart = true
 Diag.client_launcher_default = "C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe"
@@ -118,6 +120,68 @@ function Diag.status_hints(map_segs)
   return { { f1, "[F1]" }, { word1, " Connect   " }, { "white", "[F2]" }, { "grey", " Chat" } }
 end
 
+-- ------------------------------------------------------------------ the marker in levels
+Diag.status_level_on = true
+Diag.status_level_pad = { right = 60, bottom = 40 }
+Diag.status_level_retry_ms = 10000 -- looking for the level screen costs: at most this often, and only when needed
+Diag.status_level = nil            -- { widget, sig, host }
+
+-- Should the marker show? (pure, tested) In a level, while not connected.
+function Diag.status_level_wanted(on_map, map_segs)
+  if on_map or not map_segs or not map_segs[2] then return false end
+  return map_segs[2][2] ~= "Connected"
+end
+
+local function level_clear()
+  local m = Diag.status_level
+  if m and m.widget then pcall(function() if m.widget:IsValid() then m.widget:RemoveFromParent() end end) end
+  Diag.status_level = nil
+end
+
+function Diag.status_level_tick(AP)
+  if not Diag.status_level_on then return end
+  local on_map = Diag.on_map and Diag.on_map()
+  -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
+  -- crashes the game, see the items panel crash of 2026-11-29)
+  if on_map then Diag.status_level = nil; return end
+  if not Diag.status_level_wanted(on_map, Diag.status_row) then level_clear(); return end
+  local m = Diag.status_level
+  local sig = ""
+  for _, seg in ipairs(Diag.status_row) do sig = sig .. seg[1] .. ":" .. seg[2] .. "|" end
+  if m and m.sig == sig and m.widget and U.valid(m.widget) and U.valid(m.host.overlay) then return end
+  level_clear()
+  -- the level screen: the feed's place when it has one, else look for it (not more often than every 10 s)
+  local host = Diag.feed_host
+  if not (host and host.kind == "level" and U.valid(host.overlay)) then
+    local now = Diag.now_ms()
+    if now < (Diag.status_level_next_search or 0) then return end
+    Diag.status_level_next_search = now + Diag.status_level_retry_ms
+    host = Diag.feed_find_host and Diag.feed_find_host(AP)
+    if not (host and host.kind == "level") then return end
+  end
+  local box
+  pcall(function() box = StaticConstructObject(StaticFindObject("/Script/UMG.HorizontalBox"), host.tree,
+    FName("Crash4AP_StatusLevel_" .. tostring(Diag.now_ms()))) end)
+  if not (box and U.valid(box)) then return end
+  local old = Diag.feed_size
+  Diag.feed_size = Diag.items_size or 22
+  for _, seg in ipairs(Diag.status_row) do
+    local tb = Diag.feed_text(host.tree, seg[2], seg[1])
+    if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
+  end
+  Diag.feed_size = old
+  local slot
+  pcall(function() slot = host.overlay:AddChildToOverlay(box) end)
+  if not slot then return end
+  pcall(function()
+    slot:SetHorizontalAlignment(3) -- right
+    slot:SetVerticalAlignment(3)   -- bottom
+    slot:SetPadding({ Left = 0, Top = 0, Right = Diag.status_level_pad.right, Bottom = Diag.status_level_pad.bottom })
+  end)
+  Diag.status_level = { widget = box, sig = sig, host = host }
+  AP.log("[status] level marker shown: " .. sig)
+end
+
 -- A line from the mod in the feed, in the same style as the status lines ("Archipelago:" orange, words white).
 function Diag.ap_say(text, colour)
   if Diag.feed_local then pcall(Diag.feed_local, { { "orange", "Archipelago: " }, { colour or "white", text } }) end
@@ -185,9 +249,11 @@ function Diag.status_tick(AP)
   local now_s = os.time()
   Diag.game_beat(AP, now_s)
   Diag.client_autostart_once(AP, Diag.status, now_s)
+  if Diag.cbox_auto_open then pcall(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
   local key, map, feed = Diag.status_view(Diag.status, now_s)
   Diag.status_row = map
   Diag.status_hint_row = Diag.status_hints(map)
+  pcall(Diag.status_level_tick, AP) -- in levels: the marker while not connected
   if key ~= Diag.status_key then
     local first = Diag.status_key == nil
     Diag.status_key = key

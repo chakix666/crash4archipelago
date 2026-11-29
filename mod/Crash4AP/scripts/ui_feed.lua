@@ -5,7 +5,7 @@
 --     <number> TAB <colour> TAB <text> TAB <colour> TAB <text> ...
 -- The number only grows: a line is shown once. At start-up the mod skips what is already in the file.
 --
--- How it is drawn (found by UI experiment 1 in ui_overlay.lua, 2026-11-28):
+-- How it is drawn (found by UI experiment 1, 2026-11-28; summary in ui_common.lua):
 --   * only widgets added to an OVERLAY panel are drawn (added to a CanvasPanel they never show);
 --   * map: the map screen's Overlay_Button_Bottom_Left (the area of the "Enter PLAY LEVEL" prompt);
 --   * level: the HUD screen's root Overlay (UI_SP_HUD_Screen_PC_C);
@@ -222,6 +222,7 @@ end
 -- Called when a map or level appears: the old host is gone with it.
 function Diag.feed_new_screen()
   Diag.feed_host = nil
+  Diag.status_level = nil -- the level status marker (ui_status.lua) went with the old screen: forget, never touch
   Diag.feed_widgets = {}
   Diag.feed_host_retry = 0
 end

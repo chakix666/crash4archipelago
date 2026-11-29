@@ -124,6 +124,15 @@ class Crash4CommandProcessor(ClientCommandProcessor):
         """Show where the game bridge folder is."""
         logger.info(f"Bridge folder: {self.ctx.bridge_dir or self.ctx.bridge_root}")
 
+    def _cmd_show(self) -> None:
+        """Open this client's window (a client the game starts runs without one; F2 in game: type /show)."""
+        if getattr(self.ctx, "ui", None):
+            logger.info("The client window is already open.")
+            return
+        self.ctx.run_gui()
+        logger.info("Client window opened. Closing it closes the client too (the game shows Offline; F1 starts a "
+                    "new one).")
+
 
 class Crash4Context(CommonContext):
     game = "Crash Bandicoot 4"

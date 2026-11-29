@@ -201,7 +201,7 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    like typing in its own window: chat, `!` commands (their replies, PrintJSON "CommandResult", show in the feed,
    one feed line per line), `/` commands. Not connected: the box keeps the text.
 
-How to draw our own text (UI experiment 1, 2026-11-28, details at the top of `ui_overlay.lua`): new text blocks
+How to draw our own text (UI experiment 1, 2026-11-28, summary in `ui_common.lua`; the tries are in the git history): new text blocks
 (one per colour, side by side), colour and the game's font (UI_Body_Font) written into their own structs. They are
 only drawn when added to an Overlay panel: on the map the map screen's `Overlay_Button_Bottom_Left` (feed) and
 `Overlay_Button_Bottom_Right` (a still spot for the items panel), in levels the HUD's root Overlay. Widgets added
