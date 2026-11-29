@@ -208,6 +208,13 @@ class Crash4Context(CommonContext):
             text = None
         return game_gone(text, time.time() if now is None else now, self.started)
 
+    def close_client(self) -> None:
+        """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
+        enough: the shutdown then waits for the window, which stays open (found in game 2026-11-29)."""
+        if getattr(self, "ui", None):
+            self.ui.stop()
+        self.exit_event.set()
+
     def on_print_json(self, args: dict) -> None:
         super().on_print_json(args)  # the client window and its log, as usual
         try:
@@ -360,7 +367,7 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             logger.exception("Writing status.txt failed")
         if ctx.game_closed():
             logger.info("The game was closed: closing this client too (it was started by the game).")
-            ctx.exit_event.set()
+            ctx.close_client()
             break
         await asyncio.sleep(0.5)
 

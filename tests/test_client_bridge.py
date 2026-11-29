@@ -254,6 +254,12 @@ with tempfile.TemporaryDirectory() as root:
     check(not gc.game_closed(now=1010), "started by the game, game heartbeat fresh: keeps running")
     check(gc.game_closed(now=5000), "started by the game, heartbeat stopped: closes")
     os.remove(game_txt)
+    stopped = []
+    gc.ui = types.SimpleNamespace(stop=lambda: stopped.append(True))
+    gc.exit_event = asyncio.Event()
+    gc.close_client()
+    check(stopped == [True] and gc.exit_event.is_set(),
+          "closing the client stops its window too, then ends the client (like Archipelago's /exit)")
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
