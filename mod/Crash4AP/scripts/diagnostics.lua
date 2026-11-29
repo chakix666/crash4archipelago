@@ -291,7 +291,8 @@ function Diag.install(AP)
   pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
   AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
   end
-  AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+  -- (only in developer mode: otherwise nothing was bound, and "F9 keybind: true" in the log was misleading)
+  if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
   local ok2, err2 = pcall(LoopAsync, 2000, function()
