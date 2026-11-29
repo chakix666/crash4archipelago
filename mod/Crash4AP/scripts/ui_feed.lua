@@ -115,6 +115,13 @@ function Diag.feed_find_host(AP)
     end
     return nil
   end
+  -- in a level: the level screen the watcher handed over (ui_common.lua), never a search while it runs: right after a
+  -- restart a search can find the OLD screen still being taken down, and use it once it is freed
+  if Diag.ui_watching then
+    local h = Diag.ui_hud_host
+    if h and h.gen == Diag.ui_level_gen and Diag.ui_in_level then return h end
+    return nil
+  end
   for _, h in ipairs(FindAllOf("UI_SP_HUD_Screen_PC_C") or {}) do
     local ok = false
     pcall(function()

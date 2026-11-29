@@ -248,7 +248,11 @@ How the game's parts behave, learnt by testing. The short version of what works 
 - **Level restarts:** restarting a level builds a new level screen (`UI_SP_HUD_Screen_PC_C`) with no "game flow
   created" event, and frees what we drew on the old one (crash 2026-11-29: the level status line was checked after a
   restart). The mod watches new widgets (`NotifyOnNewObject("/Script/UMG.UserWidget")`, one class-name check each)
-  and, on a new level screen, forgets the old one's widgets untouched and draws on the new one a second later.
+  and, on a new level screen, forgets the old one's widgets untouched and draws on the new one a second later. A
+  restart makes a NEW GAME FLOW first and the new level screen seconds later: the old screen is forgotten the moment
+  any game flow is made (second crash the same day), and in levels the UI never searches for the screen while the
+  watcher runs (a search could still find the old one). Level-style screens exist on the title screen too: only a
+  level's game flow (LavaSPGameFlow) counts.
 - **Buttons from Lua:** Lua cannot receive a UMG Button's OnClicked event; watch it instead (every 50 ms):
   `IsPressed()` going from true to false, or the button taking the keyboard focus (a click gives it). Count a click
   once (500 ms), as Enter on a focused button also triggers it.

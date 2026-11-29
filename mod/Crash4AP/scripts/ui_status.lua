@@ -127,9 +127,9 @@ Diag.status_level_retry_ms = 10000 -- looking for the level screen costs: at mos
 Diag.status_level = nil            -- { widget, sig, host }
 
 -- Should the status line show? (pure, tested) In every level, connected or not (owner 2026-11-29: at all times; at
--- first it showed only while not connected).
-function Diag.status_level_wanted(on_map, map_segs)
-  return not on_map and map_segs ~= nil and map_segs[2] ~= nil
+-- first it showed only while not connected). Not on the map, the title screen or the menus.
+function Diag.status_level_wanted(on_map, map_segs, in_level)
+  return in_level and not on_map and map_segs ~= nil and map_segs[2] ~= nil
 end
 
 local function level_clear()
@@ -144,7 +144,7 @@ function Diag.status_level_tick(AP)
   -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
   -- crashes the game, see the items panel crash of 2026-11-29)
   if on_map then Diag.status_level = nil; return end
-  if not Diag.status_level_wanted(on_map, Diag.status_row) then level_clear(); return end
+  if not Diag.status_level_wanted(on_map, Diag.status_row, Diag.ui_in_level) then level_clear(); return end
   local m = Diag.status_level
   local sig = ""
   for _, seg in ipairs(Diag.status_row) do sig = sig .. seg[1] .. ":" .. seg[2] .. "|" end

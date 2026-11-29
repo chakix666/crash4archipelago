@@ -155,6 +155,8 @@ function Diag.install(AP)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
   -- save state of the first levels at that moment. Read-only.
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
+    -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
+    pcall(Diag.ui_game_flow_created, obj)
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()
       local name = "?"
       pcall(function() name = obj:GetFullName() end)

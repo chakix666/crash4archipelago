@@ -36,9 +36,16 @@ end
 --   1. forgets everything on the old level screen without touching it (status line, feed lines, an open box);
 --   2. a second later takes the new screen itself as the place to draw (no search: the status line used to wait
 --      for a search that ran at most every 10 s, so it showed late).
-Diag.ui_level_gen = 0          -- counts new level screens
+-- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu): second crash
+-- of 2026-11-29, a restart makes a new game flow first and the new level screen a few seconds later; in between the
+-- mod still drew on the freed old screen. Only in a level (Diag.ui_in_level, from the game flow's class) is a level
+-- screen taken and the level status line drawn (the title screen has such a screen too).
+Diag.ui_level_gen = 0          -- counts new level screens and new game flows
 Diag.ui_hud_host = nil         -- { overlay, tree, kind = "level", gen } of the current level screen
+Diag.ui_in_level = false       -- the last game flow was a level (LavaSPGameFlow)
 
+-- Forget everything on the old level screen. Only the mod's own notes are changed (no game calls), so this is safe
+-- inside the game's "new object" notifications; an open box is let go a moment later (Diag.ui_boxes_forget).
 function Diag.ui_level_forget()
   Diag.status_level = nil
   Diag.ui_hud_host = nil
@@ -47,13 +54,22 @@ function Diag.ui_level_forget()
     Diag.feed_widgets = {}
     for _, m in ipairs(Diag.feed_msgs or {}) do m.widget = nil end -- (faded lines point at the old screen)
   end
-  if (Diag.cbox and Diag.cbox.where == "level") or (Diag.chat and Diag.chat.where == "level") then
-    Diag.ui_boxes_forget()
-  end
+end
+
+-- Called by diagnostics.lua the moment the game makes a new game flow.
+function Diag.ui_game_flow_created(obj)
+  local cls
+  pcall(function() cls = obj:GetClass():GetFName():ToString() end)
+  Diag.ui_in_level = cls == "LavaSPGameFlow"
+  Diag.ui_level_gen = Diag.ui_level_gen + 1
+  Diag.ui_level_forget()
 end
 
 function Diag.ui_level_screen_ready(AP, hud, gen)
-  if gen ~= Diag.ui_level_gen or (Diag.on_map and Diag.on_map()) then return end
+  if gen ~= Diag.ui_level_gen or not Diag.ui_in_level or (Diag.on_map and Diag.on_map()) then return end
+  if (Diag.cbox and Diag.cbox.where == "level") or (Diag.chat and Diag.chat.where == "level") then
+    pcall(Diag.ui_boxes_forget) -- a box on the old level screen: let it go (input back to the game)
+  end
   local root, tree
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
   local U = require("util")

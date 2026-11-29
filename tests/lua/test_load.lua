@@ -217,8 +217,9 @@ Diag.status_tick(sap)
 check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
 local _, off_map = Diag.status_view(nil, 0)
 local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(Diag.status_level_wanted(false, off_map) and Diag.status_level_wanted(false, on_map_ok)
-  and not Diag.status_level_wanted(true, off_map), "level status line: in every level, connected or not; not on the map")
+check(Diag.status_level_wanted(false, off_map, true) and Diag.status_level_wanted(false, on_map_ok, true)
+  and not Diag.status_level_wanted(true, off_map, true) and not Diag.status_level_wanted(false, on_map_ok, false),
+  "level status line: in every level, connected or not; not on the map, the title screen or menus")
 -- a level restart builds a new level screen: everything on the old one is forgotten, never touched
 do
   local watch = notify["/Script/UMG.UserWidget"]
@@ -240,6 +241,25 @@ do
       and Diag.feed_msgs[1].widget == nil and not touched,
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
+    -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
+    -- forgotten at once (second crash of 2026-11-29)
+    local function flow(class) return { GetClass = function() return { GetFName = function() return
+      { ToString = function() return class end } end } end } end
+    local fake_root = { IsValid = function() return true end }
+    local o_onmap = Diag.on_map
+    Diag.on_map = function() return false end -- in a level
+    Diag.ui_in_level = true
+    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, Diag.ui_level_gen)
+    check(Diag.ui_hud_host ~= nil, "level screens: in a level, the new screen is taken")
+    Diag.ui_game_flow_created(flow("LavaSPGameFlow"))
+    check(Diag.ui_hud_host == nil and Diag.ui_in_level == true,
+      "level screens: a new level game flow (a restart) forgets the old screen at once")
+    Diag.ui_game_flow_created(flow("LavaMenuGameFlow"))
+    local g = Diag.ui_level_gen
+    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, g)
+    check(Diag.ui_in_level == false and Diag.ui_hud_host == nil,
+      "level screens: on the title screen / menu the level-style screen is not taken")
+    Diag.on_map = o_onmap
     Diag.feed_msgs = {}
   end
 end
