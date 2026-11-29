@@ -43,6 +43,7 @@ client_state.txt (the client's own memory for this seed, see bridge_io.py):
     DEATHS <n>                      DeathLinks received so far (kept over client restarts)
 """
 import asyncio
+import logging
 import os
 import subprocess
 import time
@@ -65,6 +66,28 @@ from .status import GAME_EXE, connection_state, friendly_error, game_gone, game_
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
+
+
+class _Collect(logging.Handler):
+    """Collects what the client logs while it handles one command from the game (for the game's feed)."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.lines: List[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            self.lines.extend(line for line in record.getMessage().splitlines() if line.strip())
+        except Exception:
+            pass
+
+
+def _window_visible(visible: bool) -> None:
+    """Hide / show the client's window without closing it (kivy's own window calls)."""
+    from kivy.core.window import Window
+    if visible:
+        Window.show()
+    else:
+        Window.hide()
 
 
 def build_name() -> str:
@@ -125,13 +148,16 @@ class Crash4CommandProcessor(ClientCommandProcessor):
         logger.info(f"Bridge folder: {self.ctx.bridge_dir or self.ctx.bridge_root}")
 
     def _cmd_show(self) -> None:
-        """Open this client's window (a client the game starts runs without one; F2 in game: type /show)."""
-        if getattr(self.ctx, "ui", None):
-            logger.info("The client window is already open.")
-            return
-        self.ctx.run_gui()
-        logger.info("Client window opened. Closing it closes the client too (the game shows Offline; F1 starts a "
-                    "new one).")
+        """Show this client's window (a client the game starts runs without one)."""
+        logger.info(self.ctx.show_window())
+
+    def _cmd_hide(self) -> None:
+        """Hide this client's window again; the client keeps running."""
+        logger.info(self.ctx.hide_window())
+
+    def _cmd_restart(self) -> None:
+        """Close this client so the game starts a fresh one (typed in the game's chat box, F2)."""
+        self.ctx.restart_for_game()
 
 
 class Crash4Context(CommonContext):
@@ -156,6 +182,7 @@ class Crash4Context(CommonContext):
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
         self.from_game = False  # started by the game mod: close when the game is closed
         self.game_seen = False  # Windows has shown the game's process running at least once
+        self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
         os.makedirs(bridge_root, exist_ok=True)
 
@@ -231,8 +258,8 @@ class Crash4Context(CommonContext):
         )
 
     def hidden(self) -> bool:
-        """No window: a client the game started runs without one (owner's wish 2026-11-29)."""
-        return self.from_game and getattr(self, "ui", None) is None
+        """No window: a client the game started runs without one (owner's wish 2026-11-29), or /hide put it away."""
+        return self.from_game and (getattr(self, "ui", None) is None or self.window_hidden)
 
     def write_status(self, force_state: Optional[str] = None, now: Optional[float] = None) -> None:
         """Rewrite status.txt when the status changed, or every 2 s anyway (the game uses TIME to see we run)."""
@@ -351,11 +378,46 @@ class Crash4Context(CommonContext):
         return chat_lines(text)
 
     def chat_from_game(self, line: str) -> None:
-        """A line from the game's chat box, handled like a line typed in this window."""
+        """A line from the game's chat box, handled like a line typed in this window. "/" commands are the
+        client's own: they work while not connected too, and what they answer goes to the game's feed as well."""
+        if line.startswith("/"):
+            answer = _Collect()
+            logger.addHandler(answer)
+            try:
+                self.command_processor(self)(line)
+            finally:
+                logger.removeHandler(answer)
+            for text in answer.lines:
+                self.feed_text(text)
+            return
         if self.slot is None:
             logger.info(f"From the game, not sent (not connected): {line}")
             return
         self.command_processor(self)(line)
+
+    # ------------------------------------------------- the window (/show, /hide)
+    def show_window(self) -> str:
+        if getattr(self, "ui", None) is None:
+            self.run_gui()
+            self.window_hidden = False
+            return "Client window opened. /hide puts it away again (the client keeps running)."
+        if self.window_hidden:
+            _window_visible(True)
+            self.window_hidden = False
+            return "Client window shown again."
+        return "The client window is already open."
+
+    def hide_window(self) -> str:
+        if getattr(self, "ui", None) is None or self.window_hidden:
+            return "The client window is already hidden (/show brings it back)."
+        _window_visible(False)
+        self.window_hidden = True
+        return "Client window hidden; the client keeps running (/show brings it back)."
+
+    def restart_for_game(self) -> None:
+        """/restart: close this client; the game starts a fresh one once it sees it closed."""
+        logger.info("Restarting: this client closes, the game starts a new one.")
+        self.close_client()
 
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
@@ -379,7 +441,28 @@ class Crash4Context(CommonContext):
                         lambda p: self.player_names.get(p, f"Player {p}"),
                         lambda i, p: self.item_names.lookup_in_slot(i, p),
                         lambda loc, p: self.location_names.lookup_in_slot(loc, p))
-        path = os.path.join(self.bridge_dir, "feed.txt")
+        self._feed_write(self.bridge_dir, segs)
+
+    def feed_folder(self) -> Optional[str]:
+        """The seed folder the game reads feed.txt from: ours once logged in, else the one the game uses now."""
+        if self.bridge_dir:
+            return self.bridge_dir
+        try:
+            with open(os.path.join(self.bridge_root, "active.txt"), encoding="utf-8") as f:
+                name = f.read().strip()
+        except OSError:
+            return None
+        folder = os.path.join(self.bridge_root, name)
+        return folder if name and is_inside(self.bridge_root, folder) and os.path.isdir(folder) else None
+
+    def feed_text(self, text: str, colour: str = "") -> None:
+        """Put the client's own words into the game's feed (e.g. the answer to /help typed in the F2 box)."""
+        folder = self.feed_folder()
+        if folder:
+            self._feed_write(folder, [(colour, text)])
+
+    def _feed_write(self, folder: str, segs) -> None:
+        path = os.path.join(folder, "feed.txt")
         try:
             with open(path, encoding="utf-8") as f:
                 lines = f.readlines()

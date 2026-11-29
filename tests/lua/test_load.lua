@@ -348,6 +348,54 @@ Diag.chat = { widget = fake_box }
 Diag.chat_key({ log = function() end }, "escape")
 check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
 Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+-- what happens to a typed line
+check(Diag.chat_route("/restart", "closed", false) == "restart" and Diag.chat_route("/RESTART", "connected", true) == "restart",
+  "chat: /restart is the game's own (works with or without a client)")
+check(Diag.chat_route("/show", "not_connected", true) == "send" and Diag.chat_route("/show", nil, false) == "offline",
+  "chat: /commands need only a running client, not the server")
+check(Diag.chat_route("hi", "refused", true) == "not_connected" and Diag.chat_route("!hint x", "connected", true) == "send",
+  "chat: chat and !commands need the server")
+-- /restart: start now when no client runs; else ask it to close and start a fresh one once it is gone
+do
+  local o_status, o_run, o_auto, o_write, o_say = Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say
+  local started, written = 0, {}
+  Diag.client_autostart_once = function() started = started + 1; return "started" end
+  Diag.chat_write = function(_, l) written[#written + 1] = l; return true end
+  Diag.ap_say = function() end
+  local running = false
+  Diag.client_running = function() return running end
+  Diag.client_restart({ log = function() end })
+  check(started == 1 and #written == 0, "/restart with no client: starts one at once")
+  running, started = true, 0
+  Diag.client_restart({ log = function() end })
+  check(started == 0 and written[1] == "/restart" and Diag.client_restart_wanted, "/restart with a client: asks it to close first")
+  Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say = o_status, o_run, o_auto, o_write, o_say
+  Diag.client_restart_wanted = false
+end
+-- a screen change with a box open: forgotten, never touched
+do
+  local touched = false
+  local w = setmetatable({}, { __index = function() touched = true; return function() end end })
+  Diag.chat = { widget = w, where = "level" }
+  Diag.typing, Diag.feed_lift = true, 42
+  Diag.ui_boxes_forget()
+  check(Diag.chat == nil and Diag.typing == false and Diag.feed_lift == 0 and not touched,
+    "boxes: a screen change forgets an open box without touching its widgets, typing and feed room reset")
+  Diag.chat = { widget = w, where = "level" }
+  Diag.feed_new_screen()
+  check(Diag.chat == nil and not touched, "boxes: a new screen (map or level) forgets an open box")
+end
+-- a box opened in a level pauses it; closing it unpauses
+do
+  local calls = {}
+  local o_pause = Diag.ui_pause
+  Diag.ui_pause = function(_, on) calls[#calls + 1] = on; return true end
+  local pc = { IsValid = function() return true end }
+  Diag.chat = { widget = { RemoveFromParent = function() end }, where = "level", pc = pc, paused = true }
+  Diag.chat_close({ log = function() end }, "test")
+  check(calls[1] == false, "boxes: closing a box in a level unpauses the level")
+  Diag.ui_pause = o_pause
+end
 -- chat history (Up / Down)
 local hist = { "first", "second", "third" }
 local p1, t1 = Diag.chat_hist_step(hist, nil, -1)

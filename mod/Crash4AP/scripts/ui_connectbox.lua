@@ -19,7 +19,9 @@
 -- * Connect: the mod writes <bridge root>\connect.txt (same lines as last_connect.txt); the client reads it, deletes
 --   it and connects (worlds/crash4/client.py). No client running: the mod starts one, and it uses connect.txt.
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
---   (Diag.typing). Leaving the map closes the form.
+--   (Diag.typing).
+-- * In levels too (owner 2026-11-29, for a lost connection mid-level): at the right of the level screen, and the
+--   level pauses while it is open (Diag.ui_pause). A screen change forgets the form (Diag.ui_boxes_forget).
 --
 -- EXPERIMENT 1 (2026-11-29, F11, then moved to F1 as F11 also leaves fullscreen): every step worked. A UMG
 -- EditableTextBox added to a map Overlay got keyboard focus at once and all typing (letters, w a s d, Backspace)
@@ -33,6 +35,7 @@ Diag.cbox_on = true
 Diag.cbox_top = -350       -- position when the items panel's end is not known (relative to the top of the
                            -- bottom-right prompt overlay); normally just below the panel (Diag.items_bottom)
 Diag.cbox_gap = 10
+Diag.cbox_level_right = 80 -- in levels: distance from the right edge
 -- size: the same text size as the items panel above (Diag.items_size, 22) and narrower (owner 2026-11-29)
 Diag.cbox_width = 360
 Diag.cbox_label_size = 22
@@ -218,11 +221,16 @@ Diag.ui_text_box = text_box -- (shared with the chat box, ui_chat.lua)
 
 function Diag.cbox_open(AP)
   if Diag.cbox then return end
-  if not Diag.on_map() then AP.log("[cbox] F1: the connect box opens on the world map"); return end
-  -- the items panel's place on this map screen (already found: searching again costs a hitch), else look for it
-  local host = Diag.items_host
-  if not (host and valid(host.overlay)) then host = Diag.items_find_host and Diag.items_find_host() end
-  if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no map overlay found"); return end
+  local where = Diag.on_map() and "map" or "level"
+  local host
+  if where == "map" then
+    -- the items panel's place on this map screen (already found: searching again costs a hitch), else look for it
+    host = Diag.items_host
+    if not (host and valid(host.overlay)) then host = Diag.items_find_host and Diag.items_find_host() end
+  else
+    host = Diag.ui_level_host and Diag.ui_level_host(AP)
+  end
+  if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no place on the " .. where .. " screen found"); return end
   local tree = host.tree
   local root = new_widget("/Script/UMG.VerticalBox", tree)
   if not root then AP.log("[cbox] could not make the form"); return end
@@ -231,7 +239,7 @@ function Diag.cbox_open(AP)
   local names = { "Server", "Slot name", "Password" }
   -- grey hints in empty fields (owner's polish list 2026-11-29). No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
-  local c = { root = root, fields = {}, focus = 1 }
+  local c = { root = root, fields = {}, focus = 1, where = where }
   add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)
@@ -251,9 +259,14 @@ function Diag.cbox_open(AP)
   if not (ok and slot) then AP.log("[cbox] could not add the form to the map"); return end
   pcall(function()
     slot:SetHorizontalAlignment(3) -- right
-    slot:SetVerticalAlignment(1)   -- top
-    slot:SetPadding({ Left = 0, Top = Diag.items_bottom and (Diag.items_bottom + Diag.cbox_gap) or Diag.cbox_top,
-      Right = 0, Bottom = 0 })
+    if where == "map" then
+      slot:SetVerticalAlignment(1) -- top: just below the items panel
+      slot:SetPadding({ Left = 0, Top = Diag.items_bottom and (Diag.items_bottom + Diag.cbox_gap) or Diag.cbox_top,
+        Right = 0, Bottom = 0 })
+    else
+      slot:SetVerticalAlignment(2) -- centre of the level screen, at the right
+      slot:SetPadding({ Left = 0, Top = 0, Right = Diag.cbox_level_right, Bottom = 0 })
+    end
   end)
   Diag.cbox = c
   Diag.typing = true
@@ -263,6 +276,7 @@ function Diag.cbox_open(AP)
     mouse = pcall(function() c.cursor_was = c.pc.bShowMouseCursor; c.pc.bShowMouseCursor = true end)
     pcall(function() input_lib():SetInputMode_UIOnlyEx(c.pc, c.fields[1], 0) end)
     pcall(function() c.fields[1]:SetUserFocus(c.pc) end)
+    if where == "level" and Diag.ui_pause then c.paused = Diag.ui_pause(AP, true, c.pc) end
   end
   focus_field((last.server ~= "" and last.slot == "") and 2 or 1)
   AP.log("[cbox] opened (filled in from last_connect.txt: " .. (last.server ~= "" and "yes" or "no")
@@ -277,6 +291,7 @@ function Diag.cbox_close(AP, why)
   if valid(c.pc) then
     pcall(function() input_lib():SetInputMode_GameOnly(c.pc) end)
     pcall(function() c.pc.bShowMouseCursor = c.cursor_was and true or false end)
+    if c.paused and Diag.ui_pause then Diag.ui_pause(AP, false, c.pc) end
   end
   pcall(function() c.root:RemoveFromParent() end)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")
@@ -339,7 +354,9 @@ function Diag.cbox_tick(AP)
   local t0 = Diag.now_ms()
   c.ticks = (c.ticks or 0) + 1
   if c.ticks % 4 == 0 then
-    if not Diag.on_map() or not valid(c.root) then Diag.cbox_close(AP, "left the map"); return end
+    -- the screen changed under the form: forget it, never touch it (Diag.ui_boxes_forget)
+    if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
+    if not valid(c.root) then Diag.cbox_close(AP, "form gone"); return end
     for i, f in ipairs(c.fields) do
       local has = false
       pcall(function() has = f:HasKeyboardFocus() end)

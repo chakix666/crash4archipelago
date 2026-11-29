@@ -160,7 +160,7 @@ function Diag.feed_render(AP)
         else
           pcall(function() slot:SetVerticalAlignment(3) end) -- bottom
           pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
-            Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h }) end)
+            Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h + (Diag.feed_lift or 0) }) end)
         end
         m.widget = box
         Diag.feed_widgets[#Diag.feed_widgets + 1] = box
@@ -221,6 +221,7 @@ end
 
 -- Called when a map or level appears: the old host is gone with it.
 function Diag.feed_new_screen()
+  if Diag.ui_boxes_forget then pcall(Diag.ui_boxes_forget) end -- an open F1 / F2 box went with the old screen
   Diag.feed_host = nil
   Diag.status_level = nil -- the level status marker (ui_status.lua) went with the old screen: forget, never touch
   Diag.feed_widgets = {}

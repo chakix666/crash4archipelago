@@ -59,11 +59,17 @@ class _CommonContext:
     location_names = _Names({4941140: "Rude Awakening - Sapphire Relic", 500: "Blizzard Bluff: Trophy Race"})
 
 
+import logging
+_quiet_logger = logging.getLogger("Client.test")  # a real logger (the client listens to it), printing nothing
+_quiet_logger.propagate = False
+_quiet_logger.addHandler(logging.NullHandler())
+_quiet_logger.setLevel(logging.INFO)
+
 fake = {
     "Utils": types.SimpleNamespace(init_logging=lambda *a, **k: None),
     "CommonClient": types.SimpleNamespace(ClientCommandProcessor=object, CommonContext=_CommonContext,
                                           get_base_parser=None, gui_enabled=False, server_loop=None,
-                                          logger=types.SimpleNamespace(info=lambda *a: None)),
+                                          logger=_quiet_logger),
     "NetUtils": types.SimpleNamespace(ClientStatus=types.SimpleNamespace(CLIENT_GOAL=30)),
 }
 sys.modules.update(fake)
@@ -344,6 +350,30 @@ with tempfile.TemporaryDirectory() as root:
     client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
     client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
     check(opened == [True], "/show opens the client window, a second /show does not open another")
+    seen = []
+    client._window_visible = lambda visible: seen.append(visible)
+    sh.from_game = True
+    client.Crash4CommandProcessor._cmd_hide(types.SimpleNamespace(ctx=sh))
+    check(seen == [False] and sh.window_hidden and sh.hidden(), "/hide puts the window away (the client keeps running)")
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    check(seen == [False, True] and not sh.window_hidden and opened == [True], "/show brings the same window back")
+    closed_by = []
+    sh.close_client = lambda: closed_by.append(True)
+    client.Crash4CommandProcessor._cmd_restart(types.SimpleNamespace(ctx=sh))
+    check(closed_by == [True], "/restart closes this client (the game then starts a new one)")
+
+    # "/" commands from the game work while not connected, and their answer reaches the game's feed
+    off = connect(root)
+    off.slot = None
+    feed_file = os.path.join(off.bridge_dir, "feed.txt")
+    before_lines = open(feed_file, encoding="utf-8").read().splitlines() if os.path.exists(feed_file) else []
+    def fake_processor(ctx):
+        return lambda line: client.logger.info("Answer one\nAnswer two") if line == "/help" else None
+    off.command_processor = fake_processor
+    off.chat_from_game("/help")
+    after_lines = open(feed_file, encoding="utf-8").read().splitlines()
+    check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
+          "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)

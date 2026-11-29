@@ -77,7 +77,7 @@ function Diag.status_view(st, now_s)
     return key, map, feed
   end
   if not st or (st.state ~= "closed" and (not st.time or now_s - st.time > Diag.status_stale_s)) then
-    return out("no_client", "red", "Offline", "Offline: the client isn't running")
+    return out("no_client", "red", "Offline", "Offline: the client isn't running. Press F2 and type /restart")
   end
   local s, reason = st.state, cut(st.reason)
   local key = s .. "|" .. reason
@@ -103,7 +103,7 @@ function Diag.status_view(st, now_s)
     local fix = reason == "wrong slot name" and "Press F1 to change it." or "Press F1 to change the details."
     return out(key, "red", "Refused", "Refused: " .. (reason ~= "" and reason or "by the server") .. ". " .. fix)
   elseif s == "closed" then
-    return out(key, "red", "Offline", "Offline: the client was closed")
+    return out(key, "red", "Offline", "Offline: the client was closed. Press F2 and type /restart")
   end
   local detail = reason == "no server chosen yet" and "Not connected: no server chosen yet. Press F1 to choose one."
     or ("Not connected" .. (reason ~= "" and (": " .. reason) or ""))
@@ -165,7 +165,11 @@ function Diag.status_level_tick(AP)
   if not (box and U.valid(box)) then return end
   local old = Diag.feed_size
   Diag.feed_size = Diag.items_size or 22
-  for _, seg in ipairs(Diag.status_row) do
+  local segs = {}
+  for _, seg in ipairs(Diag.status_row) do segs[#segs + 1] = seg end
+  segs[#segs + 1] = { "white", "    " }
+  for _, seg in ipairs(Diag.status_hints(Diag.status_row)) do segs[#segs + 1] = seg end -- F1 / F2 work here too
+  for _, seg in ipairs(segs) do
     local tb = Diag.feed_text(host.tree, seg[2], seg[1])
     if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
   end
@@ -180,6 +184,21 @@ function Diag.status_level_tick(AP)
   end)
   Diag.status_level = { widget = box, sig = sig, host = host }
   AP.log("[status] level marker shown: " .. sig)
+end
+
+-- /restart (typed in the F2 box, handled here as a closed client cannot answer): no client running = start one now;
+-- a client running = ask it to close (chat.txt "/restart") and start a fresh one once it is gone (status_tick).
+function Diag.client_restart(AP)
+  if Diag.client_running(Diag.status, os.time()) then
+    Diag.client_restart_wanted = true
+    local ok = Diag.chat_write and Diag.chat_write(AP, "/restart")
+    AP.log("[client] restart: asked the running client to close" .. (ok and "" or " (could NOT write chat.txt)"))
+    Diag.ap_say("Restarting the client...")
+  else
+    Diag.client_start_tried = false
+    local how = Diag.client_autostart_once(AP, Diag.status, os.time())
+    AP.log("[client] restart: no client was running, start: " .. tostring(how))
+  end
 end
 
 -- A line from the mod in the feed, in the same style as the status lines ("Archipelago:" orange, words white).
@@ -249,6 +268,11 @@ function Diag.status_tick(AP)
   local now_s = os.time()
   Diag.game_beat(AP, now_s)
   Diag.client_autostart_once(AP, Diag.status, now_s)
+  if Diag.client_restart_wanted and not Diag.client_running(Diag.status, now_s) then -- /restart: the old one is gone
+    Diag.client_restart_wanted = false
+    Diag.client_start_tried = false
+    Diag.client_autostart_once(AP, Diag.status, now_s)
+  end
   if Diag.cbox_auto_open then pcall(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
   local key, map, feed = Diag.status_view(Diag.status, now_s)
   Diag.status_row = map

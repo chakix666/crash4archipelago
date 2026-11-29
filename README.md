@@ -22,7 +22,9 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   relics (all 38 normal levels, tiers chosen in the YAML), N. Sanely Perfect relics, N. Verted clears and gems.
   Up to 748 locations.
 - **In game:** locked nodes say what they need; the level panel shows which checks are left and what items are
-  behind them; a colour-coded message feed and a collected-items panel with pictures (branch `feature/ingame-ui`); the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
+  behind them; a colour-coded message feed and a collected-items panel with pictures; the connection status, F1 to
+  connect and F2 to chat (map and levels), the client started and closed by the game, without a window (keys and
+  commands: `worlds/crash4/docs/setup_en.md`); the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
   Universal Tracker support.
 
 Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the ordered to-do list ("Still to
