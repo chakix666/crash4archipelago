@@ -302,12 +302,17 @@ with tempfile.TemporaryDirectory() as root:
     async def fake_connect(address=None):
         called.append((address, cb.username, cb.password))
     cb.connect = fake_connect
+    cb.input_requests, cb.input_queue = 1, asyncio.Queue()  # the old connection waits for a typed slot name
     req = cb.take_connect_request()
     check(req == {"server": "other.host:40000", "slot": "Crash Fan", "password": "pw"} and not os.path.exists(req_path),
           "connect.txt is read and deleted (so it is used once)")
     asyncio.run(cb.connect_from_game(req))
     check(called == [("other.host:40000", "Crash Fan", "pw")] and cb.refused == "" and cb.last_error == "",
           "a connect request reconnects with the new server, slot and password (old problems cleared)")
+    check(cb.input_requests == 0 and cb.input_queue.qsize() == 1,
+          "a question the old connection still waited on is let go first (no window to answer it)")
+    cb.from_game = True
+    check(cb.hidden(), "a client the game started has no window")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
     # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input

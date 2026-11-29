@@ -43,12 +43,15 @@ def refusal_reason(errors) -> str:
 
 
 def connection_state(has_socket: bool, logged_in: bool, address: Optional[str], refused: str,
-                     error: str, reconnecting: bool, waiting_for_input: bool) -> "tuple[str, str]":
-    """(state, reason) from what the client knows. Pure, so it can be tested."""
+                     error: str, reconnecting: bool, waiting_for_input: bool,
+                     hidden: bool = False) -> "tuple[str, str]":
+    """(state, reason) from what the client knows. Pure, so it can be tested. hidden: the client has no window (the
+    game started it), so a question it waits on must be answered with the game's connect box (F1)."""
     if has_socket and logged_in:
         return "connected", ""
     if waiting_for_input:
-        ask = "type your slot name or password in the client window"
+        ask = ("press F1 on the world map and enter the details" if hidden
+               else "type your slot name or password in the client window")
         return "waiting", f"{refused}: {ask}" if refused else ask
     if refused:
         return "refused", refused

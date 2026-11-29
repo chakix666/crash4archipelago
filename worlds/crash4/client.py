@@ -217,7 +217,12 @@ class Crash4Context(CommonContext):
             error=self.last_error,
             reconnecting=getattr(self, "autoreconnect_task", None) is not None,
             waiting_for_input=getattr(self, "input_requests", 0) > 0,
+            hidden=self.hidden(),
         )
+
+    def hidden(self) -> bool:
+        """No window: a client the game started runs without one (owner's wish 2026-11-29)."""
+        return self.from_game and getattr(self, "ui", None) is None
 
     def write_status(self, force_state: Optional[str] = None, now: Optional[float] = None) -> None:
         """Rewrite status.txt when the status changed, or every 2 s anyway (the game uses TIME to see we run)."""
@@ -302,6 +307,11 @@ class Crash4Context(CommonContext):
     async def connect_from_game(self, details: dict) -> None:
         """The connect box in the game asked for another server / slot: drop the current connection, connect anew."""
         logger.info(f"The game asks to connect: {details['slot']} at {details['server']}")
+        # a question still waiting for typed input (slot name, password) can never be answered without a window:
+        # let it go first, or the old connection would wait on it for ever
+        while getattr(self, "input_requests", 0) > 0:
+            self.input_requests -= 1
+            self.input_queue.put_nowait(None)
         self.use_details(details)
         await self.connect(details["server"])  # Archipelago's own: disconnects first, then connects
 
@@ -530,7 +540,7 @@ def launch(*launch_args: str) -> None:
             else:
                 ctx.use_last_connect()  # day to day: the game starts the client, the client connects by itself
         ctx.server_task = asyncio.create_task(server_loop(ctx), name="ServerLoop")
-        if gui_enabled:
+        if gui_enabled and not ctx.from_game:  # started by the game: no window (the game shows status, feed, F1, F2)
             ctx.run_gui()
         ctx.run_cli()
         bridge_task = asyncio.create_task(bridge_loop(ctx), name="Crash4Bridge")

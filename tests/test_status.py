@@ -74,4 +74,9 @@ check(status.game_gone(None, 0, started=0, running=True) is False and
       "what Windows says wins over the heartbeat (no 30 s wait)")
 check(status.game_gone(None, 1000, started=0, running=None), "Windows unknown: the heartbeat decides (backup)")
 
+check(state(waiting_for_input=True, hidden=True)[1] == "press F1 on the world map and enter the details",
+      "no client window: the waiting reason points to the game's connect box")
+check(state(waiting_for_input=True, hidden=True, refused="wrong password")[1].startswith("wrong password: press F1"),
+      "no client window, wrong password: says so and points to F1")
+
 print("\nall good")
