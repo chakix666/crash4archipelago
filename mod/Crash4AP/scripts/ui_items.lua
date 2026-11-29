@@ -271,6 +271,7 @@ function Diag.items_render(AP, rows)
     end
   end
   Diag.feed_size = old_size
+  Diag.items_bottom = top -- where the panel ends (the connect box opens just below it)
   AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
 end
 
@@ -280,6 +281,7 @@ function Diag.items_tick(AP, now)
   if not Diag.on_map() then Diag.items_host, Diag.items_tex = nil, nil; return end
   local rows = Diag.items_current_rows(AP) or {}
   if Diag.status_row then rows[#rows + 1] = Diag.status_row end -- the connection status line (ui_status.lua)
+  if Diag.status_hint_row then rows[#rows + 1] = Diag.status_hint_row end -- and the key hints under it
   if #rows == 0 then return end
   local sig = sig_of(rows)
   local host = Diag.items_host

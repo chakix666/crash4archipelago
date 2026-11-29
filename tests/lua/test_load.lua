@@ -164,20 +164,41 @@ local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281",
 check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
   "status.txt reads as state, server, slot, reason and time")
 check(Diag.status_parse({}) == nil and Diag.status_parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
-local function view_text(key, sg) local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return key, table.concat(t, "|") end
-local key, txt = view_text(Diag.status_view(st, 1005))
-check(key == "connected|" and txt == "green:Archipelago: connected|white: as Chaki", "connected: green, with the slot")
-key, txt = view_text(Diag.status_view(st, 1000 + Diag.status_stale_s + 1))
-check(key == "no_client" and txt:find("red:", 1, true) == 1, "an old TIME means the client is not running")
-key = view_text(Diag.status_view(nil, 0))
+local function segs_text(sg) if not sg then return nil end local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return table.concat(t, "|") end
+local function view(stt, now) local k, m, f = Diag.status_view(stt, now) return k, segs_text(m), segs_text(f) end
+local key, map, feed = view(st, 1005)
+check(key == "connected|" and map == "orange:Archipelago: |green:Connected"
+  and feed == "orange:Archipelago: |white:Connected as Chaki (archipelago.gg:38281)",
+  "connected: short map line (orange label, green word), the feed says as whom and where")
+key, map, feed = view({ state = "connected", slot = "Chaki", server = "ws://localhost", time = 1000 }, 1001)
+check(feed:find("(localhost)", 1, true) ~= nil, "the server is shown without ws://")
+key, map, feed = view(st, 1000 + Diag.status_stale_s + 1)
+check(key == "no_client" and map == "orange:Archipelago: |red:Offline" and feed:find("isn't running", 1, true),
+  "an old TIME: Offline on the map, 'the client isn't running' in the feed")
+key = view(nil, 0)
 check(key == "no_client", "no status.txt means the client is not running")
-key, txt = view_text(Diag.status_view({ state = "refused", reason = "wrong slot name", time = 1000 }, 1001))
-check(key == "refused|wrong slot name" and txt == "red:Archipelago: refused|white: - wrong slot name",
-  "refused: red, with the reason")
-key, txt = view_text(Diag.status_view({ state = "reconnecting", reason = string.rep("x", 80), time = 1000 }, 1001))
-check(txt:find("orange:", 1, true) == 1 and #txt < 120 and txt:sub(-3) == "...", "reconnecting: orange, a long reason is cut")
-key = view_text(Diag.status_view({ state = "closed", time = 1 }, 99999))
-check(key == "closed|", "closed stays 'client closed' (not 'not running') however old")
+key, map, feed = view({ state = "refused", reason = "wrong slot name", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |red:Refused" and feed == "orange:Archipelago: |white:Refused: wrong slot name. Press F1 to change it.",
+  "refused: 'Refused' on the map, the reason and what to do in the feed")
+key, map, feed = view({ state = "connecting", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Connecting..." and feed == nil, "connecting: amber on the map, no feed line")
+key, map, feed = view({ state = "reconnecting", reason = string.rep("x", 80), time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Reconnecting..." and feed:sub(-3) == "...", "reconnecting: amber, a long reason is cut")
+key, map, feed = view({ state = "waiting", reason = "press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Press F1" and feed:find("Press F1 on the world map", 1, true),
+  "waiting (no client window): 'Press F1' on the map")
+key, map, feed = view({ state = "waiting", reason = "wrong password: press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(feed:find("Refused: wrong password. Press F1 to enter it.", 1, true), "a wrong password: says so, F1 to enter it")
+key, map, feed = view({ state = "not_connected", reason = "nothing answered at that address (is the server running?)", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |red:Not connected" and feed:find("Not connected: nothing answered", 1, true),
+  "not connected: short on the map, the plain reason in the feed")
+key, map = view({ state = "closed", time = 1 }, 99999)
+check(key == "closed|" and map == "orange:Archipelago: |red:Offline", "closed: Offline however old (the feed says 'was closed')")
+local _, red_map = Diag.status_view({ state = "refused", reason = "x", time = 1 }, 2)
+local _, ok_map = Diag.status_view({ state = "connected", time = 1 }, 2)
+check(segs_text(Diag.status_hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
+  and segs_text(Diag.status_hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
+  "key hints under the status: [F1] Connect stands out (amber) while the connection needs the player")
 local logged, fed = {}, 0
 local old_local = Diag.feed_local
 Diag.feed_local = function() fed = fed + 1 end
@@ -189,11 +210,12 @@ Diag.status_key = nil
 Diag.client_start_tried = true -- the status ticks below must never start a real client
 write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
 Diag.status_tick(sap); Diag.status_tick(sap)
-check(fed == 1 and #logged == 1 and logged[1]:find("connected as Chaki", 1, true) and Diag.status_row[1][1] == "green",
+check(fed == 1 and #logged == 1 and logged[1]:find("Connected as Chaki", 1, true) and Diag.status_row[2][1] == "green"
+  and Diag.status_hint_row ~= nil,
   "status tick: the map line is set, the feed and log get ONE line for the status")
 write_status("STATE reconnecting\nREASON Lost connection\nTIME " .. os.time() .. "\n")
 Diag.status_tick(sap)
-check(fed == 2 and Diag.status_row[1][1] == "orange", "a change of status gives a new feed line")
+check(fed == 2 and Diag.status_row[2][1] == "amber", "a change of status gives a new feed line")
 os.remove(sdir .. "status.txt")
 Diag.status_tick(sap)
 check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")

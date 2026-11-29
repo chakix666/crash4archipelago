@@ -13,7 +13,7 @@ local valid = U.valid
 
 Diag.chat_on = true
 Diag.chat_width = 640
-Diag.chat_h = 48           -- room the box takes above the prompt (the feed moves up by this much)
+Diag.chat_h = 42           -- room the box takes above the prompt (the feed moves up by this much)
 Diag.chat = nil            -- the open box: { widget, pc }
 
 local made = 0
@@ -95,9 +95,7 @@ function Diag.chat_send(AP)
   if not line then Diag.chat_close(AP, "nothing to send"); return end
   if not (Diag.status and Diag.status.state == "connected") then
     -- keep the box and the text: nothing is lost
-    if Diag.feed_local then
-      pcall(Diag.feed_local, { { "red", "Archipelago: " }, { "white", "not connected, message not sent" } })
-    end
+    if Diag.ap_say then Diag.ap_say("Message not sent: not connected") end
     pcall(function() c.widget:SetKeyboardFocus() end)
     AP.log("[chat] not sent: not connected")
     return

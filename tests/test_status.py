@@ -32,8 +32,9 @@ check(state(has_socket=True, refused="wrong slot name") == ("refused", "wrong sl
       "a refused login says why")
 check(state(waiting_for_input=True, refused="wrong password")[1].startswith("wrong password: type"),
       "a wrong password asks to type it again")
-check(state(reconnecting=True, error="Lost connection to the multiworld server") ==
-      ("reconnecting", "Lost connection to the multiworld server"), "connection lost = reconnecting, with the reason")
+check(state(reconnecting=True, error="lost the connection to the server") ==
+      ("reconnecting", "lost the connection to the server"), "connection lost = reconnecting, with the reason")
+check(state(reconnecting=True) == ("reconnecting", "lost the connection to the server"), "reconnecting: a default reason")
 check(state(address=None) == ("not_connected", "no server chosen yet"), "no server yet = not connected")
 check(state(error="Failed to connect to the multiworld server") ==
       ("not_connected", "Failed to connect to the multiworld server"), "a failed first connect = not connected")
@@ -78,5 +79,15 @@ check(state(waiting_for_input=True, hidden=True)[1] == "press F1 on the world ma
       "no client window: the waiting reason points to the game's connect box")
 check(state(waiting_for_input=True, hidden=True, refused="wrong password")[1].startswith("wrong password: press F1"),
       "no client window, wrong password: says so and points to F1")
+
+for msg, words in [
+        ("Connection refused by the server. May not be running Archipelago on that address or port.",
+         "nothing answered at that address (is the server running?)"),
+        ("Failed to connect to the multiworld server. Connection timed out.", "the server didn't answer in time"),
+        ("Failed to connect to the multiworld server (invalid URI)", "that server address isn't valid"),
+        ("Lost connection to the multiworld server, type /connect to reconnect", "lost the connection to the server"),
+        ("Failed to connect to the multiworld server", "could not reach the server"),
+        ("Something new", "Something new")]:
+    check(status.friendly_error(msg) == words, "plain words: " + msg[:45] + " -> " + words)
 
 print("\nall good")

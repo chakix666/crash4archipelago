@@ -30,9 +30,13 @@ local U = require("util")
 local valid = U.valid
 
 Diag.cbox_on = true
-Diag.cbox_top = -400       -- position: relative to the top of the bottom-right prompt overlay
-Diag.cbox_width = 520
-Diag.cbox_label_size = 24
+Diag.cbox_top = -350       -- position when the items panel's end is not known (relative to the top of the
+                           -- bottom-right prompt overlay); normally just below the panel (Diag.items_bottom)
+Diag.cbox_gap = 10
+-- size: the same text size as the items panel above (Diag.items_size, 22) and narrower (owner 2026-11-29)
+Diag.cbox_width = 360
+Diag.cbox_label_size = 22
+Diag.cbox_text_size = 22
 Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button,
                            --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at, ticks }
 Diag.cbox_click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
@@ -113,7 +117,7 @@ local function text_box(tree, value, password)
     local st = box.WidgetStyle
     local font = StaticFindObject("/UserInterfaceArtProduction/Fonts/UI_Body_Font.UI_Body_Font")
     if valid(font) then st.Font.FontObject = font end
-    st.Font.Size = 26
+    st.Font.Size = Diag.cbox_text_size or 22
     local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("202030")
     local fc = st.ForegroundColor.SpecifiedColor
     fc.R, fc.G, fc.B, fc.A = w.R, w.G, w.B, 1
@@ -164,13 +168,13 @@ local function make_button(tree, word)
     end
   end)
   local old = Diag.feed_size
-  Diag.feed_size = 26
+  Diag.feed_size = Diag.cbox_text_size or 22
   local text = Diag.feed_text(tree, word, "white")
   Diag.feed_size = old
   if text then
     pcall(function()
       local slot = btn:SetContent(text)
-      slot:SetPadding({ Left = 24, Top = 4, Right = 24, Bottom = 4 })
+      slot:SetPadding({ Left = 16, Top = 2, Right = 16, Bottom = 2 })
       slot:SetHorizontalAlignment(2) -- centre
     end)
   end
@@ -199,12 +203,12 @@ function Diag.cbox_open(AP)
   local values = { last.server, last.slot, last.password }
   local names = { "Server", "Slot name", "Password" }
   local c = { root = root, fields = {}, focus = 1 }
-  add(root, label(tree, "Connect to Archipelago", "orange", 28), 8)
+  add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)
     c.fields[i] = text_box(tree, values[i], i == 3)
     if not c.fields[i] then AP.log("[cbox] could not make the text boxes"); return end
-    add(root, c.fields[i], 8)
+    add(root, c.fields[i], 6)
   end
   c.button = make_button(tree, "Connect")
   if c.button then
@@ -218,7 +222,8 @@ function Diag.cbox_open(AP)
   pcall(function()
     slot:SetHorizontalAlignment(3) -- right
     slot:SetVerticalAlignment(1)   -- top
-    slot:SetPadding({ Left = 0, Top = Diag.cbox_top, Right = 0, Bottom = 0 })
+    slot:SetPadding({ Left = 0, Top = Diag.items_bottom and (Diag.items_bottom + Diag.cbox_gap) or Diag.cbox_top,
+      Right = 0, Bottom = 0 })
   end)
   Diag.cbox = c
   Diag.typing = true
@@ -264,20 +269,16 @@ function Diag.cbox_submit(AP)
   local server, slot, password = field_text(1), field_text(2), field_text(3)
   local text, missing = Diag.cbox_request(server, slot, password)
   if not text then
-    if Diag.feed_local then
-      pcall(Diag.feed_local, { { "red", "Archipelago: " },
-        { "white", (missing == 1 and "the server" or "the slot name") .. " is needed" } })
-    end
+    if Diag.ap_say then Diag.ap_say(missing == 1 and "Enter the server first" or "Enter the slot name first") end
     focus_field(missing)
     return
   end
   local ok = Diag.cbox_write_request(AP, text)
   AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. trim(server) .. (ok and " written" or " NOT written"))
   Diag.cbox_close(AP, "connect")
-  if Diag.feed_local then
-    pcall(Diag.feed_local, ok and { { "orange", "Archipelago: " },
-      { "white", "connecting to " .. trim(server) .. " as " .. trim(slot) .. "..." } }
-      or { { "red", "Archipelago: " }, { "white", "could not write connect.txt" } })
+  if Diag.ap_say then
+    Diag.ap_say(ok and ("Connecting to " .. trim(server) .. " as " .. trim(slot) .. "...")
+      or "Could not pass the details to the client (connect.txt)")
   end
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then

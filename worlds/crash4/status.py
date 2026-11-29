@@ -37,6 +37,25 @@ REFUSAL_WORDS = {
 }
 
 
+# Archipelago's connection error messages, in plain words for the game's feed (owner 2026-11-29: short status on the
+# map, the wordy part in the feed). Checked in this order; the first match wins.
+FRIENDLY_ERRORS = (
+    ("connection refused by the server", "nothing answered at that address (is the server running?)"),
+    ("timed out", "the server didn't answer in time"),
+    ("invalid uri", "that server address isn't valid"),
+    ("lost connection", "lost the connection to the server"),
+    ("failed to connect", "could not reach the server"),
+)
+
+
+def friendly_error(message: Optional[str]) -> str:
+    low = (message or "").lower()
+    for find, words in FRIENDLY_ERRORS:
+        if find in low:
+            return words
+    return message or ""
+
+
 def refusal_reason(errors) -> str:
     words = [REFUSAL_WORDS.get(e, str(e)) for e in (errors or [])]
     return ", ".join(words) or "refused by the server"
@@ -58,7 +77,7 @@ def connection_state(has_socket: bool, logged_in: bool, address: Optional[str], 
     if has_socket:
         return "connecting", ""
     if reconnecting:
-        return "reconnecting", error or "connection lost"
+        return "reconnecting", error or "lost the connection to the server"
     if not address:
         return "not_connected", error or "no server chosen yet"
     if error:

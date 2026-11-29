@@ -60,7 +60,7 @@ from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, connection_state, game_gone, process_listed, refusal_reason, status_text
+from .status import GAME_EXE, connection_state, friendly_error, game_gone, process_listed, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -200,7 +200,7 @@ class Crash4Context(CommonContext):
         super().event_invalid_game()
 
     def handle_connection_loss(self, msg: str) -> None:
-        self.last_error = msg.split(", type /connect")[0].rstrip(".")
+        self.last_error = friendly_error(msg)
         super().handle_connection_loss(msg)
 
     async def send_connect(self, **kwargs) -> None:
