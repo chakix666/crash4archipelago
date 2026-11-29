@@ -290,6 +290,36 @@ RegisterKeyBind = saved_rkb
 Diag.typing = true; bound(); Diag.typing = false; bound()
 check(fired == 1, "test keys do nothing while the player types in the connect box")
 
+-- ---------------------------------------------------------------- chat box (ui_chat.lua)
+check(Diag.chat_line("  hello there \n") == "hello there" and Diag.chat_line("a\r\nb") == "a b"
+  and Diag.chat_line("   ") == nil and Diag.chat_line(nil) == nil, "chat: one clean line per message, empty = nothing")
+local chdir = tmp .. "_chat/"
+os.execute('mkdir "' .. chdir .. '" 2>nul || mkdir -p "' .. chdir .. '"')
+Diag.chat_write({ root = chdir }, "hi"); Diag.chat_write({ root = chdir }, "!hint Akano")
+local chf = io.open(chdir .. "chat.txt", "r")
+check(chf and chf:read("*a") == "hi\n!hint Akano\n", "chat: messages are added to chat.txt, one per line")
+if chf then chf:close() end
+os.remove(chdir .. "chat.txt")
+local chat_sent, chat_closed, chat_fed = nil, nil, 0
+local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status
+Diag.chat_write = function(_, line) chat_sent = line; return true end
+Diag.chat_close = function(_, why) chat_closed = why; Diag.chat = nil end
+Diag.feed_local = function() chat_fed = chat_fed + 1 end
+local box_text = "  !hint Akano "
+local fake_box = { GetText = function() return { ToString = function() return box_text end } end,
+  SetKeyboardFocus = function() end }
+Diag.status = { state = "refused" }
+Diag.chat = { widget = fake_box }
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_sent == nil and Diag.chat ~= nil and chat_fed == 1, "chat: not connected = not sent, the box and text stay")
+Diag.status = { state = "connected" }
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_sent == "!hint Akano" and chat_closed == "sent" and Diag.chat == nil, "chat: connected = sent, box closed")
+Diag.chat = { widget = fake_box }
+Diag.chat_key({ log = function() end }, "escape")
+check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
+Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
 local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)

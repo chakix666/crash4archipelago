@@ -19,6 +19,7 @@ require("ui_feed")
 require("ui_items")
 require("ui_status")
 require("ui_connectbox")
+require("ui_chat")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
@@ -53,6 +54,7 @@ function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
   pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
+  pcall(Diag.chat_install, AP) -- chat box, F2 (ui_chat.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
   if AP.on_slot then
     AP.on_slot[#AP.on_slot + 1] = function(slot)
@@ -262,7 +264,8 @@ function Diag.install(AP)
   -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
   -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
   -- 2nd press: both completed again, skip back on.
-  pcall(Diag.test_key, Key.F2, function() ExecuteInGameThread(function()
+  -- (unbound since 2026-11-29: F2 is the chat box; back under a developer key at the developer-mode tidy-up)
+  if false then pcall(Diag.test_key, Key.F2, function() ExecuteInGameThread(function()
     local sm = FindFirstOf("LavaSaveManager")
     if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
     Diag.intro_test = not Diag.intro_test
@@ -271,7 +274,7 @@ function Diag.install(AP)
     pcall(function() sm:SetLevelComplete("1-2", done) end)
     Diag.auto_skip_intro = done
     AP.log("[keys] F2: intro levels completed=" .. tostring(done) .. ", automatic skip " .. (done and "ON" or "OFF"))
-  end) end)
+  end) end) end
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
   -- Each press tries the next way of naming the map.
   pcall(Diag.test_key, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)

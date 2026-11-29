@@ -50,6 +50,7 @@ end
 local function input_lib()
   return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
 end
+Diag.ui_input_lib = input_lib -- (shared with the chat box, ui_chat.lua)
 
 local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function one_line(s) return ((s or ""):gsub("[\r\n]", "")) end
@@ -181,6 +182,8 @@ local function field_text(i)
   pcall(function() t = Diag.cbox.fields[i]:GetText():ToString() end)
   return t
 end
+
+Diag.ui_text_box = text_box -- (shared with the chat box, ui_chat.lua)
 
 function Diag.cbox_open(AP)
   if Diag.cbox then return end
@@ -346,11 +349,16 @@ function Diag.cbox_install(AP)
     end) end)
   end
   local ok = bind(Key.F1, function()
+    if Diag.chat then return end -- one box at a time
     if Diag.cbox then Diag.cbox_close(AP, "F1") else Diag.cbox_open(AP) end
   end)
-  bind(Key.RETURN, function() Diag.cbox_key(AP, "enter") end)
-  bind(Key.TAB, function() Diag.cbox_key(AP, "tab") end)
-  bind(Key.ESCAPE, function() Diag.cbox_key(AP, "escape") end)
+  -- Enter / Tab / Esc go to whichever box is open (the chat box, ui_chat.lua, or this one)
+  local function key(k)
+    if Diag.chat and Diag.chat_key then Diag.chat_key(AP, k) else Diag.cbox_key(AP, k) end
+  end
+  bind(Key.RETURN, function() key("enter") end)
+  bind(Key.TAB, function() key("tab") end)
+  bind(Key.ESCAPE, function() key("escape") end)
   pcall(LoopAsync, 50, function()
     if Diag.cbox then ExecuteInGameThread(function() pcall(Diag.cbox_tick, AP) end) end
     return false

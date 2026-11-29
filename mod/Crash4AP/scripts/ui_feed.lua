@@ -28,6 +28,7 @@ Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest 
 Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms }
 Diag.feed_last = nil       -- number of the last feed.txt line handled (nil = not read yet)
 Diag.feed_widgets = {}
+Diag.feed_lift = 0         -- map: extra room under the lines (the chat box sits there while open)
 Diag.ui_slow_ms = 15       -- UI work slower than this is logged as "[time] ..." (to find hitches)
 Diag.feed_host = nil       -- { overlay, tree, kind = "map"/"level", key }
 
@@ -154,7 +155,8 @@ function Diag.feed_render(AP)
         if host.kind == "map" then
           -- above the prompt area: lines stack upwards from the top of the bottom-left prompt overlay
           pcall(function() slot:SetVerticalAlignment(1) end) -- top
-          pcall(function() slot:SetPadding({ Left = 0, Top = -(k + 1) * Diag.feed_line_h - Diag.feed_map_gap, Right = 0, Bottom = 0 }) end)
+          pcall(function() slot:SetPadding({ Left = 0, Top = -(k + 1) * Diag.feed_line_h - Diag.feed_map_gap
+            - (Diag.feed_lift or 0), Right = 0, Bottom = 0 }) end)
         else
           pcall(function() slot:SetVerticalAlignment(3) end) -- bottom
           pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
@@ -178,6 +180,7 @@ function Diag.feed_tick(AP)
     Diag.feed_read_due = 4 -- read the file once a second
     if Diag.feed_read(AP, now) then changed = true end
     if Diag.status_tick then pcall(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
+    if Diag.chat_tick then pcall(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
     if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
   end
   -- drop lines that have faded out

@@ -305,6 +305,24 @@ with tempfile.TemporaryDirectory() as root:
           "a connect request reconnects with the new server, slot and password (old problems cleared)")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
+    # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
+    chat_path = os.path.join(root, "chat.txt")
+    with open(chat_path, "w") as f:
+        f.write("hello\n!hint Akano\n")
+    ch = connect(root)
+    typed = []
+    ch.command_processor = lambda ctx: (lambda line: typed.append(line))
+    lines = ch.take_chat()
+    check(lines == ["hello", "!hint Akano"] and not os.path.exists(chat_path) and
+          not os.path.exists(chat_path + ".sending"), "chat.txt is taken whole and deleted")
+    for line in lines:
+        ch.chat_from_game(line)
+    check(typed == ["hello", "!hint Akano"], "each chat line goes through the client's own input handling")
+    ch.slot = None
+    ch.chat_from_game("lost?")
+    check(typed == ["hello", "!hint Akano"], "not logged in: a chat line is not sent")
+    check(ch.take_chat() == [], "no chat.txt: nothing")
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}

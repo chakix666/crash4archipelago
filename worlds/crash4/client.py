@@ -30,6 +30,8 @@ outbox.txt lines:
 <bridge_root>/last_connect.txt (client only, see last_connect.py): the last server / slot / password that worked;
     a client the game starts connects with them at once.
 <bridge_root>/connect.txt (game -> client): a connect request from the game's connect box (F1): read, deleted, used.
+<bridge_root>/chat.txt (game -> client): lines typed in the game's chat box (F2), handled like lines typed in this
+    client's window (chat, !commands, /commands); see chat.py.
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
     (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
@@ -55,6 +57,7 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
+from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, connection_state, game_gone, process_listed, refusal_reason, status_text
@@ -302,6 +305,33 @@ class Crash4Context(CommonContext):
         self.use_details(details)
         await self.connect(details["server"])  # Archipelago's own: disconnects first, then connects
 
+    def take_chat(self) -> List[str]:
+        """Lines from the game's chat box: chat.txt is moved aside first (the game may append to a new one at once),
+        then read and deleted."""
+        path = os.path.join(self.bridge_root, CHAT_FILE)
+        taken = path + ".sending"
+        try:
+            os.replace(path, taken)  # fails while the game has the file open: try again next time
+        except OSError:
+            return []
+        try:
+            with open(taken, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        try:
+            os.remove(taken)
+        except OSError:
+            pass
+        return chat_lines(text)
+
+    def chat_from_game(self, line: str) -> None:
+        """A line from the game's chat box, handled like a line typed in this window."""
+        if self.slot is None:
+            logger.info(f"From the game, not sent (not connected): {line}")
+            return
+        self.command_processor(self)(line)
+
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
         enough: the shutdown then waits for the window, which stays open (found in game 2026-11-29)."""
@@ -467,6 +497,11 @@ async def bridge_loop(ctx: Crash4Context) -> None:
                 await ctx.connect_from_game(request)
         except Exception:
             logger.exception("Connecting as the game asked failed")
+        try:
+            for line in ctx.take_chat():
+                ctx.chat_from_game(line)
+        except Exception:
+            logger.exception("Sending chat from the game failed")
         check_game = ctx.from_game and rounds % 4 == 0  # every 2 s
         running = await asyncio.to_thread(game_process_running) if check_game else None  # (a thread: never waits)
         if check_game and ctx.game_closed(running=running):
