@@ -79,6 +79,9 @@ In order:
 
 Smaller, when there is time:
 
+- [ ] Add an `archipelago.json` manifest to the apworld (tools/build_apworld.py). Archipelago 0.6.7 warns
+      "Invalid or missing manifest file for ...crash4.apworld. This apworld will stop working with Archipelago 0.7.0."
+
 - [ ] N. Verted gem outlines on the level panel look dimmer than the normal six. Check whether our recolour reaches
       them or whether it is the game's own look.
 - [ ] Mask icons on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
