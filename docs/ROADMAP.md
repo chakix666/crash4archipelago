@@ -27,7 +27,7 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
-  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Remembered connection done 2026-11-29. Next: a connect box on a hotkey (4b).
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Remembered connection and the F1 connect box done 2026-11-29. Next: sending chat (step 5).
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -70,10 +70,11 @@ In order:
          2026-11-29.
    - [x] Step 4a, remember the last connection details (`last_connect.py`, `<bridge root>/last_connect.txt`); a client
          the game starts connects with them at once; a refused slot name is forgotten. Tested in game 2026-11-29.
-   - [~] Step 4b, a connect box on a hotkey, **F1** (to switch servers). Experiment 1 PASSED 2026-11-29
-         (`ui_connectbox.lua`): a UMG EditableTextBox in a map Overlay gets keyboard focus and all typing while
-         "UI only" input mode keeps Crash and the menus still; Enter does not start a level (the box keeps its text
-         and gives up focus). Next: the real form (server, slot, password) writing connect.txt for the client.
+   - [x] Step 4b, the connect box on **F1** (`ui_connectbox.lua`), to switch servers: Server / Slot name / Password
+         (dots), filled in from last_connect.txt; Enter / Tab / mouse between fields, Ctrl+V works; a Connect button
+         (Connect only, owner's choice); writes `<bridge root>/connect.txt`, the client reconnects with it (or a new
+         client starts with it). The game ignores the keys meanwhile and the mod's test keys pause. Tested in game
+         2026-11-29 (typing experiment first, then the form; a click hitch found and fixed, see Findings).
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.
 
@@ -238,6 +239,12 @@ How the game's parts behave, learnt by testing. The short version of what works 
   (pictures, widgets) over a level visit: the game frees them, and using the old pointer crashes the game later
   inside its own drawing code, so the crash report shows no UE4SS frames (two crashes 2026-11-29, fixed by finding
   the pictures again on every map screen).
+- **Buttons from Lua:** Lua cannot receive a UMG Button's OnClicked event; watch it instead (every 50 ms):
+  `IsPressed()` going from true to false, or the button taking the keyboard focus (a click gives it). Count a click
+  once (500 ms), as Enter on a focused button also triggers it.
+- **Hitches from searching:** `FindAllOf("Overlay")` (and similar) on every UI change is felt as a hitch. Find a
+  screen place once per map / level and keep it (`feed_local` used to drop the feed's place on every message: two
+  searches per connect box click, fixed 2026-11-29). UI work over 15 ms is logged as `[time] ...`.
 - **Finding game pictures:** the FModel export has every texture as a `.json` file; the asset path is
   `/<Plugin>/<folder under Content>/<name>.<name>` (e.g. `Plugins/UserInterfaceArtProduction/Content/Textures/ICONS/
   UI_OptionsMasks_001` -> `/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_001.UI_OptionsMasks_001`).

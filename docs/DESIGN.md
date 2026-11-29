@@ -189,10 +189,12 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
 4. **Connecting** (split 2026-11-29):
    * **4a. Remember and reconnect:** the client saves the last details that worked (server, slot, password) in the
      bridge root; a client the game starts connects with them at once. Day to day: start the game, connected.
-   * **4b. Connect box on a hotkey (owner, 2026-11-29):** a text box for server / slot / password that opens on a
-     hotkey (**F1**), for switching to another server; the mod writes `connect.txt`, the client connects. Typing
-     experiment PASSED 2026-11-29: a text box we add gets all key presses, and "UI only" input mode keeps the game
-     from using them (Enter included).
+   * **4b. Connect box on a hotkey (owner, 2026-11-29).** DONE 2026-11-29 (`ui_connectbox.lua`), tested in game.
+     **F1** on the map opens Server / Slot name / Password (filled in from the last details that worked) with a
+     Connect button; Enter / Tab / the mouse move between fields; the mod writes `<bridge root>/connect.txt` (same
+     lines as `last_connect.txt`), the client reads and deletes it and reconnects; with no client running the mod
+     starts one, which takes the request. While it is open the game is in "UI only" input mode (no key reaches the
+     game) and the mod's test keys pause.
 5. **Sending chat** from the game (typing again).
 
 How to draw our own text (UI experiment 1, 2026-11-28, details at the top of `ui_overlay.lua`): new text blocks
