@@ -217,8 +217,8 @@ Diag.status_tick(sap)
 check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
 local _, off_map = Diag.status_view(nil, 0)
 local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(Diag.status_level_wanted(false, off_map) and not Diag.status_level_wanted(false, on_map_ok)
-  and not Diag.status_level_wanted(true, off_map), "level marker: only in a level, only while not connected")
+check(Diag.status_level_wanted(false, off_map) and Diag.status_level_wanted(false, on_map_ok)
+  and not Diag.status_level_wanted(true, off_map), "level status line: in every level, connected or not; not on the map")
 -- starting the client
 local now_s = os.time()
 check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
@@ -384,17 +384,6 @@ do
   Diag.chat = { widget = w, where = "level" }
   Diag.feed_new_screen()
   check(Diag.chat == nil and not touched, "boxes: a new screen (map or level) forgets an open box")
-end
--- a box opened in a level pauses it; closing it unpauses
-do
-  local calls = {}
-  local o_pause = Diag.ui_pause
-  Diag.ui_pause = function(_, on) calls[#calls + 1] = on; return true end
-  local pc = { IsValid = function() return true end }
-  Diag.chat = { widget = { RemoveFromParent = function() end }, where = "level", pc = pc, paused = true }
-  Diag.chat_close({ log = function() end }, "test")
-  check(calls[1] == false, "boxes: closing a box in a level unpauses the level")
-  Diag.ui_pause = o_pause
 end
 -- chat history (Up / Down)
 local hist = { "first", "second", "third" }

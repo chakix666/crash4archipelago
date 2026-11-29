@@ -1,7 +1,7 @@
 -- CHAT BOX (in-game UI step 5): F2 opens a one-line box at the bottom left: on the world map just above the game's
 -- "Enter PLAY LEVEL" prompt, in a level where the feed's newest line would be (the feed moves up a line meanwhile).
--- Owner's choices 2026-11-29: F2; first map only, then levels too (for a lost connection mid-level; the level pauses
--- while the box is open, Diag.ui_pause).
+-- Owner's choices 2026-11-29: F2; first map only, then levels too (for a lost connection mid-level; the level keeps
+-- running, a freeze was tried and removed as the relic timer kept going).
 -- * Commands: chat and "!" commands need the server; "/" commands are the client's own and only need it running
 --   (their answers come back into the feed); "/restart" is the game's own: it starts a fresh client (a closed client
 --   cannot answer). Players learn them from the box's grey hint and a feed line the first time F2 is opened.
@@ -125,7 +125,6 @@ function Diag.chat_open(AP)
   if valid(c.pc) then pcall(function() Diag.ui_input_lib():SetInputMode_UIOnlyEx(c.pc, box, 0) end) end
   pcall(function() box:SetKeyboardFocus() end)
   if valid(c.pc) then pcall(function() box:SetUserFocus(c.pc) end) end
-  if where == "level" and valid(c.pc) and Diag.ui_pause then c.paused = Diag.ui_pause(AP, true, c.pc) end
   AP.log("[chat] opened (" .. where .. ")")
   -- the first time each session: what can be typed here
   if not Diag.chat_help_shown and Diag.ap_say then
@@ -141,7 +140,6 @@ function Diag.chat_close(AP, why)
   Diag.typing = false
   Diag.feed_lift, Diag.feed_dirty = 0, true
   if valid(c.pc) then pcall(function() Diag.ui_input_lib():SetInputMode_GameOnly(c.pc) end) end
-  if c.paused and valid(c.pc) and Diag.ui_pause then Diag.ui_pause(AP, false, c.pc) end
   pcall(function() c.widget:RemoveFromParent() end)
   AP.log("[chat] closed (" .. tostring(why) .. ")")
 end

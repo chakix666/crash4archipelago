@@ -33,15 +33,15 @@ uses that one and leaves it open.
 
 On the world map, under the collected-items panel, the line `Archipelago: Connected` shows the connection (green
 connected, yellow connecting / waiting, red refused / not connected / offline); the feed at the bottom left shows
-items, hints, chat and what went wrong in plain words. In a level, a status line stays at the bottom right while you
-are not connected.
+items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom right.
 
 | Key | What it does |
 |---|---|
 | **F1** | Connect box: server, slot name, password, Connect (to switch rooms or fix a wrong slot name) |
 | **F2** | Chat box: Enter sends, Esc closes, Up / Down bring back what you sent |
 
-Both work on the map and in levels (in a level, the game stands still while a box is open). In the chat box:
+Both work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
+box). In the chat box:
 
 | Type | What it does |
 |---|---|

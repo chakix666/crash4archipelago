@@ -10,8 +10,8 @@
 --     "[F1] Connect  [F2] Chat" (ui_items.lua adds Diag.status_row and Diag.status_hint_row);
 --   * on the map and in levels: a fuller message-feed line whenever the status changes (e.g. "Refused: wrong slot
 --     name. Press F1 to change it."). Owner's design 2026-11-29: short on the map, the wordy part in the feed;
---   * in levels, only while NOT connected: the same short line stays at the bottom right of the level screen, so a
---     lost connection is not missed once its feed line faded (owner's polish list 2026-11-29).
+--   * in levels: the same short line, with the F1 / F2 hints, at the bottom right of the level screen at all times
+--     (owner 2026-11-29), so a lost connection is not missed once its feed line faded.
 --
 -- STARTING THE CLIENT (2026-11-29, "option 1": the Python client keeps the networking, the game starts it):
 --   * once, at game start, if no client is running: run ArchipelagoLauncher.exe "Crash Bandicoot 4 Client"
@@ -126,10 +126,10 @@ Diag.status_level_pad = { right = 60, bottom = 40 }
 Diag.status_level_retry_ms = 10000 -- looking for the level screen costs: at most this often, and only when needed
 Diag.status_level = nil            -- { widget, sig, host }
 
--- Should the marker show? (pure, tested) In a level, while not connected.
+-- Should the status line show? (pure, tested) In every level, connected or not (owner 2026-11-29: at all times; at
+-- first it showed only while not connected).
 function Diag.status_level_wanted(on_map, map_segs)
-  if on_map or not map_segs or not map_segs[2] then return false end
-  return map_segs[2][2] ~= "Connected"
+  return not on_map and map_segs ~= nil and map_segs[2] ~= nil
 end
 
 local function level_clear()

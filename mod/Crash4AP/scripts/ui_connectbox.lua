@@ -21,7 +21,8 @@
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
 --   (Diag.typing).
 -- * In levels too (owner 2026-11-29, for a lost connection mid-level): at the right of the level screen, and the
---   level pauses while it is open (Diag.ui_pause). A screen change forgets the form (Diag.ui_boxes_forget).
+--   level keeps running (a freeze was tried and removed: the relic timer kept going). A screen change forgets the
+--   form (Diag.ui_boxes_forget).
 --
 -- EXPERIMENT 1 (2026-11-29, F11, then moved to F1 as F11 also leaves fullscreen): every step worked. A UMG
 -- EditableTextBox added to a map Overlay got keyboard focus at once and all typing (letters, w a s d, Backspace)
@@ -276,7 +277,6 @@ function Diag.cbox_open(AP)
     mouse = pcall(function() c.cursor_was = c.pc.bShowMouseCursor; c.pc.bShowMouseCursor = true end)
     pcall(function() input_lib():SetInputMode_UIOnlyEx(c.pc, c.fields[1], 0) end)
     pcall(function() c.fields[1]:SetUserFocus(c.pc) end)
-    if where == "level" and Diag.ui_pause then c.paused = Diag.ui_pause(AP, true, c.pc) end
   end
   focus_field((last.server ~= "" and last.slot == "") and 2 or 1)
   AP.log("[cbox] opened (filled in from last_connect.txt: " .. (last.server ~= "" and "yes" or "no")
@@ -291,7 +291,6 @@ function Diag.cbox_close(AP, why)
   if valid(c.pc) then
     pcall(function() input_lib():SetInputMode_GameOnly(c.pc) end)
     pcall(function() c.pc.bShowMouseCursor = c.cursor_was and true or false end)
-    if c.paused and Diag.ui_pause then Diag.ui_pause(AP, false, c.pc) end
   end
   pcall(function() c.root:RemoveFromParent() end)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")

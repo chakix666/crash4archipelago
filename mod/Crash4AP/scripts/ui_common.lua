@@ -41,28 +41,8 @@ function Diag.ui_level_host(AP)
   return nil
 end
 
--- Freeze the level while a box is open in it, so nothing moves while the player types (owner's wish: F1 / F2 in
--- levels too). Not Unreal's real pause: if that also stopped UE4SS's "run on the game thread" (our keys, the box's
--- checks), a box could never be closed again. Instead the game's clock is slowed almost to a stop
--- (GameplayStatics.SetGlobalTimeDilation 0.0001, Unreal's lowest): enemies and hazards stand still, the game keeps
--- ticking. The speed before is kept and put back (the Kupuna-Wa mask slows time too). On the map: not used.
-Diag.ui_pause_in_levels = true
-Diag.ui_freeze_dilation = 0.0001
-function Diag.ui_pause(AP, on, pc)
-  if not Diag.ui_pause_in_levels then return false end
-  local gs = StaticFindObject("/Script/Engine.Default__GameplayStatics")
-  local ok, err = pcall(function()
-    if on then
-      Diag.ui_speed_before = gs:GetGlobalTimeDilation(pc)
-      gs:SetGlobalTimeDilation(pc, Diag.ui_freeze_dilation)
-    else
-      gs:SetGlobalTimeDilation(pc, Diag.ui_speed_before or 1.0)
-    end
-  end)
-  AP.log("[ui] level " .. (on and "frozen" or "running again") .. " for a box (speed before "
-    .. tostring(Diag.ui_speed_before) .. "): " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  return ok
-end
+-- (Freezing the level while a box is open was tried 2026-11-29: the game clock slowed to 0.0001 stopped enemies
+-- but not the relic timer, so it was removed (owner). Boxes in levels only keep the keys from the game.)
 
 -- The screen changed (map <-> level, or a new level) while a box was open: the box and its screen are gone. Forget
 -- it, never touch its widgets (a freed widget crashes the game, see the items panel crash of 2026-11-29); give the
