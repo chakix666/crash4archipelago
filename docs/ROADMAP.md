@@ -27,7 +27,7 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
-  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Next: connection status.
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status done 2026-11-29. Next: the game starts the client.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -59,7 +59,11 @@ In order:
          as in Archipelago's client, lines fade after 10 s.
    - [x] Step 2, collected-items panel (`ui_items.lua`): masks, characters and passes as pictures, missing ones
          faded; passes use a skin portrait per dimension.
-   - [ ] Step 3, connection status (connected / reconnecting / wrong slot) from the client through the bridge.
+   - [x] Step 3, connection status (`status.py`, `ui_status.lua`): the client writes `status.txt` in the bridge root
+         every 2 s; a line on the map and a feed line on every change. Tested in game 2026-11-29 (no client,
+         connected, reconnecting, wrong slot, client closed).
+   - [ ] Step 3b, the game starts the client by itself (option 1 of "client inside the game", chosen 2026-11-29:
+         the Python client keeps the networking; a C++ client inside the game stays a stretch goal).
    - [ ] Step 4, connect screen in game (typing in game is the big unknown; fallback "press Enter to connect").
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.
@@ -84,6 +88,11 @@ Smaller, when there is time:
 
 - [~] In-game client UI: now item 7 of "Still to do" (steps 1 and 2 done).
 - [ ] More fun traps and power-ups (DESIGN.md, requested 2026-11-26).
+- [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
+      (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
+      bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
+      game, richer UI. Costs: a Windows C++ build, a rewrite of the client, crashes take the game down, breaks more
+      easily on UE4SS / game updates. Keep the bridge files as the boundary so it can replace the Python client.
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Skins as locations and items (option, default off); skin locks as a separate option. Detect skins from the save,
       never hook `SetRewardUnLocked` (crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`, in

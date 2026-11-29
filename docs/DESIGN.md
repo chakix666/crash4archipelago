@@ -176,7 +176,14 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
      Buccaneer, Sn@xx Future Past, Cortex Island The Classic, Final Boss Through the Wringer (Crash unless noted).
      Passes go 5 per row. If a picture cannot be found the name is shown instead (2 passes per row).
    * Tried and dropped: bigger pictures and labels, an outline around pictures, a white round badge behind them.
-3. **Connection status** (connected / reconnecting / wrong slot), from the client through the bridge.
+3. **Connection status.** DONE 2026-11-29 (`worlds/crash4/status.py`, `ui_status.lua`), tested in game.
+   * The client rewrites `<bridge root>/status.txt` every 2 s and at once on a change: `STATE` (connected /
+     connecting / waiting / reconnecting / refused / not_connected / closed), `SERVER`, `SLOT`, `REASON` (plain
+     words), `TIME`. In the bridge root, as the game needs it before any seed is known.
+   * The game shows "client not running" when `TIME` is 10 s old or the file is missing; a line under the items
+     panel on the map (green / orange / red) and a feed line whenever the status changes.
+   * Next (chosen 2026-11-29, "option 1"): the game starts the Python client itself, so the player never has to;
+     a C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a stretch goal.
 4. **Connect screen:** server address, slot name, password; the mod writes `connect.txt`, the client connects.
    Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
 5. **Sending chat** from the game (typing again).
