@@ -154,6 +154,7 @@ end
 -- Called every 2 s on the game thread (diagnostics watcher).
 function Sync.tick(AP)
   if not AP.sync_pending or not AP.sync_pending() then return end
+  if not (AP.slot and AP.server) then return end -- pending because the settings / inbox are not read yet: wait
   local session = AP.server.session
   if Sync.dry_done == session then return end -- dry run already logged for this session
   if not map_loaded() then return end

@@ -53,6 +53,12 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
+-- code review 2026-11-29 (H1): the save scan finds the final boss beaten (an old save) while the re-sync is pending:
+-- no GOAL (the server could never take it back)
+AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "GOAL") == 0 and not AP.goal_sent,
+  "GOAL from the save waits while the re-sync is pending (an old save never finishes a new seed)")
+
 -- the re-sync finishes: the held check is written once
 AP.synced_session = AP.server.session
 loop()
@@ -61,8 +67,8 @@ loop()
 check(count(read(dir .. "outbox.txt"), "LOC 4941100") == 1, "...and not again")
 check(not read(dir .. "lua_state.txt"):find("HELD"), "...and is no longer held")
 
--- GOAL only once
-AP.goal(); AP.goal(); AP.goal()
+-- GOAL only once (from the save too, now that the re-sync is done)
+AP.goal(true); AP.goal(true); AP.goal()
 check(count(read(dir .. "outbox.txt"), "GOAL") == 1, "GOAL is written once")
 AP = new_main()
 loop()
@@ -128,5 +134,39 @@ end
 check(same, "save gem fields built from generated_data match the old hand-written list (12, same order)")
 check(Kinds.by_key.tape[2] == 30 and Kinds.by_key.r4[2] == 43 and Kinds.relic(2) == 41 and Kinds.nv_gem(6) == 17,
   "named kind lookups: tape 30, Developer relic 43, Gold relic 41, N. Verted Hidden Gem 17")
+
+-- code review 2026-11-29 (H2): a new seed folder whose inbox has not been read yet counts as "re-sync pending".
+-- It used to count as "not pending", and checks from the save were then sent with no server list to filter them.
+do
+  local dir2 = root .. "seed_2/"
+  make_dir(dir2)
+  write(dir2 .. "slot_data.lua", "return { death_link = false }\n")
+  write(root .. "active.txt", "seed_2\n")
+  local AP2 = new_main()
+  loop()
+  check(AP2.slot ~= nil and AP2.server == nil and AP2.sync_pending(),
+    "seed settings read, inbox not yet: the re-sync counts as pending")
+  AP2.check_clear("Rude Awakening", false, true)
+  AP2.goal(true)
+  check(read(dir2 .. "outbox.txt") == "" and not AP2.held[4941100] and not AP2.goal_sent,
+    "...a clear or GOAL read from the save sends nothing")
+  AP2.check_clear("Rude Awakening", false)
+  check(read(dir2 .. "outbox.txt") == "" and AP2.held[4941100], "...a clear made by playing is held, not lost")
+  -- switching seeds forgets the old seed's server list (it must not filter the new seed's checks)
+  write(dir2 .. "inbox.txt", "SEED s2 1\nSESSION 9\nMISSING 4941100\n")
+  loop()
+  check(AP2.server ~= nil and AP2.server.session == "9", "the new seed's inbox is read")
+  local dir3 = root .. "seed_3/"
+  make_dir(dir3)
+  write(dir3 .. "slot_data.lua", "return { death_link = false }\n")
+  write(root .. "active.txt", "seed_3\n")
+  loop()
+  check(AP2.server == nil and AP2.sync_pending(), "a seed switch forgets the old server list: pending again")
+  -- with no seed folder at all nothing is pending (and nothing is ever written)
+  local AP3 = new_main()
+  write(root .. "active.txt", "")
+  check(AP3.dir == nil and not AP3.sync_pending(), "no seed folder: nothing pending")
+  write(root .. "active.txt", "seed_1\n")
+end
 
 os.exit(fails == 0 and 0 or 1)

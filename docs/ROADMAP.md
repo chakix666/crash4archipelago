@@ -91,9 +91,9 @@ In order:
          a pause was tried and dropped, it did not stop the relic timer); a status line in levels at all times; a
          client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
          fixed (see Findings).
-   - [~] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
+   - [x] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
          F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
-         dev_mode.txt` at game start. Built 2026-11-29, game test pending.
+         dev_mode.txt` at game start. Tested in game 2026-11-29 (both modes).
    - [ ] Merge into `main` after all eight code review rounds (pull request; owner reviews first).
 
 Smaller, when there is time:
@@ -192,10 +192,11 @@ risky game change per round):
    heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
    password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
    the same AppData folder; a clear error when there are more items than locations; README test list complete.
-2. [~] Developer mode (built, game test pending): test keys F3-F9 / F11, the debug panel file and the fake
+2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / F11, the debug panel file and the fake
    test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
    contents as code deleted.
-3. [ ] GOAL and checks wait for the save re-sync, also before the first inbox is read (H1, H2).
+3. [~] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch
+   forgets the old seed's server list (H1, H2). Built 2026-11-29, game test pending.
 4. [ ] After a reconnect, no new session before the item list arrived (M1; a test first to see if it is real).
 5. [ ] Mod file writes checked (outbox, state file with a backup, chat, connect); a death that could not be written
    is kept and written later; a failed chat / connect write keeps the box open.

@@ -88,7 +88,7 @@ function Hooks.register(AP)
             clears = clears + 1
             -- intro levels: the flag is set by the mod (see AP.intro_levels in main.lua), not by playing
             if not (AP.slot and AP.intro_levels and AP.intro_levels[lv.name]) then AP.check_clear(lv.name, false, true) end
-            if lv.name == "The Past Unmasked" then AP.goal() end
+            if lv.name == "The Past Unmasked" then AP.goal(true) end -- from the save: waits for the re-sync
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true, true) end
           -- With a seed, gems / tapes in the save show RECEIVED items, so they never send checks: those come

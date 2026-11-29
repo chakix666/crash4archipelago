@@ -124,8 +124,13 @@ for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
+-- Code review 2026-11-29 (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
+-- been read yet also counts as pending. That used to read as "not pending", and a save scan in that gap (one 2 s
+-- poll at most) could send the save's old progress unfiltered.
 function AP.sync_pending()
-  return AP.slot ~= nil and AP.server ~= nil and AP.server.session ~= AP.synced_session
+  if AP.dir == nil then return false end -- no seed folder at all (nothing is ever written then)
+  if AP.slot == nil or AP.server == nil then return true end
+  return AP.server.session ~= AP.synced_session
 end
 
 -- Write one check to the outbox. Fixed 2026-11-28 (code review):
@@ -207,8 +212,20 @@ function AP.check_relic(level, tier)
 end
 
 -- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
-function AP.goal()
-  if not AP.dir or AP.goal_sent then return end
+-- from_save = true: found by reading the save. Code review 2026-11-29 (H1): like a check from the save, it waits
+-- for the save re-sync. Before, a save where the final boss was beaten (normal play, or an older seed) could send
+-- GOAL to a new seed the moment it connected, and the server cannot take that back. After the re-sync the save's
+-- final boss clear is only still there if the server (or this game) has that clear, so it is a real one.
+function AP.goal(from_save)
+  if not AP.dir or AP.goal_sent or AP.slot == nil then return end
+  if from_save and AP.sync_pending() then
+    local session = AP.server and AP.server.session or "none"
+    if AP.goal_wait_logged ~= session then
+      AP.goal_wait_logged = session
+      log("[goal] ignored: save re-sync pending (the save may still hold another seed's progress)")
+    end
+    return
+  end
   if append_line(AP.dir .. "outbox.txt", "GOAL") then
     AP.goal_sent = true
     save_state()
@@ -321,6 +338,7 @@ local function poll()
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
     AP.inbox_text = nil -- ...and its inbox
+    AP.server = nil -- the old seed's server list must not filter this seed's checks (pending until the new inbox)
     load_state()
     log("using seed folder " .. active .. " (already applied " .. AP.applied .. " items)")
   end
