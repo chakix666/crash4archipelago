@@ -287,6 +287,24 @@ with tempfile.TemporaryDirectory() as root:
     os.remove(lc_path)
     check(not client.Crash4Context(None, None, root).use_last_connect(), "nothing saved yet: nothing taken")
 
+    # the game's connect box (UI step 4b): connect.txt is taken once, and the client connects with it
+    req_path = os.path.join(root, "connect.txt")
+    with open(req_path, "w") as f:
+        f.write("SERVER other.host:40000\nSLOT Crash Fan\nPASSWORD pw\n")
+    cb = client.Crash4Context(None, None, root)
+    cb.refused, cb.last_error = "wrong slot name", "old problem"
+    called = []
+    async def fake_connect(address=None):
+        called.append((address, cb.username, cb.password))
+    cb.connect = fake_connect
+    req = cb.take_connect_request()
+    check(req == {"server": "other.host:40000", "slot": "Crash Fan", "password": "pw"} and not os.path.exists(req_path),
+          "connect.txt is read and deleted (so it is used once)")
+    asyncio.run(cb.connect_from_game(req))
+    check(called == [("other.host:40000", "Crash Fan", "pw")] and cb.refused == "" and cb.last_error == "",
+          "a connect request reconnects with the new server, slot and password (old problems cleared)")
+    check(cb.take_connect_request() is None, "no request file: nothing to do")
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}

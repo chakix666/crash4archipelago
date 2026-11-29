@@ -220,6 +220,52 @@ os.remove(fake_launcher); os.remove(sdir .. "game.txt")
 Diag.client_start_tried = false
 Diag.feed_local = old_local
 
+-- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
+local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
+check(d.server == "archipelago.gg:38281" and d.slot == "Crash Fan" and d.password == "my pw",
+  "connect box: last_connect.txt read (server trimmed, slot and password kept with spaces)")
+check(Diag.cbox_parse(nil).server == "", "connect box: no file = empty fields")
+check(Diag.cbox_request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
+  "connect box: the request has the same lines as last_connect.txt")
+local _, miss1 = Diag.cbox_request(" ", "Chaki", "")
+local _, miss2 = Diag.cbox_request("host:1", "  ", "")
+check(miss1 == 1 and miss2 == 2, "connect box: a missing server or slot name is reported (field 1 / 2)")
+local cdir = tmp .. "_cbox/"
+os.execute('mkdir "' .. cdir .. '" 2>nul || mkdir -p "' .. cdir .. '"')
+check(Diag.cbox_write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
+local cf = io.open(cdir .. "connect.txt", "r")
+check(cf and cf:read("*a") == "SERVER a\n" and io.open(cdir .. "connect.txt.tmp", "r") == nil,
+  "connect box: written whole, then renamed into place (no .tmp left)")
+if cf then cf:close() end
+os.remove(cdir .. "connect.txt")
+-- keys while the form is open: Enter / Tab move on, Enter on the last field connects, Esc closes
+local focused, submitted, closed = {}, 0, 0
+local fake_field = function(i) return { SetKeyboardFocus = function() focused[#focused + 1] = i end } end
+local old_submit, old_close = Diag.cbox_submit, Diag.cbox_close
+Diag.cbox_submit = function() submitted = submitted + 1 end
+Diag.cbox_close = function() closed = closed + 1; Diag.cbox = nil end
+Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, focus = 1 }
+Diag.cbox_key({}, "enter"); Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+check(focused[1] == 2 and focused[2] == 3 and focused[3] == 1 and Diag.cbox.focus == 1,
+  "connect box: Enter and Tab move to the next field, Tab wraps around")
+Diag.cbox.focus = 3
+Diag.cbox_key({}, "enter")
+check(submitted == 1, "connect box: Enter on the password field connects")
+Diag.cbox_key({}, "escape")
+check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
+Diag.cbox_key({}, "enter")
+check(submitted == 1, "connect box: keys do nothing when the form is closed")
+Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
+-- the mod's test keys pause while typing
+local fired = 0
+local saved_rkb = RegisterKeyBind
+local bound
+RegisterKeyBind = function(key, fn) bound = fn end
+Diag.test_key("F7", function() fired = fired + 1 end)
+RegisterKeyBind = saved_rkb
+Diag.typing = true; bound(); Diag.typing = false; bound()
+check(fired == 1, "test keys do nothing while the player types in the connect box")
+
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
 local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)

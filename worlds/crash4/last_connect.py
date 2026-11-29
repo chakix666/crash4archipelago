@@ -8,11 +8,15 @@
                          "remember me".
 
 A client the game starts (--from-game) and given no server connects with these at once, so day to day the player
-only starts the game. Kept free of Archipelago imports so the tests can run without it.
+only starts the game.
+
+<bridge_root>/connect.txt (game -> client, same lines): a connect request from the game's connect box (F1, UI step
+4b). The client reads it, deletes it and connects with it; at start it wins over last_connect.txt. Kept free of Archipelago imports so the tests can run without it.
 """
 from typing import Optional
 
 FILE = "last_connect.txt"
+REQUEST_FILE = "connect.txt"
 
 
 def _one_line(text: Optional[str]) -> str:

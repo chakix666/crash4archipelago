@@ -14,6 +14,7 @@
 -- UE4SS cannot see. See docs/FINDING_HOOKS.md for what does work.
 
 local D = require("generated_data")
+local Diag = require("diag") -- (Diag.test_key: test keys pause while typing)
 local Kinds = require("kinds")
 local Hooks = {}
 
@@ -130,7 +131,7 @@ function Hooks.register(AP)
   end
 
   -- F8 = scan right now (handy for testing).
-  pcall(RegisterKeyBind, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
+  pcall(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
 
 end
 

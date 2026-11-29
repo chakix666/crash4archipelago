@@ -250,7 +250,7 @@ function Diag.install(AP)
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
   local oks, sync = pcall(require, "sync")
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
-  local ok, err = pcall(RegisterKeyBind, Key.F9, function()
+  local ok, err = pcall(Diag.test_key, Key.F9, function()
     ExecuteInGameThread(function()
       pcall(Diag.hook_level_end, AP)
       Diag.dump(AP, "F9")
@@ -258,11 +258,11 @@ function Diag.install(AP)
   end)
   -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
   -- research key)
-  pcall(RegisterKeyBind, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
+  pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
   -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
   -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
   -- 2nd press: both completed again, skip back on.
-  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
+  pcall(Diag.test_key, Key.F2, function() ExecuteInGameThread(function()
     local sm = FindFirstOf("LavaSaveManager")
     if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
     Diag.intro_test = not Diag.intro_test
@@ -274,15 +274,15 @@ function Diag.install(AP)
   end) end)
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
   -- Each press tries the next way of naming the map.
-  pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
+  pcall(Diag.test_key, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
-  pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function()
+  pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
     Diag.locks_off = not Diag.locks_off
     AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
   end) end)
   pcall(Diag.hook_map_events, AP)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
-  pcall(RegisterKeyBind, Key.F4, function() ExecuteInGameThread(function()
+  pcall(Diag.test_key, Key.F4, function() ExecuteInGameThread(function()
     pcall(function()
       Diag.hook_auto_shuffle(AP)
       Diag.auto_shuffle = not Diag.auto_shuffle
@@ -292,8 +292,8 @@ function Diag.install(AP)
   end) end)
   -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
-  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
-  pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
+  pcall(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
+  pcall(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   -- death / lives / Wumpa probe keys (see Diag.death_probe): only when the probe is on (Ctrl+K kills Crash!)
   if Diag.death_probe then
   local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
