@@ -243,6 +243,18 @@ with tempfile.TemporaryDirectory() as root:
     st.write_status(force_state="closed", now=1005)
     check(open(st_path).read().startswith("STATE closed\n"), "on exit the client writes closed")
 
+    # closing with the game: only a client the game started, only when game.txt stops
+    gc = connect(root)
+    gc.started = 0
+    game_txt = os.path.join(root, "game.txt")
+    with open(game_txt, "w") as f:
+        f.write("TIME 1000\n")
+    check(not gc.game_closed(now=5000), "a client started by hand never closes with the game")
+    gc.from_game = True
+    check(not gc.game_closed(now=1010), "started by the game, game heartbeat fresh: keeps running")
+    check(gc.game_closed(now=5000), "started by the game, heartbeat stopped: closes")
+    os.remove(game_txt)
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}

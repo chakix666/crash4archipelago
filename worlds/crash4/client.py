@@ -26,7 +26,9 @@ outbox.txt lines:
     DEATH                           the player died (for DeathLink)
 
 <bridge_root>/status.txt (client -> game, rewritten every few seconds; see status.py): the connection status
-    STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds>
+    STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds> / LAUNCHER <path>
+<bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
+    (--from-game) closes itself when this stops (the game was closed).
 
 feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
     <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
@@ -49,10 +51,21 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
-from .status import connection_state, refusal_reason, status_text
+from .status import connection_state, game_gone, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
+
+
+def launcher_path() -> Optional[str]:
+    """ArchipelagoLauncher.exe of the installed Archipelago this client runs from (None when run from source)."""
+    try:
+        if getattr(Utils, "is_frozen", lambda: False)():
+            path = Utils.local_path("ArchipelagoLauncher.exe")
+            return path if os.path.isfile(path) else None
+    except Exception:
+        pass
+    return None
 
 
 def default_bridge_root() -> str:
@@ -100,6 +113,8 @@ class Crash4Context(CommonContext):
         self.refused = ""  # why the server refused the last login, in plain words (cleared on the next try)
         self.last_error = ""  # the last connection problem (cleared once connected)
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
+        self.from_game = False  # started by the game mod: close when the game is closed
+        self.started = time.time()
         os.makedirs(bridge_root, exist_ok=True)
 
     # --------------------------------------------------------- AP events
@@ -179,8 +194,19 @@ class Crash4Context(CommonContext):
         if what == self.status_written[0] and now - self.status_written[1] < 2:
             return
         _atomic_write(os.path.join(self.bridge_root, "status.txt"),
-                      status_text(state, self.server_address, slot, reason, now))
+                      status_text(state, self.server_address, slot, reason, now, launcher_path()))
         self.status_written = (what, now)
+
+    def game_closed(self, now: Optional[float] = None) -> bool:
+        """Only for a client the game started: has the game stopped writing game.txt?"""
+        if not self.from_game:
+            return False
+        try:
+            with open(os.path.join(self.bridge_root, "game.txt"), encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            text = None
+        return game_gone(text, time.time() if now is None else now, self.started)
 
     def on_print_json(self, args: dict) -> None:
         super().on_print_json(args)  # the client window and its log, as usual
@@ -332,6 +358,10 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             ctx.write_status()
         except Exception:
             logger.exception("Writing status.txt failed")
+        if ctx.game_closed():
+            logger.info("The game was closed: closing this client too (it was started by the game).")
+            ctx.exit_event.set()
+            break
         await asyncio.sleep(0.5)
 
 
@@ -340,6 +370,7 @@ def launch(*launch_args: str) -> None:
 
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
+        ctx.from_game = args.from_game
         ctx.server_task = asyncio.create_task(server_loop(ctx), name="ServerLoop")
         if gui_enabled:
             ctx.run_gui()
@@ -358,6 +389,8 @@ def launch(*launch_args: str) -> None:
     parser = get_base_parser(description="Crash Bandicoot 4 Archipelago client")
     parser.add_argument("--bridge-dir", default=default_bridge_root(),
                         help="Folder shared with the Crash4AP UE4SS mod")
+    parser.add_argument("--from-game", action="store_true",
+                        help="Started by the game mod: close when the game is closed")
     args = parser.parse_args(launch_args)
     colorama.init()
     asyncio.run(main(args))

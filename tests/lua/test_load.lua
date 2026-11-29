@@ -179,6 +179,7 @@ os.execute('mkdir "' .. sdir .. '" 2>nul || mkdir -p "' .. sdir .. '"')
 local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
 local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
 Diag.status_key = nil
+Diag.client_start_tried = true -- the status ticks below must never start a real client
 write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
 Diag.status_tick(sap); Diag.status_tick(sap)
 check(fed == 1 and #logged == 1 and logged[1]:find("connected as Chaki", 1, true) and Diag.status_row[1][1] == "green",
@@ -189,6 +190,34 @@ check(fed == 2 and Diag.status_row[1][1] == "orange", "a change of status gives 
 os.remove(sdir .. "status.txt")
 Diag.status_tick(sap)
 check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
+-- starting the client
+local now_s = os.time()
+check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
+  not Diag.client_running({ state = "closed", time = now_s }, now_s) and
+  not Diag.client_running({ state = "connected", time = now_s - 60 }, now_s) and not Diag.client_running(nil, now_s),
+  "client running = fresh status that is not 'closed'")
+check(Diag.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
+  'start "" "C:\\AP\\ArchipelagoLauncher.exe" "Crash Bandicoot 4 Client" -- --from-game',
+  "the start command: the launcher, our client, --from-game")
+local ran = {}
+local fake_run = function(cmd) ran[#ran + 1] = cmd; return true end
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "connected", time = now_s }, now_s, fake_run) == "running" and #ran == 0,
+  "a running client: nothing started")
+check(Diag.client_autostart_once(sap, nil, now_s, fake_run) == nil, "only one try per game session")
+local fake_launcher = sdir .. "ArchipelagoLauncher.exe"
+local fl = assert(io.open(fake_launcher, "w")); fl:write("x"); fl:close()
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s, fake_run)
+  == "started" and #ran == 1 and ran[1]:find(fake_launcher, 1, true), "no client: started with the launcher from status.txt")
+local gf = io.open(sdir .. "game.txt", "r")
+check(gf and gf:read("*a"):match("^TIME %d+") ~= nil, "the game's heartbeat game.txt is written before starting")
+if gf then gf:close() end
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "missing.exe" }, now_s, fake_run)
+  == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
+os.remove(fake_launcher); os.remove(sdir .. "game.txt")
+Diag.client_start_tried = false
 Diag.feed_local = old_local
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)

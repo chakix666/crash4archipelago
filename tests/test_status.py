@@ -50,4 +50,17 @@ check(status.status_text("closed", None, None, "", 5) == "STATE closed\nSERVER \
 check(set(status.STATES) >= {"connected", "connecting", "waiting", "reconnecting", "refused", "not_connected",
                              "closed"}, "every state the game knows is listed")
 
+check(status.status_text("connected", "s", "Chaki", "", 7, "C:\\AP\\ArchipelagoLauncher.exe").endswith(
+      "TIME 7\nLAUNCHER C:\\AP\\ArchipelagoLauncher.exe\n"), "status.txt: the launcher path when known")
+check("LAUNCHER" not in status.status_text("connected", "s", "Chaki", "", 7), "no launcher line when unknown")
+
+# a client started by the game closes when the game's heartbeat (game.txt) stops
+G, S = status.GAME_GONE_S, status.START_GRACE_S
+check(status.game_time("TIME 1234\n") == 1234 and status.game_time("") is None and status.game_time("TIME x") is None,
+      "game.txt: TIME read, broken or empty = none")
+check(not status.game_gone(None, 100, started=100 - S + 1), "just started: never closes (grace time)")
+check(status.game_gone(None, 1000, started=0), "after the grace time, no game.txt = the game is gone")
+check(not status.game_gone("TIME 1000", 1000 + G, started=0), "a heartbeat " + str(G) + " s old is still fine")
+check(status.game_gone("TIME 1000", 1000 + G + 1, started=0), "an older heartbeat = the game was closed")
+
 print("\nall good")

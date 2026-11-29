@@ -9,10 +9,18 @@ game needs it before any seed is known):
     REASON <text>       why it is not connected, in plain words (may be empty)
     TIME <seconds>      when this was written (Unix time). The game treats an old TIME as "client not running",
                         so a crashed or closed client shows up even without a last write.
+    LAUNCHER <path>     the ArchipelagoLauncher.exe this client runs from (only in an installed Archipelago), so the
+                        game can start the client next time, wherever Archipelago is installed.
+
+The game writes <bridge_root>/game.txt every 5 s ("TIME <seconds>"). A client the game started (--from-game)
+closes itself when that stops for GAME_GONE_S: closing the game closes its client.
 
 Kept free of Archipelago imports so the tests can run without it.
 """
 from typing import Optional
+
+GAME_GONE_S = 30   # no game heartbeat for this long: the game is gone
+START_GRACE_S = 60  # right after the client starts, wait this long before judging the heartbeat
 
 STATES = ("connected", "connecting", "waiting", "reconnecting", "refused", "not_connected", "closed")
 
@@ -57,6 +65,29 @@ def _clean(text: Optional[str]) -> str:
     return " ".join(str(text or "").split())
 
 
-def status_text(state: str, server: Optional[str], slot: Optional[str], reason: str, now: float) -> str:
-    return (f"STATE {state}\nSERVER {_clean(server)}\nSLOT {_clean(slot)}\nREASON {_clean(reason)}\n"
+def status_text(state: str, server: Optional[str], slot: Optional[str], reason: str, now: float,
+                launcher: Optional[str] = None) -> str:
+    text = (f"STATE {state}\nSERVER {_clean(server)}\nSLOT {_clean(slot)}\nREASON {_clean(reason)}\n"
             f"TIME {int(now)}\n")
+    if launcher:
+        text += f"LAUNCHER {launcher}\n"
+    return text
+
+
+def game_time(text: Optional[str]) -> Optional[int]:
+    """The TIME of game.txt (None when missing or unreadable)."""
+    for line in (text or "").splitlines():
+        if line.startswith("TIME "):
+            try:
+                return int(line[5:].strip())
+            except ValueError:
+                return None
+    return None
+
+
+def game_gone(text: Optional[str], now: float, started: float) -> bool:
+    """True when a client started by the game should close: the game's heartbeat stopped."""
+    if now - started < START_GRACE_S:
+        return False
+    t = game_time(text)
+    return t is None or now - t > GAME_GONE_S
