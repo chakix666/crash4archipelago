@@ -3,8 +3,13 @@
 Run from the repo root:
     python tools/build_apworld.py
 The file is written to dist/crash4.apworld. Double-click it to install it into Archipelago.
+
+The apworld also gets crash4/build_info.py with the commit and build time, so the client can say which build it is
+(a stale apworld in custom_worlds is then easy to spot: found 2026-11-29).
 """
+import datetime
 import os
+import subprocess
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,4 +26,15 @@ with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
                 continue
             full = os.path.join(root, f)
             z.write(full, os.path.relpath(full, SRC))
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "worlds"], cwd=ROOT, capture_output=True,
+                               text=True).stdout.strip()
+        commit += "+changes" if dirty else ""
+    except Exception:
+        commit = "unknown"
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    z.writestr("crash4/build_info.py", f'BUILD = "{commit}, built {stamp}"\n')
+    print("build:", commit, stamp)
 print("wrote", OUT)

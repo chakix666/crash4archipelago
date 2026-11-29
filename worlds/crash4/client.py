@@ -63,6 +63,15 @@ FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when 
 FEED_KEEP_LINES = 50
 
 
+def build_name() -> str:
+    """Which build of the apworld this is (tools/build_apworld.py adds build_info.py; none when run from source)."""
+    try:
+        from .build_info import BUILD  # type: ignore
+        return BUILD
+    except Exception:
+        return "from source"
+
+
 def launcher_path() -> Optional[str]:
     """ArchipelagoLauncher.exe of the installed Archipelago this client runs from (None when run from source)."""
     try:
@@ -473,6 +482,7 @@ def launch(*launch_args: str) -> None:
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
         ctx.from_game = args.from_game
+        logger.info(f"Crash Bandicoot 4 client, build {build_name()}" + (" (started by the game)" if ctx.from_game else ""))
         if ctx.from_game and not args.connect:
             request = ctx.take_connect_request()  # the game's connect box started us: its details first
             if request:
