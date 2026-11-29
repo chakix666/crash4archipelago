@@ -59,6 +59,18 @@ Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); 
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 
+-- Back at the main menu (found 2026-11-29 in the owner's test): from here ANOTHER save can be loaded, a new one or
+-- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
+-- loaded this way, could then have sent GOAL at once. So the re-sync is due again: until the next map, checks and
+-- GOAL from the save wait (AP.sync_pending), then the loaded save is matched to the seed like after a connect.
+function Diag.save_may_change(AP)
+  if AP.synced_session ~= nil then
+    AP.log("[sync] back at the main menu: the next save loaded is re-synced before anything from it is sent")
+  end
+  AP.synced_session = nil
+  if Diag.sync then Diag.sync.dry_done = nil end
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
@@ -166,6 +178,8 @@ function Diag.install(AP)
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
     -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
     pcall(Diag.ui_game_flow_created, obj)
+    -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
+    if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()
       local name = "?"
       pcall(function() name = obj:GetFullName() end)

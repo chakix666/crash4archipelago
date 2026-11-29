@@ -171,6 +171,15 @@ Diag.feed_local({ { "white", "hello" } })
 check(Diag.feed_host == kept_host and Diag.feed_dirty == true,
   "a line from the mod keeps the feed's place and only asks for a redraw (no slow search: the click hitch)")
 Diag.feed_host, Diag.feed_dirty, Diag.feed_msgs = nil, false, {}
+-- 2026-11-29: back at the main menu another save can be loaded: the re-sync is due again
+do
+  local ap = { synced_session = "123", log = function() end }
+  Diag.sync = Diag.sync or {}
+  Diag.sync.dry_done = "123"
+  Diag.save_may_change(ap)
+  check(ap.synced_session == nil and Diag.sync.dry_done == nil,
+    "back at the main menu: the save re-sync runs again for the next save loaded")
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do
