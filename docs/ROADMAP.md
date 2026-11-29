@@ -70,7 +70,10 @@ In order:
          2026-11-29.
    - [x] Step 4a, remember the last connection details (`last_connect.py`, `<bridge root>/last_connect.txt`); a client
          the game starts connects with them at once; a refused slot name is forgotten. Tested in game 2026-11-29.
-   - [ ] Step 4b, a connect box on a hotkey (to switch servers); first an experiment whether typing in game works.
+   - [~] Step 4b, a connect box on a hotkey, **F1** (to switch servers). Experiment 1 PASSED 2026-11-29
+         (`ui_connectbox.lua`): a UMG EditableTextBox in a map Overlay gets keyboard focus and all typing while
+         "UI only" input mode keeps Crash and the menus still; Enter does not start a level (the box keeps its text
+         and gives up focus). Next: the real form (server, slot, password) writing connect.txt for the client.
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.
 

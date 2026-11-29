@@ -48,6 +48,7 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 | Text | `UMG.TextBlock`; colour written in place (`tb.ColorAndOpacity.SpecifiedColor.R = ...`), font `UI_Body_Font` via `tb.Font.FontObject` / `tb.Font.Size` |
 | Pictures | `UMG.Image`, `SetBrushFromTexture(tex, false)`, size `img.Brush.ImageSize.X/Y`, faded `SetRenderOpacity(0.3)` |
 | A texture the screen has not loaded | `StaticFindObject(path)`, else UE4SS `LoadAsset(path)` (game thread) |
+| Typing in game | `UMG.EditableTextBox` in an Overlay; `SetKeyboardFocus()`, `SetUserFocus(pc)`, then `Default__WidgetBlueprintLibrary:SetInputMode_UIOnlyEx(pc, box, 0)` so the game ignores the keys; back with `SetInputMode_GameOnly(pc)`. Enter keeps the text and drops the focus. Read with `box:GetText():ToString()` |
 | Limits | colours only darken (no white tint); too many widgets (~150 extra) hid the map's paths; never keep textures or widgets over a level visit (freed by the game: a later crash with only game frames in the report) |
 
 ## Finding something new

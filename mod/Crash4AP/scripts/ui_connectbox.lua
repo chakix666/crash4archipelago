@@ -5,11 +5,16 @@
 --   1. does a text box we add (UMG EditableTextBox, in a map Overlay like the items panel) receive key presses?
 --   2. can the game be kept from ALSO using those keys (Crash walking, menus opening, Enter starting a level)?
 --
--- Test (map only): F11 opens the box at the right, under the items panel, and
+-- Test (map only): F1 opens the box at the right, under the items panel, and
 --   * gives it keyboard focus (SetKeyboardFocus, then SetUserFocus with the player controller), and
 --   * when Diag.cbox_ui_only is on, switches the game to "UI only" input (WidgetBlueprintLibrary
---     SetInputMode_UIOnlyEx) so the game itself should not see the keys; F11 again closes the box and switches back
+--     SetInputMode_UIOnlyEx) so the game itself should not see the keys; F1 again closes the box and switches back
 --     to normal game input (SetInputMode_GameOnly).
+-- (Key: F11 at first; F1 since 2026-11-29, as F11 also takes the game out of fullscreen.)
+-- RESULT of experiment 1 (2026-11-29, owner + log): every step worked. The box appeared, had keyboard focus at once,
+-- got all typing (letters, w a s d, Backspace) while Crash and the map menus ignored the keys; F11 closed it and game
+-- input came back. Enter did NOT start a level: the box kept its text and gave up keyboard focus (so "text kept and
+-- focus lost" can serve as "Enter pressed"). Typing in game works: the real connect box can be built.
 -- Every step logs "[cbox] ..." with whether it worked; while open, the box's text is logged once a second when it
 -- changes, with whether the box has keyboard focus. Nothing is sent anywhere yet: this round only watches.
 local Diag = require("diag")
@@ -55,9 +60,9 @@ local function has_focus(box)
 end
 
 function Diag.cbox_open(AP)
-  if not Diag.on_map() then AP.log("[cbox] F11: only on the world map"); return end
+  if not Diag.on_map() then AP.log("[cbox] F1: only on the world map"); return end
   local host = Diag.items_find_host and Diag.items_find_host()
-  if not (host and valid(host.overlay)) then AP.log("[cbox] F11: no map overlay found"); return end
+  if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no map overlay found"); return end
   local box = new_widget("/Script/UMG.EditableTextBox", host.tree)
   if not box then AP.log("[cbox] could not make an EditableTextBox"); return end
   -- look: the game's font, white text on a dark box (our own colours, in case the engine's default style is missing)
@@ -73,7 +78,7 @@ function Diag.cbox_open(AP)
     bc.R, bc.G, bc.B, bc.A = k.R, k.G, k.B, 1
     box.MinimumDesiredWidth = Diag.cbox_width
   end)
-  step(AP, "hint text", function() box:SetHintText(FText("Test: type here, then press F11")) end)
+  step(AP, "hint text", function() box:SetHintText(FText("Test: type here, then press F1")) end)
   local slot
   if not step(AP, "add to the map overlay", function() slot = host.overlay:AddChildToOverlay(box) end) then return end
   pcall(function()
@@ -90,7 +95,7 @@ function Diag.cbox_open(AP)
     Diag.cbox.ui_only = step(AP, "input mode UI only", function() lib:SetInputMode_UIOnlyEx(pc, box, 0) end)
   end
   if Diag.feed_local then
-    pcall(Diag.feed_local, { { "orange", "Connect box test: " }, { "white", "type something, then press F11" } })
+    pcall(Diag.feed_local, { { "orange", "Connect box test: " }, { "white", "type something, then press F1" } })
   end
   ExecuteWithDelay(500, function() ExecuteInGameThread(function()
     if Diag.cbox and Diag.cbox.widget == box then
@@ -127,10 +132,10 @@ end
 function Diag.cbox_install(AP)
   if not Diag.cbox_on or Diag.cbox_installed then return end
   Diag.cbox_installed = true
-  local ok = pcall(RegisterKeyBind, Key.F11, function() ExecuteInGameThread(function()
+  local ok = pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function()
     if Diag.cbox then pcall(Diag.cbox_close, AP) else pcall(Diag.cbox_open, AP) end
   end) end)
-  AP.log("[cbox] connect box experiment: F11 on the map " .. (ok and "ready" or "could NOT be bound"))
+  AP.log("[cbox] connect box experiment: F1 on the map " .. (ok and "ready" or "could NOT be bound"))
 end
 
 return Diag

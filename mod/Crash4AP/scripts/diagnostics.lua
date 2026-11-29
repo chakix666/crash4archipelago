@@ -52,7 +52,7 @@ Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (s
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
-  pcall(Diag.cbox_install, AP) -- connect box experiment, F11 (ui_connectbox.lua)
+  pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
   if AP.on_slot then
     AP.on_slot[#AP.on_slot + 1] = function(slot)
@@ -256,7 +256,9 @@ function Diag.install(AP)
       Diag.dump(AP, "F9")
     end)
   end)
-  pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
+  -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
+  -- research key)
+  pcall(RegisterKeyBind, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
   -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
   -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
   -- 2nd press: both completed again, skip back on.
