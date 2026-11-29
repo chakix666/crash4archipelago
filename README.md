@@ -61,9 +61,9 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
     ui_items.lua          the collected-items panel on the map (masks, characters, passes as pictures; missing faded)
     ui_common.lua         shared UI helpers (colours) and what UI experiment 1 taught us
-    ui_status.lua         the connection status (map line, feed lines) and starting / closing the client
-    ui_connectbox.lua     the connect box (F1 on the map)
-    ui_chat.lua           the chat box (F2 on the map)
+    ui_status.lua         the connection status (map and level line, feed lines) and starting / closing the client
+    ui_connectbox.lua     the connect box (F1, map and levels)
+    ui_chat.lua           the chat box (F2, map and levels; /show, /hide, /restart)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,

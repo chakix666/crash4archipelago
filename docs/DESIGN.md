@@ -147,7 +147,7 @@ Deaths are left for later (Phase 6).
 instead of the test switches; the client bridge (send checks, receive items);
 dimension pass locks in game; filler and trap effects; DeathLink.
 
-**In-game client UI [in progress on branch `feature/ingame-ui`, planned 2026-11-28].** Less switching to the
+**In-game client UI [done on branch `feature/ingame-ui`, planned 2026-11-28, all tested 2026-11-29; merge after the test-key tidy-up].** Less switching to the
 Python client window. The Lua mod cannot open network connections, so the Python client keeps doing all the
 networking and the game shows (and later sends) what goes through the bridge folder.
 
@@ -180,8 +180,8 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    * The client rewrites `<bridge root>/status.txt` every 2 s and at once on a change: `STATE` (connected /
      connecting / waiting / reconnecting / refused / not_connected / closed), `SERVER`, `SLOT`, `REASON` (plain
      words), `TIME`. In the bridge root, as the game needs it before any seed is known.
-   * The game shows "client not running" when `TIME` is 10 s old or the file is missing; a line under the items
-     panel on the map (green / orange / red) and a feed line whenever the status changes.
+   * The game shows "client not running" when `TIME` is 10 s old or the file is missing; a short line under the items
+     panel on the map and in levels (green / amber / red, with "[F1] Connect [F2] Chat") and a feed line whenever the status changes.
    * "Option 1" (chosen 2026-11-29): the Python client keeps the networking, the game starts it. DONE: at game
      start, if no client runs, the mod starts it through the Archipelago launcher (`--from-game`); such a client
      closes within ~2 s of the game closing. A C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a
@@ -190,14 +190,14 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
    * **4a. Remember and reconnect:** the client saves the last details that worked (server, slot, password) in the
      bridge root; a client the game starts connects with them at once. Day to day: start the game, connected.
    * **4b. Connect box on a hotkey (owner, 2026-11-29).** DONE 2026-11-29 (`ui_connectbox.lua`), tested in game.
-     **F1** on the map opens Server / Slot name / Password (filled in from the last details that worked) with a
+     **F1** (on the map, and since the polish in levels too) opens Server / Slot name / Password (filled in from the last details that worked) with a
      Connect button; Enter / Tab / the mouse move between fields; the mod writes `<bridge root>/connect.txt` (same
      lines as `last_connect.txt`), the client reads and deletes it and reconnects; with no client running the mod
      starts one, which takes the request. While it is open the game is in "UI only" input mode (no key reaches the
      game) and the mod's test keys pause.
 5. **Chat from the game.** DONE 2026-11-29 (`ui_chat.lua`, `worlds/crash4/chat.py`), tested in game. **F2** on the
-   world map (owner's choices: F2, map only) opens a one-line box just above the PLAY LEVEL prompt (the feed moves
-   up meanwhile). Enter appends the line to `<bridge root>/chat.txt`; the client takes the file and handles each line
+   world map (owner's choices: F2, map only; later also in levels) opens a one-line box just above the PLAY LEVEL
+   prompt (the feed moves up meanwhile). `/show`, `/hide` and `/restart` handle the hidden client. Enter appends the line to `<bridge root>/chat.txt`; the client takes the file and handles each line
    like typing in its own window: chat, `!` commands (their replies, PrintJSON "CommandResult", show in the feed,
    one feed line per line), `/` commands. Not connected: the box keeps the text.
 

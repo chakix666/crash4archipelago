@@ -8,7 +8,7 @@ Rule for risky game calls: one new risky change per test round, with a log line 
 
 ---
 
-## Where we are (2026-11-28)
+## Where we are (2026-11-29)
 
 The randomiser is playable end to end, tested in game with a real Archipelago server and a second game
 (Crash Team Racing) in the same multiworld:
@@ -30,7 +30,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. All five UI steps done and tested 2026-11-29 (feed, items panel, status + the game starting the client, F1
   connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
-  Down), a status marker in levels while disconnected. Next: push, the developer-mode tidy-up, then merge.
+  Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
+  longer crash (two fixes, see Findings). Pushed 2026-11-29. Next: the test-key tidy-up (Polish), then merge.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -82,7 +83,17 @@ In order:
          opens a one-line box above the PLAY LEVEL prompt; Enter sends via `<bridge root>/chat.txt`, and the client
          handles each line like typing in its window (chat, `!` commands, `/` commands). Replies to our own commands
          (PrintJSON "CommandResult") now show in the feed, one feed line per line. Tested in game 2026-11-29.
-   - [ ] Merge into `main` once the branch is tested.
+   - [x] Polish (tested in game 2026-11-29): the client the game starts has no window (`/show` opens it, `/hide`
+         hides it again, `/restart` starts it again if it was closed); short status on the map ("[F1] Connect
+         [F2] Chat" hints), the wordy part in the feed; the connect box opens by itself for a new player; chat
+         history (Up / Down) and a once-per-session help line; F1 and F2 work in levels too (the game keeps running;
+         a pause was tried and dropped, it did not stop the relic timer); a status line in levels at all times; a
+         client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
+         fixed (see Findings).
+   - [ ] **Test keys out of the player's way (Polish, owner 2026-11-29).** F3 to F9 and F11 still run test tools
+         (shuffle and lock switches, cutscene reset, path opener, snapshots, object scan). Put them behind a
+         developer-mode switch, off by default, so a player only has F1 (connect) and F2 (chat). Goes with item 6.
+   - [ ] Merge into `main` after the tidy-up (pull request; owner reviews first).
 
 Smaller, when there is time:
 
@@ -105,7 +116,7 @@ Smaller, when there is time:
 
 ## Stretch goals
 
-- [~] In-game client UI: now item 7 of "Still to do" (steps 1 and 2 done).
+- [~] In-game client UI: now item 7 of "Still to do" (all steps done; tidy-up and merge left).
 - [ ] More fun traps and power-ups (DESIGN.md, requested 2026-11-26).
 - [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
       (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
@@ -323,3 +334,10 @@ Message feed on the map and in levels, and the collected-items panel with mask, 
 showing and updating. Found on the way: only Overlay panels draw added widgets; colours must be written in place;
 the mask pictures are not loaded on the map (`LoadAsset` fixes it); an 8-copy outline per picture hid the map's
 paths (dropped); a white badge behind pictures looked wrong (dropped).
+
+### TEST R: in-game UI steps 3 to 5 and polish (PASSED 2026-11-29, branch `feature/ingame-ui`)
+Connection status, the game starting and closing the client, remembered details, the F1 connect box, F2 chat, the
+hidden client with `/show`, `/hide`, `/restart`, F1 / F2 and the status line in levels. Found on the way: the client
+ignored connect.txt (a stale apworld; the client now logs a build stamp); clicking Connect lagged (a full object
+search on every feed line, fixed); a pause in levels did not stop the relic timer (dropped); level restarts crashed
+twice (old level screen used after the game freed it; fixed by forgetting it the moment a new game flow appears).
