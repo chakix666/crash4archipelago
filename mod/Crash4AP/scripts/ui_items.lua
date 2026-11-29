@@ -274,8 +274,9 @@ end
 function Diag.items_tick(AP, now)
   if not Diag.items_on then return end
   if not Diag.on_map() then Diag.items_host = nil; return end
-  local rows = Diag.items_current_rows(AP)
-  if not rows or #rows == 0 then return end
+  local rows = Diag.items_current_rows(AP) or {}
+  if Diag.status_row then rows[#rows + 1] = Diag.status_row end -- the connection status line (ui_status.lua)
+  if #rows == 0 then return end
   local sig = sig_of(rows)
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then

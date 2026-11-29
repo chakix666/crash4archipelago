@@ -152,6 +152,45 @@ for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
 check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
 os.remove(dir .. "feed.txt")
 
+-- ---------------------------------------------------------------- connection status (ui_status.lua)
+local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
+check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
+  "status.txt reads as state, server, slot, reason and time")
+check(Diag.status_parse({}) == nil and Diag.status_parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
+local function view_text(key, sg) local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return key, table.concat(t, "|") end
+local key, txt = view_text(Diag.status_view(st, 1005))
+check(key == "connected|" and txt == "green:Archipelago: connected|white: as Chaki", "connected: green, with the slot")
+key, txt = view_text(Diag.status_view(st, 1000 + Diag.status_stale_s + 1))
+check(key == "no_client" and txt:find("red:", 1, true) == 1, "an old TIME means the client is not running")
+key = view_text(Diag.status_view(nil, 0))
+check(key == "no_client", "no status.txt means the client is not running")
+key, txt = view_text(Diag.status_view({ state = "refused", reason = "wrong slot name", time = 1000 }, 1001))
+check(key == "refused|wrong slot name" and txt == "red:Archipelago: refused|white: - wrong slot name",
+  "refused: red, with the reason")
+key, txt = view_text(Diag.status_view({ state = "reconnecting", reason = string.rep("x", 80), time = 1000 }, 1001))
+check(txt:find("orange:", 1, true) == 1 and #txt < 120 and txt:sub(-3) == "...", "reconnecting: orange, a long reason is cut")
+key = view_text(Diag.status_view({ state = "closed", time = 1 }, 99999))
+check(key == "closed|", "closed stays 'client closed' (not 'not running') however old")
+local logged, fed = {}, 0
+local old_local = Diag.feed_local
+Diag.feed_local = function() fed = fed + 1 end
+local sdir = tmp .. "_status/"
+os.execute('mkdir "' .. sdir .. '" 2>nul || mkdir -p "' .. sdir .. '"')
+local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
+local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
+Diag.status_key = nil
+write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
+Diag.status_tick(sap); Diag.status_tick(sap)
+check(fed == 1 and #logged == 1 and logged[1]:find("connected as Chaki", 1, true) and Diag.status_row[1][1] == "green",
+  "status tick: the map line is set, the feed and log get ONE line for the status")
+write_status("STATE reconnecting\nREASON Lost connection\nTIME " .. os.time() .. "\n")
+Diag.status_tick(sap)
+check(fed == 2 and Diag.status_row[1][1] == "orange", "a change of status gives a new feed line")
+os.remove(sdir .. "status.txt")
+Diag.status_tick(sap)
+check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
+Diag.feed_local = old_local
+
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
 local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)

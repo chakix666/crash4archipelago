@@ -25,6 +25,9 @@ outbox.txt lines:
     GOAL                            the game was beaten
     DEATH                           the player died (for DeathLink)
 
+<bridge_root>/status.txt (client -> game, rewritten every few seconds; see status.py): the connection status
+    STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds>
+
 feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
     <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
 
@@ -46,6 +49,7 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
+from .status import connection_state, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -93,10 +97,14 @@ class Crash4Context(CommonContext):
         self.goal_sent = False
         self.session = 0
         self.feed_number = 0  # number of the last feed.txt line written (only ever grows)
+        self.refused = ""  # why the server refused the last login, in plain words (cleared on the next try)
+        self.last_error = ""  # the last connection problem (cleared once connected)
+        self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
         os.makedirs(bridge_root, exist_ok=True)
 
     # --------------------------------------------------------- AP events
     async def server_auth(self, password_requested: bool = False) -> None:
+        self.refused = "wrong password" if password_requested and not self.password else ""
         if password_requested and not self.password:
             await super().server_auth(password_requested)
         await self.get_username()
@@ -107,6 +115,7 @@ class Crash4Context(CommonContext):
             # remember the seed name ourselves: in the first real test ctx.seed_name was still None at Connected
             self.room_seed = args.get("seed_name")
         if cmd == "Connected":
+            self.refused, self.last_error = "", ""
             self.slot_data = args.get("slot_data", {})
             self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
             self._open_bridge()
@@ -130,6 +139,48 @@ class Crash4Context(CommonContext):
             self.scouted |= ask
             asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
                                                  "locations": sorted(ask)}]))
+
+    # ------------------------------------------------- connection status
+    # Archipelago stops a refused login with an exception before on_package sees it, so the reasons are caught here.
+    def event_invalid_slot(self):
+        self.refused = refusal_reason(["InvalidSlot"])
+        super().event_invalid_slot()
+
+    def event_invalid_game(self):
+        self.refused = refusal_reason(["InvalidGame"])
+        super().event_invalid_game()
+
+    def handle_connection_loss(self, msg: str) -> None:
+        self.last_error = msg.split(", type /connect")[0].rstrip(".")
+        super().handle_connection_loss(msg)
+
+    async def send_connect(self, **kwargs) -> None:
+        self.refused = ""  # a new login attempt: the last refusal no longer applies
+        await super().send_connect(**kwargs)
+
+    def current_status(self) -> "tuple[str, str]":
+        server = self.server
+        return connection_state(
+            has_socket=bool(server and getattr(server, "socket", None)),
+            logged_in=self.slot is not None,
+            address=self.server_address,
+            refused=self.refused,
+            error=self.last_error,
+            reconnecting=getattr(self, "autoreconnect_task", None) is not None,
+            waiting_for_input=getattr(self, "input_requests", 0) > 0,
+        )
+
+    def write_status(self, force_state: Optional[str] = None, now: Optional[float] = None) -> None:
+        """Rewrite status.txt when the status changed, or every 2 s anyway (the game uses TIME to see we run)."""
+        now = time.time() if now is None else now
+        state, reason = (force_state, "") if force_state else self.current_status()
+        slot = self.own_name() if self.slot is not None else (getattr(self, "username", None) or "")
+        what = f"{state}|{reason}|{self.server_address}|{slot}"
+        if what == self.status_written[0] and now - self.status_written[1] < 2:
+            return
+        _atomic_write(os.path.join(self.bridge_root, "status.txt"),
+                      status_text(state, self.server_address, slot, reason, now))
+        self.status_written = (what, now)
 
     def on_print_json(self, args: dict) -> None:
         super().on_print_json(args)  # the client window and its log, as usual
@@ -277,6 +328,10 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             await ctx.poll_outbox()
         except Exception:
             logger.exception("Bridge poll failed")
+        try:
+            ctx.write_status()
+        except Exception:
+            logger.exception("Writing status.txt failed")
         await asyncio.sleep(0.5)
 
 
@@ -291,6 +346,10 @@ def launch(*launch_args: str) -> None:
         ctx.run_cli()
         bridge_task = asyncio.create_task(bridge_loop(ctx), name="Crash4Bridge")
         await ctx.exit_event.wait()
+        try:
+            ctx.write_status(force_state="closed")  # the game shows "client closed" at once
+        except Exception:
+            pass
         ctx.server_address = None
         await ctx.shutdown()
         await bridge_task

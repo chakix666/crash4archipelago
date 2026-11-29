@@ -216,6 +216,33 @@ with tempfile.TemporaryDirectory() as root:
     check(int(last.split("\t")[0]) > max(int(l.split("\t")[0]) for l in lines),
           "after a client restart the numbers still grow (the game never shows a line twice or skips one)")
 
+    # the connection status for the game: <root>/status.txt (see test_status.py for the rules)
+    st = connect(root)
+    st.player_names, st.server_address = {1: "Chaki"}, "archipelago.gg:38281"
+    st.server = types.SimpleNamespace(socket=object())
+    st_path = os.path.join(root, "status.txt")
+    st.write_status(now=1000)
+    check(open(st_path).read() == "STATE connected\nSERVER archipelago.gg:38281\nSLOT Chaki\nREASON \nTIME 1000\n",
+          "status.txt in the bridge root says connected, with the server and slot")
+    st.server, st.slot = None, None
+    st.write_status(now=1001)
+    check(open(st_path).read().startswith("STATE connecting\n"),
+          "a change is written at once (lost the socket, address kept: connecting)")
+    st.write_status(now=1001.5)
+    check("TIME 1001\n" in open(st_path).read(), "no change: not rewritten within 2 s")
+    st.write_status(now=1003.5)
+    check("TIME 1003\n" in open(st_path).read(), "no change: rewritten after 2 s anyway (the game sees we run)")
+    st.event_invalid_slot = types.MethodType(client.Crash4Context.event_invalid_slot, st)
+    try:
+        client.Crash4Context.event_invalid_slot(st)
+    except AttributeError:
+        pass  # the stand-in has no event_invalid_slot of its own (the real one raises an Exception)
+    st.write_status(now=1004)
+    check("STATE refused\n" in open(st_path).read() and "REASON wrong slot name\n" in open(st_path).read(),
+          "a refused slot name shows as refused, with the reason")
+    st.write_status(force_state="closed", now=1005)
+    check(open(st_path).read().startswith("STATE closed\n"), "on exit the client writes closed")
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}

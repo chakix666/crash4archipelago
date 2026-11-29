@@ -17,6 +17,7 @@ require("effects")
 require("ui_overlay")
 require("ui_feed")
 require("ui_items")
+require("ui_status")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
