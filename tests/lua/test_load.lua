@@ -214,6 +214,15 @@ check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
   if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end
+Diag.items_tex = { Akano = {} }
+Diag.items_new_screen()
+check(Diag.items_tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
+local old_on_map = Diag.on_map
+Diag.on_map = function() return false end
+Diag.items_tex = { Akano = {} }
+Diag.items_tick({ slot = {}, received = {} }, 0)
+check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
+Diag.on_map = old_on_map
 local mt = Diag.items_mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")

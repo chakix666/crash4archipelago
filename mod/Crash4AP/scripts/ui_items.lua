@@ -103,7 +103,10 @@ end
 -- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
 -- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
 -- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
-Diag.items_tex = nil -- name -> Texture2D
+Diag.items_tex = nil -- name -> Texture2D, for the CURRENT map screen only.
+-- Never keep these over a level visit (crash 2026-11-29, twice, map loaded after a level): the game frees map
+-- pictures (and the ones we loaded) while in a level, so a kept list points at freed memory and the game crashes
+-- drawing it. Cleared off the map and on every new map screen; found again on the next map.
 local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n .. "." .. n end
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
@@ -273,7 +276,7 @@ end
 -- Once a second (from the feed's loop): on the map only; redraw when the content or the map screen changed.
 function Diag.items_tick(AP, now)
   if not Diag.items_on then return end
-  if not Diag.on_map() then Diag.items_host = nil; return end
+  if not Diag.on_map() then Diag.items_host, Diag.items_tex = nil, nil; return end
   local rows = Diag.items_current_rows(AP) or {}
   if Diag.status_row then rows[#rows + 1] = Diag.status_row end -- the connection status line (ui_status.lua)
   if #rows == 0 then return end
@@ -295,6 +298,7 @@ end
 
 function Diag.items_new_screen()
   Diag.items_host, Diag.items_sig, Diag.items_widgets, Diag.items_host_retry = nil, nil, {}, 0
+  Diag.items_tex = nil -- pictures of an older map may be freed: find them again (see Diag.items_tex)
 end
 
 return Diag
