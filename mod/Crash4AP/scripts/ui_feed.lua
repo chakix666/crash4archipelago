@@ -25,7 +25,7 @@ Diag.feed_size = 26        -- font size
 Diag.feed_level_pad = { left = 70, bottom = 150 } -- level HUD: from the bottom left corner
 Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest line
 
-Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms }
+Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms first SEEN (nil = not shown yet) }
 Diag.feed_last = nil       -- number of the last feed.txt line handled (nil = not read yet)
 Diag.feed_widgets = {}
 Diag.feed_lift = 0         -- map: extra room under the lines (the chat box sits there while open)
@@ -94,9 +94,36 @@ function Diag.feed_read(AP, now)
   return added
 end
 
+-- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. Owner
+-- 2026-11-29: a check made at a level's finish line arrives during the results / loading screen, and its line had
+-- timed out before the map appeared, so it was never seen.
 function Diag.feed_add(segs, now)
-  table.insert(Diag.feed_msgs, { segs = segs, born = now })
+  table.insert(Diag.feed_msgs, { segs = segs, born = nil, added = now })
   while #Diag.feed_msgs > Diag.feed_max do table.remove(Diag.feed_msgs, 1) end
+end
+
+-- Lines just drawn on a screen the player sees start their 10 s now. Not seen: no screen to draw on (menus,
+-- loading), or a level that has finished (its results screen and the loading after it cover the HUD).
+function Diag.feed_mark_seen(now)
+  local host = Diag.feed_host
+  if not (host and valid(host.overlay)) then return end
+  if host.kind == "level" and Diag.feed_level_over then return end
+  for _, m in ipairs(Diag.feed_msgs) do
+    if m.born == nil and valid(m.widget) then m.born = now end
+  end
+end
+
+-- Drop lines that have been seen and faded out. Returns true when one was dropped (redraw).
+function Diag.feed_expire(now)
+  local changed = false
+  for i = #Diag.feed_msgs, 1, -1 do
+    local born = Diag.feed_msgs[i].born
+    if born and now - born > Diag.feed_show_ms + Diag.feed_fade_ms then
+      table.remove(Diag.feed_msgs, i)
+      changed = true
+    end
+  end
+  return changed
 end
 
 -- Where to draw: the map screen's bottom-left prompt overlay, or the level HUD's root overlay.
@@ -190,13 +217,8 @@ function Diag.feed_tick(AP)
     if Diag.chat_tick then pcall(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
     if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
   end
-  -- drop lines that have faded out
-  for i = #Diag.feed_msgs, 1, -1 do
-    if now - Diag.feed_msgs[i].born > Diag.feed_show_ms + Diag.feed_fade_ms then
-      table.remove(Diag.feed_msgs, i)
-      changed = true
-    end
-  end
+  -- drop lines that were seen and have faded out (unseen lines wait for a screen)
+  if Diag.feed_expire(now) then changed = true end
   -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then
@@ -216,9 +238,10 @@ function Diag.feed_tick(AP)
     local ms = Diag.now_ms() - t0
     if ms >= Diag.ui_slow_ms then AP.log(string.format("[time] feed redraw took %.0f ms", ms)) end
   end
+  Diag.feed_mark_seen(now) -- lines now on a screen the player sees start their 10 s
   -- fade
   for _, m in ipairs(Diag.feed_msgs) do
-    local age = now - m.born
+    local age = m.born and (now - m.born) or 0
     if valid(m.widget) and age > Diag.feed_show_ms then
       local a = 1 - (age - Diag.feed_show_ms) / Diag.feed_fade_ms
       pcall(function() m.widget:SetRenderOpacity(math.max(0, a)) end)

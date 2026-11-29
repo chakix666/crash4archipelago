@@ -171,6 +171,26 @@ Diag.feed_local({ { "white", "hello" } })
 check(Diag.feed_host == kept_host and Diag.feed_dirty == true,
   "a line from the mod keeps the feed's place and only asks for a redraw (no slow search: the click hitch)")
 Diag.feed_host, Diag.feed_dirty, Diag.feed_msgs = nil, false, {}
+-- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
+-- results / loading screen and used to time out before the map appeared)
+do
+  local alive = { IsValid = function() return true end }
+  Diag.feed_add({ { "", "check sent at the finish line" } }, 1000)
+  Diag.feed_expire(60000)
+  check(#Diag.feed_msgs == 1 and Diag.feed_msgs[1].born == nil, "an unseen line never times out (no screen yet)")
+  Diag.feed_msgs[1].widget = alive
+  Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "level" }, true
+  Diag.feed_mark_seen(60000)
+  check(Diag.feed_msgs[1].born == nil, "drawn on a finished level's screen (results / loading): still unseen")
+  Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "map" }, false
+  Diag.feed_mark_seen(70000)
+  check(Diag.feed_msgs[1].born == 70000, "drawn on the map: its 10 s start now")
+  Diag.feed_expire(70000 + Diag.feed_show_ms)
+  check(#Diag.feed_msgs == 1, "...so it is still shown 10 s after the map appeared")
+  Diag.feed_expire(70000 + Diag.feed_show_ms + Diag.feed_fade_ms + 1)
+  check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
+  Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
+end
 
 -- ---------------------------------------------------------------- connection status (ui_status.lua)
 local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })

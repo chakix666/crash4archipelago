@@ -422,6 +422,7 @@ function Diag.poll_level_end(AP)
     bz = gs:GetIsInBZMode(a) == true
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
+  Diag.feed_level_over = true -- results screen and loading from here: new feed lines wait for the map (ui_feed.lua)
   -- LEVEL CLEAR from the finish line (2026-11-28; before, only the two intro levels: other clears were read from the
   -- save on the map). Reading the save failed after a reconnect in the middle of a level: during the pending re-sync
   -- save-read checks are dropped (old-save protection) and the re-sync then took the new clear out of the save.
