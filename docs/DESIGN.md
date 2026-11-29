@@ -195,7 +195,11 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
      lines as `last_connect.txt`), the client reads and deletes it and reconnects; with no client running the mod
      starts one, which takes the request. While it is open the game is in "UI only" input mode (no key reaches the
      game) and the mod's test keys pause.
-5. **Sending chat** from the game (typing again).
+5. **Chat from the game.** DONE 2026-11-29 (`ui_chat.lua`, `worlds/crash4/chat.py`), tested in game. **F2** on the
+   world map (owner's choices: F2, map only) opens a one-line box just above the PLAY LEVEL prompt (the feed moves
+   up meanwhile). Enter appends the line to `<bridge root>/chat.txt`; the client takes the file and handles each line
+   like typing in its own window: chat, `!` commands (their replies, PrintJSON "CommandResult", show in the feed,
+   one feed line per line), `/` commands. Not connected: the box keeps the text.
 
 How to draw our own text (UI experiment 1, 2026-11-28, details at the top of `ui_overlay.lua`): new text blocks
 (one per colour, side by side), colour and the game's font (UI_Body_Font) written into their own structs. They are

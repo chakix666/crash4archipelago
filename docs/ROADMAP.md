@@ -27,7 +27,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
-  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Remembered connection and the F1 connect box done 2026-11-29. Next: sending chat (step 5).
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. All five UI steps done and tested 2026-11-29 (feed, items panel, status + the game starting the client, F1
+  connect box, F2 chat). Next: push, the developer-mode tidy-up, then merge into `main`.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -75,7 +76,10 @@ In order:
          (Connect only, owner's choice); writes `<bridge root>/connect.txt`, the client reconnects with it (or a new
          client starts with it). The game ignores the keys meanwhile and the mod's test keys pause. Tested in game
          2026-11-29 (typing experiment first, then the form; a click hitch found and fixed, see Findings).
-   - [ ] Step 5, sending chat from the game.
+   - [x] Step 5, chat from the game (`ui_chat.lua`, `chat.py`): **F2** on the map (owner's choices: F2, map only)
+         opens a one-line box above the PLAY LEVEL prompt; Enter sends via `<bridge root>/chat.txt`, and the client
+         handles each line like typing in its window (chat, `!` commands, `/` commands). Replies to our own commands
+         (PrintJSON "CommandResult") now show in the feed, one feed line per line. Tested in game 2026-11-29.
    - [ ] Merge into `main` once the branch is tested.
 
 Smaller, when there is time:
