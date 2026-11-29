@@ -152,6 +152,13 @@ for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
 check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
 os.remove(dir .. "feed.txt")
 
+local kept_host = { overlay = {}, kind = "map" }
+Diag.feed_host, Diag.feed_dirty = kept_host, false
+Diag.feed_local({ { "white", "hello" } })
+check(Diag.feed_host == kept_host and Diag.feed_dirty == true,
+  "a line from the mod keeps the feed's place and only asks for a redraw (no slow search: the click hitch)")
+Diag.feed_host, Diag.feed_dirty, Diag.feed_msgs = nil, false, {}
+
 -- ---------------------------------------------------------------- connection status (ui_status.lua)
 local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
 check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
@@ -256,9 +263,7 @@ check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
 Diag.cbox_key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
 Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
--- the Connect / Disconnect button
-check(Diag.cbox_button_word({ state = "connected" }) == "Disconnect" and Diag.cbox_button_word({ state = "refused" })
-  == "Connect" and Diag.cbox_button_word(nil) == "Connect", "connect box: the button says Disconnect only while connected")
+-- the Connect button
 check(Diag.cbox_is_click(true, false, false, 1000, nil) and Diag.cbox_is_click(false, false, true, 1000, nil)
   and not Diag.cbox_is_click(false, true, false, 1000, nil) and not Diag.cbox_is_click(false, false, false, 1000, nil),
   "connect box: a click = pressed then let go, or the button taking the focus")
@@ -267,16 +272,14 @@ focused = {}
 Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, button = fake_field(4), focus = 3 }
 Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
 check(focused[1] == 4 and focused[2] == 1, "connect box: Tab goes through the button, then back to the server field")
-local pressed_written
-local old_write = Diag.cbox_write_request
-Diag.cbox_write_request = function(_, text) pressed_written = text; return true end
-local old_status = Diag.status
-Diag.status = { state = "connected" }
+local submitted2 = 0
+local old_submit2 = Diag.cbox_submit
+Diag.cbox_submit = function() submitted2 = submitted2 + 1 end
 Diag.cbox.focus = 4
 Diag.cbox_key({ log = function() end }, "enter")
-check(pressed_written == "DISCONNECT\n" and Diag.cbox ~= nil and Diag.cbox.focus == 1,
-  "connect box: Disconnect writes the DISCONNECT request and keeps the form open")
-Diag.cbox_write_request, Diag.status, Diag.cbox = old_write, old_status, nil
+check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
+Diag.cbox_submit = old_submit2
+Diag.cbox = nil
 -- the mod's test keys pause while typing
 local fired = 0
 local saved_rkb = RegisterKeyBind

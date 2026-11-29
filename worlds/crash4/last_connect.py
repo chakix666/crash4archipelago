@@ -11,8 +11,7 @@ A client the game starts (--from-game) and given no server connects with these a
 only starts the game.
 
 <bridge_root>/connect.txt (game -> client, same lines): a connect request from the game's connect box (F1, UI step
-4b). The client reads it, deletes it and connects with it; at start it wins over last_connect.txt. A file with the
-one line DISCONNECT (the box's Disconnect button) makes the client disconnect instead. Kept free of Archipelago imports so the tests can run without it.
+4b). The client reads it, deletes it and connects with it; at start it wins over last_connect.txt. Kept free of Archipelago imports so the tests can run without it.
 """
 from typing import Optional
 
@@ -27,10 +26,6 @@ def _one_line(text: Optional[str]) -> str:
 
 def last_connect_text(server: Optional[str], slot: Optional[str], password: Optional[str]) -> str:
     return f"SERVER {_one_line(server).strip()}\nSLOT {_one_line(slot)}\nPASSWORD {_one_line(password)}\n"
-
-
-def is_disconnect(text: Optional[str]) -> bool:
-    return (text or "").strip() == "DISCONNECT"
 
 
 def parse_last_connect(text: Optional[str]) -> Optional[dict]:

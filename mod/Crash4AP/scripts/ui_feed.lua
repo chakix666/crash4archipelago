@@ -28,6 +28,7 @@ Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest 
 Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms }
 Diag.feed_last = nil       -- number of the last feed.txt line handled (nil = not read yet)
 Diag.feed_widgets = {}
+Diag.ui_slow_ms = 15       -- UI work slower than this is logged as "[time] ..." (to find hitches)
 Diag.feed_host = nil       -- { overlay, tree, kind = "map"/"level", key }
 
 local made = 0
@@ -171,7 +172,8 @@ function Diag.feed_tick(AP)
   if not Diag.feed_on then return end
   local now = Diag.now_ms()
   Diag.feed_read_due = (Diag.feed_read_due or 0) - 1
-  local changed = false
+  local changed = Diag.feed_dirty == true
+  Diag.feed_dirty = false
   if Diag.feed_read_due <= 0 then
     Diag.feed_read_due = 4 -- read the file once a second
     if Diag.feed_read(AP, now) then changed = true end
@@ -198,7 +200,12 @@ function Diag.feed_tick(AP)
       end
     end
   end
-  if changed then pcall(Diag.feed_render, AP) end
+  if changed then
+    local t0 = Diag.now_ms()
+    pcall(Diag.feed_render, AP)
+    local ms = Diag.now_ms() - t0
+    if ms >= Diag.ui_slow_ms then AP.log(string.format("[time] feed redraw took %.0f ms", ms)) end
+  end
   -- fade
   for _, m in ipairs(Diag.feed_msgs) do
     local age = now - m.born
@@ -229,10 +236,13 @@ function Diag.feed_install(AP)
   AP.log("[feed] message feed on (feed.txt, " .. Diag.feed_max .. " lines, " .. Diag.feed_show_ms / 1000 .. " s each)")
 end
 
--- A line from the mod itself (e.g. "feed ready"), shown like a server message.
+-- A line from the mod itself (e.g. "feed ready"), shown like a server message. It only asks for a redraw at the next
+-- tick: dropping the host here (as before 2026-11-29) made every such line search all Overlays of the game again
+-- (FindAllOf), a hitch the owner felt on every connect box click.
 function Diag.feed_local(segs)
   Diag.feed_add(segs, Diag.now_ms())
-  Diag.feed_host, Diag.feed_host_retry = nil, 0 -- draw at the next tick
+  Diag.feed_dirty = true
+  Diag.feed_host_retry = 0 -- no host yet (e.g. at start-up): may look for it at once
 end
 
 return Diag

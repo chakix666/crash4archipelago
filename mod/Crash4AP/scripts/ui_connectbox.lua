@@ -6,16 +6,16 @@
 --   Server   [archipelago.gg:38281        ]
 --   Slot     [Chaki                       ]
 --   Password [*****                       ]
---                          [ Connect ]     (says "Disconnect" while connected)
+--                          [ Connect ]
 --
 -- * Filled in with the last details that worked (<bridge root>\last_connect.txt, written by the client).
 -- * Enter or Tab moves to the next field (Enter on the password connects); the mouse pointer is shown while the form
 --   is open, so a click also picks a field; the text boxes' own shortcuts work (Ctrl+V paste, Ctrl+A, Ctrl+Z ...).
--- * The button (owner's wish 2026-11-29, instead of a line of instructions): "Connect" does what Enter does;
---   while connected it says "Disconnect" and asks the client to disconnect (connect.txt with one line DISCONNECT),
---   the form stays open. Lua cannot receive the button's own "clicked" event, so the form watches it 20 times a
---   second: a click is the button being pressed then let go, or the button taking the keyboard focus (a click
---   gives it the focus). Tab reaches the button too, and Enter on it works like a click.
+-- * The Connect button (owner's wish 2026-11-29, instead of a line of instructions) does what Enter on the password
+--   does: connect with what is in the form. (A Connect / Disconnect button was tried the same day; the owner wants
+--   Connect only.) Lua cannot receive the button's own "clicked" event, so the form watches it 20 times a second: a
+--   click is the button being pressed then let go, or the button taking the keyboard focus (a click gives it the
+--   focus). Tab reaches the button too, and Enter on it works like a click.
 -- * Connect: the mod writes <bridge root>\connect.txt (same lines as last_connect.txt); the client reads it, deletes
 --   it and connects (worlds/crash4/client.py). No client running: the mod starts one, and it uses connect.txt.
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
@@ -33,8 +33,8 @@ Diag.cbox_on = true
 Diag.cbox_top = -400       -- position: relative to the top of the bottom-right prompt overlay
 Diag.cbox_width = 520
 Diag.cbox_label_size = 24
-Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button, button_text,
-                           --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at }
+Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button,
+                           --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at, ticks }
 Diag.cbox_click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
 
 local made = 0
@@ -141,11 +141,6 @@ local function focus_field(i)
   c.focus = i
 end
 
--- The button's word: "Disconnect" while the client is connected, else "Connect".
-function Diag.cbox_button_word(st)
-  return (st and st.state == "connected") and "Disconnect" or "Connect"
-end
-
 -- Was this a click? (pure, tested) was_pressed / pressed: the button's IsPressed at the last and this check;
 -- got_focus: the button has the keyboard but the form did not move it there (a mouse click).
 function Diag.cbox_is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
@@ -190,7 +185,9 @@ end
 function Diag.cbox_open(AP)
   if Diag.cbox then return end
   if not Diag.on_map() then AP.log("[cbox] F1: the connect box opens on the world map"); return end
-  local host = Diag.items_find_host and Diag.items_find_host()
+  -- the items panel's place on this map screen (already found: searching again costs a hitch), else look for it
+  local host = Diag.items_host
+  if not (host and valid(host.overlay)) then host = Diag.items_find_host and Diag.items_find_host() end
   if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no map overlay found"); return end
   local tree = host.tree
   local root = new_widget("/Script/UMG.VerticalBox", tree)
@@ -206,9 +203,7 @@ function Diag.cbox_open(AP)
     if not c.fields[i] then AP.log("[cbox] could not make the text boxes"); return end
     add(root, c.fields[i], 8)
   end
-  local word = Diag.cbox_button_word(Diag.status)
-  c.button, c.button_text = make_button(tree, word)
-  c.word = word
+  c.button = make_button(tree, "Connect")
   if c.button then
     local bslot
     pcall(function() bslot = root:AddChildToVerticalBox(c.button) end)
@@ -249,21 +244,15 @@ function Diag.cbox_close(AP, why)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")
 end
 
--- The button: Connect (like Enter on the password) or, while connected, Disconnect.
+-- The Connect button: like Enter on the password.
 function Diag.cbox_press(AP)
   local c = Diag.cbox
   if not c then return end
   c.clicked_at = Diag.now_ms() -- (Enter on the button also makes the button itself react: count it once)
-  if Diag.cbox_button_word(Diag.status) == "Disconnect" then
-    local ok = Diag.cbox_write_request(AP, "DISCONNECT\n")
-    AP.log("[cbox] disconnect request " .. (ok and "written" or "NOT written"))
-    if Diag.feed_local then
-      pcall(Diag.feed_local, { { "orange", "Archipelago: " }, { "white", ok and "disconnecting..." or "could not write connect.txt" } })
-    end
-    focus_field(1) -- the form stays open, ready for other details
-  else
-    Diag.cbox_submit(AP)
-  end
+  local t0 = Diag.now_ms()
+  Diag.cbox_submit(AP)
+  local ms = Diag.now_ms() - t0
+  if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] connect button took %.0f ms", ms)) end
 end
 
 function Diag.cbox_submit(AP)
@@ -308,18 +297,28 @@ function Diag.cbox_key(AP, key)
   end
 end
 
--- Every 0.05 s while open: remember which field has the keyboard (a mouse click can move it), watch the button for
--- a click, keep its word in step with the connection, and close the form when the map is gone.
+-- Every 0.05 s while open: watch the button for a click; every 0.2 s also remember which field has the keyboard (a
+-- mouse click can move it) and close the form when the map is gone. Slow ticks are logged.
 function Diag.cbox_tick(AP)
   local c = Diag.cbox
   if not c then return end
-  if not Diag.on_map() or not valid(c.root) then Diag.cbox_close(AP, "left the map"); return end
-  for i, f in ipairs(c.fields) do
-    local has = false
-    pcall(function() has = f:HasKeyboardFocus() end)
-    if has then c.focus = i; break end
+  local t0 = Diag.now_ms()
+  c.ticks = (c.ticks or 0) + 1
+  if c.ticks % 4 == 0 then
+    if not Diag.on_map() or not valid(c.root) then Diag.cbox_close(AP, "left the map"); return end
+    for i, f in ipairs(c.fields) do
+      local has = false
+      pcall(function() has = f:HasKeyboardFocus() end)
+      if has then c.focus = i; break end
+    end
   end
-  if not c.button then return end
+  if c.button then Diag.cbox_watch_button(AP) end
+  local ms = Diag.now_ms() - t0
+  if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] connect box check took %.0f ms", ms)) end
+end
+
+function Diag.cbox_watch_button(AP)
+  local c = Diag.cbox
   local pressed, focused = false, false
   pcall(function() pressed = c.button:IsPressed() end)
   pcall(function() focused = c.button:HasKeyboardFocus() end)
@@ -335,11 +334,6 @@ function Diag.cbox_tick(AP)
     c.focus = 4
   end
   c.was_pressed = pressed
-  local word = Diag.cbox_button_word(Diag.status)
-  if word ~= c.word and c.button_text then
-    c.word = word
-    pcall(function() c.button_text:SetText(FText(word)) end)
-  end
 end
 
 function Diag.cbox_install(AP)

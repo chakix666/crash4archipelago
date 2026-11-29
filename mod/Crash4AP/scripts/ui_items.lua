@@ -231,6 +231,7 @@ local function clear()
 end
 
 function Diag.items_render(AP, rows)
+  local t0 = Diag.now_ms()
   clear()
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then return end
@@ -270,7 +271,7 @@ function Diag.items_render(AP, rows)
     end
   end
   Diag.feed_size = old_size
-  AP.log("[items] panel drawn: " .. #rows .. " rows")
+  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
 end
 
 -- Once a second (from the feed's loop): on the map only; redraw when the content or the map screen changed.
