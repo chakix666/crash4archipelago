@@ -94,6 +94,8 @@ function Diag.status_view(st, now_s)
     local detail
     if reason:find("^wrong password") then
       detail = in_game and "Refused: wrong password. Press F1 to enter it." or "Refused: wrong password. Type it in the client window."
+    elseif reason:find("^password needed") then
+      detail = in_game and "This server needs a password. Press F1 to enter it." or "This server needs a password: type it in the client window."
     else
       detail = in_game and "Needs your slot name or password. Press F1 on the world map."
         or "Needs your slot name or password: type it in the client window."

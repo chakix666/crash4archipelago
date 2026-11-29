@@ -185,6 +185,8 @@ check(map == "orange:Archipelago: |amber:Press F1" and feed:find("Press F1 on th
   "waiting (no client window): 'Press F1' on the map")
 key, map, feed = view({ state = "waiting", reason = "wrong password: press F1 on the world map and enter the details", time = 1000 }, 1001)
 check(feed:find("Refused: wrong password. Press F1 to enter it.", 1, true), "a wrong password: says so, F1 to enter it")
+key, map, feed = view({ state = "waiting", reason = "password needed: press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(feed:find("needs a password. Press F1", 1, true), "a password asked for the first time: 'needs a password', not 'wrong'")
 key, map, feed = view({ state = "not_connected", reason = "nothing answered at that address (is the server running?)", time = 1000 }, 1001)
 check(map == "orange:Archipelago: |red:Not connected" and feed:find("Not connected: nothing answered", 1, true),
   "not connected: short on the map, the plain reason in the feed")

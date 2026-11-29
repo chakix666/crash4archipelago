@@ -324,6 +324,51 @@ with tempfile.TemporaryDirectory() as root:
     check(cb.hidden(), "a client the game started has no window")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
+    # code review 2026-11-29: the request is TAKEN (renamed) before it is read, so a newer request the game writes
+    # meanwhile is not deleted unread
+    with open(req_path, "w") as f:
+        f.write("SERVER first.host:1\nSLOT A\n")
+    real_open = open
+    def open_then_game_writes(path, *a, **k):
+        fh = real_open(path, *a, **k)
+        if path.endswith("connect.txt.taking"):
+            with real_open(req_path, "w") as g:  # the game writes a newer request while the old one is being read
+                g.write("SERVER second.host:2\nSLOT B\n")
+        return fh
+    client.open = open_then_game_writes
+    try:
+        first = cb.take_connect_request()
+    finally:
+        del client.open
+    second = cb.take_connect_request()
+    check(first and first["server"] == "first.host:1" and second and second["server"] == "second.host:2",
+          "a newer connect request written while the old one is taken survives and is taken next")
+    check(not os.path.exists(req_path + ".taking"), "the taken request file is cleaned up")
+
+    # code review 2026-11-29 (H3): Windows refuses a replace while the game reads the file: tried again
+    real_replace, fails = client.os.replace, [2]
+    def flaky_replace(src, dst):
+        if fails[0] and not dst.endswith(".taking"):
+            fails[0] -= 1
+            raise PermissionError("the game has the file open")
+        return real_replace(src, dst)
+    client.os.replace = flaky_replace
+    try:
+        target = os.path.join(root, "flaky.txt")
+        client._atomic_write(target, "hello\n")
+        check(open(target).read() == "hello\n" and fails[0] == 0, "a refused replace is tried again and then works")
+        fails[0] = 99
+        boom = client.Crash4Context(None, None, root)
+        boom.seed_name, boom.slot, boom.slot_data = "flaky", 1, {}
+        try:
+            boom.on_package("Connected", {"slot_data": {}})
+            survived = True
+        except Exception:
+            survived = False
+        check(survived, "a bridge file that cannot be written never escapes on_package (no lost connection)")
+    finally:
+        client.os.replace = real_replace
+
     # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
     chat_path = os.path.join(root, "chat.txt")
     with open(chat_path, "w") as f:

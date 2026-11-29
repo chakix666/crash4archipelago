@@ -61,7 +61,7 @@ from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, connection_state, friendly_error, game_gone, game_gone_unseen, process_listed, \
+from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, process_listed, \
     refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
@@ -115,12 +115,12 @@ def game_process_running() -> Optional[bool]:
     if os.name != "nt":
         return None
     try:
-        out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {GAME_EXE}", "/FO", "CSV", "/NH"],
-                             capture_output=True, text=True, timeout=5,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        done = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {GAME_EXE}", "/FO", "CSV", "/NH"],
+                              capture_output=True, text=True, timeout=5,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except Exception:
         return None
-    return process_listed(out)
+    return tasklist_answer(done.returncode, done.stdout)
 
 
 def default_bridge_root() -> str:
@@ -129,13 +129,24 @@ def default_bridge_root() -> str:
     return os.path.join(base, "Crash4AP")
 
 
+REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
+REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up (code review 2026-11-29)
+
+
 def _atomic_write(path: str, text: str) -> None:
     folder = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp_")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        os.replace(tmp, path)  # the Lua side never sees a half-written file
+        for attempt in range(REPLACE_TRIES):  # the Lua side never sees a half-written file
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(REPLACE_WAIT_S)
     except Exception:
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -188,13 +199,23 @@ class Crash4Context(CommonContext):
 
     # --------------------------------------------------------- AP events
     async def server_auth(self, password_requested: bool = False) -> None:
-        self.refused = "wrong password" if password_requested and not self.password else ""
+        # the server asks for a password and none is known yet: it is needed, not wrong (a wrong one is refused with
+        # InvalidPassword, see REFUSAL_WORDS)
+        self.refused = "password needed" if password_requested and not self.password else ""
         if password_requested and not self.password:
             await super().server_auth(password_requested)
         await self.get_username()
         await self.send_connect()
 
     def on_package(self, cmd: str, args: dict) -> None:
+        # Archipelago treats an error here as a lost connection: a bridge file the game holds open for a moment must
+        # not cost the connection (code review 2026-11-29). The next package (or the 2 s loop) writes it again.
+        try:
+            self._on_package(cmd, args)
+        except Exception:
+            logger.exception(f"Updating the bridge files after {cmd} failed (tried again with the next update)")
+
+    def _on_package(self, cmd: str, args: dict) -> None:
         if cmd == "RoomInfo":
             # remember the seed name ourselves: in the first real test ctx.seed_name was still None at Connected
             self.room_seed = args.get("seed_name")
@@ -326,17 +347,27 @@ class Crash4Context(CommonContext):
         return True
 
     def take_connect_request(self) -> Optional[dict]:
-        """A connect request from the game's connect box (connect.txt): read it, delete it, return it (or None)."""
+        """A connect request from the game's connect box (connect.txt): take it, return it (or None).
+
+        Taken like chat.txt (code review 2026-11-29): first renamed to connect.txt.taking, then read and deleted. A
+        newer request the game writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and
+        deleting after could delete that newer request unread."""
         path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
+        taking = path + ".taking"
         try:
-            with open(path, encoding="utf-8") as f:
+            os.replace(path, taking)
+        except OSError:
+            return None  # no request (or the game is still writing it: next time)
+        try:
+            with open(taking, encoding="utf-8") as f:
                 text = f.read()
         except OSError:
             return None
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        finally:
+            try:
+                os.remove(taking)
+            except OSError:
+                pass
         return parse_last_connect(text)
 
     def use_details(self, details: dict) -> None:
@@ -616,7 +647,9 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         except Exception:
             logger.exception("Sending chat from the game failed")
         check_game = ctx.from_game and rounds % 4 == 0  # every 2 s
-        running = await asyncio.to_thread(game_process_running) if check_game else None  # (a thread: never waits)
+        # asked on a thread: the client keeps answering the server meanwhile, but this loop waits for the answer
+        # (at most tasklist's 5 s timeout) before its next round
+        running = await asyncio.to_thread(game_process_running) if check_game else None
         if check_game and ctx.game_closed(running=running):
             logger.info("The game was closed: closing this client too (it was started by the game).")
             ctx.close_client()

@@ -82,10 +82,14 @@ Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Arc
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
-python -I tests/test_feed.py         the in-game message feed: which messages, colours, line format
+python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
 python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
+python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
+python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
+python -I tests/test_last_connect.py    remembered connection details and connect requests
+python -I tests/test_chat.py            chat lines from the game
 ```
 
 GitHub runs all of this by itself on every push and pull request (`.github/workflows/tests.yml`; green tick or red

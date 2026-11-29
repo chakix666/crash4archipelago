@@ -35,7 +35,8 @@ DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranqui
 # ---------------------------------------------------------------------------------------------
 
 def bridge_root():
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    # the same folder as the client and the mod: %LOCALAPPDATA%, else <home>\AppData\Local
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
     return os.path.join(base, "Crash4AP")
 
 

@@ -15,6 +15,10 @@ from typing import Callable, Dict, List, Optional
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+
+class OptionError(ValueError):
+    pass
+
 class ItemClassification(enum.IntFlag):
     filler = 0
     progression = 1
@@ -238,6 +242,7 @@ def install():
               "CollectionState", "MultiWorld"):
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
+    opts.OptionError = OptionError
     for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions"):
         setattr(opts, n, globals()[n])
 

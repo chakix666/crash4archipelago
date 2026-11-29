@@ -17,6 +17,7 @@ import random
 from typing import Any, Dict, List, Optional, Set
 
 from BaseClasses import ItemClassification, Region, Tutorial
+from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 from worlds.generic.Rules import add_item_rule, add_rule, set_rule
 
@@ -426,13 +427,19 @@ class Crash4World(World):
         data = ITEM_TABLE[name]
         classification = data.classification
         # A mask / character only matters to logic once some level requires it.
-        if name in [mask_item_name(m) for m in MASKS]:
-            needed = {m for ms in self._mask_reqs().values() for m in ms}
-            if name in [mask_item_name(m) for m in needed]:
-                classification = ItemClassification.progression
-        if name in [character_item_name(c) for cs in self._char_reqs().values() for c in cs]:
+        if name in self._needed_mask_and_char_items():
             classification = ItemClassification.progression
         return Crash4Item(name, classification, data.code, self.player)
+
+    def _needed_mask_and_char_items(self) -> Set[str]:
+        """Masks and characters some level requires. Worked out once, the first time an item is made (it used to be
+        rebuilt for each of the ~700 items, code review 2026-11-29); the requirements are fixed by then."""
+        cached = getattr(self, "_needed_items_cache", None)
+        if cached is None:
+            cached = {mask_item_name(m) for ms in self._mask_reqs().values() for m in ms}
+            cached |= {character_item_name(c) for cs in self._char_reqs().values() for c in cs}
+            self._needed_items_cache = cached
+        return cached
 
     def get_filler_item_name(self) -> str:
         if self.random.randrange(100) < self.options.trap_percentage.value:
@@ -548,7 +555,8 @@ class Crash4World(World):
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
         if len(pool) > total_locations:
-            raise Exception(f"Crash 4: {len(pool)} items but only {total_locations} locations")
+            raise OptionError(f"Crash 4 (player {self.player}): {len(pool)} items but only {total_locations} "
+                              f"locations. Turn on more checks (gems, tapes, relics) or shuffle fewer items.")
         while len(pool) < total_locations:
             pool.append(self.create_item(self.get_filler_item_name()))
         self.multiworld.itempool += pool

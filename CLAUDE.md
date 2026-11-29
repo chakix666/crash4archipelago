@@ -20,6 +20,8 @@ works for reading and changing the game.
 - Build the apworld with `python tools/build_apworld.py` (writes `dist/crash4.apworld`).
 - The owner is learning: explain changes in plain, step-by-step language (commit messages too).
 - Commits end with the attribution lines the session gives; push only when asked.
+- Never redirect to `nul` (`> nul`): outside Windows' own shell it makes a real file named `nul`, which Windows cannot
+  check out. Use `> /dev/null` in bash, `> $null` in PowerShell.
 
 ## Agent skills
 

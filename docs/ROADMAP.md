@@ -180,6 +180,36 @@ Smaller, when there is time:
 
 ---
 
+## Code review 2026-11-29 (two reviews of the `feature/ingame-ui` branch)
+
+Both reports were checked against the code; almost everything they found is real. Worked through in rounds (one
+risky game change per round):
+
+1. [x] Client and repo (no game test): stray `nul` file removed; Python bridge writes retry while the game has the
+   file open and a failed write can no longer drop the server connection; `connect.txt` is taken by renaming it
+   first (a newer request is never deleted unread); a failed Windows process check counts as "unknown" (the
+   heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
+   password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
+   the same AppData folder; a clear error when there are more items than locations; README test list complete.
+2. [ ] Developer mode (on the UI branch, then merge): test keys F3-F9 / F11, the debug panel file and the fake
+   test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
+   contents as code deleted.
+3. [ ] GOAL and checks wait for the save re-sync, also before the first inbox is read (H1, H2).
+4. [ ] After a reconnect, no new session before the item list arrived (M1; a test first to see if it is real).
+5. [ ] Mod file writes checked (outbox, state file with a backup, chat, connect); a death that could not be written
+   is kept and written later; a failed chat / connect write keeps the box open.
+6. [ ] DeathLink "ignore my next death" becomes a 3 s window; a failed client start says so; the launcher path is
+   checked before use; item effects that failed because the player was not loaded are retried.
+7. [ ] Generator: collectibles nothing counts in a seed are not progression (N. Sane relics always, others when no
+   lock / final boss counts them); faster count rules (timed); option text for "Shuffle dimensions"; dimension
+   names from one place; hint colours as in Archipelago's client. **Plus (owner 2026-11-29): N. Sane relics as a
+   lock kind, with their own lock weight like tapes** (then they do count and stay progression when used).
+8. [ ] Docs and nits; the time-trial "exactly the goal time" question needs a game test.
+
+Not changing: the six levels' mask data stays a game check (owner: no guessed data); N. Verted unlocking at
+Trouble Brewing (a deliberate simplification); DeathLink "at most once" (a missed death beats a double one);
+the saved password in plain text (local only; mentioned in the setup guide).
+
 ## Code review 2026-11-28
 
 Three code reviews (by other AI agents, on older commits) were checked against the code and acted on:

@@ -96,7 +96,7 @@ def status_text(state: str, server: Optional[str], slot: Optional[str], reason: 
     text = (f"STATE {state}\nSERVER {_clean(server)}\nSLOT {_clean(slot)}\nREASON {_clean(reason)}\n"
             f"TIME {int(now)}\n")
     if launcher:
-        text += f"LAUNCHER {launcher}\n"
+        text += f"LAUNCHER {_clean(launcher)}\n"
     return text
 
 
@@ -109,6 +109,15 @@ def game_time(text: Optional[str]) -> Optional[int]:
             except ValueError:
                 return None
     return None
+
+
+def tasklist_answer(returncode: Optional[int], stdout: Optional[str]) -> Optional[bool]:
+    """What a `tasklist` run tells us: True / False, or None when the run failed (code review 2026-11-29: a failed
+    run used to read as "the game is gone" and closed the client while the game still ran; None lets the game.txt
+    heartbeat decide instead)."""
+    if returncode != 0:
+        return None
+    return process_listed(stdout)
 
 
 def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional[bool]:
