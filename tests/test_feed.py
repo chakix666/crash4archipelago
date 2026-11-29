@@ -78,4 +78,13 @@ check(feed.feed_line(1, [("", "")]) is None, "nothing to show: no line")
 check(feed.parse_line("abc\tx\ty\n") is None and feed.parse_line("5\tx\n") is None, "broken lines are refused")
 check(feed.keep_last([str(i) for i in range(10)], 4) == ["6", "7", "8", "9"], "a long feed keeps the newest lines")
 
+# replies to our own commands (e.g. !help), and messages over several lines
+check(feed.concerns_us({"type": "CommandResult", "data": []}, lambda p: p == 1) and
+      feed.concerns_us({"type": "AdminCommandResult", "data": []}, lambda p: p == 1),
+      "replies to our own !commands are shown (the server only sends them to us)")
+check(feed.split_lines([("", "Commands:\n!help\r\n\n!hint"), ("plum", " Akano")]) ==
+      [[("", "Commands:")], [("", "!help")], [("", "!hint"), ("plum", " Akano")]],
+      "a message over several lines becomes one feed line per line (empty lines left out, colours kept)")
+check(feed.split_lines([("", "one line")]) == [[("", "one line")]], "a one-line message stays one line")
+
 print("\nall good")

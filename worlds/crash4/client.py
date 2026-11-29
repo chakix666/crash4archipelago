@@ -56,7 +56,7 @@ from NetUtils import ClientStatus
 
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
-from .feed import concerns_us, feed_line, keep_last, parse_line, segments
+from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
@@ -363,17 +363,22 @@ class Crash4Context(CommonContext):
         # The number only grows, also over client restarts: above the last line already in the file, and never
         # below the clock in milliseconds (in case the file was deleted).
         last = parse_line(lines[-1]) if lines else None
-        number = max(self.feed_number + 1, (last[0] + 1) if last else 0, int(time.time() * 1000))
-        line = feed_line(number, segs)
-        if line is None:
+        new: List[str] = []
+        for piece in split_lines(segs):  # a reply over several lines (e.g. !help): one feed line each
+            number = max(self.feed_number + 1, (last[0] + 1) if last else 0, int(time.time() * 1000))
+            line = feed_line(number, piece)
+            if line is None:
+                continue
+            self.feed_number = number
+            lines.append(line)
+            new.append(line)
+        if not new:
             return
-        self.feed_number = number
-        lines.append(line)
         if len(lines) > FEED_MAX_LINES:
             _atomic_write(path, "".join(keep_last(lines, FEED_KEEP_LINES)))
         else:
             with open(path, "a", encoding="utf-8", newline="\n") as f:
-                f.write(line)  # one write: the game only reads complete lines
+                f.write("".join(new))  # one write: the game only reads complete lines
 
     def own_name(self):
         """This slot's player name (the "source" the server puts on our own DeathLinks)."""

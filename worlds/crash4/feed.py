@@ -28,7 +28,8 @@ COLOURS = {
 
 # which messages the feed shows: items and hints only when they involve us, chat and server messages always
 ITEM_TYPES = ("ItemSend", "ItemCheat")
-ALWAYS_TYPES = ("Chat", "ServerChat", "Countdown")
+ALWAYS_TYPES = ("Chat", "ServerChat", "Countdown",
+                "CommandResult", "AdminCommandResult")  # replies to our own !commands: only ever sent to us
 
 Segment = Tuple[str, str]  # (colour name or "", text)
 
@@ -57,7 +58,7 @@ def concerns_us(args: dict, concerns_self: Callable[[int], bool]) -> bool:
     if kind in ("Goal", "Release", "Collect"):
         slot = args.get("slot")
         return slot is not None and concerns_self(slot)
-    return False  # joins, leaves, tag changes, tutorial text, command results ...
+    return False  # joins, leaves, tag changes, tutorial text ...
 
 
 def segments(parts: Iterable[dict], concerns_self: Callable[[int], bool],
@@ -103,6 +104,20 @@ def segments(parts: Iterable[dict], concerns_self: Callable[[int], bool],
 def clean(text: str) -> str:
     """Tabs and line breaks would break the line format: turn them into spaces."""
     return " ".join(text.replace("\t", " ").replace("\r", " ").split("\n"))
+
+
+def split_lines(segs: List[Segment]) -> List[List[Segment]]:
+    """A message with line breaks (e.g. the reply to !help) as one list of pieces per line, so each becomes its
+    own feed line instead of one very long one. Empty lines are left out."""
+    lines: List[List[Segment]] = [[]]
+    for colour, text in segs:
+        parts = text.replace("\r", "").split("\n")
+        for i, part in enumerate(parts):
+            if i > 0:
+                lines.append([])
+            if part:
+                lines[-1].append((colour, part))
+    return [line for line in lines if any(t.strip() for _, t in line)]
 
 
 def feed_line(number: int, segs: List[Segment]) -> Optional[str]:

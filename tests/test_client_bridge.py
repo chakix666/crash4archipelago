@@ -209,6 +209,11 @@ with tempfile.TemporaryDirectory() as root:
         fd.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "spam"}]})
     lines = open(feed_path, encoding="utf-8").read().splitlines()
     check(len(lines) <= client.FEED_MAX_LINES, f"feed.txt is cut back when it grows too long ({len(lines)} lines)")
+    before = len(open(feed_path, encoding="utf-8").read().splitlines())
+    fd.on_print_json({"type": "CommandResult", "data": [{"text": "Commands:\n!help\n!hint"}]})
+    after = open(feed_path, encoding="utf-8").read().splitlines()
+    check(len(after) == before + 3 and after[-3].endswith("\tCommands:") and after[-1].endswith("\t!hint"),
+          "the reply to !help goes to feed.txt, one line per line")
     later = connect(root)  # a client restart: numbers must still grow past the old ones
     later.player_names = fd.player_names
     later.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "after restart"}]})
