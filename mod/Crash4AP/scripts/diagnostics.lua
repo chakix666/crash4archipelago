@@ -18,6 +18,7 @@ require("ui_overlay")
 require("ui_feed")
 require("ui_items")
 require("ui_status")
+require("ui_connectbox")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
@@ -51,6 +52,7 @@ Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (s
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
+  pcall(Diag.cbox_install, AP) -- connect box experiment, F11 (ui_connectbox.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
   if AP.on_slot then
     AP.on_slot[#AP.on_slot + 1] = function(slot)

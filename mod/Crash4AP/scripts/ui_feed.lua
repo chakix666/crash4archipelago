@@ -176,6 +176,7 @@ function Diag.feed_tick(AP)
     Diag.feed_read_due = 4 -- read the file once a second
     if Diag.feed_read(AP, now) then changed = true end
     if Diag.status_tick then pcall(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
+    if Diag.cbox_tick then pcall(Diag.cbox_tick, AP) end -- the connect box experiment (ui_connectbox.lua)
     if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
   end
   -- drop lines that have faded out
