@@ -72,6 +72,7 @@ pkg.__path__ = [os.path.join(ROOT, "worlds", "crash4")]
 sys.modules["worlds"] = types.ModuleType("worlds")
 sys.modules["worlds.crash4"] = pkg
 client = importlib.import_module("worlds.crash4.client")
+client_status = importlib.import_module("worlds.crash4.status")
 
 
 def connect(root, missing=(4941100, 4941101, 4941102)):
@@ -258,8 +259,10 @@ with tempfile.TemporaryDirectory() as root:
     gc.from_game = True
     check(not gc.game_closed(now=1010), "started by the game, game heartbeat fresh: keeps running")
     check(gc.game_closed(now=5000), "started by the game, heartbeat stopped: closes")
-    check(not gc.game_closed(now=1010, running=False),
-          "the game never seen running (e.g. a wrong process name): 'not running' is ignored, the heartbeat decides")
+    check(not gc.game_closed(now=1005, running=False),
+          "the game never seen running (e.g. a wrong process name), heartbeat fresh: 'not running' alone is ignored")
+    check(gc.game_closed(now=1000 + client_status.QUICK_GONE_S + 1, running=False),
+          "never seen, Windows finds no game AND the heartbeat stopped: the game closed while the client started")
     check(not gc.game_closed(now=1010, running=True) and gc.game_closed(now=1010, running=False),
           "seen running, then Windows says it is gone: closes at once, even with a fresh heartbeat")
     check(gc.game_closed(now=5000, running=None), "Windows cannot be asked: the heartbeat still closes it")

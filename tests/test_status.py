@@ -90,4 +90,8 @@ for msg, words in [
         ("Something new", "Something new")]:
     check(status.friendly_error(msg) == words, "plain words: " + msg[:45] + " -> " + words)
 
+Q = status.QUICK_GONE_S
+check(status.game_gone_unseen("TIME 1000", 1000 + Q + 1) and not status.game_gone_unseen("TIME 1000", 1000 + Q - 1)
+      and status.game_gone_unseen(None, 5), "never-seen game: gone once the heartbeat is " + str(Q) + " s old")
+
 print("\nall good")

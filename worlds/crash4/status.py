@@ -23,6 +23,7 @@ from typing import Optional
 
 GAME_EXE = "CrashBandicoot4.exe"  # the game's process (the crash reports name the module CrashBandicoot4)
 GAME_GONE_S = 30   # no game heartbeat for this long: the game is gone
+QUICK_GONE_S = 10  # ... or this long, when Windows also finds no game process (two signs agree: safe to close)
 START_GRACE_S = 60  # right after the client starts, wait this long before judging the heartbeat
 
 STATES = ("connected", "connecting", "waiting", "reconnecting", "refused", "not_connected", "closed")
@@ -116,6 +117,13 @@ def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional
         return None
     want = f'"{exe.lower()}"'
     return any(line.strip().lower().startswith(want) for line in tasklist_csv.splitlines())
+
+
+def game_gone_unseen(text: Optional[str], now: float) -> bool:
+    """For a client that never saw the game running (the game was closed while the client was still starting, found
+    2026-11-29): Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
+    t = game_time(text)
+    return t is None or now - t > QUICK_GONE_S
 
 
 def game_gone(text: Optional[str], now: float, started: float, running: Optional[bool] = None) -> bool:

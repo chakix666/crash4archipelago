@@ -60,7 +60,8 @@ from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, connection_state, friendly_error, game_gone, process_listed, refusal_reason, status_text
+from .status import GAME_EXE, connection_state, friendly_error, game_gone, game_gone_unseen, process_listed, \
+    refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -254,7 +255,12 @@ class Crash4Context(CommonContext):
                 text = f.read()
         except OSError:
             text = None
-        return game_gone(text, time.time() if now is None else now, self.started)
+        now = time.time() if now is None else now
+        # never saw the game, Windows finds none AND the heartbeat stopped: the game was closed while this client was
+        # still starting (the launcher takes ~12 s): close now instead of after the 60 s + 30 s backup
+        if running is False and not self.game_seen and game_gone_unseen(text, now):
+            return True
+        return game_gone(text, now, self.started)
 
     # ------------------------------------------------- remember the connection (UI step 4a)
     def save_last_connect(self) -> None:
