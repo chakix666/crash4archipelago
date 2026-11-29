@@ -78,10 +78,8 @@ function Diag.install(AP)
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
     pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
     pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
-    if not Diag.feed_ready_shown then
-      Diag.feed_ready_shown = true
-      pcall(Diag.feed_local, { { "magenta", "Crash 4 AP" }, { "", ": message feed ready" } })
-    end
+    -- (the "Crash 4 AP: message feed ready" line at the first map was removed 2026-11-29, owner: the status line
+    -- already shows the mod is there)
     -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
     -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
     -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).

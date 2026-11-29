@@ -239,7 +239,7 @@ function Diag.feed_install(AP)
   AP.log("[feed] message feed on (feed.txt, " .. Diag.feed_max .. " lines, " .. Diag.feed_show_ms / 1000 .. " s each)")
 end
 
--- A line from the mod itself (e.g. "feed ready"), shown like a server message. It only asks for a redraw at the next
+-- A line from the mod itself (e.g. "connecting to ..."), shown like a server message. It only asks for a redraw at the next
 -- tick: dropping the host here (as before 2026-11-29) made every such line search all Overlays of the game again
 -- (FindAllOf), a hitch the owner felt on every connect box click.
 function Diag.feed_local(segs)
