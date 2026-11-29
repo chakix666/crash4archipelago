@@ -27,7 +27,7 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
-  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status done 2026-11-29. Next: the game starts the client.
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Next: the connect screen.
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -62,8 +62,12 @@ In order:
    - [x] Step 3, connection status (`status.py`, `ui_status.lua`): the client writes `status.txt` in the bridge root
          every 2 s; a line on the map and a feed line on every change. Tested in game 2026-11-29 (no client,
          connected, reconnecting, wrong slot, client closed).
-   - [ ] Step 3b, the game starts the client by itself (option 1 of "client inside the game", chosen 2026-11-29:
-         the Python client keeps the networking; a C++ client inside the game stays a stretch goal).
+   - [x] Step 3b, the game starts the client by itself (option 1 of "client inside the game", chosen 2026-11-29:
+         the Python client keeps the networking; a C++ client inside the game stays a stretch goal). At game start,
+         if no client runs: `ArchipelagoLauncher.exe "Crash Bandicoot 4 Client" -- --from-game` (path from the
+         client's LAUNCHER line in status.txt, else C:\ProgramData\Archipelago). Such a client closes within ~2 s of
+         the game closing (asks Windows for CrashBandicoot4.exe; the game.txt heartbeat is the backup). Tested in game
+         2026-11-29.
    - [ ] Step 4, connect screen in game (typing in game is the big unknown; fallback "press Enter to connect").
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.

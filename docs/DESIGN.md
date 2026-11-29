@@ -182,8 +182,10 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
      words), `TIME`. In the bridge root, as the game needs it before any seed is known.
    * The game shows "client not running" when `TIME` is 10 s old or the file is missing; a line under the items
      panel on the map (green / orange / red) and a feed line whenever the status changes.
-   * Next (chosen 2026-11-29, "option 1"): the game starts the Python client itself, so the player never has to;
-     a C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a stretch goal.
+   * "Option 1" (chosen 2026-11-29): the Python client keeps the networking, the game starts it. DONE: at game
+     start, if no client runs, the mod starts it through the Archipelago launcher (`--from-game`); such a client
+     closes within ~2 s of the game closing. A C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a
+     stretch goal.
 4. **Connect screen:** server address, slot name, password; the mod writes `connect.txt`, the client connects.
    Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
 5. **Sending chat** from the game (typing again).
