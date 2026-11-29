@@ -222,7 +222,10 @@ How the game's parts behave, learnt by testing. The short version of what works 
   Pictures: `UMG.Image` + `SetBrushFromTexture`, size via `Brush.ImageSize`; textures the map has not loaded are
   loaded with UE4SS `LoadAsset(path)` on the game thread. UI colours only multiply and are capped at full
   brightness, so a picture can be darkened but never turned white. Too many widgets (an outline of 8 copies per
-  picture, ~150 pictures) made the map's paths disappear: keep the widget count low.
+  picture, ~150 pictures) made the map's paths disappear: keep the widget count low. Never keep game objects
+  (pictures, widgets) over a level visit: the game frees them, and using the old pointer crashes the game later
+  inside its own drawing code, so the crash report shows no UE4SS frames (two crashes 2026-11-29, fixed by finding
+  the pictures again on every map screen).
 - **Finding game pictures:** the FModel export has every texture as a `.json` file; the asset path is
   `/<Plugin>/<folder under Content>/<name>.<name>` (e.g. `Plugins/UserInterfaceArtProduction/Content/Textures/ICONS/
   UI_OptionsMasks_001` -> `/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_001.UI_OptionsMasks_001`).
