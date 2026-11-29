@@ -27,6 +27,8 @@ outbox.txt lines:
 
 <bridge_root>/status.txt (client -> game, rewritten every few seconds; see status.py): the connection status
     STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds> / LAUNCHER <path>
+<bridge_root>/last_connect.txt (client only, see last_connect.py): the last server / slot / password that worked;
+    a client the game starts connects with them at once.
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
     (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
@@ -52,6 +54,7 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
+from .last_connect import FILE as LAST_CONNECT_FILE, last_connect_text, parse_last_connect
 from .status import GAME_EXE, connection_state, game_gone, process_listed, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
@@ -146,6 +149,7 @@ class Crash4Context(CommonContext):
             self.room_seed = args.get("seed_name")
         if cmd == "Connected":
             self.refused, self.last_error = "", ""
+            self.save_last_connect()
             self.slot_data = args.get("slot_data", {})
             self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
             self._open_bridge()
@@ -174,6 +178,7 @@ class Crash4Context(CommonContext):
     # Archipelago stops a refused login with an exception before on_package sees it, so the reasons are caught here.
     def event_invalid_slot(self):
         self.refused = refusal_reason(["InvalidSlot"])
+        self.username = None  # a remembered or old slot name was wrong: ask for it at the next /connect
         super().event_invalid_slot()
 
     def event_invalid_game(self):
@@ -231,6 +236,35 @@ class Crash4Context(CommonContext):
         except OSError:
             text = None
         return game_gone(text, time.time() if now is None else now, self.started)
+
+    # ------------------------------------------------- remember the connection (UI step 4a)
+    def save_last_connect(self) -> None:
+        """After a successful login: remember what worked, for the next time the game starts the client."""
+        slot = getattr(self, "auth", None) or getattr(self, "username", None)
+        server = getattr(self, "server_address", None)
+        if not server or not slot:
+            return
+        try:
+            _atomic_write(os.path.join(self.bridge_root, LAST_CONNECT_FILE),
+                          last_connect_text(server, slot, getattr(self, "password", None)))
+        except OSError:
+            logger.exception("Could not save the connection details")
+
+    def use_last_connect(self) -> bool:
+        """For a client the game started with no server given: take the saved details. True when there were any."""
+        try:
+            with open(os.path.join(self.bridge_root, LAST_CONNECT_FILE), encoding="utf-8") as f:
+                last = parse_last_connect(f.read())
+        except OSError:
+            last = None
+        if not last:
+            return False
+        self.server_address = last["server"]
+        self.username = last["slot"]  # Archipelago logs in with this name without asking
+        self.password = last["password"] or None
+        logger.info(f"Connecting with the last details that worked: {last['slot']} at {last['server']} "
+                    f"(to use other details, type /connect <address> in this window).")
+        return True
 
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
@@ -406,6 +440,8 @@ def launch(*launch_args: str) -> None:
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
         ctx.from_game = args.from_game
+        if ctx.from_game and not args.connect:
+            ctx.use_last_connect()  # day to day: the game starts the client, the client connects by itself
         ctx.server_task = asyncio.create_task(server_loop(ctx), name="ServerLoop")
         if gui_enabled:
             ctx.run_gui()

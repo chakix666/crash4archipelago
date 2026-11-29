@@ -68,7 +68,8 @@ In order:
          client's LAUNCHER line in status.txt, else C:\ProgramData\Archipelago). Such a client closes within ~2 s of
          the game closing (asks Windows for CrashBandicoot4.exe; the game.txt heartbeat is the backup). Tested in game
          2026-11-29.
-   - [ ] Step 4, connect screen in game (typing in game is the big unknown; fallback "press Enter to connect").
+   - [ ] Step 4a, remember the last connection details; a client the game starts connects with them at once.
+   - [ ] Step 4b, a connect box on a hotkey (to switch servers); first an experiment whether typing in game works.
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.
 

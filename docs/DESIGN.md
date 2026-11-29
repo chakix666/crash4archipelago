@@ -186,8 +186,12 @@ Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connec
      start, if no client runs, the mod starts it through the Archipelago launcher (`--from-game`); such a client
      closes within ~2 s of the game closing. A C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a
      stretch goal.
-4. **Connect screen:** server address, slot name, password; the mod writes `connect.txt`, the client connects.
-   Fallback if typing in game is not possible: remember the last details, "press Enter to connect".
+4. **Connecting** (split 2026-11-29):
+   * **4a. Remember and reconnect:** the client saves the last details that worked (server, slot, password) in the
+     bridge root; a client the game starts connects with them at once. Day to day: start the game, connected.
+   * **4b. Connect box on a hotkey (owner, 2026-11-29):** a text box for server / slot / password that opens on a
+     hotkey, for switching to another server; the mod writes `connect.txt`, the client connects. First an
+     experiment: can a widget we add get key presses, and can the game be kept from also using them?
 5. **Sending chat** from the game (typing again).
 
 How to draw our own text (UI experiment 1, 2026-11-28, details at the top of `ui_overlay.lua`): new text blocks

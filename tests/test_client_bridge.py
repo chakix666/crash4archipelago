@@ -266,6 +266,27 @@ with tempfile.TemporaryDirectory() as root:
     check(stopped == [True] and gc.exit_event.is_set(),
           "closing the client stops its window too, then ends the client (like Archipelago's /exit)")
 
+    # remembering the connection (UI step 4a)
+    lc_path = os.path.join(root, "last_connect.txt")
+    rm = connect(root)
+    rm.server_address, rm.auth, rm.password = "wss://archipelago.gg:38281", "Chaki", None
+    rm.missing_locations = set()  # nothing to scout: this test is only about saving the details
+    rm.on_package("Connected", {"slot_data": {}})
+    check(open(lc_path).read() == "SERVER wss://archipelago.gg:38281\nSLOT Chaki\nPASSWORD \n",
+          "a successful login saves the server and slot in last_connect.txt")
+    fresh = client.Crash4Context(None, None, root)
+    fresh.server_address = fresh.username = fresh.password = None
+    check(fresh.use_last_connect() and fresh.server_address == "wss://archipelago.gg:38281" and
+          fresh.username == "Chaki" and fresh.password is None, "a new client takes the saved details")
+    fresh.event_invalid_slot = None
+    try:
+        client.Crash4Context.event_invalid_slot(fresh)
+    except AttributeError:
+        pass
+    check(fresh.username is None, "a refused slot name is forgotten, so the next /connect asks for it")
+    os.remove(lc_path)
+    check(not client.Crash4Context(None, None, root).use_last_connect(), "nothing saved yet: nothing taken")
+
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
     ctx3.seed_name, ctx3.slot, ctx3.slot_data = "..\\..\\Windows", 1, {}
