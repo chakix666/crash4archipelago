@@ -27,7 +27,7 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
 - **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
-  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Next: the connect screen.
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. Remembered connection done 2026-11-29. Next: a connect box on a hotkey (4b).
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -68,7 +68,8 @@ In order:
          client's LAUNCHER line in status.txt, else C:\ProgramData\Archipelago). Such a client closes within ~2 s of
          the game closing (asks Windows for CrashBandicoot4.exe; the game.txt heartbeat is the backup). Tested in game
          2026-11-29.
-   - [ ] Step 4a, remember the last connection details; a client the game starts connects with them at once.
+   - [x] Step 4a, remember the last connection details (`last_connect.py`, `<bridge root>/last_connect.txt`); a client
+         the game starts connects with them at once; a refused slot name is forgotten. Tested in game 2026-11-29.
    - [ ] Step 4b, a connect box on a hotkey (to switch servers); first an experiment whether typing in game works.
    - [ ] Step 5, sending chat from the game.
    - [ ] Merge into `main` once the branch is tested.
