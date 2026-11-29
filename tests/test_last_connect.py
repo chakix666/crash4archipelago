@@ -28,4 +28,7 @@ check(lc.last_connect_text("s", "a\nb", "x\r\ny").count("\n") == 3, "line breaks
 check(lc.parse_last_connect("") is None and lc.parse_last_connect("SERVER s\nSLOT \n") is None
       and lc.parse_last_connect(None) is None, "no server or no slot: nothing to connect with")
 
+check(lc.is_disconnect("DISCONNECT\r\n") and not lc.is_disconnect("SERVER s\n") and not lc.is_disconnect(None),
+      "a DISCONNECT request is recognised")
+
 print("\nall good")

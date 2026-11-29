@@ -55,8 +55,8 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
-from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
-    parse_last_connect
+from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, is_disconnect, \
+    last_connect_text, parse_last_connect
 from .status import GAME_EXE, connection_state, game_gone, process_listed, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
@@ -276,7 +276,8 @@ class Crash4Context(CommonContext):
         return True
 
     def take_connect_request(self) -> Optional[dict]:
-        """A connect request from the game's connect box (connect.txt): read it, delete it, return it (or None)."""
+        """A request from the game's connect box (connect.txt): read it, delete it, return it (or None).
+        {"server", "slot", "password"} to connect, or {"disconnect": True} for the Disconnect button."""
         path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
         try:
             with open(path, encoding="utf-8") as f:
@@ -287,6 +288,8 @@ class Crash4Context(CommonContext):
             os.remove(path)
         except OSError:
             pass
+        if is_disconnect(text):
+            return {"disconnect": True}
         return parse_last_connect(text)
 
     def use_details(self, details: dict) -> None:
@@ -301,6 +304,12 @@ class Crash4Context(CommonContext):
         logger.info(f"The game asks to connect: {details['slot']} at {details['server']}")
         self.use_details(details)
         await self.connect(details["server"])  # Archipelago's own: disconnects first, then connects
+
+    async def disconnect_from_game(self) -> None:
+        """The connect box's Disconnect button: disconnect and stay so (no automatic reconnect)."""
+        logger.info("The game asks to disconnect.")
+        await self.disconnect()  # Archipelago's own: intentional, cancels the automatic reconnect
+        self.last_error = "disconnected from the game"
 
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
@@ -463,7 +472,9 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             logger.exception("Writing status.txt failed")
         try:
             request = ctx.take_connect_request()
-            if request:
+            if request and request.get("disconnect"):
+                await ctx.disconnect_from_game()
+            elif request:
                 await ctx.connect_from_game(request)
         except Exception:
             logger.exception("Connecting as the game asked failed")
@@ -485,7 +496,9 @@ def launch(*launch_args: str) -> None:
         logger.info(f"Crash Bandicoot 4 client, build {build_name()}" + (" (started by the game)" if ctx.from_game else ""))
         if ctx.from_game and not args.connect:
             request = ctx.take_connect_request()  # the game's connect box started us: its details first
-            if request:
+            if request and request.get("disconnect"):
+                pass  # the player asked to be disconnected: start without connecting
+            elif request:
                 ctx.use_details(request)
             else:
                 ctx.use_last_connect()  # day to day: the game starts the client, the client connects by itself

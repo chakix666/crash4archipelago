@@ -304,6 +304,17 @@ with tempfile.TemporaryDirectory() as root:
     check(called == [("other.host:40000", "Crash Fan", "pw")] and cb.refused == "" and cb.last_error == "",
           "a connect request reconnects with the new server, slot and password (old problems cleared)")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
+    with open(req_path, "w") as f:
+        f.write("DISCONNECT\n")
+    dc = []
+    async def fake_disconnect(allow_autoreconnect=False):
+        dc.append(allow_autoreconnect)
+    cb.disconnect = fake_disconnect
+    req = cb.take_connect_request()
+    check(req == {"disconnect": True} and not os.path.exists(req_path), "a DISCONNECT request is read and deleted")
+    asyncio.run(cb.disconnect_from_game())
+    check(dc == [False] and cb.last_error == "disconnected from the game",
+          "the Disconnect button disconnects for good (no automatic reconnect) and says why")
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)

@@ -6,11 +6,16 @@
 --   Server   [archipelago.gg:38281        ]
 --   Slot     [Chaki                       ]
 --   Password [*****                       ]
---   Enter: next / connect   Tab: next   Esc or F1: close
+--                          [ Connect ]     (says "Disconnect" while connected)
 --
 -- * Filled in with the last details that worked (<bridge root>\last_connect.txt, written by the client).
 -- * Enter or Tab moves to the next field (Enter on the password connects); the mouse pointer is shown while the form
 --   is open, so a click also picks a field; the text boxes' own shortcuts work (Ctrl+V paste, Ctrl+A, Ctrl+Z ...).
+-- * The button (owner's wish 2026-11-29, instead of a line of instructions): "Connect" does what Enter does;
+--   while connected it says "Disconnect" and asks the client to disconnect (connect.txt with one line DISCONNECT),
+--   the form stays open. Lua cannot receive the button's own "clicked" event, so the form watches it 20 times a
+--   second: a click is the button being pressed then let go, or the button taking the keyboard focus (a click
+--   gives it the focus). Tab reaches the button too, and Enter on it works like a click.
 -- * Connect: the mod writes <bridge root>\connect.txt (same lines as last_connect.txt); the client reads it, deletes
 --   it and connects (worlds/crash4/client.py). No client running: the mod starts one, and it uses connect.txt.
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
@@ -28,7 +33,9 @@ Diag.cbox_on = true
 Diag.cbox_top = -400       -- position: relative to the top of the bottom-right prompt overlay
 Diag.cbox_width = 520
 Diag.cbox_label_size = 24
-Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, focus, pc, cursor_was }
+Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button, button_text,
+                           --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at }
+Diag.cbox_click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
 
 local made = 0
 local function new_widget(class_path, outer)
@@ -127,9 +134,51 @@ end
 
 local function focus_field(i)
   local c = Diag.cbox
-  if not c or not c.fields[i] then return end
-  pcall(function() c.fields[i]:SetKeyboardFocus() end)
+  if not c then return end
+  local w = (i == 4) and c.button or c.fields[i]
+  if not w then return end
+  pcall(function() w:SetKeyboardFocus() end)
   c.focus = i
+end
+
+-- The button's word: "Disconnect" while the client is connected, else "Connect".
+function Diag.cbox_button_word(st)
+  return (st and st.state == "connected") and "Disconnect" or "Connect"
+end
+
+-- Was this a click? (pure, tested) was_pressed / pressed: the button's IsPressed at the last and this check;
+-- got_focus: the button has the keyboard but the form did not move it there (a mouse click).
+function Diag.cbox_is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
+  if clicked_at and now_ms - clicked_at < Diag.cbox_click_gap_ms then return false end
+  return (was_pressed and not pressed) or got_focus
+end
+
+local function make_button(tree, word)
+  local btn = new_widget("/Script/UMG.Button", tree)
+  if not btn then return nil end
+  -- our own colours (a plain coloured box), in case the engine's default button look is missing in the game
+  pcall(function()
+    local looks = { Normal = "B85A00", Hovered = "FF7700", Pressed = "7A3C00" }
+    for part, hex in pairs(looks) do
+      local brush = btn.WidgetStyle[part]
+      local col = Diag.ui_linear(hex)
+      local t = brush.TintColor.SpecifiedColor
+      t.R, t.G, t.B, t.A = col.R, col.G, col.B, 1
+      brush.DrawAs = 3 -- a plain image (no texture = a filled box)
+    end
+  end)
+  local old = Diag.feed_size
+  Diag.feed_size = 26
+  local text = Diag.feed_text(tree, word, "white")
+  Diag.feed_size = old
+  if text then
+    pcall(function()
+      local slot = btn:SetContent(text)
+      slot:SetPadding({ Left = 24, Top = 4, Right = 24, Bottom = 4 })
+      slot:SetHorizontalAlignment(2) -- centre
+    end)
+  end
+  return btn, text
 end
 
 local function field_text(i)
@@ -157,7 +206,14 @@ function Diag.cbox_open(AP)
     if not c.fields[i] then AP.log("[cbox] could not make the text boxes"); return end
     add(root, c.fields[i], 8)
   end
-  add(root, label(tree, "Enter: next / connect    Tab: next    Esc or F1: close", "grey", 20), 0)
+  local word = Diag.cbox_button_word(Diag.status)
+  c.button, c.button_text = make_button(tree, word)
+  c.word = word
+  if c.button then
+    local bslot
+    pcall(function() bslot = root:AddChildToVerticalBox(c.button) end)
+    if bslot then pcall(function() bslot:SetHorizontalAlignment(3); bslot:SetPadding({ Left = 0, Top = 4, Right = 0, Bottom = 0 }) end) end
+  end
   local slot
   local ok = pcall(function() slot = host.overlay:AddChildToOverlay(root) end)
   if not (ok and slot) then AP.log("[cbox] could not add the form to the map"); return end
@@ -191,6 +247,23 @@ function Diag.cbox_close(AP, why)
   end
   pcall(function() c.root:RemoveFromParent() end)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")
+end
+
+-- The button: Connect (like Enter on the password) or, while connected, Disconnect.
+function Diag.cbox_press(AP)
+  local c = Diag.cbox
+  if not c then return end
+  c.clicked_at = Diag.now_ms() -- (Enter on the button also makes the button itself react: count it once)
+  if Diag.cbox_button_word(Diag.status) == "Disconnect" then
+    local ok = Diag.cbox_write_request(AP, "DISCONNECT\n")
+    AP.log("[cbox] disconnect request " .. (ok and "written" or "NOT written"))
+    if Diag.feed_local then
+      pcall(Diag.feed_local, { { "orange", "Archipelago: " }, { "white", ok and "disconnecting..." or "could not write connect.txt" } })
+    end
+    focus_field(1) -- the form stays open, ready for other details
+  else
+    Diag.cbox_submit(AP)
+  end
 end
 
 function Diag.cbox_submit(AP)
@@ -227,14 +300,16 @@ function Diag.cbox_key(AP, key)
   if not c then return end
   if key == "escape" then Diag.cbox_close(AP, "Esc"); return end
   if key == "enter" then
-    if c.focus >= 3 then Diag.cbox_submit(AP) else focus_field(c.focus + 1) end
+    if c.focus == 4 then Diag.cbox_press(AP)
+    elseif c.focus == 3 then Diag.cbox_submit(AP)
+    else focus_field(c.focus + 1) end
   elseif key == "tab" then
-    focus_field(c.focus % 3 + 1)
+    focus_field(c.focus % (c.button and 4 or 3) + 1)
   end
 end
 
--- Every 0.1 s while open: remember which field has the keyboard (a mouse click can move it), and close the form
--- when the map is gone.
+-- Every 0.05 s while open: remember which field has the keyboard (a mouse click can move it), watch the button for
+-- a click, keep its word in step with the connection, and close the form when the map is gone.
 function Diag.cbox_tick(AP)
   local c = Diag.cbox
   if not c then return end
@@ -243,6 +318,27 @@ function Diag.cbox_tick(AP)
     local has = false
     pcall(function() has = f:HasKeyboardFocus() end)
     if has then c.focus = i; break end
+  end
+  if not c.button then return end
+  local pressed, focused = false, false
+  pcall(function() pressed = c.button:IsPressed() end)
+  pcall(function() focused = c.button:HasKeyboardFocus() end)
+  local now = Diag.now_ms()
+  local got_focus = focused and c.focus ~= 4
+  if Diag.cbox_is_click(c.was_pressed, pressed, got_focus, now, c.clicked_at) then
+    c.clicked_at = now
+    AP.log("[cbox] button clicked (" .. (got_focus and "focus" or "press") .. ")")
+    c.focus = 4
+    Diag.cbox_press(AP)
+    if not Diag.cbox then return end
+  elseif focused then
+    c.focus = 4
+  end
+  c.was_pressed = pressed
+  local word = Diag.cbox_button_word(Diag.status)
+  if word ~= c.word and c.button_text then
+    c.word = word
+    pcall(function() c.button_text:SetText(FText(word)) end)
   end
 end
 
@@ -261,7 +357,7 @@ function Diag.cbox_install(AP)
   bind(Key.RETURN, function() Diag.cbox_key(AP, "enter") end)
   bind(Key.TAB, function() Diag.cbox_key(AP, "tab") end)
   bind(Key.ESCAPE, function() Diag.cbox_key(AP, "escape") end)
-  pcall(LoopAsync, 100, function()
+  pcall(LoopAsync, 50, function()
     if Diag.cbox then ExecuteInGameThread(function() pcall(Diag.cbox_tick, AP) end) end
     return false
   end)
