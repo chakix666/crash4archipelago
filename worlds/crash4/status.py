@@ -12,13 +12,16 @@ game needs it before any seed is known):
     LAUNCHER <path>     the ArchipelagoLauncher.exe this client runs from (only in an installed Archipelago), so the
                         game can start the client next time, wherever Archipelago is installed.
 
-The game writes <bridge_root>/game.txt every 5 s ("TIME <seconds>"). A client the game started (--from-game)
-closes itself when that stops for GAME_GONE_S: closing the game closes its client.
+A client the game started (--from-game) closes itself when the game is closed: every 2 s it asks Windows whether
+the game's process (GAME_EXE) still runs, and closes within seconds once it is gone (owner's choice 2026-11-29: a
+good experience over a long wait). Backup, only when Windows cannot be asked: the game writes
+<bridge_root>/game.txt every 5 s ("TIME <seconds>"), and a stop of GAME_GONE_S counts as closed.
 
 Kept free of Archipelago imports so the tests can run without it.
 """
 from typing import Optional
 
+GAME_EXE = "CrashBandicoot4.exe"  # the game's process (the crash reports name the module CrashBandicoot4)
 GAME_GONE_S = 30   # no game heartbeat for this long: the game is gone
 START_GRACE_S = 60  # right after the client starts, wait this long before judging the heartbeat
 
@@ -85,8 +88,19 @@ def game_time(text: Optional[str]) -> Optional[int]:
     return None
 
 
-def game_gone(text: Optional[str], now: float, started: float) -> bool:
-    """True when a client started by the game should close: the game's heartbeat stopped."""
+def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional[bool]:
+    """From Windows' `tasklist /FO CSV /NH` output: is the process there? None when the output is unusable."""
+    if tasklist_csv is None:
+        return None
+    want = f'"{exe.lower()}"'
+    return any(line.strip().lower().startswith(want) for line in tasklist_csv.splitlines())
+
+
+def game_gone(text: Optional[str], now: float, started: float, running: Optional[bool] = None) -> bool:
+    """True when a client started by the game should close. running = what Windows says about the game's process
+    (True / False); None = unknown, then the heartbeat in game.txt decides."""
+    if running is not None:
+        return not running
     if now - started < START_GRACE_S:
         return False
     t = game_time(text)

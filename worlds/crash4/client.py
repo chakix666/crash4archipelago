@@ -28,7 +28,7 @@ outbox.txt lines:
 <bridge_root>/status.txt (client -> game, rewritten every few seconds; see status.py): the connection status
     STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds> / LAUNCHER <path>
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
-    (--from-game) closes itself when this stops (the game was closed).
+    (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
 feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
     <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
@@ -39,6 +39,7 @@ client_state.txt (the client's own memory for this seed, see bridge_io.py):
 """
 import asyncio
 import os
+import subprocess
 import time
 import tempfile
 from typing import List, Optional
@@ -51,7 +52,7 @@ from NetUtils import ClientStatus
 from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments
-from .status import connection_state, game_gone, refusal_reason, status_text
+from .status import GAME_EXE, connection_state, game_gone, process_listed, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -66,6 +67,19 @@ def launcher_path() -> Optional[str]:
     except Exception:
         pass
     return None
+
+
+def game_process_running() -> Optional[bool]:
+    """Ask Windows whether the game runs (True / False); None when it cannot be asked (not Windows, an error)."""
+    if os.name != "nt":
+        return None
+    try:
+        out = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {GAME_EXE}", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except Exception:
+        return None
+    return process_listed(out)
 
 
 def default_bridge_root() -> str:
@@ -114,6 +128,7 @@ class Crash4Context(CommonContext):
         self.last_error = ""  # the last connection problem (cleared once connected)
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
         self.from_game = False  # started by the game mod: close when the game is closed
+        self.game_seen = False  # Windows has shown the game's process running at least once
         self.started = time.time()
         os.makedirs(bridge_root, exist_ok=True)
 
@@ -197,10 +212,19 @@ class Crash4Context(CommonContext):
                       status_text(state, self.server_address, slot, reason, now, launcher_path()))
         self.status_written = (what, now)
 
-    def game_closed(self, now: Optional[float] = None) -> bool:
-        """Only for a client the game started: has the game stopped writing game.txt?"""
+    def game_closed(self, now: Optional[float] = None, running: Optional[bool] = None) -> bool:
+        """Only for a client the game started: is the game gone? running = what Windows says about the game's
+        process (None = unknown: then the game.txt heartbeat decides)."""
         if not self.from_game:
             return False
+        if running and not self.game_seen:
+            logger.info(f"Watching the game ({GAME_EXE}): this client closes when the game is closed.")
+        if running:
+            self.game_seen = True
+        # "not running" only counts once the game was seen running: a wrong process name must never close the
+        # client at start; until then (and when Windows cannot be asked) the game.txt heartbeat decides
+        if running is not None and self.game_seen:
+            return game_gone(None, 0, 0, running)
         try:
             with open(os.path.join(self.bridge_root, "game.txt"), encoding="utf-8") as f:
                 text = f.read()
@@ -356,7 +380,9 @@ class Crash4Context(CommonContext):
 
 
 async def bridge_loop(ctx: Crash4Context) -> None:
+    rounds = 0
     while not ctx.exit_event.is_set():
+        rounds += 1
         try:
             await ctx.poll_outbox()
         except Exception:
@@ -365,7 +391,9 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             ctx.write_status()
         except Exception:
             logger.exception("Writing status.txt failed")
-        if ctx.game_closed():
+        check_game = ctx.from_game and rounds % 4 == 0  # every 2 s
+        running = await asyncio.to_thread(game_process_running) if check_game else None  # (a thread: never waits)
+        if check_game and ctx.game_closed(running=running):
             logger.info("The game was closed: closing this client too (it was started by the game).")
             ctx.close_client()
             break

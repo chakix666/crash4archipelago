@@ -63,4 +63,15 @@ check(status.game_gone(None, 1000, started=0), "after the grace time, no game.tx
 check(not status.game_gone("TIME 1000", 1000 + G, started=0), "a heartbeat " + str(G) + " s old is still fine")
 check(status.game_gone("TIME 1000", 1000 + G + 1, started=0), "an older heartbeat = the game was closed")
 
+csv = '"CrashBandicoot4.exe","12345","Console","1","1,234,567 K"\r\n'
+check(status.process_listed(csv) is True, "tasklist lists the game: running")
+check(status.process_listed("INFO: No tasks are running which match the specified criteria.\r\n") is False,
+      "tasklist finds nothing (any language): not running")
+check(status.process_listed('"crashbandicoot4.exe","1"') is True, "the name is compared without caring about case")
+check(status.process_listed(None) is None, "no output: unknown")
+check(status.game_gone(None, 0, started=0, running=True) is False and
+      status.game_gone("TIME 0", 10 ** 9, started=0, running=False) is True,
+      "what Windows says wins over the heartbeat (no 30 s wait)")
+check(status.game_gone(None, 1000, started=0, running=None), "Windows unknown: the heartbeat decides (backup)")
+
 print("\nall good")

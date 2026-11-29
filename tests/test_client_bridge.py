@@ -253,6 +253,11 @@ with tempfile.TemporaryDirectory() as root:
     gc.from_game = True
     check(not gc.game_closed(now=1010), "started by the game, game heartbeat fresh: keeps running")
     check(gc.game_closed(now=5000), "started by the game, heartbeat stopped: closes")
+    check(not gc.game_closed(now=1010, running=False),
+          "the game never seen running (e.g. a wrong process name): 'not running' is ignored, the heartbeat decides")
+    check(not gc.game_closed(now=1010, running=True) and gc.game_closed(now=1010, running=False),
+          "seen running, then Windows says it is gone: closes at once, even with a fresh heartbeat")
+    check(gc.game_closed(now=5000, running=None), "Windows cannot be asked: the heartbeat still closes it")
     os.remove(game_txt)
     stopped = []
     gc.ui = types.SimpleNamespace(stop=lambda: stopped.append(True))
