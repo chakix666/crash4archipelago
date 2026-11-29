@@ -32,6 +32,11 @@ RegisterHook = function(path, ...)
 end
 
 function Hooks.register(AP)
+  -- developer mode first: it decides whether the test keys below and in diagnostics.lua are registered at all
+  Diag.dev_mode_load(AP.root)
+  AP.log("[dev] developer mode " .. (Diag.dev_mode
+    and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F3-F9 and F11, debug panel, test locks")
+    or "off: test keys F3-F9 and F11 are not bound (F1 connect and F2 chat always work)"))
   local okd, diag = pcall(require, "diagnostics")
   if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
 

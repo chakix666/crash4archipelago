@@ -24,6 +24,15 @@ require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
+-- SWITCHES. Code review 2026-11-29 asked to tell features from experiments. The names stay (other files use them).
+-- IN USE by the randomiser (do not switch off):
+--   cam_fix, cam_invert, uncull_target, uncull_all, open_all, paths_unlock_call, auto_skip_intro, unlock_levels,
+--   camera_world_trick, keep_islands, lock_invalid_test + lock_text_test (despite the names: these ARE how a node
+--   is locked and how its lock text is shown)
+-- FINISHED EXPERIMENTS / RESEARCH (off; kept so the code paths stay documented): probe_results, probe_timetrial,
+--   no_culling, reload_after_arrival, unlock_node, arrive_node, cull_activate, lock_controls_test,
+--   lock_active_test, level_end_hooks, log_signal_hook
+-- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_target = true
@@ -249,20 +258,9 @@ function Diag.install(AP)
   -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
   -- research key)
   pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
-  -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
-  -- 2nd press: both completed again, skip back on.
-  -- (unbound since 2026-11-29: F2 is the chat box; back under a developer key at the developer-mode tidy-up)
-  if false then pcall(Diag.test_key, Key.F2, function() ExecuteInGameThread(function()
-    local sm = FindFirstOf("LavaSaveManager")
-    if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
-    Diag.intro_test = not Diag.intro_test
-    local done = not Diag.intro_test
-    pcall(function() sm:SetLevelComplete("1-1", done) end)
-    pcall(function() sm:SetLevelComplete("1-2", done) end)
-    Diag.auto_skip_intro = done
-    AP.log("[keys] F2: intro levels completed=" .. tostring(done) .. ", automatic skip " .. (done and "ON" or "OFF"))
-  end) end) end
+  -- (the F2 intro-levels test was removed 2026-11-29: F2 is the chat box, and the automatic intro skip it tested
+  --  works; it is in the git history)
+  -- Developer mode only (Diag.test_key registers nothing otherwise):
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
   -- Each press tries the next way of naming the map.
   pcall(Diag.test_key, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
@@ -310,7 +308,7 @@ function Diag.install(AP)
         pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
         if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       end
-      pcall(Diag.load_debug_state, AP)
+      if Diag.dev_mode then pcall(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
       pcall(Diag.poll_level_end, AP)
       -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.

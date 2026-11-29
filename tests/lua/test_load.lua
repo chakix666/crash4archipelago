@@ -6,6 +6,10 @@
 local scripts = arg[1]
 package.path = scripts .. "/?.lua;" .. package.path
 
+-- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
+local function make_dir(path)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
 
@@ -60,6 +64,18 @@ check(ok, "main.lua loads (and with it hooks.lua, diagnostics.lua, sync.lua, gen
   (ok and "" or (": " .. tostring(err))))
 check(#loops >= 2, "the 2 s loops are started (bridge poll and the game-side watcher): " .. #loops)
 check(next(hooks) ~= nil, "hooks are registered")
+-- developer mode is off by default (no dev_mode.txt): only F1 (connect) and F2 (chat) are bound, no test keys
+do
+  local bound_keys = {}
+  for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
+  local list = " " .. table.concat(bound_keys, " ") .. " "
+  local test_keys = false
+  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11" }) do
+    if list:find(" " .. k .. " ", 1, true) then test_keys = true end
+  end
+  check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
+  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true), "player mode: F1 and F2 are still bound")
+end
 local D = require("generated_data")
 check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
 
@@ -71,7 +87,8 @@ do
   local root = os.tmpname()
   os.remove(root)
   root = root .. "_root/"
-  os.execute('mkdir "' .. root .. '" 2>nul || mkdir -p "' .. root .. '"')
+  -- (never "2>nul" here: on Linux that makes a real file named nul, which is how one ended up in the repo)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. root .. '"') else os.execute('mkdir -p "' .. root .. '"') end
   if Dg.AP then Dg.AP.root = root end
 end
 for i = 1, 3 do for _, fn in ipairs(loops) do guard("loop", fn) end end
@@ -131,7 +148,7 @@ check(Diag.feed_parse("x\ty\tz") == nil and Diag.feed_parse("5\tonly") == nil, "
 local tmp = os.tmpname()
 os.remove(tmp)
 local dir = tmp .. "_feed/"
-os.execute('mkdir "' .. dir .. '" 2>nul || mkdir -p "' .. dir .. '"')
+make_dir(dir)
 local function write_feed(text) local f = assert(io.open(dir .. "feed.txt", "w")); f:write(text); f:close() end
 write_feed("5\t\told message\n")
 local fake_ap = { dir = dir }
@@ -201,7 +218,7 @@ local logged, fed = {}, 0
 local old_local = Diag.feed_local
 Diag.feed_local = function() fed = fed + 1 end
 local sdir = tmp .. "_status/"
-os.execute('mkdir "' .. sdir .. '" 2>nul || mkdir -p "' .. sdir .. '"')
+make_dir(sdir)
 local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
 local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
 Diag.status_key = nil
@@ -306,7 +323,7 @@ local _, miss1 = Diag.cbox_request(" ", "Chaki", "")
 local _, miss2 = Diag.cbox_request("host:1", "  ", "")
 check(miss1 == 1 and miss2 == 2, "connect box: a missing server or slot name is reported (field 1 / 2)")
 local cdir = tmp .. "_cbox/"
-os.execute('mkdir "' .. cdir .. '" 2>nul || mkdir -p "' .. cdir .. '"')
+make_dir(cdir)
 check(Diag.cbox_write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
 local cf = io.open(cdir .. "connect.txt", "r")
 check(cf and cf:read("*a") == "SERVER a\n" and io.open(cdir .. "connect.txt.tmp", "r") == nil,
@@ -355,21 +372,53 @@ Diag.cbox_key({ log = function() end }, "enter")
 check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
 Diag.cbox_submit = old_submit2
 Diag.cbox = nil
--- the mod's test keys pause while typing
+-- developer mode (code review 2026-11-29): test keys only with dev_mode.txt, and they pause while typing
 local fired = 0
 local saved_rkb = RegisterKeyBind
 local bound
 RegisterKeyBind = function(key, fn) bound = fn end
+Diag.dev_mode = false
+check(Diag.test_key("F7", function() fired = fired + 1 end) == false and bound == nil,
+  "player mode: a test key is not registered at all")
+Diag.dev_mode = true
 Diag.test_key("F7", function() fired = fired + 1 end)
 RegisterKeyBind = saved_rkb
 Diag.typing = true; bound(); Diag.typing = false; bound()
-check(fired == 1, "test keys do nothing while the player types in the connect box")
+check(fired == 1, "developer mode: test keys work, and do nothing while the player types in the connect box")
+do
+  local root = Diag.AP.root
+  check(Diag.dev_mode_load(root) == false, "no dev_mode.txt: developer mode off")
+  local f = io.open(root .. "dev_mode.txt", "w"); f:write("on\n"); f:close()
+  check(Diag.dev_mode_load(root) == true, "dev_mode.txt present: developer mode on")
+  os.remove(root .. "dev_mode.txt")
+  Diag.dev_mode_load(root)
+end
+-- the made-up test locks only show in developer mode; without a seed a player sees the plain game
+do
+  local slot = Diag.AP.slot
+  Diag.AP.slot = nil
+  Diag.dev_mode = false
+  local masks = Diag.level_reqs("1-2")
+  check(#masks == 0 and Diag.level_counts("1-2") == nil and Diag.has_mask("Ika-Ika") and Diag.has_char("Cortex")
+    and not Diag.dim_locked(3), "player mode, no seed: no test locks (nothing needed, nothing locked)")
+  Diag.dev_mode = true
+  masks = Diag.level_reqs("1-2")
+  check(#masks == 1 and Diag.level_counts("1-2") ~= nil and not Diag.has_mask("Ika-Ika"),
+    "developer mode, no seed: the test locks from requirements.lua are back")
+  Diag.dev_mode = false
+  -- "sync gems" (debug panel) is refused with a seed: it would stop checks being sent for the whole session
+  Diag.AP.slot = slot or {}
+  Diag.AP.suppress_checks = nil
+  Diag.sync_gems(Diag.AP, 3)
+  check(Diag.AP.suppress_checks == nil, "sync gems is refused while a seed is loaded (checks keep being sent)")
+  Diag.AP.slot = slot
+end
 
 -- ---------------------------------------------------------------- chat box (ui_chat.lua)
 check(Diag.chat_line("  hello there \n") == "hello there" and Diag.chat_line("a\r\nb") == "a b"
   and Diag.chat_line("   ") == nil and Diag.chat_line(nil) == nil, "chat: one clean line per message, empty = nothing")
 local chdir = tmp .. "_chat/"
-os.execute('mkdir "' .. chdir .. '" 2>nul || mkdir -p "' .. chdir .. '"')
+make_dir(chdir)
 Diag.chat_write({ root = chdir }, "hi"); Diag.chat_write({ root = chdir }, "!hint Akano")
 local chf = io.open(chdir .. "chat.txt", "r")
 check(chf and chf:read("*a") == "hi\n!hint Akano\n", "chat: messages are added to chat.txt, one per line")

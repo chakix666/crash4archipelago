@@ -18,11 +18,15 @@ end
 local function write(path, text) local f = assert(io.open(path, "w")); f:write(text); f:close() end
 local function read(path) local f = io.open(path); if not f then return "" end; local t = f:read("*a"); f:close(); return t end
 local function count(text, pat) local n = 0; for _ in text:gmatch(pat) do n = n + 1 end; return n end
+-- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
+local function make_dir(path)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
 
 local dir = root .. "seed_1/"
-os.execute('mkdir "' .. dir .. '" 2>nul || mkdir -p "' .. dir .. '"')
+make_dir(dir)
 write(root .. "active.txt", "seed_1\n")
 write(dir .. "slot_data.lua", "return { death_link = true }\n")
 write(dir .. "inbox.txt", "SEED seed 1\nSESSION 5\nMISSING 4941100\nMISSING 4941101\nMISSING 4941143\n" ..

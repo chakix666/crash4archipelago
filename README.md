@@ -98,3 +98,15 @@ cross on the commit), with Lua 5.4 and against real Archipelago 0.6.7.
 The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself. Against real Archipelago (a copy of its
 source with `worlds/crash4` added): `python -m pytest test/general` there, and `python tools/real_generate.py
 <archipelago folder>` for real `Generate.py` runs with five extreme option sets (both passed on 2026-11-28).
+
+## Developer mode
+
+The mod's test tools are off for players. To switch them on, create an empty file `dev_mode.txt` in
+`%LOCALAPPDATA%\Crash4AP\` and start the game (delete it and restart to switch off). Then:
+
+- test keys: F3 load-map experiment, F4 full shuffle on / off, F5 replay first-arrival cutscenes, F6 open every
+  map path, F7 every lock off / on, F8 save scan, F9 snapshot, F11 object scan (all write to `UE4SS.log`)
+- the debug panel (`mod/Crash4AP/debug_panel.py`, writes `debug_state.lua`) is read every 2 s
+- without a seed, the made-up test locks in `requirements.lua` show on the map
+
+F1 (connect) and F2 (chat) always work. The log says which mode is on: `[dev] developer mode ...`.

@@ -31,7 +31,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
-  longer crash (two fixes, see Findings). Pushed 2026-11-29. Next: the test-key tidy-up (Polish), then merge.
+  longer crash (two fixes, see Findings). Pushed 2026-11-29. Next: the code review rounds (below), then merge (owner 2026-11-29: the review fixes count as
+  part of this feature, so one merge after all eight rounds).
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -90,10 +91,10 @@ In order:
          a pause was tried and dropped, it did not stop the relic timer); a status line in levels at all times; a
          client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
          fixed (see Findings).
-   - [ ] **Test keys out of the player's way (Polish, owner 2026-11-29).** F3 to F9 and F11 still run test tools
-         (shuffle and lock switches, cutscene reset, path opener, snapshots, object scan). Put them behind a
-         developer-mode switch, off by default, so a player only has F1 (connect) and F2 (chat). Goes with item 6.
-   - [ ] Merge into `main` after the tidy-up (pull request; owner reviews first).
+   - [~] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
+         F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
+         dev_mode.txt` at game start. Built 2026-11-29, game test pending.
+   - [ ] Merge into `main` after all eight code review rounds (pull request; owner reviews first).
 
 Smaller, when there is time:
 
@@ -185,13 +186,13 @@ Smaller, when there is time:
 Both reports were checked against the code; almost everything they found is real. Worked through in rounds (one
 risky game change per round):
 
-1. [x] Client and repo (no game test): stray `nul` file removed; Python bridge writes retry while the game has the
+1. [x] Client and repo (no game test): stray `nul` file removed (it came from `2>nul` in the Lua tests, now gone); Python bridge writes retry while the game has the
    file open and a failed write can no longer drop the server connection; `connect.txt` is taken by renaming it
    first (a newer request is never deleted unread); a failed Windows process check counts as "unknown" (the
    heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
    password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
    the same AppData folder; a clear error when there are more items than locations; README test list complete.
-2. [ ] Developer mode (on the UI branch, then merge): test keys F3-F9 / F11, the debug panel file and the fake
+2. [~] Developer mode (built, game test pending): test keys F3-F9 / F11, the debug panel file and the fake
    test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
    contents as code deleted.
 3. [ ] GOAL and checks wait for the save re-sync, also before the first inbox is read (H1, H2).
