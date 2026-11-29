@@ -28,9 +28,62 @@ function Diag.ui_linear(hex)
 end
 
 -- ------------------------------------------------------------------ boxes in levels (F1 / F2, 2026-11-29)
--- The level screen (the HUD's root Overlay): the feed's place when it has one, else looked for once (on a key press).
+-- ------------------------------------------------------------------ the level screen (HUD), watched
+-- Restarting a level builds a NEW level screen (UI_SP_HUD_Screen_PC_C) without any "game flow created" event, and
+-- everything we drew on the old one is freed with it: touching it then crashes the game (crash 2026-11-29, level
+-- restart with the level status line shown). So the mod watches every new widget the game creates (one class-name
+-- check each) and, on a new level screen:
+--   1. forgets everything on the old level screen without touching it (status line, feed lines, an open box);
+--   2. a second later takes the new screen itself as the place to draw (no search: the status line used to wait
+--      for a search that ran at most every 10 s, so it showed late).
+Diag.ui_level_gen = 0          -- counts new level screens
+Diag.ui_hud_host = nil         -- { overlay, tree, kind = "level", gen } of the current level screen
+
+function Diag.ui_level_forget()
+  Diag.status_level = nil
+  Diag.ui_hud_host = nil
+  if Diag.feed_host and Diag.feed_host.kind == "level" then
+    Diag.feed_host = nil
+    Diag.feed_widgets = {}
+    for _, m in ipairs(Diag.feed_msgs or {}) do m.widget = nil end -- (faded lines point at the old screen)
+  end
+  if (Diag.cbox and Diag.cbox.where == "level") or (Diag.chat and Diag.chat.where == "level") then
+    Diag.ui_boxes_forget()
+  end
+end
+
+function Diag.ui_level_screen_ready(AP, hud, gen)
+  if gen ~= Diag.ui_level_gen or (Diag.on_map and Diag.on_map()) then return end
+  local root, tree
+  pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
+  local U = require("util")
+  if not (root and U.valid(root)) then return end
+  Diag.ui_hud_host = { overlay = root, tree = tree, kind = "level", gen = gen }
+  Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
+  if AP then AP.log("[ui] new level screen #" .. gen .. ": drawing there") end
+end
+
+function Diag.ui_watch_level_screen(AP)
+  if Diag.ui_watching then return end
+  local ok = pcall(NotifyOnNewObject, "/Script/UMG.UserWidget", function(obj)
+    local name
+    pcall(function() name = obj:GetClass():GetFName():ToString() end)
+    if name ~= "UI_SP_HUD_Screen_PC_C" then return end
+    Diag.ui_level_gen = Diag.ui_level_gen + 1
+    local gen = Diag.ui_level_gen
+    Diag.ui_level_forget()
+    ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+      pcall(Diag.ui_level_screen_ready, AP, obj, gen)
+    end) end)
+  end)
+  Diag.ui_watching = ok
+  AP.log("[ui] watching for new level screens: " .. tostring(ok))
+end
+
+-- The level screen (the HUD's root Overlay): the one the game just made, else the feed's, else looked for once.
 function Diag.ui_level_host(AP)
   local U = require("util")
+  if Diag.ui_hud_host and Diag.ui_hud_host.gen == Diag.ui_level_gen then return Diag.ui_hud_host end
   local host = Diag.feed_host
   if host and host.kind == "level" and U.valid(host.overlay) then return host end
   host = Diag.feed_find_host and Diag.feed_find_host(AP)

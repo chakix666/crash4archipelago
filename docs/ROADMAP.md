@@ -245,6 +245,10 @@ How the game's parts behave, learnt by testing. The short version of what works 
   (pictures, widgets) over a level visit: the game frees them, and using the old pointer crashes the game later
   inside its own drawing code, so the crash report shows no UE4SS frames (two crashes 2026-11-29, fixed by finding
   the pictures again on every map screen).
+- **Level restarts:** restarting a level builds a new level screen (`UI_SP_HUD_Screen_PC_C`) with no "game flow
+  created" event, and frees what we drew on the old one (crash 2026-11-29: the level status line was checked after a
+  restart). The mod watches new widgets (`NotifyOnNewObject("/Script/UMG.UserWidget")`, one class-name check each)
+  and, on a new level screen, forgets the old one's widgets untouched and draws on the new one a second later.
 - **Buttons from Lua:** Lua cannot receive a UMG Button's OnClicked event; watch it instead (every 50 ms):
   `IsPressed()` going from true to false, or the button taking the keyboard focus (a click gives it). Count a click
   once (500 ms), as Enter on a focused button also triggers it.

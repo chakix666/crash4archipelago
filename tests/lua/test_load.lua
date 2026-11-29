@@ -219,6 +219,30 @@ local _, off_map = Diag.status_view(nil, 0)
 local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
 check(Diag.status_level_wanted(false, off_map) and Diag.status_level_wanted(false, on_map_ok)
   and not Diag.status_level_wanted(true, off_map), "level status line: in every level, connected or not; not on the map")
+-- a level restart builds a new level screen: everything on the old one is forgotten, never touched
+do
+  local watch = notify["/Script/UMG.UserWidget"]
+  check(watch ~= nil and Diag.ui_watching, "level screens: the mod watches new widgets for a new level screen")
+  if watch then
+    local touched = false
+    local stale = setmetatable({}, { __index = function() touched = true; return function() return true end end })
+    Diag.status_level = { widget = stale, sig = "x", host = { overlay = stale }, gen = Diag.ui_level_gen }
+    Diag.feed_host = { overlay = stale, kind = "level" }
+    Diag.feed_msgs = { { segs = {}, born = 0, widget = stale } }
+    local gen0 = Diag.ui_level_gen
+    local function widget_of(class) return { GetClass = function() return { GetFName = function() return
+      { ToString = function() return class end } end } end } end
+    watch(widget_of("UI_SP_Something_Else_C"))
+    check(Diag.ui_level_gen == gen0 and Diag.status_level ~= nil, "level screens: other new widgets change nothing")
+    local d0 = #delayed
+    watch(widget_of("UI_SP_HUD_Screen_PC_C"))
+    check(Diag.ui_level_gen == gen0 + 1 and Diag.status_level == nil and Diag.feed_host == nil
+      and Diag.feed_msgs[1].widget == nil and not touched,
+      "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
+    check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
+    Diag.feed_msgs = {}
+  end
+end
 -- starting the client
 local now_s = os.time()
 check(Diag.client_running({ state = "connected", time = now_s }, now_s) and

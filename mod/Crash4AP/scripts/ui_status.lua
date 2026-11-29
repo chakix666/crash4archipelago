@@ -148,16 +148,23 @@ function Diag.status_level_tick(AP)
   local m = Diag.status_level
   local sig = ""
   for _, seg in ipairs(Diag.status_row) do sig = sig .. seg[1] .. ":" .. seg[2] .. "|" end
-  if m and m.sig == sig and m.widget and U.valid(m.widget) and U.valid(m.host.overlay) then return end
+  -- the marker belongs to one level screen; a new screen (restart, new level) makes the watcher forget it
+  -- (Diag.ui_level_forget), so a marker still here is on the current screen
+  if m and m.sig == sig and m.gen == Diag.ui_level_gen then return end
   level_clear()
-  -- the level screen: the feed's place when it has one, else look for it (not more often than every 10 s)
-  local host = Diag.feed_host
-  if not (host and host.kind == "level" and U.valid(host.overlay)) then
-    local now = Diag.now_ms()
-    if now < (Diag.status_level_next_search or 0) then return end
-    Diag.status_level_next_search = now + Diag.status_level_retry_ms
-    host = Diag.feed_find_host and Diag.feed_find_host(AP)
-    if not (host and host.kind == "level") then return end
+  -- the level screen the game just made (Diag.ui_hud_host); without the watcher: the feed's place, else a search
+  -- (not more often than every 10 s)
+  local host = Diag.ui_hud_host
+  if not (host and host.gen == Diag.ui_level_gen) then
+    host = Diag.feed_host
+    if not (host and host.kind == "level" and U.valid(host.overlay)) then
+      if Diag.ui_watching then return end -- the watcher hands it over a second after the screen appears
+      local now = Diag.now_ms()
+      if now < (Diag.status_level_next_search or 0) then return end
+      Diag.status_level_next_search = now + Diag.status_level_retry_ms
+      host = Diag.feed_find_host and Diag.feed_find_host(AP)
+      if not (host and host.kind == "level") then return end
+    end
   end
   local box
   pcall(function() box = StaticConstructObject(StaticFindObject("/Script/UMG.HorizontalBox"), host.tree,
@@ -182,7 +189,7 @@ function Diag.status_level_tick(AP)
     slot:SetVerticalAlignment(3)   -- bottom
     slot:SetPadding({ Left = 0, Top = 0, Right = Diag.status_level_pad.right, Bottom = Diag.status_level_pad.bottom })
   end)
-  Diag.status_level = { widget = box, sig = sig, host = host }
+  Diag.status_level = { widget = box, sig = sig, host = host, gen = Diag.ui_level_gen }
   AP.log("[status] level marker shown: " .. sig)
 end
 

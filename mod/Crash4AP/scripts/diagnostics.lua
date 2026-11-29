@@ -53,6 +53,7 @@ Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (s
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
+  pcall(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
   pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
   pcall(Diag.chat_install, AP) -- chat box, F2 (ui_chat.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
