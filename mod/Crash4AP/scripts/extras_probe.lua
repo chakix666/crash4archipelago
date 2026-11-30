@@ -18,6 +18,7 @@
 -- ROUND 3: the lives counter. Ctrl+0 Extra Life, then the lives widget's own ExtraLifeEvent (the "+1" animation),
 -- and the lives read again 3 s later (is the life "banked" and only counted later?). Ctrl+4 lose a life, then the
 -- widget's DeathUpdate(new value). Ctrl+H passes tenths (3.0 = 0:30; round 2 showed "0:300").
+-- Ctrl+8 (owner's request): Wumpa Bundle (+10) with the same Wumpa counter redraw that fixed the Wumpa Drain.
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -156,6 +157,11 @@ P.keys = {
   { "FIVE", "Small Crash", function(AP, pawn) resize(AP, "Small Crash", pawn, P.SMALL) end },
   { "SIX", "Big Crash", function(AP, pawn) resize(AP, "Big Crash", pawn, P.BIG) end },
   { "SEVEN", "low gravity", function(AP, pawn) gravity(AP, "low gravity", pawn, P.LOW_GRAVITY) end },
+  { "EIGHT", "Wumpa Bundle + refresh", function(AP, pawn, pc)
+    local ok = pcall(Diag.run_effect, AP, "Wumpa Bundle")
+    log(AP, "Wumpa Bundle ran " .. tostring(ok) .. " (did the counter go up at once?)")
+    wumpa_ui(AP, pawn, pc)
+  end },
   { "NINE", "Wumpa Drain + refresh", function(AP, pawn, pc)
     local ok = pcall(Diag.run_effect, AP, "Wumpa Drain Trap")
     log(AP, "Wumpa Drain ran " .. tostring(ok) .. " (did the counter on screen change this time?)")
@@ -243,7 +249,7 @@ function P.install(AP)
     end, { ModifierKey.CONTROL })
     if ok then bound = bound + 1 end
   end
-  if Diag.dev_mode then log(AP, "research keys round 3: Ctrl+1..7, 9, 0, T, N, B, H ready (" .. bound .. ")") end
+  if Diag.dev_mode then log(AP, "research keys round 3: Ctrl+1..0, T, N, B, H ready (" .. bound .. ")") end
 end
 
 Diag.extras_probe = P
