@@ -27,7 +27,7 @@ The working file for this branch: its checklist, what was decided, what we tried
      - item groups "Extras" and "Traps" (for `!hint`).
      Checked: local tests, Archipelago 0.6.7 `test/general` (208 passed), real `Generate.py` 18/18 seeds. Until
      steps 3-5 the new items arrive but do nothing in game, and N. Verted still opens the old way.
-   - [~] Step 3, the new effects in game (built 2026-11-30, game test pending; `effects.lua`): Aku Aku (one mask
+   - [x] Step 3, the new effects in game (tested 2026-11-30; `effects.lua`): Aku Aku (one mask
          level more, max 3), Invincibility (level 3), Small Crash (x0.6, speed x1.15), Lose Aku Aku Trap, Lose a Life
          Trap (never below 1), Big Crash Trap (x1.5, speed x0.85), Low Gravity Trap (x0.5; 0.65 was not strong enough); timed ones last 10 s
          (`Diag.timed_change`: one change per kind at a time, measured from Crash's normal values, the last one to
@@ -37,7 +37,14 @@ The working file for this branch: its checklist, what was decided, what we tried
          lives rules, the Wumpa rules, the player state). Fix: `Diag.cached` finds each one once per level and keeps
          it until the next game flow (`Diag.ui_level_gen`), checked as valid before each use; a `[time] effect ...
          took N ms` line when an effect is still slow (15 ms or more). Owner: "that worked well" (2026-11-30).
-   - [ ] Step 4, the Nitro countdown: 0:30 on the game's timer, break 10 crates or boom.
+   - [~] Step 4, the Nitro countdown (built 2026-11-30, game test pending; `effects.lua`, `Diag.nitro_start` /
+         `Diag.nitro_tick`): 0:30 on the game's timer (set to 30 before it shows, updated every second, stands
+         still while the game is paused); a feed line "Nitro! Break 10 crates in 30 seconds"; 10 crates broken
+         (`GetScoredCrateCount` minus the count at the start; fewer if the level has fewer left, none left =
+         skipped) = "Nitro defused!"; time up = Crash killed with Nitro (a real death, sent as a DeathLink like
+         the old Nitro Trap). Stops without a boom when Crash dies anyway, the level changes or it is finished
+         (never hides the timer on a screen being taken down). A second one while one runs: back to 30 s and 10
+         more crates.
    - [ ] Step 5, Triple Spin and N. Verted Unlock in game: blocked until received; the save re-sync takes the
          triple spin out of a save that has it without the item.
 4. [ ] **Code review** of the whole branch.

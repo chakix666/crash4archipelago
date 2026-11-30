@@ -516,6 +516,58 @@ do
   Diag.timed = {}
 end
 
+-- Branch 1 step 4: the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
+do
+  local ap = { log = function() end }
+  local pawn = { IsValid = function() return true end, GetAddress = function() return 7 end }
+  local pc = { IsValid = function() return true end }
+  local scored, total = 5, 100
+  local gs = { IsValid = function() return true end, GetScoredCrateCount = function() return scored end,
+    GetTotalCrateCount = function() return total end }
+  local later, kills = {}, 0
+  local o = { Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen }
+  Diag.player_pawn = function() return pawn, pc end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.kill_player = function() kills = kills + 1; return true end
+  Diag.ap_say = function() end
+  Diag.ui_level_gen, Diag.feed_level_over, Diag.nitro = 300, false, nil
+  local function fresh() Diag.level_cache = { gen = 300, gamestate = gs } end
+  local function tick() local fn = table.remove(later, 1); if fn then fn() end end
+  fresh()
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro and Diag.nitro.need == 10 and Diag.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  scored = 9; tick()
+  check(Diag.nitro and Diag.nitro.broken == 4 and Diag.nitro.left == 29, "...4 crates broken, 29 s left")
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 20 and Diag.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
+  scored = 25; tick()
+  check(Diag.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  -- time runs out
+  later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  for _ = 1, 30 do tick() end
+  check(Diag.nitro == nil and kills == 1, "time is up: boom (Nitro)")
+  -- the level changes while it runs
+  later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.ui_level_gen = 301; fresh(); Diag.level_cache.gen = 301
+  tick()
+  check(Diag.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
+  -- Crash dies anyway
+  Diag.ui_level_gen = 300; fresh(); later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.death_count = (Diag.death_count or 0) + 1
+  tick()
+  check(Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped")
+  -- no crates left
+  scored, total = 100, 100; later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro == nil and #later == 0, "no crates left in the level: nothing to defuse, skipped")
+  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
+  Diag.level_cache, Diag.nitro = { gen = -1 }, nil
+end
+
 -- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
 do
   local ap = Diag.AP
