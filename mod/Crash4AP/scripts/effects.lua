@@ -75,16 +75,60 @@ function Diag.kill_player(AP, kind)
 end
 
 -- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
---   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real; the counter on screen only catches up
---                    at the next life gained or lost (2026-11-28 game test), like the Wumpa counter (Retro mode;
---                    Modern mode has no lives, so nothing happens there)
---   Wumpa Bundle     player state AddWumpa(10): real; the counter on screen catches up at the next fruit picked up
---   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)
+--   Extra Life       the LEVEL'S OWN lives rules (Diag.lives_rules) UpdatePlayerLives(controller, 1, false) + UpdateUI:
+--                    the counter shows it at once (2026-11-30; before, a leftover copy was changed: issue #1). Retro
+--                    mode; Modern mode has no lives, so nothing happens there
+--   Wumpa Bundle     player state AddWumpa(10) + the Wumpa rules' UpdateUI: the counter shows it at once (2026-11-30)
+--   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit, same redraw (tested 2026-11-30)
 --   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
 -- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
 -- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
 Diag.WUMPA_BUNDLE, Diag.WUMPA_DRAIN = 10, 25
+
+-- THE LEVEL'S OWN RULES (Branch 1 research, 2026-11-30; fixes GitHub issue #1): the lives counter on screen belongs
+-- to the level's own lives rules (ObjectRules_SPPlayerLives_C inside the level's game state). Leftover copies from
+-- earlier levels sit in /Engine/Transient and a "Default__" template exists too; FindFirstOf found those, so a life
+-- added or taken never reached the counter until the next change. So: the rules object whose full name holds the
+-- map path of the level Crash is in. Looked up fresh each time (never kept: a level change frees it).
+function Diag.level_path(pawn)
+  local full = ""
+  pcall(function() full = pawn:GetFullName() end)
+  return full:match("^%S+%s+(.-:PersistentLevel)") or ""
+end
+-- prefer: a class name containing this text first (e.g. "SPPlayerLives" over its twin "BonusPathLives")
+function Diag.level_rules(pawn, class, prefer, find_all)
+  local path = Diag.level_path(pawn)
+  if path == "" then return nil end
+  local first
+  for _, r in ipairs((find_all or FindAllOf)(class) or {}) do
+    local full = ""
+    pcall(function() full = r:GetFullName() end)
+    if full:find(path, 1, true) and not full:find("Default__", 1, true) then
+      if not prefer or full:find(prefer, 1, true) then return r end
+      first = first or r
+    end
+  end
+  return first
+end
+function Diag.lives_rules(pawn) return Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end
+-- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
+-- has no lives: Modern mode, or no level).
+function Diag.change_lives(pawn, pc, n)
+  local rules = Diag.lives_rules(pawn)
+  if not valid(rules) then return nil end
+  local before, after
+  pcall(function() before = tonumber(rules:GetPlayerLives(pc)) end)
+  pcall(function() rules:UpdatePlayerLives(pc, n, false) end)
+  pcall(function() rules:UpdateUI(pc, false) end)
+  pcall(function() after = tonumber(rules:GetPlayerLives(pc)) end)
+  return before, after
+end
+-- Redraw the Wumpa counter (the Wumpa rules' own UpdateUI; research 2026-11-30: shows the new count at once).
+function Diag.wumpa_redraw(pawn, pc)
+  local rules = Diag.level_rules(pawn, "ObjectRules_Wumpa") or FindFirstOf("ObjectRules_Wumpa")
+  return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
+end
 function Diag.in_level()
   if Diag.on_map() then return false end
   local pawn = Diag.player_pawn()
@@ -93,9 +137,9 @@ end
 function Diag.run_effect(AP, name)
   local pawn, pc = Diag.player_pawn()
   if name == "Extra Life" then
-    local rules = FindFirstOf("ObjectRules_PlayerLives")
-    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-    AP.log("[effect] Extra Life: " .. (ok and "+1 life" or ("failed " .. tostring(err))))
+    local before, after = Diag.change_lives(pawn, pc, 1)
+    AP.log("[effect] Extra Life: " .. (before and ("lives " .. tostring(before) .. " -> " .. tostring(after))
+      or "no lives in this level (Modern mode?)"))
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
     local ps = FindFirstOf("LavaPlayerState")
     local have = 0
@@ -103,10 +147,11 @@ function Diag.run_effect(AP, name)
     local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
     local ok, err = true, nil
     if n ~= 0 then ok, err = pcall(function() ps:AddWumpa(n) end) end
+    local redrawn = Diag.wumpa_redraw(pawn, pc) -- the counter shows it at once (issue #1)
     local now = "?"
     pcall(function() now = val(ps.CollectedWumpa) end)
-    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s)", name, n, ok and "" or ("failed " .. tostring(err)),
-      have, now))
+    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s, counter redrawn: %s)", name, n,
+      ok and "" or ("failed " .. tostring(err)), have, now, tostring(redrawn)))
   elseif name == "Nitro Trap" then
     local ok = Diag.kill_player(AP, "nitro")
     AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
@@ -122,7 +167,7 @@ Diag.effect_max_waits = 5  -- tries 2 s apart while in a level; then it runs any
 function Diag.effect_ready(name)
   local pawn, pc = Diag.player_pawn()
   if name == "Extra Life" then
-    if not (valid(FindFirstOf("ObjectRules_PlayerLives")) and valid(pc)) then return false, "lives not loaded yet" end
+    if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
     if not valid(FindFirstOf("LavaPlayerState")) then return false, "Wumpa counter not loaded yet" end
   elseif name == "Nitro Trap" then
@@ -144,8 +189,8 @@ end
 -- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).
 function Diag.reset_lives_once(AP)
   if not AP.slot or AP.lives_reset then return end
-  local rules = FindFirstOf("ObjectRules_PlayerLives") -- normal levels only (Time Trial / flashback lives are other classes)
-  local pc = FindFirstOf("LavaPlayerController")
+  local pawn, pc = Diag.player_pawn()
+  local rules = Diag.lives_rules(pawn) -- the level's own lives rules (see Diag.level_rules: a search found leftovers)
   if not (valid(rules) and valid(pc)) then return end
   -- (SetPlayerLivesToDefault changed the value but not the counter on screen, 2026-11-28; UpdatePlayerLives redraws
   --  it, so the difference to the default is added with that instead)
@@ -157,6 +202,7 @@ function Diag.reset_lives_once(AP)
   if before and before ~= default then
     ok, err = pcall(function() rules:UpdatePlayerLives(pc, default - before, false) end)
   end
+  pcall(function() rules:UpdateUI(pc, false) end)
   pcall(function() after = rules:GetPlayerLives(pc) end)
   AP.log("[lives] first level of this seed: lives " .. tostring(before) .. " -> " .. tostring(after) ..
     (ok and "" or (" (failed: " .. tostring(err) .. ")")))

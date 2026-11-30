@@ -410,6 +410,24 @@ do
   Diag.flushing, Diag.effect_waits = false, 0
 end
 
+-- issue #1 (Branch 1, 2026-11-30): the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
+do
+  local function obj(full) return { GetFullName = function() return full end } end
+  local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
+  check(Diag.level_path(pawn) == "/L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel", "the level path from Crash's name")
+  local leftover = obj("ObjectRules_SPPlayerLives_C /Engine/Transient.ObjectRules_SPPlayerLives_C_1")
+  local template = obj("ObjectRules_PlayerLives /Script/Lava.Default__ObjectRules_PlayerLives")
+  local twin = obj("ObjectRules_BonusPathLives /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_BonusPathLives_2")
+  local real = obj("ObjectRules_SPPlayerLives_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_SPPlayerLives_C_3")
+  local old_level = obj("ObjectRules_SPPlayerLives_C /L062/Maps/L062_MASTER.L062_MASTER:PersistentLevel.BP_GameState_Crash_C_9.ObjectRules_SPPlayerLives_C_4")
+  local all = function() return { template, leftover, old_level, twin, real } end
+  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives", all) == real,
+    "lives: the level's own SPPlayerLives rules, not a leftover, the template or another level's")
+  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", nil, function() return { leftover, twin } end) == twin,
+    "...and with no preference, the first one in this level")
+  check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
+end
+
 -- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
 do
   local ap = Diag.AP

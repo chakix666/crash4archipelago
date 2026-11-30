@@ -9,8 +9,10 @@ The working file for this branch: its checklist, what was decided, what we tried
 1. [x] **Brainstorm** the scope with the owner (2026-11-30, below).
 2. [x] **Research round**: one developer-mode test key per effect (`extras_probe.lua`), tested in game (5 rounds).
 3. [ ] **Build** (one game test per step):
-   - [ ] Step 1, counters (GitHub issue #1): the existing Extra Life, Wumpa Bundle, Wumpa Drain and the lives reset
-         at the start of a seed use the level's own lives rules and the Wumpa redraw.
+   - [~] Step 1, counters (GitHub issue #1): the existing Extra Life, Wumpa Bundle, Wumpa Drain and the lives reset
+         at the start of a seed use the level's own lives rules and the Wumpa redraw (`effects.lua`:
+         `Diag.level_rules`, `Diag.lives_rules`, `Diag.change_lives`, `Diag.wumpa_redraw`). Built 2026-11-30, game
+         test pending.
    - [ ] Step 2, the generator: the new extras and traps (trap percentage plus a share per type), the Nitro Trap
          removed (id kept), Triple Spin, N. Verted Unlock (only with N. Verted on; N. Verted checks need it).
    - [ ] Step 3, the new effects in game: Aku Aku, Invincibility, Small Crash; lose Aku Aku, Big Crash, gravity
