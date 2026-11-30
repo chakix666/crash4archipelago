@@ -87,13 +87,16 @@ The working file for this branch: its checklist, what was decided, what we tried
            off a level says "X waits for the next level"; (7) "Nitro! 3... 2... 1..." in the last seconds; (9)
            "Triple Spin unlocked!" / "N. Verted is now open!" when the item arrives while playing (not at every
            game start).
-     - [~] Round B (built, game test pending): (4) no crates (a boss level, or all broken): the Nitro Countdown
+     - [x] Round B (owner: "all works"): (4) no crates (a boss level, or all broken): the Nitro Countdown
            goes back on the effects list, says "no crates here, waits for the next level", is skipped for the rest
            of this level visit (the effects behind it still run) and starts at the next level (`Diag.nitro_defer`,
            `Diag.effect_deferred`). (5) Big and Small Crash at once: the newest takes over with a fresh 10 s (one
            "size" slot); tested in round A ("all works").
-     - [ ] Round C: (8) Triple Spin and N. Verted Unlock in the map items panel; (10) "Requires: N. Verted Unlock"
-           on the level panel.
+     - [~] Round C (built, game test pending): (8) the map items panel has an "Unlocks:" row with Triple Spin and
+           N. Verted Unlock (white = have, grey = not yet; words, no pictures; only for seeds with these items,
+           N. Verted Unlock only with N. Verted checks on). (10) the level panel's top line adds "Requires: N.
+           Verted Unlock" when the level has an N. Verted check (clear or gem) still to do and the item has not
+           arrived (`Diag.nverted_needs_unlock`, `Diag.level_has_nverted_todo`).
      - [ ] Round D: (6) size, speed and gravity effects on the other characters; rename "Crash" if they all work.
 4. [ ] **Code review** of the whole branch.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes

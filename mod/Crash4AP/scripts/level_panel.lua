@@ -122,6 +122,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
+  sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
@@ -216,6 +217,10 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   end
   local parts = {}
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
+  -- polish 2026-11-30: N. Verted checks still to do here, but N. Verted is closed until its item arrives
+  if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
+    parts[#parts + 1] = "Requires: N. Verted Unlock"
+  end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
   local text = #parts > 0 and table.concat(parts, "   ") or nil
@@ -231,6 +236,14 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
+-- Does this level have an N. Verted check (clear or gem) still to do?
+function Diag.level_has_nverted_todo(key)
+  for _, ck in ipairs(Diag.check_kinds) do
+    local name = ck[1]
+    if (name == "nvclear" or name:match("^n%d$")) and Diag.check_state(key, ck) == "todo" then return true end
+  end
+  return false
+end
 -- ITEMS BEHIND A LEVEL'S CHECKS (option "show_level_items"). The client scouts every location still to do and
 -- passes the answers in the inbox (SCOUT lines -> AP.server.scouts). For the level shown, every check that is still
 -- "todo" is looked up and summed into short entries: a game icon where one exists ("2 <gem>", "<Tawna>"), else a

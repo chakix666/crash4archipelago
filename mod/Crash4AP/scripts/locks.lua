@@ -352,6 +352,11 @@ function Diag.item_arrival_say(key, have, text)
   end
   return false
 end
+-- N. Verted is still closed because the N. Verted Unlock item has not arrived (the level panel says so)
+function Diag.nverted_needs_unlock()
+  return Diag.seed_mode() and Diag.AP.slot.nverted_item == true and Diag.nverted_enabled == true
+    and not (Diag.AP.received and Diag.AP.received.nvunlock)
+end
 function Diag.apply_nverted_block(AP)
   if Diag.seed_mode() and Diag.AP.slot.nverted_item and Diag.nverted_enabled then
     Diag.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true, "N. Verted is now open!")

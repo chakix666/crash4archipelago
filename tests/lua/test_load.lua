@@ -703,6 +703,28 @@ do
   check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
   ap.slot.triple_spin_item = nil
   check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
+  -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
+  do
+    local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
+    local row = Diag.items_unlock_row(slot, { triplespin = true })
+    check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
+      and row[4][2] == "N. Verted Unlock" and row[4][1] == "grey", "items panel: Unlocks row (have = white, not yet = grey)")
+    check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
+    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
+      "...N. Verted Unlock only listed with N. Verted checks on")
+    ap.slot = { nverted_item = true }
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+    Diag.nverted_enabled = true
+    check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
+    ap.received.nvunlock = true
+    check(Diag.nverted_needs_unlock() == false, "...and not once received")
+    local o_state = Diag.check_state
+    Diag.check_state = function(_, ck) return ck[1] == "n3" and "todo" or "done" end
+    check(Diag.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
+    Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
+    check(not Diag.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
+    Diag.check_state = o_state
+  end
   -- polish: a feed line when the item arrives while playing, not at every game start
   local said = {}
   local o_say = Diag.ap_say

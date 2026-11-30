@@ -93,8 +93,25 @@ function Diag.items_current_rows(AP)
   end
   local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end
   local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Final Boss"]
-  return Diag.items_rows(has, shuffled, rec.finalpass == true,
+  local rows = Diag.items_rows(has, shuffled, rec.finalpass == true,
     pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
+  local extra = Diag.items_unlock_row(slot, rec)
+  if extra then rows[#rows + 1] = extra end
+  return rows
+end
+-- Polish 2026-11-30: the two unlock items of Branch 1, as words (white = have, grey = not yet), only for seeds that
+-- have them as items (slot data triple_spin_item; nverted_item with N. Verted checks on).
+function Diag.items_unlock_row(slot, rec)
+  local names = {}
+  if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
+  if slot.nverted_item and slot.include_nverted then names[#names + 1] = { "N. Verted Unlock", rec.nvunlock == true } end
+  if #names == 0 then return nil end
+  local row = { { "orange", "Unlocks: " } }
+  for i, n in ipairs(names) do
+    row[#row + 1] = { n[2] and "white" or "grey", n[1], owned = n[2] }
+    if i < #names then row[#row + 1] = { "grey", "  " } end
+  end
+  return row
 end
 
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
