@@ -150,6 +150,18 @@ do
     and read(root .. "keep.txt.old") == "" and read(root .. "keep.txt.tmp") == "", "...and when it works, the new one is in place, nothing left over")
 end
 
+-- code review 2026-11-29, round 6 (M2): the "don't send back the death we caused" is a window of a few seconds
+do
+  AP.suppress_next_death(1000)
+  check(AP.death_is_ours(1002), "a death 2 s after our DeathLink kill: ours, not sent back")
+  check(not AP.death_is_ours(1003), "...the window is used up by it: the next death is sent")
+  AP.suppress_next_death(1000)
+  check(not AP.death_is_ours(1000 + AP.SUPPRESS_DEATH_S + 1), "a death after the window: sent (the kill never happened)")
+  AP.suppress_next_death(1000)
+  AP.suppress_expire(1000 + AP.SUPPRESS_DEATH_S + 1)
+  check(AP.suppress_death_until == nil, "a window that passed without a death is closed by the 2 s loop")
+end
+
 -- a check that is not in this seed is never held forever
 AP.check_clear("A Real Grind", false)
 check(not next(AP.held), "a location that is not in this seed is not held")

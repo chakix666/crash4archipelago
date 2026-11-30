@@ -259,8 +259,30 @@ end
 
 -- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
 -- written by the 2 s loop (AP.flush_deaths), instead of being lost (code review 2026-11-29, round 5).
+-- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review 2026-11-29 (M2): this was a flag set before
+-- the kill and cleared by the next death; if the kill did not happen (a cutscene, an invulnerable moment) the flag
+-- stayed on and the player's next REAL death was never sent. Now it is a window of a few seconds.
+AP.SUPPRESS_DEATH_S = 4
+function AP.suppress_next_death(now)
+  AP.suppress_death_until = (now or os.time()) + AP.SUPPRESS_DEATH_S
+end
+-- Called for every death: true when it is the one we caused (the window is used up either way).
+function AP.death_is_ours(now)
+  local until_s = AP.suppress_death_until
+  AP.suppress_death_until = nil
+  return until_s ~= nil and (now or os.time()) <= until_s
+end
+-- Called every 2 s: a window that passed without a death is closed (and said in the log).
+function AP.suppress_expire(now)
+  if AP.suppress_death_until and (now or os.time()) > AP.suppress_death_until then
+    AP.suppress_death_until = nil
+    log("[deathlink] the death we caused did not come within " .. AP.SUPPRESS_DEATH_S ..
+      " s: your next death is sent as usual")
+  end
+end
+
 function AP.died()
-  if AP.dir and not AP.suppress_death_report then
+  if AP.dir then
     AP.deaths_pending = (AP.deaths_pending or 0) + 1
     AP.flush_deaths()
   end
@@ -425,7 +447,7 @@ local function poll()
       AP.deaths_applied = tonumber(n)
       changed = true
       ExecuteInGameThread(function()
-        AP.suppress_death_report = true       -- don't echo a DeathLink back out
+        AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
         Hooks.kill_player(AP)
       end)
     end
@@ -442,6 +464,7 @@ LoopAsync(2000, function()
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
   if not okh then log("held checks error: " .. tostring(errh)) end
+  pcall(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
   return false -- keep looping

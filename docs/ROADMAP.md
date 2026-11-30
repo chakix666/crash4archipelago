@@ -212,8 +212,11 @@ risky game change per round):
    (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Tested in game
    2026-11-30 (normal play; outbox.txt set read-only: the death waited, retried every 2 s, and DeathLink went out as
    soon as the file was writable again).
-6. [ ] DeathLink "ignore my next death" becomes a 3 s window; a failed client start says so; the launcher path is
-   checked before use; item effects that failed because the player was not loaded are retried.
+6. [~] DeathLink "ignore my next death" is a 4 s window (a kill that never happened no longer hides the next real
+   death); a client start command that ran but failed says so (no "Starting the client..."); the launcher path
+   from status.txt is only used when it is a plain ...ArchipelagoLauncher.exe path; an item effect whose game
+   objects are not loaded yet stays on the list and is tried again (5 tries, 2 s apart; once run, never run
+   again). Built 2026-11-30, game test pending.
 7. [ ] Generator: collectibles nothing counts in a seed are not progression (N. Sane relics always, others when no
    lock / final boss counts them); faster count rules (timed); option text for "Shuffle dimensions"; dimension
    names from one place; hint colours as in Archipelago's client. **Plus (owner 2026-11-29): N. Sane relics as a

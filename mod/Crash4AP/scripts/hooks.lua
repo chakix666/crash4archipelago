@@ -152,7 +152,7 @@ end
 function Hooks.kill_player(AP)
   local Diag = Hooks.diag
   if Diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
-  else AP.suppress_death_report = false; AP.log("[deathlink] diagnostics not loaded") end
+  else AP.suppress_death_until = nil; AP.log("[deathlink] diagnostics not loaded") end
 end
 
 return Hooks

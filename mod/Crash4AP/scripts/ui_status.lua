@@ -220,6 +220,22 @@ function Diag.client_running(st, now_s)
   return st ~= nil and st.state ~= "closed" and st.time ~= nil and now_s - st.time <= Diag.status_stale_s
 end
 
+-- Only a launcher path that looks like Archipelago's own launcher is used (code review 2026-11-29, M7): the path
+-- comes from status.txt in a folder anyone can write to, and it goes into a Windows command. A path with a quote or
+-- one of & | < > ^ % could break that command or run something else. Pure, so it can be tested.
+function Diag.launcher_ok(path)
+  if type(path) ~= "string" or path == "" then return false end
+  if path:find('["&|<>^%%]') then return false end
+  return path:lower():sub(-#"archipelagolauncher.exe") == "archipelagolauncher.exe"
+end
+
+-- What os.execute's answer means (code review 2026-11-29, CR4-005): Lua 5.4 gives true / nil (+ "exit", code),
+-- older Lua a number (0 = worked). Before, only "did it throw an error" was looked at, so a command that ran and
+-- FAILED still said "Starting the client...". Pure, so it can be tested.
+function Diag.command_worked(a)
+  return a == true or a == 0
+end
+
 -- The Windows command that starts the client through the Archipelago launcher (start: do not wait for it).
 function Diag.client_command(launcher)
   return 'start "" "' .. launcher .. '" "' .. Diag.client_component .. '" -- --from-game'
@@ -247,7 +263,11 @@ function Diag.client_autostart_once(AP, st, now_s, run)
     AP.log("[client] already running, not starting another")
     return "running"
   end
-  local launcher = (st and st.launcher and st.launcher ~= "" and st.launcher) or Diag.client_launcher_default
+  local launcher = Diag.client_launcher_default
+  if st and st.launcher and st.launcher ~= "" then
+    if Diag.launcher_ok(st.launcher) then launcher = st.launcher
+    else AP.log("[client] the launcher path in status.txt does not look like ArchipelagoLauncher.exe: using the default") end
+  end
   if not file_exists(launcher) then
     AP.log("[client] not started: no Archipelago launcher at " .. launcher)
     Diag.ap_say("Offline: start the Crash 4 client yourself (Archipelago launcher not found)")
@@ -255,9 +275,17 @@ function Diag.client_autostart_once(AP, st, now_s, run)
   end
   Diag.game_beat_last = 0
   Diag.game_beat(AP, now_s) -- the heartbeat first, so the new client sees a running game
-  local ok, err = pcall(run or os.execute, Diag.client_command(launcher))
-  AP.log("[client] " .. (ok and "started: " or "start FAILED (" .. tostring(err) .. "): ") .. Diag.client_command(launcher))
-  if ok then Diag.ap_say("Starting the client...") end
+  local called, a, why, code = pcall(run or os.execute, Diag.client_command(launcher))
+  local ok = called and Diag.command_worked(a)
+  AP.log("[client] " .. (ok and "started: " or ("start FAILED (" .. (called
+    and ("the command answered " .. tostring(a) .. " " .. tostring(why) .. " " .. tostring(code)) or tostring(a))
+    .. "): ")) .. Diag.client_command(launcher))
+  if ok then
+    Diag.ap_say("Starting the client...")
+  else
+    -- no automatic retry (it failed for a reason); /restart tries again on purpose
+    Diag.ap_say("Could not start the client. Press F2 and type /restart to try again, or start it from the launcher")
+  end
   return ok and "started" or "failed"
 end
 

@@ -335,11 +335,54 @@ local gf = io.open(sdir .. "game.txt", "r")
 check(gf and gf:read("*a"):match("^TIME %d+") ~= nil, "the game's heartbeat game.txt is written before starting")
 if gf then gf:close() end
 Diag.client_start_tried = false
-check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "missing.exe" }, now_s, fake_run)
-  == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "gone/ArchipelagoLauncher.exe" },
+  now_s, fake_run) == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
+-- code review 2026-11-29, round 6: a command that RAN but failed is reported as failed (not "Starting the client...")
+local fl2 = assert(io.open(fake_launcher, "w")); fl2:write("x"); fl2:close()
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() return nil, "exit", 1 end) == "failed", "the start command ran but failed (exit 1): reported as failed")
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() return 0 end) == "started", "an older Lua's 0 means it worked")
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() error("no shell") end) == "failed", "a start command that throws: failed")
+-- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
+check(Diag.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
+  and Diag.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
+check(not Diag.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
+  and not Diag.launcher_ok("C:\\AP\\evil.exe") and not Diag.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
+  and not Diag.launcher_ok("") and not Diag.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
+Diag.client_start_tried = false
+local before_ran = #ran
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
+  now_s, fake_run) == "no_launcher" and #ran == before_ran, "a strange launcher path: the default is used instead (missing here)")
 os.remove(fake_launcher); os.remove(sdir .. "game.txt")
 Diag.client_start_tried = false
 Diag.feed_local = old_local
+
+-- code review 2026-11-29, round 6 (CR4-009): an effect whose game objects are not loaded yet waits on the list
+do
+  local o_in, o_delay, o_run, o_save = Diag.in_level, ExecuteWithDelay, Diag.run_effect, nil
+  local later, ran_fx = {}, {}
+  Diag.in_level = function() return true end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  local eap = { pending_effects = { "Extra Life" }, log = function() end }
+  Diag.flushing, Diag.effect_waits = false, 0
+  check(not Diag.effect_ready("Extra Life"), "effects: no lives rules loaded = not ready")
+  Diag.flush_effects(eap)
+  check(#eap.pending_effects == 1 and #ran_fx == 0, "effects: not ready = kept on the list, not run (not lost)")
+  for _ = 1, Diag.effect_max_waits + 1 do
+    local fn = table.remove(later, 1)
+    if fn then fn() end
+  end
+  check(#eap.pending_effects == 0 and ran_fx[1] == "Extra Life", "effects: after " .. Diag.effect_max_waits ..
+    " tries it runs anyway (never stuck on the list)")
+  Diag.in_level, ExecuteWithDelay, Diag.run_effect = o_in, o_delay, o_run
+  Diag.flushing, Diag.effect_waits = false, 0
+end
 
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
 local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
