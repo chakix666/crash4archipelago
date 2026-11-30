@@ -76,12 +76,9 @@ function Diag.chat_remember(line)
 end
 
 -- Append one message to chat.txt (the client takes the whole file every 0.5 s).
+-- true only when the line really reached chat.txt (safefile.lua checks the write and the close)
 function Diag.chat_write(AP, line)
-  local f = io.open(AP.root .. "chat.txt", "a")
-  if not f then return false end
-  f:write(line .. "\n")
-  f:close()
-  return true
+  return (require("safefile").append_line(AP.root .. "chat.txt", line))
 end
 
 function Diag.chat_open(AP)
@@ -170,8 +167,14 @@ function Diag.chat_send(AP)
     return
   end -- how == "send": chat.txt
   local ok = Diag.chat_write(AP, line)
-  if ok then Diag.chat_remember(line) end
   AP.log("[chat] " .. (ok and "sent" or "could NOT write chat.txt") .. " (" .. #line .. " characters)")
+  if not ok then
+    -- keep the box and the text: press Enter to try again (code review 2026-11-29, round 5)
+    if Diag.ap_say then Diag.ap_say("Message not sent: could not pass it to the client. Press Enter to try again") end
+    pcall(function() c.widget:SetKeyboardFocus() end)
+    return
+  end
+  Diag.chat_remember(line)
   Diag.chat_close(AP, "sent")
 end
 

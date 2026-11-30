@@ -9,6 +9,7 @@
 
 local D = require("generated_data")
 local Hooks = require("hooks")
+local SafeFile = require("safefile") -- checked writes (code review 2026-11-29, round 5)
 
 local AP = {}
 -- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
@@ -68,22 +69,39 @@ local function read_lines(path)
   return lines
 end
 
+-- true only when the line really reached the file (the write AND the close worked); see safefile.lua
 local function append_line(path, line)
-  local f = io.open(path, "a")
-  if not f then log("cannot write " .. path); return false end
-  f:write(line .. "\n")
-  f:close()
-  return true
+  local ok, err = SafeFile.append_line(path, line)
+  if not ok then log("cannot write " .. path .. ": " .. tostring(err)) end
+  return ok
 end
 
 -- ---------------------------------------------------------------- state --
 local function state_path() return AP.dir .. "lua_state.txt" end
 
+-- lua_state.txt ends with an END line (since 2026-11-30): a file without it was cut short. Then the backup
+-- (lua_state.txt.bak, the snapshot before the last one) is used if it is whole. Files from before END existed are
+-- still read as they are.
+local function state_lines()
+  local function whole(lines)
+    return lines and #lines > 0 and lines[#lines] == "END"
+  end
+  local live = read_lines(state_path())
+  if whole(live) then return live end
+  local bak = read_lines(state_path() .. ".bak")
+  if whole(bak) then
+    log("lua_state.txt is missing or cut short: using the backup (lua_state.txt.bak)")
+    return bak
+  end
+  return live or {}
+end
+
 local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
+  AP.deaths_pending = 0
   AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
-  for _, line in ipairs(read_lines(state_path()) or {}) do
+  for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
     elseif k == "DEATHS" then AP.deaths_applied = tonumber(v)
@@ -91,26 +109,32 @@ local function load_state()
     elseif k == "LIVES_RESET" then AP.lives_reset = v == "1"
     elseif k == "HELD" then AP.held[tonumber(v)] = true
     elseif k == "GOAL_SENT" then AP.goal_sent = v == "1"
+    elseif k == "DEATHS_PENDING" then AP.deaths_pending = tonumber(v)
     elseif k == "EFFECT" then
       local item = D.items[tonumber(v)]
       if item then AP.pending_effects[#AP.pending_effects + 1] = item.name end
     end
   end
+  AP.deaths_pending_saved = AP.deaths_pending > 0
 end
 
+-- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
+-- disk can no longer leave an empty or half state file (code review 2026-11-29, round 5).
 local function save_state()
-  local f = io.open(state_path(), "w")
-  if not f then return end
-  f:write("APPLIED " .. AP.applied .. "\nDEATHS " .. AP.deaths_applied .. "\n")
-  if AP.lives_reset then f:write("LIVES_RESET 1\n") end
-  if AP.goal_sent then f:write("GOAL_SENT 1\n") end
-  for id in pairs(AP.held) do f:write("HELD " .. id .. "\n") end
+  if not AP.dir then return end
+  local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
+  if AP.lives_reset then out[#out + 1] = "LIVES_RESET 1" end
+  if AP.goal_sent then out[#out + 1] = "GOAL_SENT 1" end
+  if (AP.deaths_pending or 0) > 0 then out[#out + 1] = "DEATHS_PENDING " .. AP.deaths_pending end
+  for id in pairs(AP.held) do out[#out + 1] = "HELD " .. id end
   for _, name in ipairs(AP.pending_effects) do
     local code = AP.effect_codes[name]
-    if code then f:write("EFFECT " .. code .. "\n") end
+    if code then out[#out + 1] = "EFFECT " .. code end
   end
-  for id in pairs(AP.sent) do f:write("SENT " .. id .. "\n") end
-  f:close()
+  for id in pairs(AP.sent) do out[#out + 1] = "SENT " .. id end
+  out[#out + 1] = "END"
+  local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
+  if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
 AP.save_state = save_state
 
@@ -233,10 +257,31 @@ function AP.goal(from_save)
   end
 end
 
+-- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
+-- written by the 2 s loop (AP.flush_deaths), instead of being lost (code review 2026-11-29, round 5).
 function AP.died()
   if AP.dir and not AP.suppress_death_report then
-    append_line(AP.dir .. "outbox.txt", "DEATH")
+    AP.deaths_pending = (AP.deaths_pending or 0) + 1
+    AP.flush_deaths()
   end
+end
+
+function AP.flush_deaths()
+  if not AP.dir or (AP.deaths_pending or 0) <= 0 then return end
+  local before = AP.deaths_pending
+  while AP.deaths_pending > 0 and append_line(AP.dir .. "outbox.txt", "DEATH") do
+    AP.deaths_pending = AP.deaths_pending - 1
+  end
+  if AP.deaths_pending > 0 then
+    log("[deathlink] " .. AP.deaths_pending .. " death(s) could not be written yet: will try again")
+    save_state() -- kept over a game restart too
+  elseif before > 1 then
+    log("[deathlink] " .. before .. " waiting deaths written")
+    save_state()
+  elseif AP.deaths_pending_saved then
+    save_state()
+  end
+  AP.deaths_pending_saved = AP.deaths_pending > 0
 end
 
 -- ------------------------------------------------------------ AP -> game --
@@ -398,6 +443,8 @@ LoopAsync(2000, function()
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
   if not okh then log("held checks error: " .. tostring(errh)) end
+  local okd, errd = pcall(AP.flush_deaths)
+  if not okd then log("waiting deaths error: " .. tostring(errd)) end
   return false -- keep looping
 end)
 

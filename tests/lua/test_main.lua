@@ -85,6 +85,71 @@ AP.dir = real_dir
 AP.flush_held()
 check(count(read(dir .. "outbox.txt"), "LOC 4941101") == 1 and AP.sent[4941101], "...and written on the next try")
 
+-- code review 2026-11-29, round 5: a write that FAILS after the file opened (full disk) is not taken as done
+do
+  local real_open = io.open
+  io.open = function(path, mode)
+    if path:find("outbox.txt", 1, true) and mode == "a" then
+      return { write = function() return nil, "disk full" end, close = function() return true end }
+    end
+    return real_open(path, mode)
+  end
+  AP.server.missing[4941102] = true -- (60% Fruit of Rude Awakening: a location of this seed for this test)
+  AP.check_gem("Rude Awakening", "60% Fruit", false)
+  AP.goal_sent = false
+  AP.goal()
+  AP.died()
+  io.open = real_open
+  check(AP.held[4941102] and not AP.sent[4941102], "a check whose write broke off is held, not marked sent")
+  check(not AP.goal_sent, "...GOAL too (tried again by the next scan)")
+  check(AP.deaths_pending == 1 and read(dir .. "lua_state.txt"):find("DEATHS_PENDING 1"),
+    "...and a death is kept (DEATHS_PENDING in lua_state.txt), not lost")
+  local deaths_before = count(read(dir .. "outbox.txt"), "DEATH")
+  AP.flush_deaths()
+  check(count(read(dir .. "outbox.txt"), "DEATH") == deaths_before + 1 and AP.deaths_pending == 0
+    and not read(dir .. "lua_state.txt"):find("DEATHS_PENDING"), "the waiting death is written on the next try")
+  AP.goal_sent = true
+end
+-- a line that broke off half-way: the next line still starts on a line of its own
+do
+  local f = io.open(dir .. "outbox.txt", "a"); f:write("LO"); f:close()
+  AP.flush_held()
+  local text = read(dir .. "outbox.txt")
+  check(text:find("\nLO\nLOC 4941102\n", 1, true) ~= nil, "after a broken-off line the next one starts on a new line")
+end
+-- lua_state.txt is written whole (END at the end); a cut-short one falls back to the backup
+do
+  local st = read(dir .. "lua_state.txt")
+  check(st:sub(-4) == "END\n" and read(dir .. "lua_state.txt.bak"):sub(-4) == "END\n",
+    "lua_state.txt ends with END, and the one before is kept as lua_state.txt.bak")
+  write(dir .. "lua_state.txt.bak", st)
+  write(dir .. "lua_state.txt", "APPLIED 0\nDEA")  -- cut short (a crash in the middle of writing, before the fix)
+  local sent_before = 0
+  for _ in pairs(AP.sent) do sent_before = sent_before + 1 end
+  AP = new_main()
+  loop() -- (the state is read when the seed folder is picked)
+  local n = 0
+  for _ in pairs(AP.sent) do n = n + 1 end
+  check(n == sent_before and AP.goal_sent, "a cut-short lua_state.txt: the backup is loaded (nothing re-sent)")
+end
+-- a whole-file write that fails keeps the old file
+do
+  local SF = require("safefile")
+  write(root .. "keep.txt", "old\n")
+  local real_open = io.open
+  io.open = function(path, mode)
+    if path:find("keep.txt.tmp", 1, true) then
+      return { write = function() return nil, "disk full" end, close = function() return true end }
+    end
+    return real_open(path, mode)
+  end
+  local ok = SF.write_whole(root .. "keep.txt", "new\n", false)
+  io.open = real_open
+  check(not ok and read(root .. "keep.txt") == "old\n", "a whole-file write that fails leaves the old file as it was")
+  check(SF.write_whole(root .. "keep.txt", "new\n", false) and read(root .. "keep.txt") == "new\n"
+    and read(root .. "keep.txt.old") == "" and read(root .. "keep.txt.tmp") == "", "...and when it works, the new one is in place, nothing left over")
+end
+
 -- a check that is not in this seed is never held forever
 AP.check_clear("A Real Grind", false)
 check(not next(AP.held), "a location that is not in this seed is not held")

@@ -201,13 +201,16 @@ risky game change per round):
    the re-sync due again. Tested in game 2026-11-30 (a save with the final boss beaten, connected to a new seed: no
    GOAL, the clear taken out). Also in this round (owner's request): feed lines start their 10 s only once they
    can be seen, so a finish-line check shows on the map (tested 2026-11-30).
-4. [~] After a reconnect, no new session before the item list arrived (M1). Real: Archipelago empties its item list
+4. [x] After a reconnect, no new session before the item list arrived (M1). Real: Archipelago empties its item list
    when the connection closes (`reset_server_state`), and the inbox written at Connected had the new session and no
    items. The review's fix ("wait for the first ReceivedItems") alone would wait forever on a slot with no items:
    the server only sends ReceivedItems when there are items (MultiServer.py). So the inbox waits for the items, or
-   1 s. Built 2026-11-30, game test pending.
-5. [ ] Mod file writes checked (outbox, state file with a backup, chat, connect); a death that could not be written
-   is kept and written later; a failed chat / connect write keeps the box open.
+   1 s. Tested in game 2026-11-30 (reconnects: 0 to clear, received gems and relics stay).
+5. [~] Mod file writes checked (`safefile.lua`): outbox lines (a line that broke off half-way no longer swallows
+   the next), lua_state.txt written whole via .tmp with the previous one kept as .bak and an END line (a cut-short
+   file falls back to the backup), chat.txt, connect.txt; a death that could not be written is kept
+   (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Built 2026-11-30,
+   game test pending.
 6. [ ] DeathLink "ignore my next death" becomes a 3 s window; a failed client start says so; the launcher path is
    checked before use; item effects that failed because the player was not loaded are retried.
 7. [ ] Generator: collectibles nothing counts in a seed are not progression (N. Sane relics always, others when no

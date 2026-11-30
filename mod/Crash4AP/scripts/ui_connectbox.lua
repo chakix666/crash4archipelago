@@ -122,14 +122,9 @@ function Diag.cbox_auto_open(AP)
 end
 
 -- Written whole, then renamed into place, so the client never reads half a file.
+-- (safefile.lua: every write and the close checked; no backup kept, the file holds the password)
 function Diag.cbox_write_request(AP, text)
-  local tmp, final = AP.root .. "connect.txt.tmp", AP.root .. "connect.txt"
-  local f = io.open(tmp, "w")
-  if not f then return false end
-  f:write(text)
-  f:close()
-  os.remove(final)
-  return os.rename(tmp, final) and true or false
+  return (require("safefile").write_whole(AP.root .. "connect.txt", text, false))
 end
 
 -- ------------------------------------------------------------------ the form
@@ -319,11 +314,14 @@ function Diag.cbox_submit(AP)
   end
   local ok = Diag.cbox_write_request(AP, text)
   AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. trim(server) .. (ok and " written" or " NOT written"))
-  Diag.cbox_close(AP, "connect")
-  if Diag.ap_say then
-    Diag.ap_say(ok and ("Connecting to " .. trim(server) .. " as " .. trim(slot) .. "...")
-      or "Could not pass the details to the client (connect.txt)")
+  if not ok then
+    -- keep the form and everything typed in it: Connect again to retry (code review 2026-11-29, round 5)
+    if Diag.ap_say then Diag.ap_say("Could not pass the details to the client. Press Connect to try again") end
+    focus_field(3)
+    return
   end
+  Diag.cbox_close(AP, "connect")
+  if Diag.ap_say then Diag.ap_say("Connecting to " .. trim(server) .. " as " .. trim(slot) .. "...") end
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then
     Diag.client_start_tried = false

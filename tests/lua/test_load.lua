@@ -471,6 +471,13 @@ check(chat_sent == "!hint Akano" and chat_closed == "sent" and Diag.chat == nil,
 Diag.chat = { widget = fake_box }
 Diag.chat_key({ log = function() end }, "escape")
 check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
+-- code review 2026-11-29, round 5: chat.txt could not be written: the box and the text stay
+Diag.chat = { widget = fake_box }
+chat_closed = nil
+Diag.chat_write = function() return false end
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_closed == nil and Diag.chat ~= nil, "chat: a message that could not be written keeps the box and the text")
+Diag.chat = nil
 Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
 -- what happens to a typed line
 check(Diag.chat_route("/restart", "closed", false) == "restart" and Diag.chat_route("/RESTART", "connected", true) == "restart",
