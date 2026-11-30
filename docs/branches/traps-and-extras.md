@@ -108,7 +108,18 @@ The working file for this branch: its checklist, what was decided, what we tried
      - [x] Round D: (6) Shrink / Grow / Low Gravity tested on Coco, Tawna, Dingodile and Cortex (owner: "all works").
            Renamed (owner, 2026-11-30): **Small Crash -> Shrink**, **Big Crash Trap -> Grow Trap** (same item ids;
            the extra_weights / trap_weights keys changed with them).
-4. [ ] **Code review** of the whole branch.
+4. [x] **Code review** of the whole branch (2026-11-30: two agent reports, `CODE_REVIEW_traps-and-extras.md` (14
+       findings) and the secondary review (CR4-001..009)). Owner's decisions: cap a second Nitro at the crates left
+       (none left: wait for the next level); final boss with no gems / relics to count falls back to the passes; N.
+       Verted Pass kept off the starting levels; Triple Spin and N. Verted Pass are progression (the Triple Spin
+       opening Platinum / Developer relics: tried in fix round 1, real seeds with hard locks + those relics never
+       finished generating, so the owner moved it back to Branch 2);
+       the game's own triple spin unlock left as is (note in Branch 5); Shrink / Grow / Low Gravity stay on in
+       time trials; Universal Tracker on older seeds not supported; early plan and N. Verted -> Branch 2.
+   - [x] Fix round 1, Python side: final boss fallback (with a warning), N. Verted Pass kept off the start
+         (the Triple Spin rule was built and taken out again, see above), item group "Unlocks", relic limit 152, unused NVERTED_UNLOCK_LEVEL removed,
+         `tests/conftest.py` (pytest runs each script as one test; CR4-006), player text (N. Verted / relic
+         options, README, game page, Ctrl+R in the setup guide), ROADMAP notes.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).

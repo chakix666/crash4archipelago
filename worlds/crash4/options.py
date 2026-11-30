@@ -17,7 +17,8 @@ class IncludeWumpaGems(DefaultOnToggle):
 
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem
-    checks if Gem Checks is on. N. Verted unlocks after beating N. Brio (Trouble Brewing)."""
+    checks if Gem Checks is on. N. Verted opens when you receive the N. Verted Pass item (added to the item pool
+    with this option; not by beating N. Brio as in the normal game)."""
     display_name = "N. Verted Checks"
 
 
@@ -88,7 +89,7 @@ class FinalBossRelics(Range):
     Lowered automatically if the seed has fewer relic items."""
     display_name = "Final Boss Relics"
     range_start = 0
-    range_end = 140
+    range_end = 152  # 38 normal levels x 4 tiers (code review 2026-11-30: was 140)
     default = 10
 
 

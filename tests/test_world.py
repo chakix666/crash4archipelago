@@ -270,6 +270,24 @@ check(item_mod.NVERTED_PASS not in [i.name for i in mw.itempool], "N. Verted che
 
 # --------------------------------------------------- Triple Spin, extras and traps (Branch 1, owner 2026-11-30)
 check([i.name for i in mw.itempool].count(item_mod.TRIPLE_SPIN) == 1, "one Triple Spin in every seed")
+mw, w = build(seed=4, relic_checks=4)
+ts = [i for i in mw.itempool if i.name == item_mod.TRIPLE_SPIN]
+check(len(ts) == 1 and not ts[0].advancement, "the Triple Spin is a useful item, no logic rule yet (Branch 2)")
+check(item_mod.ITEM_GROUPS["Unlocks"] == {item_mod.TRIPLE_SPIN, item_mod.NVERTED_PASS}, "item group 'Unlocks' (for !hint)")
+# the unlock items are key items: never in the starting levels unless the early plan put them there
+for relics in (4, 2):
+    mw, w = build(seed=6, include_nverted=1, relic_checks=relics)
+    start_names = {next(lv.name for lv in data.LEVELS if data.GAME_KEYS[lv.name] == w.node_to_level[n])
+                   for n in data.START_NODES}
+    start_locs = [l for l in mw.get_locations(1) if l.address is not None and any(l.name.startswith(n + " ") for n in start_names)]
+    nv = next(i for i in mw.itempool if i.name == item_mod.NVERTED_PASS)
+    early = set(getattr(w, "early_plan", []))
+    check(start_locs and (item_mod.NVERTED_PASS in early or not any(l.item_rule(nv) for l in start_locs)),
+          f"relic_checks {relics}: the N. Verted Pass is kept off the starting levels")
+# final boss: 'gems and relics' with nothing to count falls back to the passes (code review 2026-11-30)
+mw, w = build(seed=3, include_gems=0, relic_checks=0, final_boss_requirement=1)
+check(w.final_needs_passes and item_mod.FINAL_BOSS_PASS in [i.name for i in mw.itempool],
+      "final boss 'gems and relics' with no gems or relics in the seed: needs the passes instead")
 from collections import Counter as _C  # noqa: E402
 mw, w = build(seed=5, trap_percentage=50)
 fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)

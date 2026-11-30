@@ -12,6 +12,7 @@ How the world is modelled (see docs/DESIGN.md):
   * Gems, relics, N. Sane relics and tapes are ITEMS, one per location, tied to their level.
   * Goal: beat the final boss (The Past Unmasked), which has its own requirement (YAML option).
 """
+import logging
 import math
 import random
 from typing import Any, Dict, List, Optional, Set
@@ -23,7 +24,7 @@ from worlds.generic.Rules import add_item_rule, add_rule, set_rule
 
 from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
-                   NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
+                   RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
 from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
@@ -289,6 +290,13 @@ class Crash4World(World):
         self.final_needs_passes = mode in (0, 2)
         self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
         self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
+        if mode == 1 and not self.final_gems and not self.final_relics:
+            # "gems and relics" with nothing to count (gem / relic checks off, or both numbers 0): the final boss
+            # would need only its node's pass, so the goal could come very early. Fall back to the passes
+            # (code review 2026-11-30; owner agreed).
+            logging.warning(f"Crash 4 (player {self.player}): the final boss requirement counts no gems or relics "
+                            f"in this seed, so it needs every dimension pass instead.")
+            self.final_needs_passes = True
 
     def _make_locks_classic(self, pools: Dict[str, int]) -> None:
         """Classic locks: each level may get a lock of any size up to the strictness maximum, wherever it is."""
@@ -559,11 +567,11 @@ class Crash4World(World):
 
     def _keep_key_items_off_start(self) -> None:
         """The two starting levels may only hold the key items the early plan put there (passes, masks, characters,
-        Final Boss Pass). Every other key item has to be found further out, so the start doesn't hand out half the
+        Final Boss Pass, N. Verted Pass). Every other key item has to be found further out, so the start doesn't hand out half the
         game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
         player = self.player
         key = {dimension_pass_name(d) for d in DIMENSIONS} | {mask_item_name(m) for m in MASKS} \
-            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS}
+            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS, NVERTED_PASS}
         allowed = set(getattr(self, "early_plan", []))
         start_levels = {KEY_TO_LEVEL[self.node_to_level[n]].name for n in START_NODES}
         for lv_name in start_levels:

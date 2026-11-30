@@ -93,7 +93,9 @@ for _i, _dim in enumerate(DIMENSIONS):
         ITEM_ID_DIMENSION_PASS + _i, ItemClassification.progression)
 
 ITEM_TABLE[FINAL_BOSS_PASS] = ItemData(ITEM_ID_FINAL_BOSS_PASS, ItemClassification.progression)
-# Triple Spin: useful for now; Branch 2 makes Platinum / Developer relics need it (then progression).
+# Triple Spin: useful for now. The rule "Platinum / Developer relics need it" (then progression; an extra without
+# those checks) is planned for Branch 2: tried in the code review fixes (2026-11-30), real seeds with hard locks +
+# Platinum / Developer relics never finished filling.
 ITEM_TABLE[TRIPLE_SPIN] = ItemData(ITEM_ID_TRIPLE_SPIN, ItemClassification.useful)
 # N. Verted Pass: every N. Verted check needs it (only in a seed with N. Verted checks).
 ITEM_TABLE[NVERTED_PASS] = ItemData(ITEM_ID_NVERTED_PASS, ItemClassification.progression)
@@ -132,4 +134,5 @@ ITEM_GROUPS: Dict[str, set] = {
     "Characters": set(CHARACTERS),
     "Extras": set(FILLER_ITEMS),
     "Traps": set(ACTIVE_TRAPS),
+    "Unlocks": {TRIPLE_SPIN, NVERTED_PASS},
 }

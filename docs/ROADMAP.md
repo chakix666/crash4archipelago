@@ -69,6 +69,15 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
   - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
   - Lock ideas: a second lock per level (e.g. for its N. Verted or relic checks, like CTR's two-stage pads), locks
     that mix kinds.
+  - The early-progress plan counts a level's N. Verted checks as playable at the start (room for early items, the
+    "about 30 open checks" target), but they need the N. Verted Pass: leave them out of both counts unless the
+    pass is early (Branch 1 code review, #12; does not break generation).
+  - **Triple Spin rule** (owner, Branch 1 code review): Platinum / Developer relics need the Triple Spin; it is then
+    a progression item (an extra when those relics are off) and a key item kept off the starting levels. Tried
+    2026-11-30: real seeds with hard locks + Platinum / Developer relics never finished filling (Archipelago ran out
+    of reachable spots and kept swapping; medium locks were fine), so it waits for the hard-lock work above.
+  - Not planned: Universal Tracker on seeds made before 2026-11-30 (no N. Verted Pass / Triple Spin there); we are
+    still in development, older seeds are not supported (owner, Branch 1 code review).
 - [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
       bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
       the dimensions that open first).
@@ -123,6 +132,10 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [ ] Colour gems as checks.
 - [ ] Flashback levels as checks.
 - [ ] Shuffle bosses between the boss nodes.
+- [ ] Review the game's own triple spin unlock (`LavaOverlandMapGameFlow:TripleSpinUnlockLevel`): beating the final
+      boss still turns it on (the mod takes it out again at the next level visit without the Triple Spin item).
+      Accepted for 1.0 because that is the goal; look again if a harder win condition comes (Branch 1 code review,
+      #11).
 
 #### Branch 6: New Tokens (design and research first)
 - [ ] Progressive Speed Running: makes time-trial relics easier.
