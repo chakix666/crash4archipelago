@@ -3,14 +3,18 @@
 -- a "[probe] ..." log line with the values before and after. Nothing here is used by the real items yet: what works
 -- is built properly afterwards, and this file can then go.
 --
---   Ctrl+1  one Aku Aku mask              Ctrl+2  invincibility (the game's own third mask)
---   Ctrl+3  lose all Aku Aku masks        Ctrl+4  lose a life (only when you have more than 1)
---   Ctrl+5  Small Crash for 10 s          Ctrl+6  Big Crash for 10 s
---   Ctrl+7  low gravity for 10 s          Ctrl+8  heavy gravity for 10 s
---   Ctrl+9  Wumpa Drain, then a counter-refresh try (issue #1)
---   Ctrl+0  Extra Life the "100 Wumpa" way (UpdatePlayerLives(..., true): does the counter show it?)
---   Ctrl+T  triple spin on / off           Ctrl+N  N. Verted open (unlock level -> Rude Awakening) / blocked
---   Ctrl+R  how many crates broken so far  Ctrl+H  the game's own HUD timer: show a 30 s countdown
+-- ROUND 2 (2026-11-30, after the owner's first test): Ctrl+1 steps up one mask level; timed effects now really
+-- end (the old "same Crash?" check compared two copies of one object and never matched); Ctrl+8 heavy gravity cut;
+-- low gravity 0.5 -> 0.65; counters (issue #1) through the rules' own UpdateUI; crates on Ctrl+B (Ctrl+R is UE4SS's
+-- "reload all mods" key); N. Verted kept open for the test; the HUD timer as minutes:seconds, updated by us.
+--
+--   Ctrl+1  one Aku Aku mask (one level up)  Ctrl+2  invincibility (the game's own third mask)
+--   Ctrl+3  lose all Aku Aku masks           Ctrl+4  lose a life (only with more than 1) + counter refresh
+--   Ctrl+5  Small Crash for 10 s             Ctrl+6  Big Crash for 10 s
+--   Ctrl+7  low gravity for 10 s             Ctrl+9  Wumpa Drain + counter refresh
+--   Ctrl+0  Extra Life + counter refresh     Ctrl+T  triple spin on / off
+--   Ctrl+N  N. Verted open / blocked         Ctrl+B  how many crates broken so far
+--   Ctrl+H  the game's own HUD timer: 30 s countdown as 0:30, counting down by itself or by us
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -19,7 +23,7 @@ local P = {}
 P.SECONDS = 10                       -- timed effects (owner: 10 s)
 P.SMALL = { scale = 0.6, speed = 1.15 }
 P.BIG = { scale = 1.5, speed = 0.85 }
-P.LOW_GRAVITY, P.HEAVY_GRAVITY = 0.5, 1.8
+P.LOW_GRAVITY = 0.65 -- owner: 0.5 was great but a bit too floaty
 
 local function log(AP, text) AP.log("[probe] " .. text) end
 local function lib(path) local o = StaticFindObject(path); return valid(o) and o or nil end
@@ -29,11 +33,30 @@ local function aku_level(pawn)
   pcall(function() l = tostring(lib(MASKS):GetAkuMaskPowerLevel(pawn)) end)
   return l
 end
+-- counter refresh (issue #1): the lives rules' own UpdateUI(controller, bMaxWumpaReached)
+local function lives_ui(AP, rules, pc)
+  local ok, err = pcall(function() rules:UpdateUI(pc, false) end)
+  log(AP, "  lives UpdateUI: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+end
+-- counter refresh (issue #1): the Wumpa rules' UpdateUI(controller, actor, collectible, method)
+local function wumpa_ui(AP, pawn, pc)
+  local rules = FindFirstOf("ObjectRules_Wumpa")
+  if not valid(rules) then log(AP, "  Wumpa UpdateUI: no Wumpa rules"); return end
+  local ok, err = pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
+  log(AP, "  Wumpa UpdateUI: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+end
 local function lives(pc)
   local rules = FindFirstOf("ObjectRules_PlayerLives")
   local n
   pcall(function() n = tonumber(rules:GetPlayerLives(pc)) end)
   return n, rules
+end
+-- the same Crash? (two copies of one game object are never ==: compare where they live in memory)
+local function same(a, b)
+  local ok, r = pcall(function() return a:GetAddress() == b:GetAddress() end)
+  if ok then return r end
+  local ok2, r2 = pcall(function() return a:GetFullName() == b:GetFullName() end)
+  return ok2 and r2
 end
 local function move(pawn)
   local m
@@ -48,7 +71,7 @@ local function for_a_while(AP, name, pawn, fn, undo)
   if not ok then return end
   ExecuteWithDelay(P.SECONDS * 1000, function() ExecuteInGameThread(function()
     local now = Diag.player_pawn()
-    if not (valid(now) and now == pawn) then log(AP, name .. ": level changed, nothing to undo"); return end
+    if not (valid(now) and same(now, pawn)) then log(AP, name .. ": level changed, nothing to undo"); return end
     local ok2, err2 = pcall(undo)
     log(AP, name .. ": back to normal" .. (ok2 and "" or (" FAILED " .. tostring(err2))))
   end) end)
@@ -85,7 +108,8 @@ end
 P.keys = {
   { "ONE", "one Aku Aku", function(AP, pawn)
     local before = aku_level(pawn)
-    local ok, r = pcall(function() return lib(MASKS):GrantAkuAkuMask(pawn, 1, true) end)
+    local nxt = math.min((tonumber(before) or 0) + 1, 3) -- one level up, like a mask crate (2 masks + 1 = invincible)
+    local ok, r = pcall(function() return lib(MASKS):GrantAkuAkuMask(pawn, nxt, true) end)
     log(AP, "one Aku Aku: level " .. before .. " -> " .. aku_level(pawn) .. " (call " .. tostring(ok) .. ", " .. tostring(r) .. ")")
   end },
   { "TWO", "invincibility", function(AP, pawn)
@@ -105,28 +129,28 @@ P.keys = {
     local n, rules = lives(pc)
     if not n then log(AP, "lose a life: no lives rules (Modern mode?)"); return end
     if n <= 1 then log(AP, "lose a life: only " .. n .. " left, skipped (never a game over)"); return end
+    local can = "?"
+    pcall(function() can = tostring(rules:GetCanLoseLives()) end)
     local ok, err = pcall(function() rules:UpdatePlayerLives(pc, -1, false) end)
-    log(AP, "lose a life: " .. n .. " -> " .. tostring(lives(pc)) .. (ok and "" or (" FAILED " .. tostring(err))))
+    log(AP, "lose a life: " .. n .. " -> " .. tostring(lives(pc)) .. " (can lose lives: " .. can .. ")" ..
+      (ok and "" or (" FAILED " .. tostring(err))))
+    lives_ui(AP, rules, pc)
   end },
   { "FIVE", "Small Crash", function(AP, pawn) resize(AP, "Small Crash", pawn, P.SMALL) end },
   { "SIX", "Big Crash", function(AP, pawn) resize(AP, "Big Crash", pawn, P.BIG) end },
   { "SEVEN", "low gravity", function(AP, pawn) gravity(AP, "low gravity", pawn, P.LOW_GRAVITY) end },
-  { "EIGHT", "heavy gravity", function(AP, pawn) gravity(AP, "heavy gravity", pawn, P.HEAVY_GRAVITY) end },
   { "NINE", "Wumpa Drain + refresh", function(AP, pawn, pc)
     local ok = pcall(Diag.run_effect, AP, "Wumpa Drain Trap")
-    -- counter refresh try (issue #1, idea 3): tell the game mode "Wumpa collected" with 0, like a real pickup would
-    local ps = FindFirstOf("LavaPlayerState")
-    local gm = FindFirstOf("LavaGameMode")
-    local ok2, err2 = pcall(function() gm:GameEvent_WumpaCollected(pawn, pc, ps, 0) end)
-    log(AP, "Wumpa Drain ran " .. tostring(ok) .. "; GameEvent_WumpaCollected(0): " .. tostring(ok2) ..
-      (ok2 and "" or (" " .. tostring(err2))) .. " (did the counter on screen change?)")
+    log(AP, "Wumpa Drain ran " .. tostring(ok) .. " (did the counter on screen change this time?)")
+    wumpa_ui(AP, pawn, pc)
   end },
   { "ZERO", "Extra Life (100 Wumpa way)", function(AP, pawn, pc)
     local n, rules = lives(pc)
     if not n then log(AP, "extra life: no lives rules (Modern mode?)"); return end
-    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, true) end)
-    log(AP, "extra life (bMaxWumpaReached=true): " .. n .. " -> " .. tostring(lives(pc)) ..
+    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
+    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc)) ..
       (ok and "" or (" FAILED " .. tostring(err))) .. " (did the counter on screen show it?)")
+    lives_ui(AP, rules, pc)
   end },
   { "T", "triple spin", function(AP)
     local sm = FindFirstOf("LavaSaveManager")
@@ -146,13 +170,15 @@ P.keys = {
     if not valid(gs) then log(AP, "N. Verted: no LavaGameSettings"); return end
     local cur = gs.BZUnlockLevel.RowName:ToString()
     local target = cur == "1-1" and (Diag.nverted_block_row or "AP_NVerted_Off") or "1-1"
+    -- keep it the way the test set it (otherwise "N. Verted OFF for this seed" closes it again a second later)
+    Diag.nverted_probe_open = target == "1-1"
     gs.BZUnlockLevel.RowName = FName(target)
     Diag.bz_real = nil
     pcall(Diag.poll_bz, AP)
     log(AP, "N. Verted unlock level " .. cur .. " -> " .. gs.BZUnlockLevel.RowName:ToString() ..
       "; the game says N. Verted unlocked = " .. tostring(Diag.bz_real) .. " (try N. Verted on a level panel)")
   end, true },
-  { "R", "crates broken", function(AP)
+  { "B", "crates broken", function(AP)
     local gstate = FindFirstOf("LavaGameState")
     local scored, total = "?", "?"
     pcall(function() scored = gstate:GetScoredCrateCount() end)
@@ -162,14 +188,14 @@ P.keys = {
   { "H", "HUD timer", function(AP)
     local ui = lib("/Script/Lava.Default__LavaUIFunctionLibrary")
     local pawn = Diag.player_pawn()
-    local ok, err = pcall(function() ui:HudTimerShow(pawn, 30.0, 3) end) -- 3 = Seconds
-    log(AP, "HUD timer show 30 s: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " (is a timer on screen?)")
-    for i = 1, 3 do
+    local ok, err = pcall(function() ui:HudTimerShow(pawn, 30.0, 0) end) -- 0 = MinutesSeconds (3 showed "300")
+    log(AP, "HUD timer show 0:30: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " (shows 0:30? counts by itself?)")
+    for i = 1, 10 do -- round 1: it only moved when we updated it; now once a second for 10 s
       ExecuteWithDelay(i * 1000, function() ExecuteInGameThread(function()
         pcall(function() ui:HudTimerUpdateTime(pawn, 30.0 - i) end)
       end) end)
     end
-    ExecuteWithDelay(6000, function() ExecuteInGameThread(function()
+    ExecuteWithDelay(11000, function() ExecuteInGameThread(function()
       local ok2 = pcall(function() ui:HudTimerHide(pawn) end)
       log(AP, "HUD timer hidden: " .. tostring(ok2))
     end) end)
@@ -191,7 +217,7 @@ function P.install(AP)
     end, { ModifierKey.CONTROL })
     if ok then bound = bound + 1 end
   end
-  if Diag.dev_mode then log(AP, "research keys Ctrl+1..0, Ctrl+T, N, R, H ready (" .. bound .. ")") end
+  if Diag.dev_mode then log(AP, "research keys round 2: Ctrl+1..7, 9, 0, T, N, B, H ready (" .. bound .. ")") end
 end
 
 Diag.extras_probe = P

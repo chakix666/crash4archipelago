@@ -326,7 +326,7 @@ end
 -- not exist should make the game treat N. Verted as never unlocked. Restored when the seed uses N. Verted.
 Diag.nverted_block_row = "AP_NVerted_Off"
 function Diag.apply_nverted_block(AP)
-  local want_block = Diag.seed_mode() and not Diag.nverted_enabled
+  local want_block = Diag.seed_mode() and not Diag.nverted_enabled and not Diag.nverted_probe_open
   local ok, err = pcall(function()
     local gs = Diag.game_settings
     if not (gs and gs:IsValid()) then

@@ -91,10 +91,17 @@ Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; resu
   (`GravityScale`, `MaxWalkSpeed`) and his actor scale; `LavaGameState:GetScoredCrateCount()` (crates broken);
   `LavaUIFunctionLibrary:HudTimerShow / UpdateTime / Hide` (the game's own timer on the HUD); the triple spin and
   N. Verted switches above.
-- [ ] Ctrl+1 one Aku Aku; Ctrl+2 invincibility; Ctrl+3 lose Aku Aku; Ctrl+4 lose a life; Ctrl+5 / 6 Small / Big
-      Crash; Ctrl+7 / 8 low / heavy gravity; Ctrl+9 Wumpa Drain + counter refresh try; Ctrl+0 Extra Life the
-      "100 Wumpa" way (counter?); Ctrl+T triple spin; Ctrl+N N. Verted open (unlock level -> Rude Awakening);
-      Ctrl+R crates broken; Ctrl+H HUD timer.
+- [x] Round 1 (owner, 2026-11-30): **works**: Aku Aku (but only one level), invincibility, lose Aku Aku, Small /
+      Big Crash, low gravity ("great, maybe a bit heavier"), Wumpa Drain, triple spin ("works great"), the HUD timer
+      (buggy). **Did not work**: lose a life, Extra Life the "100 Wumpa" way (4 -> 4), the counters (issue #1).
+      Heavy gravity: boring, cut. Found: timed effects never ended (our "same Crash?" check compared two copies of
+      one object); Ctrl+R is UE4SS's own "reload all mods" key (EnableHotReloadSystem = 1 in the owner's settings:
+      mention in the setup guide); Ctrl+N did open N. Verted, but "N. Verted off for this seed" closed it again a
+      second later; the HUD timer in "Seconds" format shows tenths without a point (30 s as "300") and only moves
+      when we update it.
+- [ ] Round 2: Ctrl+1 one mask level up; Ctrl+2 / 3 as before; Ctrl+4 lose a life + `UpdateUI`; Ctrl+5 / 6 / 7
+      now end after 10 s (gravity 0.65); Ctrl+9 Wumpa Drain + the Wumpa rules' `UpdateUI`; Ctrl+0 Extra Life + the
+      lives rules' `UpdateUI`; Ctrl+T; Ctrl+N kept open for the test; Ctrl+B crates broken; Ctrl+H timer as 0:30.
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
