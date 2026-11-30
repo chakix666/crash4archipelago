@@ -56,9 +56,23 @@ Every branch follows the same steps:
 - [ ] Wumpa Drain Trap: test it in game (never tested).
 - [ ] On-screen counters (GitHub issue #1): Extra Life and Wumpa items change the real values at once, but the
       lives / Wumpa counter only shows it at the next change. Three ideas to try are in the issue.
-- [ ] Triple Spin as an item.
-- [ ] "N. Verted Unlock" as an item, instead of beating Trouble Brewing. Feasible: the mod already blocks N. Verted
-      by pointing `ULavaGameSettings.BZUnlockLevel` at a missing row; restore it when the item arrives.
+- [ ] Triple Spin as an item (decided 2026-11-30, see the brainstorm notes below).
+- [ ] "N. Verted Unlock" as an item (decided 2026-11-30, see below).
+
+Brainstorm notes (step 1, started 2026-11-30; the owner answers the open questions one by one):
+- **Triple Spin** = the power-up the game gives for beating the final boss (spin faster). An item you keep once
+  received. In this branch: the item and its effect only. Later: in Branch 2 (Archipelago updates) Platinum and
+  Developer relics are only in logic with it (too hard otherwise); in 1.1 it is the base of Progressive Speed
+  Running. Found in the game (object dump): `LavaSaveManager:GetTripleSpinUnlockStatus()` /
+  `SetTripleSpinUnlockStatus(bIsUnlocked, bSaveToDisk)`, and `LavaOverlandMapGameFlow:TripleSpinUnlockLevel` (the
+  level that unlocks it, like `BZUnlockLevel` for N. Verted: point it at a missing row so the game never unlocks
+  it by itself). The save re-sync must take it out of a save that has it without the item.
+- **N. Verted Unlock** = an item that opens all N. Verted checks (and N. Verted in the game). Only in the item
+  pool when N. Verted checks are on. Replaces "beat Trouble Brewing" (now an event in the generator): the N. Verted
+  locations need this item in logic. In game: N. Verted stays blocked (the existing `BZUnlockLevel` trick) until
+  the item arrives.
+- Still open: which new traps / power-ups go into the research round; one-off or adding up; options (a power-up
+  share, on / off per trap).
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
