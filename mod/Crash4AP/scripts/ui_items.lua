@@ -47,11 +47,8 @@ end
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
 -- per_row: passes per row (optional; pictures fit more per row than names).
--- extra_passes (optional): more passes after Final Boss, { { name, owned }, ... } (the N. Verted Pass, Branch 1)
-function Diag.items_rows(has, shuffled, final_pass, per_row, extra_passes)
+function Diag.items_rows(has, shuffled, final_pass, per_row)
   per_row = per_row or Diag.items_per_row
-  local extra_owned = {}
-  for _, e in ipairs(extra_passes or {}) do extra_owned[e[1]] = e[2] end
   local rows = {}
   local function list_row(label, names, kind)
     local row = { { "orange", label } }
@@ -70,16 +67,12 @@ function Diag.items_rows(has, shuffled, final_pass, per_row, extra_passes)
     local names = {}
     for _, p in ipairs(passes) do names[#names + 1] = p.name end
     names[#names + 1] = "Final Boss"
-    for _, e in ipairs(extra_passes or {}) do names[#names + 1] = e[1] end
     for i = 1, #names, per_row do
       local chunk = {}
       for j = i, math.min(i + per_row - 1, #names) do chunk[#chunk + 1] = names[j] end
       local row = { { "orange", i == 1 and "Passes: " or "" } }
       for j, n in ipairs(chunk) do
-        local owned
-        if n == "Final Boss" then owned = final_pass
-        elseif extra_owned[n] ~= nil then owned = extra_owned[n]
-        else owned = has("pass", n) end
+        local owned = (n == "Final Boss") and final_pass or has("pass", n)
         row[#row + 1] = { owned and "white" or "grey", n, pic = "pass:" .. n, owned = owned }
         if j < #chunk then row[#row + 1] = { "grey", "  " } end
       end
@@ -100,24 +93,27 @@ function Diag.items_current_rows(AP)
   end
   local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end
   local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Final Boss"]
-  -- the N. Verted Pass goes last in the passes (owner 2026-11-30), only with N. Verted checks on
-  local extra = {}
-  if slot.nverted_item and slot.include_nverted then extra[1] = { "N. Verted Pass", rec.nvunlock == true } end
-  local per = Diag.items_per_row
-  if pics then -- pictures: two rows, shared out evenly (10 -> 5 + 5, 11 -> 6 + 5)
-    per = math.max(Diag.items_pass_pics_per_row, math.ceil((10 + #extra) / 2))
-  end
-  local rows = Diag.items_rows(has, shuffled, rec.finalpass == true, per, extra)
+  local rows = Diag.items_rows(has, shuffled, rec.finalpass == true,
+    pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
   local unlock = Diag.items_unlock_row(slot, rec)
   if unlock then rows[#rows + 1] = unlock end
   return rows
 end
--- Polish 2026-11-30: the Triple Spin, its own row (white / see-through = have / not yet; Aku Aku's picture, the
--- owner's pick: the game has no Triple Spin picture). Only for seeds that have it as an item (triple_spin_item).
+-- Polish 2026-11-30: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
+-- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture; slot data triple_spin_item) and the
+-- N. Verted Pass (the Wumpa Berry, like the N. Verted Clear check; only with N. Verted checks on). The owner tried
+-- the N. Verted Pass at the end of the passes and moved it back here (2026-11-30).
 function Diag.items_unlock_row(slot, rec)
-  if not slot.triple_spin_item then return nil end
-  local owned = rec.triplespin == true
-  return { { "orange", "Unlocks: " }, { owned and "white" or "grey", "Triple Spin", pic = "unlock:Triple Spin", owned = owned } }
+  local names = {}
+  if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
+  if slot.nverted_item and slot.include_nverted then names[#names + 1] = { "N. Verted Pass", rec.nvunlock == true } end
+  if #names == 0 then return nil end
+  local row = { { "orange", "Unlocks: " } }
+  for i, n in ipairs(names) do
+    row[#row + 1] = { n[2] and "white" or "grey", n[1], pic = "unlock:" .. n[1], owned = n[2] }
+    if i < #names then row[#row + 1] = { "grey", "  " } end
+  end
+  return row
 end
 
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
@@ -148,11 +144,11 @@ local PASS_TEX = {
   ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
   ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
   ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
-  -- the N. Verted Pass (Branch 1): the Wumpa Berry, like the N. Verted Clear check (owner 2026-11-30; 128x128)
-  ["N. Verted Pass"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry",
 }
--- the Triple Spin (Branch 1): no picture of its own in the game; Aku Aku's (owner 2026-11-30; 1200x1200)
-local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001") }
+-- the Branch 1 unlocks: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); the
+-- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks 2026-11-30.
+local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
+  ["N. Verted Pass"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
 Diag.items_pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",

@@ -102,7 +102,8 @@ The working file for this branch: its checklist, what was decided, what we tried
            is renamed **N. Verted Pass** (same id 4940061) and sits last in the Passes row of the items panel with
            the Wumpa Berry picture (`RichIcons_WumpaBerry`, as the N. Verted Clear check); the Triple Spin keeps its
            own "Unlocks:" row with Aku Aku's picture (`ICONS/UI_AkuAku_001`; the game files have no Triple Spin
-           picture: searched the FModel export's UI folders and the object dump). Pass pictures: two rows (6 + 5).
+           picture: searched the FModel export's UI folders and the object dump). The owner then moved the N. Verted
+           Pass back to the "Unlocks:" row (with its Wumpa Berry picture); the passes are 10 again (5 + 5).
      - [ ] Round D: (6) size, speed and gravity effects on the other characters; rename "Crash" if they all work.
 4. [ ] **Code review** of the whole branch.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes

@@ -709,22 +709,11 @@ do
     local row = Diag.items_unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
       and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
+    check(row[4][2] == "N. Verted Pass" and row[4].owned == false and row[4].pic == "unlock:N. Verted Pass",
+      "...and the N. Verted Pass (Wumpa Berry picture; owner moved it back from the passes)")
     check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
-    -- the N. Verted Pass: last in the passes (owner 2026-11-30)
-    local prows = Diag.items_rows(function() return false end, function(k) return k == "pass" end, false, 6,
-      { { "N. Verted Pass", true } })
-    local last = prows[#prows][#prows[#prows]]
-    check(last[2] == "N. Verted Pass" and last.owned == true and last.pic == "pass:N. Verted Pass",
-      "items panel: the N. Verted Pass is the last pass (with the Wumpa Berry picture)")
-    check(#prows == 2 and #prows[1] == 12, "...11 pass pictures in 2 rows (6 + 5)")
-    local o_icons, o_tex = Diag.items_icons, Diag.items_tex
-    Diag.items_icons, Diag.items_tex = true, { ["Final Boss"] = {} }
-    local o_slot2, o_rec2 = Diag.AP.slot, Diag.AP.received
-    local cur = Diag.items_current_rows({ slot = { nverted_item = true, include_nverted = true, shuffle_masks = false,
-      shuffle_characters = false }, received = { pass = {}, nvunlock = false } })
-    local plast = cur[#cur][#cur[#cur]]
-    check(plast[2] == "N. Verted Pass" and plast.owned == false, "...listed only with N. Verted checks on, see-through until received")
-    Diag.items_icons, Diag.items_tex = o_icons, o_tex
+    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
+      "...the N. Verted Pass only with N. Verted checks on")
     ap.slot = { nverted_item = true }
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true
