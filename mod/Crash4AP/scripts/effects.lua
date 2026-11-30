@@ -80,7 +80,12 @@ end
 --                    mode; Modern mode has no lives, so nothing happens there
 --   Wumpa Bundle     player state AddWumpa(10) + the Wumpa rules' UpdateUI: the counter shows it at once (2026-11-30)
 --   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit, same redraw (tested 2026-11-30)
---   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
+--   Nitro Trap       kill with Nitro damage (a real death: sent out as a DeathLink). Retired 2026-11-30 (old seeds)
+--   Aku Aku          one mask level more (GrantAkuAkuMask, max 3 = invincible); Invincibility: straight to 3
+--   Lose Aku Aku     RemoveAllAkuMasks
+--   Lose a Life      -1 on the level's own lives rules, never below 1
+--   Small Crash / Big Crash Trap / Low Gravity Trap: 10 s (Diag.timed_change; size x0.6 / x1.5 with speed x1.15 /
+--                    x0.85, gravity x0.65). Nitro Countdown: step 4
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
 -- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
 -- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
@@ -129,6 +134,86 @@ function Diag.wumpa_redraw(pawn, pc)
   local rules = Diag.level_rules(pawn, "ObjectRules_Wumpa") or FindFirstOf("ObjectRules_Wumpa")
   return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
 end
+-- NEW EXTRAS AND TRAPS (Branch 1, step 3, 2026-11-30; how each one works was found in the research round, see
+-- docs/branches/traps-and-extras.md). Timed ones last Diag.EFFECT_SECONDS.
+Diag.EFFECT_SECONDS = 10
+Diag.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, speed = 0.85 } }
+Diag.LOW_GRAVITY = 0.65
+local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
+function Diag.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
+-- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)
+function Diag.same_object(a, b)
+  local ok, r = pcall(function() return a:GetAddress() == b:GetAddress() end)
+  if ok then return r == true end
+  local ok2, r2 = pcall(function() return a:GetFullName() == b:GetFullName() end)
+  return ok2 and r2 == true
+end
+-- One timed change of a kind ("size", "gravity") at a time. The first one notes Crash's normal values (base); a
+-- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
+-- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
+Diag.timed = {}
+function Diag.timed_change(AP, kind, label, pawn, read_base, apply, restore)
+  local st = Diag.timed[kind]
+  if not (st and Diag.same_object(st.pawn, pawn)) then
+    local ok, base = pcall(read_base)
+    if not ok then AP.log("[effect] " .. label .. ": could not read Crash's values: " .. tostring(base)); return false end
+    st = { pawn = pawn, base = base, gen = 0 }
+    Diag.timed[kind] = st
+  end
+  st.gen = st.gen + 1
+  local mine = st.gen
+  local ok, err = pcall(apply, st.base)
+  AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Diag.EFFECT_SECONDS .. " s") or ("failed " .. tostring(err))))
+  if not ok then return false end
+  ExecuteWithDelay(Diag.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(function()
+    local cur = Diag.timed[kind]
+    if not cur or cur.gen ~= mine then return end -- a newer one of this kind took over
+    Diag.timed[kind] = nil
+    local now = Diag.player_pawn()
+    if not (valid(now) and Diag.same_object(now, cur.pawn)) then return end -- another level: nothing to undo
+    local ok2, err2 = pcall(restore, cur.base)
+    AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
+  end) end)
+  return true
+end
+local function movement(pawn)
+  local m
+  pcall(function() m = pawn.CharacterMovement end)
+  return valid(m) and m or nil
+end
+function Diag.resize_crash(AP, label, pawn, size)
+  local m = movement(pawn)
+  return Diag.timed_change(AP, "size", label, pawn, function()
+    local s = pawn:GetActorScale3D()
+    return { scale = { X = s.X, Y = s.Y, Z = s.Z }, speed = m and m.MaxWalkSpeed }
+  end, function(base)
+    local k = size.scale
+    pawn:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
+    if m and base.speed then m.MaxWalkSpeed = base.speed * size.speed end
+  end, function(base)
+    pawn:SetActorScale3D(base.scale)
+    if m and base.speed then m.MaxWalkSpeed = base.speed end
+  end)
+end
+function Diag.low_gravity(AP, pawn)
+  local m = movement(pawn)
+  if not m then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
+  return Diag.timed_change(AP, "gravity", "Low Gravity Trap", pawn, function() return m.GravityScale end,
+    function(base) m.GravityScale = base * Diag.LOW_GRAVITY end, function(base) m.GravityScale = base end)
+end
+-- Aku Aku: one level more (0 none, 1, 2 gold, 3 invincible), like a mask crate; Invincibility: straight to 3.
+function Diag.aku_level(pawn)
+  local l
+  pcall(function() l = tonumber(Diag.mask_lib():GetAkuMaskPowerLevel(pawn)) end)
+  return l
+end
+function Diag.grant_aku(AP, label, pawn, level)
+  local before = Diag.aku_level(pawn)
+  local ok, err = pcall(function() Diag.mask_lib():GrantAkuAkuMask(pawn, level, true) end)
+  AP.log("[effect] " .. label .. ": masks " .. tostring(before) .. " -> " .. tostring(Diag.aku_level(pawn)) ..
+    (ok and "" or (" failed " .. tostring(err))))
+end
+
 function Diag.in_level()
   if Diag.on_map() then return false end
   local pawn = Diag.player_pawn()
@@ -152,9 +237,34 @@ function Diag.run_effect(AP, name)
     pcall(function() now = val(ps.CollectedWumpa) end)
     AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s, counter redrawn: %s)", name, n,
       ok and "" or ("failed " .. tostring(err)), have, now, tostring(redrawn)))
-  elseif name == "Nitro Trap" then
+  elseif name == "Nitro Trap" then -- (retired 2026-11-30; still works for older seeds)
     local ok = Diag.kill_player(AP, "nitro")
     AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
+  elseif name == "Aku Aku" then
+    Diag.grant_aku(AP, name, pawn, math.min((Diag.aku_level(pawn) or 0) + 1, 3))
+  elseif name == "Invincibility" then
+    Diag.grant_aku(AP, name, pawn, 3)
+  elseif name == "Lose Aku Aku Trap" then
+    local before = Diag.aku_level(pawn)
+    local ok, err = pcall(function() Diag.mask_lib():RemoveAllAkuMasks(pawn) end)
+    AP.log("[effect] " .. name .. ": masks " .. tostring(before) .. " -> " .. tostring(Diag.aku_level(pawn)) ..
+      (ok and "" or (" failed " .. tostring(err))))
+  elseif name == "Lose a Life Trap" then
+    local rules = Diag.lives_rules(pawn)
+    local have
+    pcall(function() have = tonumber(rules:GetPlayerLives(pc)) end)
+    if not have then AP.log("[effect] " .. name .. ": no lives in this level (Modern mode?)")
+    elseif have <= 1 then AP.log("[effect] " .. name .. ": only 1 life left, skipped (never a game over)")
+    else
+      local before, after = Diag.change_lives(pawn, pc, -1)
+      AP.log("[effect] " .. name .. ": lives " .. tostring(before) .. " -> " .. tostring(after))
+    end
+  elseif name == "Small Crash" then
+    Diag.resize_crash(AP, name, pawn, Diag.SIZE.small)
+  elseif name == "Big Crash Trap" then
+    Diag.resize_crash(AP, name, pawn, Diag.SIZE.big)
+  elseif name == "Low Gravity Trap" then
+    Diag.low_gravity(AP, pawn)
   else
     AP.log("[effect] " .. tostring(name) .. ": no effect for this item")
   end
@@ -172,6 +282,12 @@ function Diag.effect_ready(name)
     if not valid(FindFirstOf("LavaPlayerState")) then return false, "Wumpa counter not loaded yet" end
   elseif name == "Nitro Trap" then
     if not (valid(pawn) and valid(pc)) then return false, "no Crash to hit yet" end
+  elseif name == "Aku Aku" or name == "Invincibility" or name == "Lose Aku Aku Trap" then
+    if not (valid(pawn) and Diag.mask_lib()) then return false, "no Crash / masks yet" end
+  elseif name == "Lose a Life Trap" then
+    if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
+  elseif name == "Small Crash" or name == "Big Crash Trap" or name == "Low Gravity Trap" then
+    if not valid(pawn) then return false, "no Crash yet" end
   end
   return true
 end

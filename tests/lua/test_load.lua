@@ -428,6 +428,73 @@ do
   check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
 end
 
+-- Branch 1 step 3: the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
+do
+  local logs = {}
+  local ap = { log = function(t) logs[#logs + 1] = t end }
+  local function fake_pawn(addr)
+    local p = { scale = { X = 1, Y = 1, Z = 1 } }
+    p.CharacterMovement = { MaxWalkSpeed = 250, GravityScale = 1, IsValid = function() return true end }
+    p.IsValid = function() return true end
+    p.GetAddress = function() return addr end
+    p.GetActorScale3D = function(self) return { X = self.scale.X, Y = self.scale.Y, Z = self.scale.Z } end
+    p.SetActorScale3D = function(self, v) self.scale = { X = v.X, Y = v.Y, Z = v.Z } end
+    return p
+  end
+  local pawn = fake_pawn(1)
+  local pc = { IsValid = function() return true end }
+  local later = {}
+  local o_pp, o_delay, o_game, o_lib, o_lives = Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules
+  Diag.player_pawn = function() return pawn, pc end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.timed = {}
+  Diag.run_effect(ap, "Small Crash")
+  check(math.abs(pawn.scale.X - 0.6) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 287.5) < 1e-6,
+    "Small Crash: smaller (0.6) and a little faster (287.5)")
+  Diag.run_effect(ap, "Big Crash Trap")
+  check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
+    "Big Crash during Small Crash: from Crash's normal size (1.5, 212.5), not from the small one")
+  later[1]()
+  check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
+  later[2]()
+  check(pawn.scale.X == 1 and pawn.CharacterMovement.MaxWalkSpeed == 250, "...the last timer ends: Crash is normal again")
+  later = {}
+  Diag.run_effect(ap, "Low Gravity Trap")
+  check(math.abs(pawn.CharacterMovement.GravityScale - 0.65) < 1e-6, "Low Gravity: gravity 0.65")
+  pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
+  later[1]()
+  check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
+  -- masks
+  local level = 0
+  Diag.mask_lib = function() return {
+    GetAkuMaskPowerLevel = function() return level end,
+    GrantAkuAkuMask = function(_, _, l) level = l end,
+    RemoveAllAkuMasks = function() level = 0 end } end
+  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  check(level == 2, "Aku Aku twice: two masks (one level each, like a mask crate)")
+  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  check(level == 3, "...never above 3 (invincible)")
+  Diag.run_effect(ap, "Lose Aku Aku Trap")
+  check(level == 0, "Lose Aku Aku: all masks gone")
+  Diag.run_effect(ap, "Invincibility")
+  check(level == 3, "Invincibility: straight to the third mask")
+  -- lives
+  local lives = 1
+  local rules = { IsValid = function() return true end, GetPlayerLives = function() return lives end,
+    UpdatePlayerLives = function(_, _, n) lives = lives + n end, UpdateUI = function() end }
+  Diag.lives_rules = function() return rules end
+  Diag.run_effect(ap, "Lose a Life Trap")
+  check(lives == 1, "Lose a Life with 1 life left: skipped (never a game over)")
+  lives = 3
+  Diag.run_effect(ap, "Lose a Life Trap")
+  check(lives == 2, "Lose a Life with 3: 2")
+  check(Diag.effect_ready("Small Crash") and Diag.effect_ready("Aku Aku") and Diag.effect_ready("Lose a Life Trap"),
+    "the new effects are ready when Crash, the masks and the lives are there")
+  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
+  Diag.timed = {}
+end
+
 -- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
 do
   local ap = Diag.AP

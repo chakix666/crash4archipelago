@@ -13,7 +13,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          at the start of a seed use the level's own lives rules and the Wumpa redraw (`effects.lua`:
          `Diag.level_rules`, `Diag.lives_rules`, `Diag.change_lives`, `Diag.wumpa_redraw`). Tested in game 2026-11-30 with real items: both counters
          change at once.
-   - [~] Step 2, the generator (built 2026-11-30, game test pending):
+   - [x] Step 2, the generator (built and tested 2026-11-30: a seed with the new YAML generates and connects):
      - extras Extra Life, Wumpa Bundle, **Aku Aku**, **Invincibility**, **Small Crash**; traps Wumpa Drain Trap,
        **Lose Aku Aku Trap**, **Nitro Countdown Trap**, **Lose a Life Trap**, **Low Gravity Trap**, **Big Crash
        Trap** (item ids: extras 4940200 + 0..4, traps 4940300 + 0, 2..6);
@@ -27,8 +27,11 @@ The working file for this branch: its checklist, what was decided, what we tried
      - item groups "Extras" and "Traps" (for `!hint`).
      Checked: local tests, Archipelago 0.6.7 `test/general` (208 passed), real `Generate.py` 18/18 seeds. Until
      steps 3-5 the new items arrive but do nothing in game, and N. Verted still opens the old way.
-   - [ ] Step 3, the new effects in game: Aku Aku, Invincibility, Small Crash; lose Aku Aku, Big Crash, gravity
-         shift, lose a life (10 s for timed ones; effects wait on the map as now).
+   - [~] Step 3, the new effects in game (built 2026-11-30, game test pending; `effects.lua`): Aku Aku (one mask
+         level more, max 3), Invincibility (level 3), Small Crash (x0.6, speed x1.15), Lose Aku Aku Trap, Lose a Life
+         Trap (never below 1), Big Crash Trap (x1.5, speed x0.85), Low Gravity Trap (x0.65); timed ones last 10 s
+         (`Diag.timed_change`: one change per kind at a time, measured from Crash's normal values, the last one to
+         end puts them back; a new level means nothing to undo). Effects wait on the map as before.
    - [ ] Step 4, the Nitro countdown: 0:30 on the game's timer, break 10 crates or boom.
    - [ ] Step 5, Triple Spin and N. Verted Unlock in game: blocked until received; the save re-sync takes the
          triple spin out of a save that has it without the item.
