@@ -27,10 +27,9 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   commands: `worlds/crash4/docs/setup_en.md`); the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
   Universal Tracker support.
 
-Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the ordered to-do list ("Still to
-do": the mask data of six levels that share a map file, the on-screen counters, a clean-install check of the setup
-guide, ...), the stretch goals, the findings and the test history. The in-game UI and the fixes from the code
-reviews of 2026-11-29 are on the branch `feature/ingame-ui` until it is merged.
+Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the release plan (1.0: Traps and
+Extras, Archipelago updates, Polish, Admin, then a release candidate; 1.1: new checks, locks and tokens; 2.0: a
+client inside the game), the findings and the test history.
 
 ## Layout
 
