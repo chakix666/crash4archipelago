@@ -212,15 +212,25 @@ risky game change per round):
    (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Tested in game
    2026-11-30 (normal play; outbox.txt set read-only: the death waited, retried every 2 s, and DeathLink went out as
    soon as the file was writable again).
-6. [~] DeathLink "ignore my next death" is a 4 s window (a kill that never happened no longer hides the next real
+6. [x] DeathLink "ignore my next death" is a 4 s window (a kill that never happened no longer hides the next real
    death); a client start command that ran but failed says so (no "Starting the client..."); the launcher path
    from status.txt is only used when it is a plain ...ArchipelagoLauncher.exe path; an item effect whose game
    objects are not loaded yet stays on the list and is tried again (5 tries, 2 s apart; once run, never run
-   again). Built 2026-11-30, game test pending.
-7. [ ] Generator: collectibles nothing counts in a seed are not progression (N. Sane relics always, others when no
-   lock / final boss counts them); faster count rules (timed); option text for "Shuffle dimensions"; dimension
-   names from one place; hint colours as in Archipelago's client. **Plus (owner 2026-11-29): N. Sane relics as a
-   lock kind, with their own lock weight like tapes** (then they do count and stay progression when used).
+   again). Tested in game 2026-11-30.
+7. [~] Generator (2026-11-30):
+   - collectibles nothing counts in a seed are filler, not progression (a kind is progression exactly when a lock
+     or the final boss counts it);
+   - count rules read running totals kept by `collect` / `remove`: real `Generate.py`, 25 seeds (5 option sets x 5,
+     two Crash 4 players each) took 19 s instead of 35 s;
+   - **N. Sane relics as a lock kind** (owner): option `lock_weight_nsane` (0-10, default 1, like tapes; only with
+     N. Sane Relic Checks on); the map shows `1/2 [N. Sane icon]` and opens at the count;
+   - "Shuffle dimensions" option text: off = every dimension open (not story order);
+   - dimension, mask and character names come from data.py only (generated_data.lua: `D.dimensions`, `D.masks`,
+     `D.characters`; locks.lua and the debug panel read them);
+   - hint colours as in Archipelago's own client (unspecified white, no priority slate blue, avoid salmon,
+     priority plum, found green).
+   Checked: all local tests, Archipelago 0.6.7's own `test/general` (208 passed), real `Generate.py` 30/30 seeds
+   (new option set "N. Sane relic locks"). Game test pending (an N. Sane relic lock on the map).
 8. [ ] Docs and nits; the time-trial "exactly the goal time" question needs a game test.
 
 Not changing: the six levels' mask data stays a game check (owner: no guessed data); N. Verted unlocking at

@@ -37,6 +37,7 @@ Crash Bandicoot 4:
   lock_weight_gems: 4
   lock_weight_relics: 2
   lock_weight_tapes: 1
+  lock_weight_nsane: 1   # only counts when include_nsane is on
   # Put easier levels (difficulty rating 1-10) on the early map nodes: off / balanced / gentle / strict
   difficulty_curve: gentle
   # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)

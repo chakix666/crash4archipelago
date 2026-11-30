@@ -259,7 +259,11 @@ its missing masks/characters go early too, or are given at the start if the star
   with the locks (same first dimensions, may add one more if the start is too tight); if it added one, locks are
   sized again along the final order. Each level draws from its own random generator, so only moved levels change.
 * `classic`: any lock up to the strictness maximum, anywhere (the old behaviour).
-* Lock kind weights (`lock_weight_gems / relics / tapes`, 0-10, default 4 / 2 / 1; 0 = never), used by both styles.
+* Lock kind weights (`lock_weight_gems / relics / tapes / nsane`, 0-10, default 4 / 2 / 1 / 1; 0 = never), used by
+  both styles. N. Sane relic locks (owner, 2026-11-29) only happen with N. Sane Relic Checks on.
+* A gem / relic / tape / N. Sane item is progression only when this seed counts its kind (a lock, or the final
+  boss); otherwise it is filler (code review 2026-11-29, owner agreed). The counts are kept as running totals in
+  Archipelago's CollectionState (`collect` / `remove`), not added up on every rule check.
 * Measured with `tools/compare_locks.py`, 100 seeds per row. "Early" is the first 10 nodes of the play order;
   "too big" means a lock asks for more than the levels before it hold:
 

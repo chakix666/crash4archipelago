@@ -384,6 +384,22 @@ do
   Diag.flushing, Diag.effect_waits = false, 0
 end
 
+-- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
+do
+  local ap = Diag.AP
+  local o_slot, o_rec = ap.slot, ap.received
+  ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
+    shuffle_dimensions = false }
+  ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
+  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
+  ap.received.counts.nsane = 2
+  check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
+  ap.slot, ap.received = o_slot, o_rec
+end
+check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
+
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
 local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
 check(d.server == "archipelago.gg:38281" and d.slot == "Crash Fan" and d.password == "my pw",

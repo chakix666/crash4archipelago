@@ -114,8 +114,7 @@ function Diag.is_node_locked(node_key, shown_level)
   if shown_level == Diag.final_boss_key and #Diag.final_boss_missing() > 0 then return true end
   return false
 end
-Diag.dim_names = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh",
-  "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit", "The Sn@xx Dimension", "Cortex Island" }
+Diag.dim_names = D.dimensions -- from data.py through generated_data.lua (no hand-made copy to get out of step)
 -- Text for the level-name line of a locked node: says what is missing.
 local GD = require("generated_data")
 Diag.key_to_name = {}
@@ -127,7 +126,7 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 -- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
 -- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
-Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" }
+Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS", nsane = "Nsane" }
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
@@ -192,7 +191,9 @@ end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
 -- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed 2026-11-28.)
-Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes" }
+-- (N. Sane relics since 2026-11-30: the owner's new lock kind, option "Lock Weight: N. Sane Relics")
+Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes",
+  "nsane" }
 Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end

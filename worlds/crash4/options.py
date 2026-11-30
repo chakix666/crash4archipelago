@@ -46,7 +46,7 @@ class RelicChecks(Choice):
 
 class ShuffleDimensions(DefaultOnToggle):
     """Each dimension after N. Sanity Island needs its own 'Pass' item before you can enter
-    it. If off, dimensions open in story order and passes are not added."""
+    it. If off, every dimension is open from the start and passes are not added."""
     display_name = "Dimension Passes"
 
 
@@ -116,7 +116,7 @@ class LockScaling(Choice):
 
 
 class LockWeightGems(Range):
-    """How often a lock asks for gems, compared with the other two lock weights. 0 = never."""
+    """How often a lock asks for gems, compared with the other lock weights. 0 = never."""
     display_name = "Lock Weight: Gems"
     range_start = 0
     range_end = 10
@@ -124,7 +124,7 @@ class LockWeightGems(Range):
 
 
 class LockWeightRelics(Range):
-    """How often a lock asks for relics, compared with the other two lock weights. 0 = never."""
+    """How often a lock asks for relics, compared with the other lock weights. 0 = never."""
     display_name = "Lock Weight: Relics"
     range_start = 0
     range_end = 10
@@ -132,8 +132,17 @@ class LockWeightRelics(Range):
 
 
 class LockWeightTapes(Range):
-    """How often a lock asks for Flashback Tapes, compared with the other two lock weights. 0 = never."""
+    """How often a lock asks for Flashback Tapes, compared with the other lock weights. 0 = never."""
     display_name = "Lock Weight: Tapes"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class LockWeightNSane(Range):
+    """How often a lock asks for N. Sane Relics, compared with the other lock weights. 0 = never.
+    Only used when N. Sane Relic Checks is on (otherwise there are none to count)."""
+    display_name = "Lock Weight: N. Sane Relics"
     range_start = 0
     range_end = 10
     default = 1
@@ -187,6 +196,7 @@ class Crash4Options(PerGameCommonOptions):
     lock_weight_gems: LockWeightGems
     lock_weight_relics: LockWeightRelics
     lock_weight_tapes: LockWeightTapes
+    lock_weight_nsane: LockWeightNSane
     difficulty_curve: DifficultyCurve
     show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage

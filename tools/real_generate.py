@@ -22,6 +22,8 @@ SETS = {
     "classic locks, tapes heavy, strict curve": {"lock_scaling": "classic", "lock_weight_gems": 0,
                                                  "lock_weight_relics": 0, "lock_weight_tapes": 10,
                                                  "difficulty_curve": "strict", "trap_percentage": 100},
+    "N. Sane relic locks": {"include_nsane": True, "lock_weight_gems": 0, "lock_weight_relics": 0,
+                            "lock_weight_tapes": 0, "lock_weight_nsane": 10, "lock_strictness": "hard"},
     "gems+relics goal, no wumpa": {"include_wumpa_gems": False, "final_boss_requirement": "gems_and_relics",
                                    "final_boss_gems": 456, "final_boss_relics": 140, "relic_checks": "all",
                                    "include_nverted": True, "include_nsane": True},

@@ -26,6 +26,10 @@ COLOURS = {
     "white": "FFFFFF",
 }
 
+# a hint's status in the same colours as Archipelago's own client (NetUtils.status_colors; code review L10):
+# 0 unspecified, 10 no priority, 20 avoid, 30 priority, 40 found
+HINT_STATUS_COLOURS = {0: "white", 10: "slateblue", 20: "salmon", 30: "plum", 40: "green"}
+
 # which messages the feed shows: items and hints only when they involve us, chat and server messages always
 ITEM_TYPES = ("ItemSend", "ItemCheat")
 ALWAYS_TYPES = ("Chat", "ServerChat", "Countdown",
@@ -89,7 +93,7 @@ def segments(parts: Iterable[dict], concerns_self: Callable[[int], bool],
             elif kind == "entrance_name":
                 colour = "blue"
             elif kind == "hint_status":
-                colour = "green" if part.get("hint_status") == 40 else "salmon"  # 40 = found
+                colour = HINT_STATUS_COLOURS.get(part.get("hint_status"), "red")
             elif kind == "color":
                 colour = str(part.get("color", "")).split(";")[0]
         except (ValueError, KeyError, TypeError):

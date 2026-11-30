@@ -46,6 +46,10 @@ for name, t in data.RELIC_GOAL_TIMES.items():
 lines.append("}")
 lines.append("D.tape_levels = { " + ", ".join(
     f"[{n}] = {q(l)}" for n, l in data.TAPE_LEVELS.items()) + " }")
+lines.append("-- names in story order (one place for them: data.py; code review 2026-11-29, L6)")
+lines.append("D.dimensions = { " + ", ".join(q(d) for d in data.DIMENSIONS) + " }")
+lines.append("D.masks = { " + ", ".join(q(m) for m in data.MASKS) + " }")
+lines.append("D.characters = { " + ", ".join(q(c) for c in data.CHARACTERS) + " }")
 lines.append("D.game_keys = { " + ", ".join(
     f"[{q(n)}] = {q(k)}" for n, k in data.GAME_KEYS.items()) + " }")
 lines.append("D.game_keys_alt = { " + ", ".join(
