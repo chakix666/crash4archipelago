@@ -101,7 +101,7 @@ end
 --   Lose Aku Aku     RemoveAllAkuMasks
 --   Lose a Life      -1 on the level's own lives rules, never below 1
 --   Small Crash / Big Crash Trap / Low Gravity Trap: 10 s (Diag.timed_change; size x0.6 / x1.5 with speed x1.15 /
---                    x0.85, gravity x0.65). Nitro Countdown: step 4
+--                    x0.85, gravity x0.5). Nitro Countdown: step 4
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
 -- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
 -- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
@@ -161,7 +161,7 @@ end
 -- docs/branches/traps-and-extras.md). Timed ones last Diag.EFFECT_SECONDS.
 Diag.EFFECT_SECONDS = 10
 Diag.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, speed = 0.85 } }
-Diag.LOW_GRAVITY = 0.65
+Diag.LOW_GRAVITY = 0.5 -- owner 2026-11-30: 0.65 was not strong enough; 0.5 was the first research value ("great")
 local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
 function Diag.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
 -- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)

@@ -482,7 +482,7 @@ do
   check(pawn.scale.X == 1 and pawn.CharacterMovement.MaxWalkSpeed == 250, "...the last timer ends: Crash is normal again")
   later = {}
   Diag.run_effect(ap, "Low Gravity Trap")
-  check(math.abs(pawn.CharacterMovement.GravityScale - 0.65) < 1e-6, "Low Gravity: gravity 0.65")
+  check(math.abs(pawn.CharacterMovement.GravityScale - Diag.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Diag.LOW_GRAVITY)
   pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
   later[1]()
   check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")

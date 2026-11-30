@@ -29,14 +29,14 @@ The working file for this branch: its checklist, what was decided, what we tried
      steps 3-5 the new items arrive but do nothing in game, and N. Verted still opens the old way.
    - [~] Step 3, the new effects in game (built 2026-11-30, game test pending; `effects.lua`): Aku Aku (one mask
          level more, max 3), Invincibility (level 3), Small Crash (x0.6, speed x1.15), Lose Aku Aku Trap, Lose a Life
-         Trap (never below 1), Big Crash Trap (x1.5, speed x0.85), Low Gravity Trap (x0.65); timed ones last 10 s
+         Trap (never below 1), Big Crash Trap (x1.5, speed x0.85), Low Gravity Trap (x0.5; 0.65 was not strong enough); timed ones last 10 s
          (`Diag.timed_change`: one change per kind at a time, measured from Crash's normal values, the last one to
          end puts them back; a new level means nothing to undo). Effects wait on the map as before.
          Owner's test 2026-11-30: **all work**, but each effect made the game **stutter**. Cause (most likely):
          every effect searched all game objects several times (`FindFirstOf` / `FindAllOf` for the controller, the
          lives rules, the Wumpa rules, the player state). Fix: `Diag.cached` finds each one once per level and keeps
          it until the next game flow (`Diag.ui_level_gen`), checked as valid before each use; a `[time] effect ...
-         took N ms` line when an effect is still slow (15 ms or more). Game test of the fix pending.
+         took N ms` line when an effect is still slow (15 ms or more). Owner: "that worked well" (2026-11-30).
    - [ ] Step 4, the Nitro countdown: 0:30 on the game's timer, break 10 crates or boom.
    - [ ] Step 5, Triple Spin and N. Verted Unlock in game: blocked until received; the save re-sync takes the
          triple spin out of a save that has it without the item.
@@ -120,7 +120,7 @@ The working file for this branch: its checklist, what was decided, what we tried
   1 regular, 2 gold, 3 invulnerable); one item = current level + 1, like a mask crate. `RemoveAllAkuMasks(character)`.
 - **Size and speed:** `pawn:SetActorScale3D` (0.6 small, 1.5 big; collision follows) and
   `pawn.CharacterMovement.MaxWalkSpeed` (x1.15 / x0.85; normal 250). **Gravity:** `CharacterMovement.GravityScale`
-  (0.65 feels right; heavy gravity was boring).
+  (0.5 in the end: 0.65 felt too weak as a trap; heavy gravity was boring).
 - **Searches stutter in levels:** `FindFirstOf` / `FindAllOf` walk every object; a few per effect were felt as a
   stutter. Find once per level (`Diag.cached`, cleared by the next game flow) and check `IsValid` before each use.
 - **Timed effects:** to know it is still the same Crash, compare `GetAddress()` (two copies of one game object are
