@@ -24,7 +24,8 @@ HookLoadMap = 0
    you close the game.
 3. The first time, a connect box opens on the world map: enter the server (e.g. `archipelago.gg:38281`), your slot
    name and, if the room has one, the password, then press Connect. From then on the client connects by itself with
-   the last details that worked.
+   the last details that worked. (They are kept in `%LOCALAPPDATA%\Crash4AP\last_connect.txt`, the password in
+   plain text: fine for a room password on your own computer, but don't reuse an important password there.)
 
 You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
 uses that one and leaves it open.

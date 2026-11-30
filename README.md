@@ -16,7 +16,7 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   curve (easier levels on early nodes).
 - **Items:** Dimension Passes open dimensions; Quantum Masks and Tawna / Dingodile / Cortex gate the levels that need
   them; every gem, relic, N. Sane relic and Flashback Tape is an item for its own level; random level locks ask for
-  a number of gem / relic / tape items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
+  a number of gem / relic / tape / N. Sane relic items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
   relic counts open The Past Unmasked. Filler: Extra Life, Wumpa Bundle. Traps: Wumpa Drain, Nitro.
 - **Checks:** level clears, the 6 gems per level (Wumpa gems have their own toggle), Flashback Tapes, Time Trial
   relics (all 38 normal levels, tiers chosen in the YAML), N. Sanely Perfect relics, N. Verted clears and gems.
@@ -28,8 +28,9 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   Universal Tracker support.
 
 Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the ordered to-do list ("Still to
-do": the mask data of six levels that share a map file, the on-screen counters, the in-game UI, ...), the stretch
-goals, the findings and the test history.
+do": the mask data of six levels that share a map file, the on-screen counters, a clean-install check of the setup
+guide, ...), the stretch goals, the findings and the test history. The in-game UI and the fixes from the code
+reviews of 2026-11-29 are on the branch `feature/ingame-ui` until it is merged.
 
 ## Layout
 

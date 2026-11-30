@@ -130,6 +130,8 @@ function Diag.time_trial_result(AP, why)
     return true
   end
   local earned = 0
+  -- a time EQUAL to a goal time earns that relic here (<=). Not confirmed in game (code review L14): the game shows
+  -- hundredths of a second, so an exact tie is rare; if the game turns out to need a faster time, make it <.
   for i = 1, 4 do if t <= goals[i] then earned = i end end
   local NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
   local sent = {}

@@ -8,7 +8,7 @@ Rule for risky game calls: one new risky change per test round, with a log line 
 
 ---
 
-## Where we are (2026-11-29)
+## Where we are (2026-11-30)
 
 The randomiser is playable end to end, tested in game with a real Archipelago server and a second game
 (Crash Team Racing) in the same multiworld:
@@ -31,8 +31,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
-  longer crash (two fixes, see Findings). Pushed 2026-11-29. Next: the code review rounds (below), then merge (owner 2026-11-29: the review fixes count as
-  part of this feature, so one merge after all eight rounds).
+  longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
+  (below), each tested in game. Next: push, pull request, merge (owner 2026-11-29: one merge after all eight).
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -97,6 +97,9 @@ In order:
    - [ ] Merge into `main` after all eight code review rounds (pull request; owner reviews first).
 
 Smaller, when there is time:
+
+- [ ] N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5;
+      e.g. up to 25%). Owner 2026-11-30: leave it for now.
 
 - [ ] Add an `archipelago.json` manifest to the apworld (tools/build_apworld.py). Archipelago 0.6.7 warns
       "Invalid or missing manifest file for ...crash4.apworld. This apworld will stop working with Archipelago 0.7.0."
@@ -217,7 +220,7 @@ risky game change per round):
    from status.txt is only used when it is a plain ...ArchipelagoLauncher.exe path; an item effect whose game
    objects are not loaded yet stays on the list and is tried again (5 tries, 2 s apart; once run, never run
    again). Tested in game 2026-11-30.
-7. [~] Generator (2026-11-30):
+7. [x] Generator (2026-11-30):
    - collectibles nothing counts in a seed are filler, not progression (a kind is progression exactly when a lock
      or the final boss counts it);
    - count rules read running totals kept by `collect` / `remove`: real `Generate.py`, 25 seeds (5 option sets x 5,
@@ -230,8 +233,13 @@ risky game change per round):
    - hint colours as in Archipelago's own client (unspecified white, no priority slate blue, avoid salmon,
      priority plum, found green).
    Checked: all local tests, Archipelago 0.6.7's own `test/general` (208 passed), real `Generate.py` 30/30 seeds
-   (new option set "N. Sane relic locks"). Game test pending (an N. Sane relic lock on the map).
-8. [ ] Docs and nits; the time-trial "exactly the goal time" question needs a game test.
+   (new option set "N. Sane relic locks"). Tested in game 2026-11-30 (N. Sane relic locks on the map; early ones are
+   0/2 by design: medium strictness allows at most 12% of the 38, a quarter of that in the first stage; owner: fine
+   for now, a bigger share for N. Sane relics is an idea for later). Found during this test and fixed: a crash
+   after finishing a level (see Findings).
+8. [x] Docs and nits (2026-11-30): README, roadmap and setup guide agree on the UI's status; the setup guide says
+   the remembered password is kept in plain text; a misplaced and an outdated comment in main.lua. Left as a note:
+   a time-trial time exactly equal to a goal time earns the relic (`<=`, level_results.lua), not confirmed in game.
 
 Not changing: the six levels' mask data stays a game check (owner: no guessed data); N. Verted unlocking at
 Trouble Brewing (a deliberate simplification); DeathLink "at most once" (a missed death beats a double one);
