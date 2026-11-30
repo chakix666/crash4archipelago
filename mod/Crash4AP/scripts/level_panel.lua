@@ -259,6 +259,9 @@ local ITEM_GROUPS = {
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
+  -- the Branch 1 unlocks (code review 2026-11-30, #9: they showed as "Item"): the N. Verted Pass with the N. Verted
+  -- Clear's Wumpa Berry, the Triple Spin as words (no rich-text icon for it)
+  { id = "nvunlock", icon = "BERRY" }, { id = "triplespin", word = { "Triple Spin", "Triple Spins" } },
   { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type
   { id = "trap", icon = "Death" },
   { id = "other", word = { "Item", "Items" } },
@@ -269,7 +272,7 @@ local function item_group(it)
   if k == "character" then return "char_" .. tostring(it.name) end
   if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
   if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
-     or k == "filler" then
+     or k == "filler" or k == "nvunlock" or k == "triplespin" then
     return k
   end
   return "other"

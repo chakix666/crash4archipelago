@@ -362,10 +362,11 @@ local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item_label(item))
-  if AP.received[item.kind] or item.loc_kind or item.kind == "finalpass" then
-    -- pass / mask / character / collectible / final boss pass: ownership is handled by own_item
-  else
-    -- filler / trap: touches live game state, so it runs on the game thread
+  -- Only extras (filler) and traps are effects. Every other kind (pass, mask, character, collectible, final boss
+  -- pass, Triple Spin, N. Verted Pass) is something you own: own_item handles it. (Code review 2026-11-30: this used
+  -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
+  if item.kind == "filler" or item.kind == "trap" then
+    -- touches live game state, so it runs on the game thread
     ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
   end
 end

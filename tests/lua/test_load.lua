@@ -543,6 +543,34 @@ do
   check(Diag.nitro.need == 20 and Diag.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
   check(Diag.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  -- code review 2026-11-30 (#2): a second one never asks for more crates than the level still has
+  scored, total = 85, 100; later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 15, "a second one with 15 crates left: 15 in all, not 20")
+  later = {}; ap.pending_effects = nil; Diag.nitro = nil
+  scored, total = 90, 100
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.nitro.left = 12
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 10 and Diag.nitro.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
+    "...none to spare: the running one carries on as it was, the new one waits for the next level")
+  ap.pending_effects, Diag.nitro_defer_gen, Diag.nitro = nil, nil, nil
+  scored, total = 25, 100; later = {}
+  -- readiness (code review 2026-11-30): Nitro waits for the crate count, Low Gravity for the movement part
+  do
+    local o_cache = Diag.level_cache
+    Diag.level_cache = { gen = 300 }
+    local o_ffo = FindFirstOf
+    FindFirstOf = function(c) if c == "LavaGameState" then return nil end return o_ffo(c) end
+    check(not Diag.effect_ready("Nitro Countdown Trap"), "Nitro Countdown waits while there is no crate count (not skipped)")
+    FindFirstOf = o_ffo
+    Diag.level_cache = o_cache
+    local mv = pawn.CharacterMovement
+    pawn.CharacterMovement = nil
+    check(not Diag.effect_ready("Low Gravity Trap"), "Low Gravity waits while Crash has no movement part")
+    pawn.CharacterMovement = mv
+  end
   -- time runs out
   later = {}
   Diag.run_effect(ap, "Nitro Countdown Trap")
@@ -601,6 +629,20 @@ do
     for _ = 1, 25 do tick() end
     check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
     check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
+    -- code review 2026-11-30 (CR4-002): the time trial rules not found when it starts, 7 s already frozen: the
+    -- first read is the start, so those 7 s do not count
+    do
+      local o_lr = Diag.level_rules
+      Diag.level_rules = function() return nil end
+      later = {}; frozen = 7
+      Diag.run_effect(ap, "Nitro Countdown Trap")
+      check(Diag.nitro.freeze_start == nil, "time trial rules not found yet: no start value")
+      Diag.level_rules = o_lr
+      for _ = 1, 5 do tick() end
+      check(Diag.nitro and Diag.nitro.freeze_start == 7 and Diag.nitro.frozen == 0,
+        "...the first read (7 s) is the start, the time frozen before the trap does not count")
+      Diag.nitro = nil; later = {}; frozen = 0
+    end
     -- crates freeze the clock: 10 s of freeze defuses it
     later = {}; says = {}
     Diag.run_effect(ap, "Nitro Countdown Trap")
@@ -733,6 +775,38 @@ do
       "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
     check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
     Diag.nverted_unlocked = o_unl
+  end
+  -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
+  do
+    local status, fail_next = false, true
+    local sm = { IsValid = function() return true end,
+      GetTripleSpinUnlockStatus = function() return status end,
+      SetTripleSpinUnlockStatus = function(_, v) if fail_next then fail_next = false; error("busy") end status = v end }
+    local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
+    Diag.ui_level_gen = 900
+    Diag.level_cache = { gen = 900, savemanager = sm }
+    ap.log = function() end
+    ap.slot = { triple_spin_item = true }
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
+    Diag.triple_spin_done = nil
+    Diag.apply_triple_spin(ap)
+    check(status == false and Diag.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
+    Diag.apply_triple_spin(ap)
+    check(status == true and Diag.triple_spin_done ~= nil, "...the next check tries again and it works")
+    Diag.level_cache, Diag.ui_level_gen, ap.log, Diag.triple_spin_done = o_cache, o_gen, o_log, nil
+  end
+  -- code review 2026-11-30 (#9): the level panel's "Items:" line names the unlock items
+  do
+    local o_server, o_state = ap.server, Diag.check_state
+    Diag.check_state = function() return "todo" end
+    local idx = Diag.level_index_by_norm[require("util").norm_name(Diag.key_to_name["1-1"])]
+    local base = require("generated_data").location_base
+    ap.server = { scouts = { [base + idx * 100 + 0] = { own = true, item = 4940061 },
+                             [base + idx * 100 + 30] = { own = true, item = 4940060 } } }
+    local txt = Diag.items_summary("1-1") or ""
+    check(txt:find('<img id="BERRY"/>', 1, true) and txt:find("Triple Spin", 1, true) and not txt:find("Item", 1, true),
+      "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")
+    ap.server, Diag.check_state = o_server, o_state
   end
   -- polish: a feed line when the item arrives while playing, not at every game start
   local said = {}

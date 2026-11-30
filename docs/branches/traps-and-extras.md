@@ -120,6 +120,14 @@ The working file for this branch: its checklist, what was decided, what we tried
          (the Triple Spin rule was built and taken out again, see above), item group "Unlocks", relic limit 152, unused NVERTED_UNLOCK_LEVEL removed,
          `tests/conftest.py` (pytest runs each script as one test; CR4-006), player text (N. Verted / relic
          options, README, game page, Ctrl+R in the setup guide), ROADMAP notes.
+   - [~] Fix round 2, the mod (built, game test pending): only filler and traps are effects (the Triple Spin and
+         N. Verted Pass went on the effects list; both reviews); a second Nitro asks at most for the crates the
+         level still has (none to spare: it waits for the next level; #2); the time trial freeze counts from the
+         first successful read (CR4-002); a triple spin change that did not happen (read back) is tried again
+         (CR4-003); Low Gravity waits for Crash's movement part (CR4-005), the Nitro for the crate count (#7);
+         the Wumpa redraw keeps only the level's own rules (#8); the level panel's "Items:" line shows the N.
+         Verted Pass (Wumpa Berry) and "Triple Spin" (#9); a Nitro stopped by a new screen in the same level says
+         "Nitro stopped" (#10).
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).

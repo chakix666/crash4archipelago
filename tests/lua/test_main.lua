@@ -65,6 +65,7 @@ do
   loop()
   check(apB.received.triplespin == true and apB.received.nvunlock == true,
     "the Triple Spin and N. Verted Pass items are remembered once received")
+  check(#(apB.pending_effects or {}) == 0, "...and they are not effects (code review 2026-11-30: they went on the effects list)")
   write(root .. "active.txt", "seed_1\n")
   AP = new_main()
   loop()

@@ -159,9 +159,13 @@ function Diag.change_lives(pawn, pc, n)
 end
 -- Redraw the Wumpa counter (the Wumpa rules' own UpdateUI; research 2026-11-30: shows the new count at once).
 function Diag.wumpa_redraw(pawn, pc)
-  local rules = Diag.cached("wumpa", function()
-    return Diag.level_rules(pawn, "ObjectRules_Wumpa") or FindFirstOf("ObjectRules_Wumpa")
-  end)
+  -- only the level's own rules are kept for the level; the plain search is a fallback for this one call (it can
+  -- find a leftover copy, the lives lesson: code review 2026-11-30, #8)
+  local rules = Diag.cached("wumpa", function() return Diag.level_rules(pawn, "ObjectRules_Wumpa") end)
+  if not valid(rules) then
+    rules = FindFirstOf("ObjectRules_Wumpa")
+    if Diag.AP and Diag.AP.log then Diag.AP.log("[effect] Wumpa counter: the level's own rules not found, used a plain search") end
+  end
   return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
 end
 -- A short line in the message feed about an effect (polish 2026-11-30: say when an effect ends, does nothing or
@@ -331,7 +335,9 @@ end
 -- the countdown becomes a time trial one: the goal is frozen time from now on
 local function nitro_freeze_goal(n)
   n.time_trial = true
-  n.freeze_start = frozen_now(n) or 0
+  -- the frozen time when the goal starts; nil until it can be read (code review 2026-11-30, CR4-002: 0 here
+  -- counted the time frozen before the trap, and it could defuse at once)
+  n.freeze_start = frozen_now(n)
   n.frozen = 0
   n.freeze_need = Diag.NITRO.freeze
 end
@@ -356,13 +362,13 @@ end
 -- No crates here (a boss level, or all broken): the countdown is not wasted, it waits for the next level with crates
 -- (polish 2026-11-30). It goes back on the effects list (kept in lua_state.txt like any waiting effect); the list
 -- skips it for the rest of this level visit (Diag.effect_deferred) and runs it at the next one.
-function Diag.nitro_defer(AP, why)
+function Diag.nitro_defer(AP, why, say)
   Diag.nitro_defer_gen = Diag.ui_level_gen
   AP.pending_effects = AP.pending_effects or {}
   table.insert(AP.pending_effects, 1, "Nitro Countdown Trap")
   if AP.save_state then pcall(AP.save_state) end
   AP.log("[effect] Nitro Countdown Trap: " .. why .. ": waits for the next level with crates")
-  Diag.effect_say("Nitro Countdown: no crates here, waits for the next level")
+  Diag.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
 end
 function Diag.effect_deferred(name)
   return name == "Nitro Countdown Trap" and Diag.nitro_defer_gen ~= nil and Diag.nitro_defer_gen == Diag.ui_level_gen
@@ -372,15 +378,26 @@ function Diag.nitro_start(AP, pawn)
   if not scored then return Diag.nitro_defer(AP, "no crate count in this level") end
   local n = Diag.nitro
   if n and n.gen == Diag.ui_level_gen and Diag.same_object(n.pawn, pawn) then
-    n.left = Diag.NITRO.seconds
     if n.time_trial then
+      n.left = Diag.NITRO.seconds
       n.freeze_need = n.freeze_need + Diag.NITRO.freeze
       AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.freeze_need .. " s of freeze")
       if Diag.ap_say then Diag.ap_say("Another Nitro! " .. freeze_left(n) .. " s of freeze to go, " .. n.left .. " seconds", "salmon") end
       return
     end
-    n.need = n.need + Diag.NITRO.crates
-    AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.need .. " crates")
+    -- never ask for more crates than the level still has (code review 2026-11-30: 90 of 100 broken, two traps
+    -- = 20 needed, 10 left: a death you could not avoid). None to spare: this one waits for the next level, and
+    -- the running countdown carries on as it was.
+    local unbroken = math.max(0, (total or scored) - scored)
+    local spare = unbroken - (n.need - n.broken)
+    if spare <= 0 then
+      return Diag.nitro_defer(AP, "another one, but no crates to spare here",
+        "Another Nitro: no crates to spare here, waits for the next level")
+    end
+    n.left = Diag.NITRO.seconds
+    n.need = n.need + math.min(Diag.NITRO.crates, spare)
+    AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.need .. " crates" ..
+      (spare < Diag.NITRO.crates and (" (only " .. spare .. " more in the level)") or ""))
     if Diag.ap_say then Diag.ap_say("Another Nitro! " .. (n.need - n.broken) .. " crates to go, " .. n.left .. " seconds", "salmon") end
     if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, n.left + 0.0) end) end
     return
@@ -429,7 +446,10 @@ function Diag.nitro_tick(AP, id)
   if not n or n.id ~= id then return end
   local pawn = Diag.player_pawn()
   if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not (valid(pawn) and Diag.same_object(pawn, n.pawn)) then
-    AP.log("[effect] Nitro Countdown Trap: the level ended or changed: stopped")
+    -- still in a level and not at the finish line: a new screen in the same level? Say so (code review #10)
+    local odd = not Diag.feed_level_over and Diag.in_level and Diag.in_level()
+    AP.log("[effect] Nitro Countdown Trap: " .. (odd and "stopped (new screen in the same level?)" or "the level ended or changed: stopped"))
+    if odd then Diag.effect_say("Nitro stopped") end
     return nitro_end(n, false)
   end
   if (Diag.death_count or 0) ~= n.deaths then return Diag.nitro_died(AP) end -- (in case the death hook missed it)
@@ -437,7 +457,7 @@ function Diag.nitro_tick(AP, id)
   if n.time_trial then
     local f = frozen_now(n)
     if f then
-      if f < n.freeze_start then n.freeze_start = f end -- (a time trial restart)
+      if n.freeze_start == nil or f < n.freeze_start then n.freeze_start = f end -- first read, or a restart
       n.frozen = f - n.freeze_start
       if n.frozen >= n.freeze_need then
         AP.log("[effect] Nitro Countdown Trap: defused in a time trial (" .. n.frozen .. " s frozen, " .. n.left .. " s left)")
@@ -559,10 +579,14 @@ function Diag.effect_ready(name)
     if not (valid(pawn) and Diag.mask_lib()) then return false, "no Crash / masks yet" end
   elseif name == "Lose a Life Trap" then
     if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
-  elseif name == "Shrink" or name == "Grow Trap" or name == "Low Gravity Trap" then
+  elseif name == "Shrink" or name == "Grow Trap" then
     if not valid(pawn) then return false, "no Crash yet" end
+  elseif name == "Low Gravity Trap" then -- (code review 2026-11-30, CR4-005: the gravity lives in the movement part)
+    if not (valid(pawn) and movement(pawn)) then return false, "no Crash movement yet" end
   elseif name == "Nitro Countdown Trap" then
     if not (valid(pawn) and valid(pc)) then return false, "no Crash yet" end
+    -- (code review 2026-11-30, #7: no crate count yet is "wait", not "no crates here")
+    if not crates_now() then return false, "no crate count yet" end
   end
   return true
 end
