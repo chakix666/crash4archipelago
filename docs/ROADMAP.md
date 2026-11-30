@@ -41,8 +41,10 @@ below, one branch per feature.
 
 ## Release plan (owner, 2026-11-30)
 
-Every branch follows the same steps:
-1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it down here.
+Every branch follows the same steps, and keeps its own working file `docs/branches/<branch name>.md` (owner,
+2026-11-30): the checklist of what was done, the decisions, the tries and the findings. This roadmap only lists the
+branch and links to that file; lasting facts about the game go into `docs/FINDING_HOOKS.md` when it is merged.
+1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it into the branch file.
 2. Build and test one piece at a time (anything in `mod/` tested in game by the owner, one risky change per round).
 3. **Code review** of the whole branch.
 4. Fix what the review finds.
@@ -50,72 +52,11 @@ Every branch follows the same steps:
 
 ### Release 1.0
 
-#### Branch 1: Traps and Extras
-- [ ] Design: the traps and extras we have, and which new ones to add (ideas in DESIGN.md, "Traps and power-ups");
-      build the basic ones. Each idea needs a quick test that the mod can trigger it.
-- [ ] Wumpa Drain Trap: test it in game (never tested).
-- [ ] On-screen counters (GitHub issue #1): Extra Life and Wumpa items change the real values at once, but the
-      lives / Wumpa counter only shows it at the next change. Three ideas to try are in the issue.
-- [ ] Triple Spin as an item (decided 2026-11-30, see the brainstorm notes below).
-- [ ] "N. Verted Unlock" as an item (decided 2026-11-30, see below).
-
-Brainstorm notes (step 1, started 2026-11-30; the owner answers the open questions one by one):
-- **Triple Spin** = the power-up the game gives for beating the final boss (spin faster). An item you keep once
-  received. In this branch: the item and its effect only. Later: in Branch 2 (Archipelago updates) Platinum and
-  Developer relics are only in logic with it (too hard otherwise); in 1.1 it is the base of Progressive Speed
-  Running. Found in the game (object dump): `LavaSaveManager:GetTripleSpinUnlockStatus()` /
-  `SetTripleSpinUnlockStatus(bIsUnlocked, bSaveToDisk)`, and `LavaOverlandMapGameFlow:TripleSpinUnlockLevel` (the
-  level that unlocks it, like `BZUnlockLevel` for N. Verted: point it at a missing row so the game never unlocks
-  it by itself). The save re-sync must take it out of a save that has it without the item.
-- **N. Verted Unlock** = an item that opens all N. Verted checks (and N. Verted in the game). Only in the item
-  pool when N. Verted checks are on. Replaces "beat Trouble Brewing" (now an event in the generator): the N. Verted
-  locations need this item in logic. In game: N. Verted stays blocked (the existing `BZUnlockLevel` trick) until
-  the item arrives.
-- **Extras** (owner 2026-11-30): Wumpa (exists), Extra Life (exists), one Aku Aku mask, Invincibility, Small Crash
-  (Crash smaller to see and to hit, and a little faster).
-- **Traps** (owner 2026-11-30): lose your Aku Aku, Nitro in 30 s unless you break 10 crates, Wumpa Drain (exists,
-  untested), lose a life without dying, gravity shift, Big Crash (bigger to hit, a little slower). **The Nitro Trap is dropped** (its item id stays
-  reserved so old seeds still read).
-- All power-ups are **one-off** (nothing adds up over the run).
-- **Options:** the existing trap percentage, then a share per type.
-- Settled (owner 2026-11-30): **Big Crash is a trap**, not an extra; timed effects last **10 s**; extras get a share
-  per type too; lose a life only when you have more than 1 (never a game over); the Nitro countdown's X is
-  **break 10 crates** within the 30 s.
-- Nothing else for this branch.
-- Next: the research round (one developer-mode test key per effect, tested in game), then build what works.
-
-Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; results to fill in after the game test):
-- Found in the game: `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(character, level, show)` with levels Regular /
-  Gold / **Invulnerable** (invincibility is the game's own third mask) and `RemoveAllAkuMasks(character)`;
-  `ObjectRules_PlayerLives:UpdatePlayerLives(controller, n, bMaxWumpaReached)`; Crash's `CharacterMovement`
-  (`GravityScale`, `MaxWalkSpeed`) and his actor scale; `LavaGameState:GetScoredCrateCount()` (crates broken);
-  `LavaUIFunctionLibrary:HudTimerShow / UpdateTime / Hide` (the game's own timer on the HUD); the triple spin and
-  N. Verted switches above.
-- [x] Round 1 (owner, 2026-11-30): **works**: Aku Aku (but only one level), invincibility, lose Aku Aku, Small /
-      Big Crash, low gravity ("great, maybe a bit heavier"), Wumpa Drain, triple spin ("works great"), the HUD timer
-      (buggy). **Did not work**: lose a life, Extra Life the "100 Wumpa" way (4 -> 4), the counters (issue #1).
-      Heavy gravity: boring, cut. Found: timed effects never ended (our "same Crash?" check compared two copies of
-      one object); Ctrl+R is UE4SS's own "reload all mods" key (EnableHotReloadSystem = 1 in the owner's settings:
-      mention in the setup guide); Ctrl+N did open N. Verted, but "N. Verted off for this seed" closed it again a
-      second later; the HUD timer in "Seconds" format shows tenths without a point (30 s as "300") and only moves
-      when we update it.
-- [x] Round 2 (owner, 2026-11-30): **works**: one mask level per press (0 -> 1 -> 2 -> 3), lose a life (4 -> 3,
-      but the counter does not show it), Small / Big Crash now end after 10 s, **Wumpa Drain with the Wumpa rules'
-      `UpdateUI`: the counter updates at once** (half of issue #1 solved), crates broken (`GetScoredCrateCount`, 0 ->
-      4 of 153), N. Verted opens when its unlock level points at Rude Awakening (`IsAnyBZModeUnlocked` true; the test
-      code then put 4-BOSS back, the real item keeps it). **Not yet**: Extra Life shows no change (1 -> 1; probably
-      "banked" and counted at the next change, like issue #1 says); the lives rules' `UpdateUI` redraws nothing; the
-      HUD timer reads tenths (30.0 showed 0:300).
-- [x] Round 3 (owner, 2026-11-30): **Wumpa Bundle + the Wumpa `UpdateUI` works** (Wumpa half of issue #1 done for
-      both items). Extra Life adds nothing, even at 4 lives (4 -> 4, still 4 after 3 s; max 99), although the same
-      call worked on 2026-11-28; the lives widget's `ExtraLifeEvent` / `DeathUpdate` change nothing on screen. The
-      HUD timer shows M:SS plus a stray last digit (3.0 -> "0:030", so 30.0 was right: "0:300" = 0:30 + "0") and
-      appears slowly.
-- [x] Round 4 (owner, 2026-11-30): Retro mode (so not the difficulty). Lives still unchanged; the log shows the search
-      for the lives rules returns different objects at different times (one "can lose lives: false" that ignored
-      -1, probably the game's "Default__" template). HUD timer: **format 0 (M:SS) looks best**; it starts with the
-      old value (0:20 from the press before) until our first update.
-- [ ] Round 5 (from scratch, owner's request): list every lives-rules object, change only the one in Crash's level.
+#### Branch 1: Traps and Extras ([`docs/branches/traps-and-extras.md`](branches/traps-and-extras.md))
+- [x] Brainstorm and research round (2026-11-30).
+- [ ] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
+      N. Verted Unlock.
+- [ ] Code review, fixes, merge.
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7

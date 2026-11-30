@@ -1,0 +1,112 @@
+# Branch 1: Traps and Extras (`feature/traps-and-extras`)
+
+The working file for this branch: its checklist, what was decided, what we tried and what we found. The roadmap
+(`docs/ROADMAP.md`, "Release plan") only lists the branch and links here. Lasting facts about the game also go into
+`docs/FINDING_HOOKS.md` when the branch is merged.
+
+## Checklist
+
+1. [x] **Brainstorm** the scope with the owner (2026-11-30, below).
+2. [x] **Research round**: one developer-mode test key per effect (`extras_probe.lua`), tested in game (5 rounds).
+3. [ ] **Build** (one game test per step):
+   - [ ] Step 1, counters (GitHub issue #1): the existing Extra Life, Wumpa Bundle, Wumpa Drain and the lives reset
+         at the start of a seed use the level's own lives rules and the Wumpa redraw.
+   - [ ] Step 2, the generator: the new extras and traps (trap percentage plus a share per type), the Nitro Trap
+         removed (id kept), Triple Spin, N. Verted Unlock (only with N. Verted on; N. Verted checks need it).
+   - [ ] Step 3, the new effects in game: Aku Aku, Invincibility, Small Crash; lose Aku Aku, Big Crash, gravity
+         shift, lose a life (10 s for timed ones; effects wait on the map as now).
+   - [ ] Step 4, the Nitro countdown: 0:30 on the game's timer, break 10 crates or boom.
+   - [ ] Step 5, Triple Spin and N. Verted Unlock in game: blocked until received; the save re-sync takes the
+         triple spin out of a save that has it without the item.
+4. [ ] **Code review** of the whole branch.
+5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
+       `dev_mode.txt`.
+6. [ ] **Merge** into `main` (pull request, checks green).
+
+## Scope (from the brainstorm)
+
+- **Triple Spin** = the power-up the game gives for beating the final boss (spin faster). An item you keep once
+  received. In this branch: the item and its effect only. Later: in Branch 2 (Archipelago updates) Platinum and
+  Developer relics are only in logic with it (too hard otherwise); in 1.1 it is the base of Progressive Speed
+  Running. Found in the game (object dump): `LavaSaveManager:GetTripleSpinUnlockStatus()` /
+  `SetTripleSpinUnlockStatus(bIsUnlocked, bSaveToDisk)`, and `LavaOverlandMapGameFlow:TripleSpinUnlockLevel` (the
+  level that unlocks it, like `BZUnlockLevel` for N. Verted: point it at a missing row so the game never unlocks
+  it by itself). The save re-sync must take it out of a save that has it without the item.
+- **N. Verted Unlock** = an item that opens all N. Verted checks (and N. Verted in the game). Only in the item
+  pool when N. Verted checks are on. Replaces "beat Trouble Brewing" (now an event in the generator): the N. Verted
+  locations need this item in logic. In game: N. Verted stays blocked (the existing `BZUnlockLevel` trick) until
+  the item arrives.
+- **Extras** (owner 2026-11-30): Wumpa (exists), Extra Life (exists), one Aku Aku mask, Invincibility, Small Crash
+  (Crash smaller to see and to hit, and a little faster).
+- **Traps** (owner 2026-11-30): lose your Aku Aku, Nitro in 30 s unless you break 10 crates, Wumpa Drain (exists,
+  untested), lose a life without dying, gravity shift, Big Crash (bigger to hit, a little slower). **The Nitro Trap is dropped** (its item id stays
+  reserved so old seeds still read).
+- All power-ups are **one-off** (nothing adds up over the run).
+- **Options:** the existing trap percentage, then a share per type.
+- Settled (owner 2026-11-30): **Big Crash is a trap**, not an extra; timed effects last **10 s**; extras get a share
+  per type too; lose a life only when you have more than 1 (never a game over); the Nitro countdown's X is
+  **break 10 crates** within the 30 s.
+- Nothing else for this branch.
+- Next: the research round (one developer-mode test key per effect, tested in game), then build what works.
+
+
+## Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key)
+- Found in the game: `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(character, level, show)` with levels Regular /
+  Gold / **Invulnerable** (invincibility is the game's own third mask) and `RemoveAllAkuMasks(character)`;
+  `ObjectRules_PlayerLives:UpdatePlayerLives(controller, n, bMaxWumpaReached)`; Crash's `CharacterMovement`
+  (`GravityScale`, `MaxWalkSpeed`) and his actor scale; `LavaGameState:GetScoredCrateCount()` (crates broken);
+  `LavaUIFunctionLibrary:HudTimerShow / UpdateTime / Hide` (the game's own timer on the HUD); the triple spin and
+  N. Verted switches above.
+- [x] Round 1 (owner, 2026-11-30): **works**: Aku Aku (but only one level), invincibility, lose Aku Aku, Small /
+      Big Crash, low gravity ("great, maybe a bit heavier"), Wumpa Drain, triple spin ("works great"), the HUD timer
+      (buggy). **Did not work**: lose a life, Extra Life the "100 Wumpa" way (4 -> 4), the counters (issue #1).
+      Heavy gravity: boring, cut. Found: timed effects never ended (our "same Crash?" check compared two copies of
+      one object); Ctrl+R is UE4SS's own "reload all mods" key (EnableHotReloadSystem = 1 in the owner's settings:
+      mention in the setup guide); Ctrl+N did open N. Verted, but "N. Verted off for this seed" closed it again a
+      second later; the HUD timer in "Seconds" format shows tenths without a point (30 s as "300") and only moves
+      when we update it.
+- [x] Round 2 (owner, 2026-11-30): **works**: one mask level per press (0 -> 1 -> 2 -> 3), lose a life (4 -> 3,
+      but the counter does not show it), Small / Big Crash now end after 10 s, **Wumpa Drain with the Wumpa rules'
+      `UpdateUI`: the counter updates at once** (half of issue #1 solved), crates broken (`GetScoredCrateCount`, 0 ->
+      4 of 153), N. Verted opens when its unlock level points at Rude Awakening (`IsAnyBZModeUnlocked` true; the test
+      code then put 4-BOSS back, the real item keeps it). **Not yet**: Extra Life shows no change (1 -> 1; probably
+      "banked" and counted at the next change, like issue #1 says); the lives rules' `UpdateUI` redraws nothing; the
+      HUD timer reads tenths (30.0 showed 0:300).
+- [x] Round 3 (owner, 2026-11-30): **Wumpa Bundle + the Wumpa `UpdateUI` works** (Wumpa half of issue #1 done for
+      both items). Extra Life adds nothing, even at 4 lives (4 -> 4, still 4 after 3 s; max 99), although the same
+      call worked on 2026-11-28; the lives widget's `ExtraLifeEvent` / `DeathUpdate` change nothing on screen. The
+      HUD timer shows M:SS plus a stray last digit (3.0 -> "0:030", so 30.0 was right: "0:300" = 0:30 + "0") and
+      appears slowly.
+- [x] Round 4 (owner, 2026-11-30): Retro mode (so not the difficulty). Lives still unchanged; the log shows the search
+      for the lives rules returns different objects at different times (one "can lose lives: false" that ignored
+      -1, probably the game's "Default__" template). HUD timer: **format 0 (M:SS) looks best**; it starts with the
+      old value (0:20 from the press before) until our first update.
+- [x] Round 5 (from scratch, owner's request; owner: "now it works perfectly"): every lives-rules object listed,
+      only the one in Crash's level changed. **Extra Life and lose a life now show on the counter at once.**
+
+## Findings
+
+- **The lives counter belongs to the level's own `ObjectRules_SPPlayerLives_C`** (a Blueprint subclass), and its twin
+  `ObjectRules_BonusPathLives`, both inside the level's game state (`BP_GameState_Crash_C`); they share one lives
+  value. Several leftover copies sit in `/Engine/Transient` and report lives too, but the screen does not follow
+  them. `FindFirstOf("ObjectRules_PlayerLives")` (exact class name) never finds the level's object, only leftovers:
+  that is why the counter waited until the next change (issue #1) and why +1 sometimes did nothing. Pick the lives
+  rules whose full name holds Crash's level path (`/Lxxx/Maps/Lxxx_MASTER.Lxxx_MASTER:PersistentLevel`), never
+  `Default__` or `/Engine/Transient`; then `UpdatePlayerLives(pc, n, false)` and `UpdateUI(pc, false)`.
+- **Wumpa counter:** `ObjectRules_Wumpa:UpdateUI(controller, pawn, pawn, 0)` right after `AddWumpa` redraws it at once.
+- **Aku Aku:** `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(character, level, show)` SETS the level (0 none,
+  1 regular, 2 gold, 3 invulnerable); one item = current level + 1, like a mask crate. `RemoveAllAkuMasks(character)`.
+- **Size and speed:** `pawn:SetActorScale3D` (0.6 small, 1.5 big; collision follows) and
+  `pawn.CharacterMovement.MaxWalkSpeed` (x1.15 / x0.85; normal 250). **Gravity:** `CharacterMovement.GravityScale`
+  (0.65 feels right; heavy gravity was boring).
+- **Timed effects:** to know it is still the same Crash, compare `GetAddress()` (two copies of one game object are
+  never `==` in Lua).
+- **Crates broken:** `LavaGameState:GetScoredCrateCount()` (and `GetTotalCrateCount()`).
+- **Countdown:** `LavaUIFunctionLibrary:HudTimerShow(world, 30.0, 0)` (format 0 = M:SS looks best; the display adds a
+  stray last digit in other formats), `HudTimerUpdateTime` once a second (it does not count by itself),
+  `HudTimerHide`. It appears after a short animation and shows its old value until updated: set 30 first.
+- **Triple spin:** `LavaSaveManager:Get / SetTripleSpinUnlockStatus` works at once ("works great").
+- **N. Verted:** pointing `LavaGameSettings.BZUnlockLevel` at `1-1` (Rude Awakening, always done with a seed)
+  opens N. Verted at once (`IsAnyBZModeUnlocked` true).
+- **UE4SS's Ctrl+R reloads all mods** when `EnableHotReloadSystem = 1` (the owner's settings): never use Ctrl+R as a
+  key; mention it in the setup guide.
