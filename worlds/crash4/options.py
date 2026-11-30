@@ -180,26 +180,26 @@ class TrapPercentage(Range):
 
 class ExtraWeights(OptionCounter):
     """How often each extra is picked, compared with the others (0 = never). Extras are the helpful filler items.
-    Aku Aku: one more mask (like a mask crate). Invincibility: the game's third-mask invincibility. Small Crash:
-    Crash smaller and a little faster for 10 seconds. A name left out counts as 0."""
+    Aku Aku: one more mask (like a mask crate). Invincibility: the game's third-mask invincibility. Shrink:
+    your character smaller and a little faster for 10 seconds (any character). A name left out counts as 0."""
     display_name = "Extra Weights"
-    valid_keys = ["Extra Life", "Wumpa Bundle", "Aku Aku", "Invincibility", "Small Crash"]
+    valid_keys = ["Extra Life", "Wumpa Bundle", "Aku Aku", "Invincibility", "Shrink"]
     min = 0
     max = 100
-    default = {"Extra Life": 25, "Wumpa Bundle": 35, "Aku Aku": 25, "Invincibility": 5, "Small Crash": 10}
+    default = {"Extra Life": 25, "Wumpa Bundle": 35, "Aku Aku": 25, "Invincibility": 5, "Shrink": 10}
 
 
 class TrapWeights(OptionCounter):
     """How often each trap is picked, compared with the others (0 = never). Lose Aku Aku: your masks are gone. Nitro
-    Countdown: break 10 crates within 30 seconds or Crash goes boom. Lose a Life: one life (never your last). Low
-    Gravity and Big Crash (bigger and a little slower) last 10 seconds. A name left out counts as 0."""
+    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10 seconds). Lose a Life: one life (never your last). Low
+    Gravity and Grow (your character bigger and a little slower) last 10 seconds. A name left out counts as 0."""
     display_name = "Trap Weights"
     valid_keys = ["Wumpa Drain Trap", "Lose Aku Aku Trap", "Nitro Countdown Trap", "Lose a Life Trap",
-                  "Low Gravity Trap", "Big Crash Trap"]
+                  "Low Gravity Trap", "Grow Trap"]
     min = 0
     max = 100
     default = {"Wumpa Drain Trap": 25, "Lose Aku Aku Trap": 20, "Nitro Countdown Trap": 15, "Lose a Life Trap": 15,
-               "Low Gravity Trap": 15, "Big Crash Trap": 10}
+               "Low Gravity Trap": 15, "Grow Trap": 10}
 
 
 @dataclass

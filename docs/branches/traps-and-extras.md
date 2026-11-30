@@ -79,7 +79,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          `LavaSaveManager:SetTripleSpinUnlockStatus(want, false)` so the save's triple spin equals "Triple Spin
          received" (on with the item, taken out without it, also from a save that had it from normal play).
          Log lines `[nverted] unlock level ...` and `[triplespin] false -> true (Triple Spin received)`.
-   - [~] **Polish** (owner picked all ten ideas, 2026-11-30):
+   - [x] **Polish** (owner picked all ten ideas, 2026-11-30; all done and tested):
      - [x] Round A, feed lines (owner: "all works"; low gravity then set to 35%, owner's request): (1) timed effects say "X wore off" (Invincibility: the
            mask level is checked each second until the game drops it below 3); (2) an effect that does nothing says
            so ("Lose a Life: spared (last life)", "Wumpa Drain: no Wumpa to take", "Aku Aku: already at full power",
@@ -92,7 +92,7 @@ The working file for this branch: its checklist, what was decided, what we tried
            of this level visit (the effects behind it still run) and starts at the next level (`Diag.nitro_defer`,
            `Diag.effect_deferred`). (5) Big and Small Crash at once: the newest takes over with a fresh 10 s (one
            "size" slot); tested in round A ("all works").
-     - [~] Round C (built, game test pending): (8) the map items panel has an "Unlocks:" row with Triple Spin and
+     - [x] Round C: (8) the map items panel has an "Unlocks:" row with Triple Spin and
            N. Verted Unlock (white = have, grey = not yet; words, no pictures; only for seeds with these items,
            N. Verted Unlock only with N. Verted checks on). (10) the level panel's top line adds "Requires: N.
            Verted Unlock" when the level has an N. Verted check (clear or gem) still to do and the item has not
@@ -104,7 +104,10 @@ The working file for this branch: its checklist, what was decided, what we tried
            own "Unlocks:" row with Aku Aku's picture (`ICONS/UI_AkuAku_001`; the game files have no Triple Spin
            picture: searched the FModel export's UI folders and the object dump). The owner then moved the N. Verted
            Pass back to the "Unlocks:" row (with its Wumpa Berry picture); the passes are 10 again (5 + 5).
-     - [ ] Round D: (6) size, speed and gravity effects on the other characters; rename "Crash" if they all work.
+     - [x] Round C: owner "all works" (after the fixes and the N. Verted Pass changes above).
+     - [x] Round D: (6) Shrink / Grow / Low Gravity tested on Coco, Tawna, Dingodile and Cortex (owner: "all works").
+           Renamed (owner, 2026-11-30): **Small Crash -> Shrink**, **Big Crash Trap -> Grow Trap** (same item ids;
+           the extra_weights / trap_weights keys changed with them).
 4. [ ] **Code review** of the whole branch.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.

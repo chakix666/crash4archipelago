@@ -50,12 +50,12 @@ Crash Bandicoot 4:
     Wumpa Bundle: 35
     Aku Aku: 25           # one more mask, like a mask crate
     Invincibility: 5      # the game's third-mask invincibility
-    Small Crash: 10       # smaller and a little faster for 10 seconds
+    Shrink: 10            # smaller and a little faster for 10 seconds
   trap_weights:
     Wumpa Drain Trap: 25
     Lose Aku Aku Trap: 20
     Nitro Countdown Trap: 15   # break 10 crates within 30 seconds or boom
     Lose a Life Trap: 15       # never your last life
     Low Gravity Trap: 15       # 10 seconds
-    Big Crash Trap: 10         # bigger and a little slower for 10 seconds
+    Grow Trap: 10              # bigger and a little slower for 10 seconds
   death_link: false

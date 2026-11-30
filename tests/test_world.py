@@ -277,9 +277,9 @@ check("Nitro Trap" not in fill, f"the dropped Nitro Trap is never in a seed ({di
 drawn = _C(w.get_filler_item_name() for _ in range(2000))
 check(set(drawn) == set(item_mod.FILLER_ITEMS) | set(item_mod.ACTIVE_TRAPS) and drawn["Wumpa Bundle"] > drawn["Invincibility"],
       f"2000 draws: every extra and active trap appears, following the default weights ({dict(drawn)})")
-mw, w = build(seed=5, trap_percentage=100, trap_weights={"Big Crash Trap": 1})
+mw, w = build(seed=5, trap_percentage=100, trap_weights={"Grow Trap": 1})
 fill = _C(i.name for i in mw.itempool if i.name in item_mod.TRAP_ITEMS)
-check(set(fill) == {"Big Crash Trap"}, "trap weights decide which trap (only Big Crash here)")
+check(set(fill) == {"Grow Trap"}, "trap weights decide which trap (only Grow here)")
 mw, w = build(seed=5, trap_percentage=0, extra_weights={})
 fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
 check(set(fill) == {"Wumpa Bundle"}, "every extra weight 0: plain Wumpa Bundles (the seed still generates)")

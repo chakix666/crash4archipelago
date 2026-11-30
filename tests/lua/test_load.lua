@@ -470,12 +470,12 @@ do
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
   Diag.timed = {}
-  Diag.run_effect(ap, "Small Crash")
+  Diag.run_effect(ap, "Shrink")
   check(math.abs(pawn.scale.X - 0.6) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 287.5) < 1e-6,
-    "Small Crash: smaller (0.6) and a little faster (287.5)")
-  Diag.run_effect(ap, "Big Crash Trap")
+    "Shrink: smaller (0.6) and a little faster (287.5)")
+  Diag.run_effect(ap, "Grow Trap")
   check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
-    "Big Crash during Small Crash: from Crash's normal size (1.5, 212.5), not from the small one")
+    "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
   later[1]()
   check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
   later[2]()
@@ -510,7 +510,7 @@ do
   lives = 3
   Diag.run_effect(ap, "Lose a Life Trap")
   check(lives == 2, "Lose a Life with 3: 2")
-  check(Diag.effect_ready("Small Crash") and Diag.effect_ready("Aku Aku") and Diag.effect_ready("Lose a Life Trap"),
+  check(Diag.effect_ready("Shrink") and Diag.effect_ready("Aku Aku") and Diag.effect_ready("Lose a Life Trap"),
     "the new effects are ready when Crash, the masks and the lives are there")
   Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
   Diag.timed = {}
@@ -658,7 +658,7 @@ do
   do
     local said = {}
     Diag.ap_say = function(text) said[#said + 1] = text end
-    check(Diag.effect_label("Low Gravity Trap") == "Low Gravity" and Diag.effect_label("Small Crash") == "Small Crash",
+    check(Diag.effect_label("Low Gravity Trap") == "Low Gravity" and Diag.effect_label("Shrink") == "Shrink",
       "feed names drop ' Trap'")
     Diag.effect_say("Low Gravity wore off")
     check(said[#said] == "Low Gravity wore off", "effect_say writes to the feed")

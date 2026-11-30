@@ -794,14 +794,14 @@ D.items = {
   [4940201] = { kind = "filler", name = "Wumpa Bundle" },
   [4940202] = { kind = "filler", name = "Aku Aku" },
   [4940203] = { kind = "filler", name = "Invincibility" },
-  [4940204] = { kind = "filler", name = "Small Crash" },
+  [4940204] = { kind = "filler", name = "Shrink" },
   [4940300] = { kind = "trap", name = "Wumpa Drain Trap" },
   [4940301] = { kind = "trap", name = "Nitro Trap" },
   [4940302] = { kind = "trap", name = "Lose Aku Aku Trap" },
   [4940303] = { kind = "trap", name = "Nitro Countdown Trap" },
   [4940304] = { kind = "trap", name = "Lose a Life Trap" },
   [4940305] = { kind = "trap", name = "Low Gravity Trap" },
-  [4940306] = { kind = "trap", name = "Big Crash Trap" },
+  [4940306] = { kind = "trap", name = "Grow Trap" },
 }
 
 return D

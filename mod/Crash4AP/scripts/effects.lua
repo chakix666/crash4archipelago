@@ -106,7 +106,7 @@ end
 --   Aku Aku          one mask level more (GrantAkuAkuMask, max 3 = invincible); Invincibility: straight to 3
 --   Lose Aku Aku     RemoveAllAkuMasks
 --   Lose a Life      -1 on the level's own lives rules, never below 1
---   Small Crash / Big Crash Trap / Low Gravity Trap: 10 s (Diag.timed_change; size x0.6 / x1.5 with speed x1.15 /
+--   Shrink / Grow Trap / Low Gravity Trap: 10 s (Diag.timed_change; size x0.6 / x1.5 with speed x1.15 /
 --                    x0.85, gravity x0.5)
 --   Nitro Countdown  30 s on the game's timer: break 10 crates or Nitro (Diag.nitro_start / Diag.nitro_tick)
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
@@ -530,9 +530,9 @@ function Diag.run_effect(AP, name)
       local before, after = Diag.change_lives(pawn, pc, -1)
       AP.log("[effect] " .. name .. ": lives " .. tostring(before) .. " -> " .. tostring(after))
     end
-  elseif name == "Small Crash" then
+  elseif name == "Shrink" then
     Diag.resize_crash(AP, name, pawn, Diag.SIZE.small)
-  elseif name == "Big Crash Trap" then
+  elseif name == "Grow Trap" then
     Diag.resize_crash(AP, name, pawn, Diag.SIZE.big)
   elseif name == "Low Gravity Trap" then
     Diag.low_gravity(AP, pawn)
@@ -559,7 +559,7 @@ function Diag.effect_ready(name)
     if not (valid(pawn) and Diag.mask_lib()) then return false, "no Crash / masks yet" end
   elseif name == "Lose a Life Trap" then
     if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
-  elseif name == "Small Crash" or name == "Big Crash Trap" or name == "Low Gravity Trap" then
+  elseif name == "Shrink" or name == "Grow Trap" or name == "Low Gravity Trap" then
     if not valid(pawn) then return false, "no Crash yet" end
   elseif name == "Nitro Countdown Trap" then
     if not (valid(pawn) and valid(pc)) then return false, "no Crash yet" end

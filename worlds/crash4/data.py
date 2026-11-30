@@ -261,9 +261,9 @@ ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 # Lua generator, which is why they live here and not in items.py.
 # Extras (filler) and traps (Branch 1 "Traps and Extras", owner 2026-11-30). The number after each name is its item
 # id offset: never reuse or renumber one (old seeds name items by id).
-FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Small Crash": 4}
+FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Shrink": 4}
 TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
-              "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Big Crash Trap": 6}
+              "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Grow Trap": 6}
 RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
 # Key items of their own (Branch 1)
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
