@@ -87,8 +87,11 @@ The working file for this branch: its checklist, what was decided, what we tried
            off a level says "X waits for the next level"; (7) "Nitro! 3... 2... 1..." in the last seconds; (9)
            "Triple Spin unlocked!" / "N. Verted is now open!" when the item arrives while playing (not at every
            game start).
-     - [ ] Round B: (4) the Nitro Countdown waits for a level with crates instead of being skipped; (5) Big and
-           Small Crash at once: already the newest takes over with a fresh 10 s (one "size" slot): test only.
+     - [~] Round B (built, game test pending): (4) no crates (a boss level, or all broken): the Nitro Countdown
+           goes back on the effects list, says "no crates here, waits for the next level", is skipped for the rest
+           of this level visit (the effects behind it still run) and starts at the next level (`Diag.nitro_defer`,
+           `Diag.effect_deferred`). (5) Big and Small Crash at once: the newest takes over with a fresh 10 s (one
+           "size" slot); tested in round A ("all works").
      - [ ] Round C: (8) Triple Spin and N. Verted Unlock in the map items panel; (10) "Requires: N. Verted Unlock"
            on the level panel.
      - [ ] Round D: (6) size, speed and gravity effects on the other characters; rename "Crash" if they all work.

@@ -632,7 +632,28 @@ do
   -- no crates left
   scored, total = 100, 100; later = {}
   Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro == nil and #later == 0, "no crates left in the level: nothing to defuse, skipped")
+  check(Diag.nitro == nil and #later == 0, "no crates left in the level: no countdown here")
+  check(ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap" and Diag.effect_deferred("Nitro Countdown Trap"),
+    "...it goes back on the list and waits for another level (polish: not wasted)")
+  -- the list runs the effects behind it now and keeps the Nitro for the next level
+  do
+    local ran = {}
+    local o_in, o_ready, o_run = Diag.in_level, Diag.effect_ready, Diag.run_effect
+    Diag.in_level = function() return true end
+    Diag.effect_ready = function() return true end
+    Diag.run_effect = function(_, name) ran[#ran + 1] = name end
+    ap.pending_effects = { "Nitro Countdown Trap", "Wumpa Bundle" }
+    later = {}; Diag.flushing = false
+    Diag.flush_effects(ap)
+    while #later > 0 do tick() end
+    check(ran[1] == "Wumpa Bundle" and #ran == 1 and ap.pending_effects[1] == "Nitro Countdown Trap",
+      "...the effects behind it still run in this level; the Nitro stays on the list")
+    Diag.ui_level_gen = 302
+    check(not Diag.effect_deferred("Nitro Countdown Trap"), "...and runs again at the next level")
+    Diag.ui_level_gen = 300
+    Diag.in_level, Diag.effect_ready, Diag.run_effect = o_in, o_ready, o_run
+    ap.pending_effects, Diag.nitro_defer_gen, Diag.flushing = nil, nil, false
+  end
   -- polish: feed lines when an effect does nothing, ends, or waits
   do
     local said = {}

@@ -353,9 +353,23 @@ function Diag.nitro_to_text(AP)
   AP.log("[effect] Nitro Countdown Trap: a time trial started: the countdown moves to the feed (" .. n.left .. " s left)")
   nitro_text(n)
 end
+-- No crates here (a boss level, or all broken): the countdown is not wasted, it waits for the next level with crates
+-- (polish 2026-11-30). It goes back on the effects list (kept in lua_state.txt like any waiting effect); the list
+-- skips it for the rest of this level visit (Diag.effect_deferred) and runs it at the next one.
+function Diag.nitro_defer(AP, why)
+  Diag.nitro_defer_gen = Diag.ui_level_gen
+  AP.pending_effects = AP.pending_effects or {}
+  table.insert(AP.pending_effects, 1, "Nitro Countdown Trap")
+  if AP.save_state then pcall(AP.save_state) end
+  AP.log("[effect] Nitro Countdown Trap: " .. why .. ": waits for the next level with crates")
+  Diag.effect_say("Nitro Countdown: no crates here, waits for the next level")
+end
+function Diag.effect_deferred(name)
+  return name == "Nitro Countdown Trap" and Diag.nitro_defer_gen ~= nil and Diag.nitro_defer_gen == Diag.ui_level_gen
+end
 function Diag.nitro_start(AP, pawn)
   local scored, total = crates_now()
-  if not scored then AP.log("[effect] Nitro Countdown Trap: no crate count in this level, skipped"); return end
+  if not scored then return Diag.nitro_defer(AP, "no crate count in this level") end
   local n = Diag.nitro
   if n and n.gen == Diag.ui_level_gen and Diag.same_object(n.pawn, pawn) then
     n.left = Diag.NITRO.seconds
@@ -372,11 +386,7 @@ function Diag.nitro_start(AP, pawn)
     return
   end
   local need = math.min(Diag.NITRO.crates, math.max(0, (total or scored) - scored))
-  if need == 0 then
-    AP.log("[effect] Nitro Countdown Trap: no crates left in this level, nothing to defuse: skipped")
-    Diag.effect_say("Nitro Countdown: no crates left here, skipped")
-    return
-  end
+  if need == 0 then return Diag.nitro_defer(AP, "no crates left in this level") end
   n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Diag.NITRO.seconds,
     deaths = Diag.death_count or 0, id = (Diag.nitro_id or 0) + 1 }
   Diag.nitro_id = n.id
@@ -602,6 +612,12 @@ function Diag.flush_effects(AP)
   local function step()
     local q2 = AP.pending_effects or {}
     if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; Diag.effect_waits = 0; return end
+    -- an effect waiting for another level (a Nitro Countdown with no crates here) stays on the list; the ones
+    -- behind it still run now
+    local at = 1
+    while q2[at] and Diag.effect_deferred(q2[at]) do at = at + 1 end
+    if not q2[at] then Diag.flushing = false; Diag.effect_waits = 0; return end
+    if at > 1 then table.insert(q2, 1, table.remove(q2, at)) end
     local ready, why = Diag.effect_ready(q2[1])
     if not ready then
       Diag.effect_waits = (Diag.effect_waits or 0) + 1
