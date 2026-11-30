@@ -633,6 +633,16 @@ do
   scored, total = 100, 100; later = {}
   Diag.run_effect(ap, "Nitro Countdown Trap")
   check(Diag.nitro == nil and #later == 0, "no crates left in the level: nothing to defuse, skipped")
+  -- polish: feed lines when an effect does nothing, ends, or waits
+  do
+    local said = {}
+    Diag.ap_say = function(text) said[#said + 1] = text end
+    check(Diag.effect_label("Low Gravity Trap") == "Low Gravity" and Diag.effect_label("Small Crash") == "Small Crash",
+      "feed names drop ' Trap'")
+    Diag.effect_say("Low Gravity wore off")
+    check(said[#said] == "Low Gravity wore off", "effect_say writes to the feed")
+    Diag.ap_say = function() end
+  end
   Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
   Diag.level_cache, Diag.nitro = { gen = -1 }, nil
 end
@@ -672,6 +682,18 @@ do
   check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
   ap.slot.triple_spin_item = nil
   check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
+  -- polish: a feed line when the item arrives while playing, not at every game start
+  local said = {}
+  local o_say = Diag.ap_say
+  Diag.ap_say = function(text) said[#said + 1] = text end
+  Diag.items_seen = nil
+  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
+  Diag.items_seen = nil
+  Diag.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
+  check(Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
+    "...received while playing: 'Triple Spin unlocked!'")
+  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
+  Diag.ap_say, Diag.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")

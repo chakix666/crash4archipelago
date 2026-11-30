@@ -164,6 +164,11 @@ function Diag.wumpa_redraw(pawn, pc)
   end)
   return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
 end
+-- A short line in the message feed about an effect (polish 2026-11-30: say when an effect ends, does nothing or
+-- waits, so it never looks broken). Plain white: the coloured lines are the received items themselves.
+function Diag.effect_say(text, colour)
+  if Diag.ap_say then pcall(Diag.ap_say, text, colour or "white") end
+end
 -- NEW EXTRAS AND TRAPS (Branch 1, step 3, 2026-11-30; how each one works was found in the research round, see
 -- docs/branches/traps-and-extras.md). Timed ones last Diag.EFFECT_SECONDS.
 Diag.EFFECT_SECONDS = 10
@@ -182,6 +187,8 @@ end
 -- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
 -- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
 Diag.timed = {}
+-- the name shown in the feed: the item name without " Trap"
+function Diag.effect_label(name) return (tostring(name):gsub(" Trap$", "")) end
 function Diag.timed_change(AP, kind, label, pawn, read_base, apply, restore)
   local st = Diag.timed[kind]
   if not (st and Diag.same_object(st.pawn, pawn)) then
@@ -203,6 +210,7 @@ function Diag.timed_change(AP, kind, label, pawn, read_base, apply, restore)
     if not (valid(now) and Diag.same_object(now, cur.pawn)) then return end -- another level: nothing to undo
     local ok2, err2 = pcall(restore, cur.base)
     AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
+    if ok2 then Diag.effect_say(Diag.effect_label(label) .. " wore off") end
   end) end)
   return true
 end
@@ -244,6 +252,26 @@ function Diag.grant_aku(AP, label, pawn, level)
     (ok and "" or (" failed " .. tostring(err))))
 end
 
+-- Invincibility is ended by the game itself (the mask level drops from 3): check once a second, for up to a minute,
+-- and say when it is over (polish 2026-11-30). A newer Invincibility takes over the watch.
+function Diag.watch_invincibility(AP, pawn)
+  Diag.invinc_id = (Diag.invinc_id or 0) + 1
+  local id, gen, tries = Diag.invinc_id, Diag.ui_level_gen, 0
+  local function check()
+    if Diag.invinc_id ~= id or Diag.ui_level_gen ~= gen or Diag.feed_level_over then return end
+    tries = tries + 1
+    local now = Diag.player_pawn()
+    if not (valid(now) and Diag.same_object(now, pawn)) then return end
+    local l = Diag.aku_level(pawn)
+    if l and l < 3 then
+      AP.log("[effect] Invincibility: over (masks " .. l .. ")")
+      Diag.effect_say("Invincibility wore off")
+      return
+    end
+    if tries < 60 then ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end) end
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end)
+end
 -- NITRO COUNTDOWN TRAP (Branch 1 step 4; owner: "Nitro in 30 s unless you break 10 crates"). The game's own HUD timer
 -- shows the time (style: Diag.NITRO.timer_format; it does not count by itself, so it is updated every second, and set to 30 before
 -- it appears so it never shows an old value). Crates broken: LavaGameState:GetScoredCrateCount().
@@ -346,6 +374,7 @@ function Diag.nitro_start(AP, pawn)
   local need = math.min(Diag.NITRO.crates, math.max(0, (total or scored) - scored))
   if need == 0 then
     AP.log("[effect] Nitro Countdown Trap: no crates left in this level, nothing to defuse: skipped")
+    Diag.effect_say("Nitro Countdown: no crates left here, skipped")
     return
   end
   n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Diag.NITRO.seconds,
@@ -422,7 +451,8 @@ function Diag.nitro_tick(AP, id)
   end
   if not game_paused(pawn) then
     n.left = n.left - 1
-    if n.time_trial and n.left > 0 and n.left % Diag.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
+    if n.left > 0 and n.left <= 3 then Diag.effect_say("Nitro! " .. n.left .. "...", "salmon") -- last-seconds warning
+    elseif n.time_trial and n.left > 0 and n.left % Diag.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
   end
   if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
   if n.left <= 0 then
@@ -446,11 +476,13 @@ function Diag.run_effect(AP, name)
     local before, after = Diag.change_lives(pawn, pc, 1)
     AP.log("[effect] Extra Life: " .. (before and ("lives " .. tostring(before) .. " -> " .. tostring(after))
       or "no lives in this level (Modern mode?)"))
+    if not before then Diag.effect_say("Extra Life: no lives to add in this mode") end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
     local ps = Diag.player_state()
     local have = 0
     pcall(function() have = tonumber(ps.CollectedWumpa) or 0 end)
     local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
+    if n == 0 then Diag.effect_say("Wumpa Drain: no Wumpa to take") end
     local ok, err = true, nil
     if n ~= 0 then ok, err = pcall(function() ps:AddWumpa(n) end) end
     local redrawn = Diag.wumpa_redraw(pawn, pc) -- the counter shows it at once (issue #1)
@@ -462,11 +494,15 @@ function Diag.run_effect(AP, name)
     local ok = Diag.kill_player(AP, "nitro")
     AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
   elseif name == "Aku Aku" then
-    Diag.grant_aku(AP, name, pawn, math.min((Diag.aku_level(pawn) or 0) + 1, 3))
+    local have = Diag.aku_level(pawn) or 0
+    if have >= 3 then Diag.effect_say("Aku Aku: already at full power") end
+    Diag.grant_aku(AP, name, pawn, math.min(have + 1, 3))
   elseif name == "Invincibility" then
     Diag.grant_aku(AP, name, pawn, 3)
+    Diag.watch_invincibility(AP, pawn)
   elseif name == "Lose Aku Aku Trap" then
     local before = Diag.aku_level(pawn)
+    if before == 0 then Diag.effect_say("Lose Aku Aku: no Aku Aku to lose") end
     local ok, err = pcall(function() Diag.mask_lib():RemoveAllAkuMasks(pawn) end)
     AP.log("[effect] " .. name .. ": masks " .. tostring(before) .. " -> " .. tostring(Diag.aku_level(pawn)) ..
       (ok and "" or (" failed " .. tostring(err))))
@@ -474,8 +510,12 @@ function Diag.run_effect(AP, name)
     local rules = Diag.lives_rules(pawn)
     local have
     pcall(function() have = tonumber(rules:GetPlayerLives(pc)) end)
-    if not have then AP.log("[effect] " .. name .. ": no lives in this level (Modern mode?)")
-    elseif have <= 1 then AP.log("[effect] " .. name .. ": only 1 life left, skipped (never a game over)")
+    if not have then
+      AP.log("[effect] " .. name .. ": no lives in this level (Modern mode?)")
+      Diag.effect_say("Lose a Life: no lives to lose in this mode")
+    elseif have <= 1 then
+      AP.log("[effect] " .. name .. ": only 1 life left, skipped (never a game over)")
+      Diag.effect_say("Lose a Life: spared (last life)")
     else
       local before, after = Diag.change_lives(pawn, pc, -1)
       AP.log("[effect] " .. name .. ": lives " .. tostring(before) .. " -> " .. tostring(after))
@@ -523,6 +563,7 @@ function Diag.apply_effect(AP, name)
   if AP.save_state then pcall(AP.save_state) end
   if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
+  Diag.effect_say(Diag.effect_label(name) .. " waits for the next level")
 end
 -- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
 -- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the

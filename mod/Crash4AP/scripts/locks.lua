@@ -340,7 +340,22 @@ function Diag.nverted_wanted_row()
   end
   return nil
 end
+-- Say it in the feed when Triple Spin / N. Verted Unlock arrives while playing (polish 2026-11-30). The first look
+-- after the game starts only notes what is already there (no message every game start).
+function Diag.item_arrival_say(key, have, text)
+  Diag.items_seen = Diag.items_seen or {}
+  local before = Diag.items_seen[key]
+  Diag.items_seen[key] = have
+  if before == false and have then
+    if Diag.ap_say then pcall(Diag.ap_say, text, "green") end
+    return true
+  end
+  return false
+end
 function Diag.apply_nverted_block(AP)
+  if Diag.seed_mode() and Diag.AP.slot.nverted_item and Diag.nverted_enabled then
+    Diag.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true, "N. Verted is now open!")
+  end
   local wanted = Diag.nverted_wanted_row()
   local ok, err = pcall(function()
     local gs = Diag.game_settings
@@ -379,6 +394,7 @@ end
 function Diag.apply_triple_spin(AP)
   local want = Diag.triple_spin_wanted()
   if want == nil then return end
+  Diag.item_arrival_say("triplespin", want, "Triple Spin unlocked!")
   local key = tostring(Diag.ui_level_gen) .. ":" .. tostring(want)
   if Diag.triple_spin_done == key then return end
   local sm = Diag.cached and Diag.cached("savemanager", function() return FindFirstOf("LavaSaveManager") end)
