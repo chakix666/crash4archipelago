@@ -173,7 +173,7 @@ end
 -- docs/branches/traps-and-extras.md). Timed ones last Diag.EFFECT_SECONDS.
 Diag.EFFECT_SECONDS = 10
 Diag.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, speed = 0.85 } }
-Diag.LOW_GRAVITY = 0.5 -- owner 2026-11-30: 0.65 was not strong enough; 0.5 was the first research value ("great")
+Diag.LOW_GRAVITY = 0.35 -- owner 2026-11-30: 0.65 not strong enough, then 0.5, then "35%" (after polish round A)
 local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
 function Diag.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
 -- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)

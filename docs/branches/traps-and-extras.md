@@ -80,7 +80,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          received" (on with the item, taken out without it, also from a save that had it from normal play).
          Log lines `[nverted] unlock level ...` and `[triplespin] false -> true (Triple Spin received)`.
    - [~] **Polish** (owner picked all ten ideas, 2026-11-30):
-     - [~] Round A, feed lines (built, game test pending): (1) timed effects say "X wore off" (Invincibility: the
+     - [x] Round A, feed lines (owner: "all works"; low gravity then set to 35%, owner's request): (1) timed effects say "X wore off" (Invincibility: the
            mask level is checked each second until the game drops it below 3); (2) an effect that does nothing says
            so ("Lose a Life: spared (last life)", "Wumpa Drain: no Wumpa to take", "Aku Aku: already at full power",
            "Lose Aku Aku: no Aku Aku to lose", no lives in Modern mode, Nitro with no crates); (3) an effect received
