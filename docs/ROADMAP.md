@@ -26,40 +26,167 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   the save re-syncs with Archipelago on every connect.
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
-- **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
+- **In-game UI (merged into `main` 2026-11-30, pull request #5):** a colour-coded message feed (map and levels) and a
   collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. All five UI steps done and tested 2026-11-29 (feed, items panel, status + the game starting the client, F1
   connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
-  (below), each tested in game. Next: push, pull request, merge (owner 2026-11-29: one merge after all eight).
+  (below), each tested in game. Next: the release plan below (Branch 1: Traps and Extras).
 
-Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
+Merged into `main` on 2026-11-28 (pull request #3) and 2026-11-30 (pull request #5). New work: the release plan
+below, one branch per feature.
 
 ---
 
-## Still to do
+## Release plan (owner, 2026-11-30)
 
-In order:
+Every branch follows the same steps:
+1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it down here.
+2. Build and test one piece at a time (anything in `mod/` tested in game by the owner, one risky change per round).
+3. **Code review** of the whole branch.
+4. Fix what the review finds.
+5. **Merge** into `main` (pull request, owner reviews, GitHub checks green).
 
-1. [x] **Merge into `main` (E3).** Done 2026-11-28 (pull request #3). GitHub checks (`.github/workflows/tests.yml`)
-   run the tests and the real Archipelago check on every push and pull request.
-2. [ ] **Mask data for the six shared-map levels (C2, needs the game).** Six map folders hold two levels each (a
-   Crash level and its "B" level) and their mask pickups cannot be split from the files. Unchecked levels, so
-   the generator does not ask for masks there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
-   Shipping Error, Seeing Double. Play or load each one with mask logging on and record the masks in `data.py`
-   (`LEVEL_MASK_REQUIREMENTS`).
-3. [ ] **On-screen counters (GitHub issue #1).** Extra Life and Wumpa items change the real values at once, but the
-   lives / Wumpa counter only shows it at the next change. Three ideas to try are in the issue.
-4. [ ] **Setup guide for other players.** `worlds/crash4/docs/setup_en.md` exists; check it against a clean install
-   (UE4SS, the mod, the apworld, the client) and add a release zip for the mod.
-5. [ ] **Game update safety.** Check at start-up that the game build and the classes the mod needs are the ones it
-   was made for, and say so clearly in the log if not.
-6. [ ] **Tidy the remaining test code.** `debug_probes.lua` (finished research probes, test keys) is not needed to
-   play: make it optional or drop what is no longer used. The test lock list in `requirements.lua` and the
-   debug panel file (`debug_state.lua`) are only for testing without a seed.
+### Release 1.0
 
-7. [~] **In-game client UI (branch `feature/ingame-ui`, plan in DESIGN.md).**
+#### Branch 1: Traps and Extras
+- [ ] Design: the traps and extras we have, and which new ones to add (ideas in DESIGN.md, "Traps and power-ups");
+      build the basic ones. Each idea needs a quick test that the mod can trigger it.
+- [ ] Wumpa Drain Trap: test it in game (never tested).
+- [ ] On-screen counters (GitHub issue #1): Extra Life and Wumpa items change the real values at once, but the
+      lives / Wumpa counter only shows it at the next change. Three ideas to try are in the issue.
+- [ ] Triple Spin as an item.
+- [ ] "N. Verted Unlock" as an item, instead of beating Trouble Brewing. Feasible: the mod already blocks N. Verted
+      by pointing `ULavaGameSettings.BZUnlockLevel` at a missing row; restore it when the item arrives.
+
+#### Branch 2: Archipelago updates
+- [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
+      warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
+- [ ] A newer Archipelago version: check whether we can and should move past 0.6.7.
+- [ ] Submission requirements, technical side: what the world, the apworld and its tests must do to be accepted.
+- [ ] Generation and locks:
+  - N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5,
+    early ones at 2; e.g. up to 25%).
+  - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
+  - Lock ideas: a second lock per level (e.g. for its N. Verted or relic checks, like CTR's two-stage pads), locks
+    that mix kinds.
+- [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
+      bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
+      the dimensions that open first).
+
+#### Branch 3: Polish
+- [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
+      and its "B" level) and their mask pickups cannot be split from the files, so the generator asks for no mask
+      there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error, Seeing Double. Play or
+      load each one with mask logging on and record the masks in `data.py` (`LEVEL_MASK_REQUIREMENTS`). (Owner: check
+      in game, no guessed data.)
+- [ ] Game update safety: check at start-up that the game build and the classes the mod needs are the ones it was
+      made for, and say so clearly if not.
+- [ ] Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
+- [ ] Show the starting items to the player (e.g. "You start with: Lani-Loli Mask" on the first map load).
+- [ ] Mask pictures on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
+      are not in the rich-text icon table, which Lua cannot change. Options: separate Image widgets next to the line
+      (the items panel shows this works), or a patch pak with extra icon rows (breaks on game updates).
+- [ ] N. Verted gem outlines on the level panel look dimmer than the normal six: our recolour, or the game's look?
+- [ ] Trim `debug_probes.lua` (finished research probes; only used in developer mode now).
+- [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
+- [ ] Move the F11 test key (F11 also leaves fullscreen).
+
+#### Branch 4: Admin
+- [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.
+- [ ] Setup guide checked against a clean install (UE4SS, the mod, the apworld, the client).
+- [ ] Roadmap brought up to date.
+- [ ] DESIGN.md refreshed (many "[planned]" marks are built by now).
+- [ ] CLAUDE.md mentions `GLOSSARY.md` and `docs/adr/`, which do not exist: create them or drop the mention.
+- [ ] Delete merged and unused branches: `feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` (GitHub),
+      `docs/roadmap-merged` (local), and this plan's `docs/release-plan` once merged.
+- [ ] A graphic for the README.
+- [ ] Review every document one by one with the owner: keep, change or remove.
+- [ ] Submission requirements, paperwork side (docs, guide, descriptions).
+
+#### Release candidate
+- [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1`, play-test from a clean install. Only fixes go into
+      `release/1.0` (`rc2`, ...), merged back into `main`. Then tag `v1.0.0` and publish the GitHub release.
+
+### Release 1.0.1 (optional)
+- [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not
+      played a level in can vanish until you play one. Only if it comes back in play. Fallback idea: load and quit
+      one level automatically on a new save.
+
+### Release 1.1
+
+#### Branch 5: New Checks and Locks
+- [ ] Skins as checks and items (option, default off). Detect skins from the save, never hook `SetRewardUnLocked`
+      (crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`, in `Plugins/Global/GlobalDataTables`)
+      gives every skin's name, Crash or Coco, the level that unlocks it and its portrait.
+- [ ] Skins and colour gems as lock conditions (options).
+- [ ] Crate checks (every N crates, or each crate).
+- [ ] Colour gems as checks.
+- [ ] Flashback levels as checks.
+- [ ] Shuffle bosses between the boss nodes.
+
+#### Branch 6: New Tokens (design and research first)
+- [ ] Progressive Speed Running: makes time-trial relics easier.
+- [ ] Progressive Crates: makes finding and / or breaking crates (for the crate gems) easier.
+- [ ] Progressive Side Character.
+- [ ] Other ideas from the brainstorm.
+
+### Release 2.0
+
+#### Branch 7: Client inside the game
+- [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
+      (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
+      bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
+      game, richer UI. Costs: a Windows C++ build, a rewrite of the client, crashes take the game down, breaks more
+      easily on UE4SS / game updates. Keep the bridge files as the boundary so it can replace the Python client.
+
+Dropped (owner 2026-11-30): co-op / second-player awareness. Tried and dropped earlier: an outline or badge behind
+the item pictures, a pause while F1 / F2 is open, a Disconnect button.
+
+---
+
+## Done
+
+### Phase 0: Foundations
+- [x] Repo structure, apworld, client with a file bridge, UE4SS Lua mod (`HookInitGameState=0`, `HookLoadMap=0`).
+- [x] Level keys from real saves (`1-1`, `2-3B`, `10-BOSS` ...), all 43 levels mapped (`GAME_KEYS`).
+
+### Phase 1: Detection (every check type)
+- [x] Clears, gems and tapes from the level itself (results screen, finish line, tape object), not the save: the save
+      only shows received items.
+- [x] Time-trial relics from the game's Time Trial finish hook and the run's time against the goal times in `data.py`.
+- [x] N. Sanely Perfect relics, N. Verted clears and gems, boss clears (level watch: bosses have no finish line).
+- [x] Options for each check type (Wumpa gems, N. Verted, N. Sane, relic tiers, tapes).
+
+### Phase 2: Game data
+- [x] Masks per level from the game's own map files (FModel), characters per B level, tape levels, relic goal times.
+      Open: the six shared-map levels (Release plan, Branch 3: Polish).
+
+### Phase 3: World map spikes (details in "Test history")
+- [x] Walk the map while locked, block entering a level (blank-target trick), full shuffle across dimensions,
+      lock text on the level panel, bosses and B levels.
+
+### Phase 4: Generator
+- [x] Dimension Passes, masks and characters as items; random level locks counting gems / relics / tapes,
+      progressive (CTR style) or classic; level shuffle; difficulty curve; final boss options; slot data for the mod.
+- [x] Beatability: logic through rules; generation tests over many seeds (stand-ins), `tools/compare_locks.py`,
+      and the real Archipelago check (E2).
+
+### Phase 5: Mod enforcement
+- [x] The mod runs from slot data (no test switches), blocks locked levels, shows what they need, gates masks and
+      characters, keeps its state in the bridge folder, and makes the save match Archipelago on every connect.
+
+### Phase 6: Effects and DeathLink
+- [x] Extra Life, Wumpa Bundle, Wumpa Drain Trap, Nitro Trap; effects received outside a level wait for the next one
+      (kept over a restart). DeathLink out (death rule hook) and in (Nitro death); own deaths are not applied back.
+
+### Phase 7: Real Archipelago
+- [x] Played with real Archipelago 0.6.7 seeds and server, in a multiworld with Crash Team Racing; reconnects and
+      restarts tested. `tools/build_apworld.py` makes `dist/crash4.apworld`.
+
+### Phase 9: In-game client UI and code review fixes (2026-11-28 to 2026-11-30)
+- [x] **In-game client UI** (branch `feature/ingame-ui`, plan in DESIGN.md), merged 2026-11-30 (pull request #5):
    - [x] Step 1, message feed (`ui_feed.lua`): bottom left on the map and in levels, only what involves us, colours
          as in Archipelago's client, lines fade after 10 s.
    - [x] Step 2, collected-items panel (`ui_items.lua`): masks, characters and passes as pictures, missing ones
@@ -94,87 +221,8 @@ In order:
    - [x] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
          F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
          dev_mode.txt` at game start. Tested in game 2026-11-29 (both modes).
-   - [ ] Merge into `main` after all eight code review rounds (pull request; owner reviews first).
-
-Smaller, when there is time:
-
-- [ ] N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5;
-      e.g. up to 25%). Owner 2026-11-30: leave it for now.
-
-- [ ] Add an `archipelago.json` manifest to the apworld (tools/build_apworld.py). Archipelago 0.6.7 warns
-      "Invalid or missing manifest file for ...crash4.apworld. This apworld will stop working with Archipelago 0.7.0."
-
-- [ ] N. Verted gem outlines on the level panel look dimmer than the normal six. Check whether our recolour reaches
-      them or whether it is the game's own look.
-- [ ] Mask icons on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
-      are not in the rich-text icon table and the table cannot be changed from Lua. Options: separate Image widgets
-      next to the line (all Lua; the items panel shows this works, pictures loaded with `LoadAsset`), or a patch pak
-      with extra icon rows (needs UAssetGUI, breaks on game updates).
-- [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not played a level in can
-      vanish until you play one. Decision (owner): leave it unless it becomes a problem. Fallback idea: load and quit
-      one level automatically on a new save.
-- [ ] "N. Verted Unlock" as an item instead of beating Trouble Brewing. Feasible: the mod already blocks N. Verted
-      by pointing `ULavaGameSettings.BZUnlockLevel` at a missing row; restore it when the item arrives.
-
----
-
-## Stretch goals
-
-- [~] In-game client UI: now item 7 of "Still to do" (all steps done; tidy-up and merge left).
-- [ ] More fun traps and power-ups (DESIGN.md, requested 2026-11-26).
-- [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
-      (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
-      bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
-      game, richer UI. Costs: a Windows C++ build, a rewrite of the client, crashes take the game down, breaks more
-      easily on UE4SS / game updates. Keep the bridge files as the boundary so it can replace the Python client.
-- [ ] Shuffle bosses between the boss nodes.
-- [ ] Skins as locations and items (option, default off); skin locks as a separate option. Detect skins from the save,
-      never hook `SetRewardUnLocked` (crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`, in
-      `Plugins/Global/GlobalDataTables`) gives every skin's name, Crash or Coco, the level that unlocks it and its
-      portrait (`/UserInterfaceArtProduction/Textures/Portraits/UI_Portrait_...`).
-- [ ] Crate checks (every N crates, or each crate), colour gems, flashback levels as checks.
-- [ ] Co-op / second-player awareness.
-
----
-
-## Done
-
-### Phase 0: Foundations
-- [x] Repo structure, apworld, client with a file bridge, UE4SS Lua mod (`HookInitGameState=0`, `HookLoadMap=0`).
-- [x] Level keys from real saves (`1-1`, `2-3B`, `10-BOSS` ...), all 43 levels mapped (`GAME_KEYS`).
-
-### Phase 1: Detection (every check type)
-- [x] Clears, gems and tapes from the level itself (results screen, finish line, tape object), not the save: the save
-      only shows received items.
-- [x] Time-trial relics from the game's Time Trial finish hook and the run's time against the goal times in `data.py`.
-- [x] N. Sanely Perfect relics, N. Verted clears and gems, boss clears (level watch: bosses have no finish line).
-- [x] Options for each check type (Wumpa gems, N. Verted, N. Sane, relic tiers, tapes).
-
-### Phase 2: Game data
-- [x] Masks per level from the game's own map files (FModel), characters per B level, tape levels, relic goal times.
-      Open: the six shared-map levels (Still to do, item 2).
-
-### Phase 3: World map spikes (details in "Test history")
-- [x] Walk the map while locked, block entering a level (blank-target trick), full shuffle across dimensions,
-      lock text on the level panel, bosses and B levels.
-
-### Phase 4: Generator
-- [x] Dimension Passes, masks and characters as items; random level locks counting gems / relics / tapes,
-      progressive (CTR style) or classic; level shuffle; difficulty curve; final boss options; slot data for the mod.
-- [x] Beatability: logic through rules; generation tests over many seeds (stand-ins), `tools/compare_locks.py`,
-      and the real Archipelago check (E2).
-
-### Phase 5: Mod enforcement
-- [x] The mod runs from slot data (no test switches), blocks locked levels, shows what they need, gates masks and
-      characters, keeps its state in the bridge folder, and makes the save match Archipelago on every connect.
-
-### Phase 6: Effects and DeathLink
-- [x] Extra Life, Wumpa Bundle, Wumpa Drain Trap, Nitro Trap; effects received outside a level wait for the next one
-      (kept over a restart). DeathLink out (death rule hook) and in (Nitro death); own deaths are not applied back.
-
-### Phase 7: Real Archipelago
-- [x] Played with real Archipelago 0.6.7 seeds and server, in a multiworld with Crash Team Racing; reconnects and
-      restarts tested. `tools/build_apworld.py` makes `dist/crash4.apworld`.
+   - [x] The fixes from the two code reviews of 2026-11-29 (eight rounds, see below), then merged (pull request #5,
+         2026-11-30; GitHub checks green).
 
 ### Phase 8: Polish (so far)
 - [x] Log noise: `AP.quiet` mutes the chatty tags, `Diag.timing_on` gates the timing log.
@@ -269,7 +317,7 @@ Three code reviews (by other AI agents, on older commits) were checked against t
   The workspace had no package downloads: schema 0.7.8 and jellyfish 0.10 (pure Python) came from GitHub, bsdiff4
   was a stand-in (only ROM games use it), `SKIP_REQUIREMENTS_UPDATE=1` stops `Generate.py` asking to install packages.
 - **Merge and GitHub checks (E3):** into `main` on 2026-11-28 (pull request #3); GitHub checks added the same day.
-- Left: C2 (mask data), see "Still to do".
+- Left: C2 (mask data), see the release plan (Branch 3: Polish).
 
 ---
 
