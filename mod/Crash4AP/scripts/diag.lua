@@ -19,12 +19,15 @@ end
 -- is typing in one of our text boxes (the boxes set Diag.typing), so a stray key press there never runs a test.
 -- Returns false (nothing registered) outside developer mode.
 Diag.typing = false
-function Diag.test_key(key, fn)
+-- mods (optional): modifier keys, e.g. { ModifierKey.CONTROL } for Ctrl + key
+function Diag.test_key(key, fn, mods)
   if not Diag.dev_mode then return false end
-  return RegisterKeyBind(key, function()
+  local function run()
     if Diag.typing then return end
     fn()
-  end)
+  end
+  if mods then return RegisterKeyBind(key, mods, run) end
+  return RegisterKeyBind(key, run)
 end
 
 return Diag

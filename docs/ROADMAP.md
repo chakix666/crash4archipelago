@@ -84,6 +84,18 @@ Brainstorm notes (step 1, started 2026-11-30; the owner answers the open questio
 - Nothing else for this branch.
 - Next: the research round (one developer-mode test key per effect, tested in game), then build what works.
 
+Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; results to fill in after the game test):
+- Found in the game: `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(character, level, show)` with levels Regular /
+  Gold / **Invulnerable** (invincibility is the game's own third mask) and `RemoveAllAkuMasks(character)`;
+  `ObjectRules_PlayerLives:UpdatePlayerLives(controller, n, bMaxWumpaReached)`; Crash's `CharacterMovement`
+  (`GravityScale`, `MaxWalkSpeed`) and his actor scale; `LavaGameState:GetScoredCrateCount()` (crates broken);
+  `LavaUIFunctionLibrary:HudTimerShow / UpdateTime / Hide` (the game's own timer on the HUD); the triple spin and
+  N. Verted switches above.
+- [ ] Ctrl+1 one Aku Aku; Ctrl+2 invincibility; Ctrl+3 lose Aku Aku; Ctrl+4 lose a life; Ctrl+5 / 6 Small / Big
+      Crash; Ctrl+7 / 8 low / heavy gravity; Ctrl+9 Wumpa Drain + counter refresh try; Ctrl+0 Extra Life the
+      "100 Wumpa" way (counter?); Ctrl+T triple spin; Ctrl+N N. Verted open (unlock level -> Rude Awakening);
+      Ctrl+R crates broken; Ctrl+H HUD timer.
+
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
