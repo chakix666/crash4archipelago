@@ -19,6 +19,9 @@
 -- and the lives read again 3 s later (is the life "banked" and only counted later?). Ctrl+4 lose a life, then the
 -- widget's DeathUpdate(new value). Ctrl+H passes tenths (3.0 = 0:30; round 2 showed "0:300").
 -- Ctrl+8 (owner's request): Wumpa Bundle (+10) with the same Wumpa counter redraw that fixed the Wumpa Drain.
+-- ROUND 4: Extra Life added nothing even at 4 lives (it worked on 2026-11-28): Ctrl+0 now logs the difficulty
+-- rules first (Modern = infinite lives, no counter?). Ctrl+H: the timer shows a stray last digit ("0:020" for 2 s);
+-- each press tries the next format with 30.0 (1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS).
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -170,6 +173,13 @@ P.keys = {
   { "ZERO", "Extra Life (100 Wumpa way)", function(AP, pawn, pc)
     local n, rules = lives(pc)
     if not n then log(AP, "extra life: no lives rules (Modern mode?)"); return end
+    local diff = FindFirstOf("ObjectRules_SelectDifficulty")
+    local inf, counter, bar = "?", "?", "?"
+    pcall(function() inf = tostring(diff:GetInfiniteLives()) end)
+    pcall(function() counter = tostring(diff:GetDisplayLivesCounter()) end)
+    pcall(function() bar = tostring(diff:GetDisplayLivesBar()) end)
+    log(AP, "difficulty: infinite lives " .. inf .. ", lives counter shown " .. counter .. ", lives bar " .. bar ..
+      " (rules object: " .. (valid(diff) and "found" or "NOT found") .. ")")
     local maxl, defl = "?", "?"
     pcall(function() maxl = tostring(rules.MaxLives) end)
     pcall(function() defl = tostring(rules:GetDefaultLives()) end)
@@ -220,11 +230,15 @@ P.keys = {
   { "H", "HUD timer", function(AP)
     local ui = lib("/Script/Lava.Default__LavaUIFunctionLibrary")
     local pawn = Diag.player_pawn()
-    local ok, err = pcall(function() ui:HudTimerShow(pawn, 3.0, 0) end) -- tenths: 3.0 = 0:30 (round 2: 30.0 showed 0:300)
-    log(AP, "HUD timer show 0:30: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " (shows 0:30? counts by itself?)")
-    for i = 1, 10 do -- round 1: it only moved when we updated it; now once a second for 10 s
+    local formats = { 1, 2, 4, 0 }
+    P.timer_try = (P.timer_try or 0) % #formats + 1
+    local fmt = formats[P.timer_try]
+    local ok, err = pcall(function() ui:HudTimerShow(pawn, 30.0, fmt) end)
+    log(AP, "HUD timer show 30.0 in format " .. fmt .. ": " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
+      " (what does it look like?)")
+    for i = 1, 10 do
       ExecuteWithDelay(i * 1000, function() ExecuteInGameThread(function()
-        pcall(function() ui:HudTimerUpdateTime(pawn, 3.0 - i / 10) end)
+        pcall(function() ui:HudTimerUpdateTime(pawn, 30.0 - i) end)
       end) end)
     end
     ExecuteWithDelay(11000, function() ExecuteInGameThread(function()
@@ -249,7 +263,7 @@ function P.install(AP)
     end, { ModifierKey.CONTROL })
     if ok then bound = bound + 1 end
   end
-  if Diag.dev_mode then log(AP, "research keys round 3: Ctrl+1..0, T, N, B, H ready (" .. bound .. ")") end
+  if Diag.dev_mode then log(AP, "research keys round 4: Ctrl+1..0, T, N, B, H ready (" .. bound .. ")") end
 end
 
 Diag.extras_probe = P

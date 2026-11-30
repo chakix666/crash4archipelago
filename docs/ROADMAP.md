@@ -106,8 +106,13 @@ Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; resu
       code then put 4-BOSS back, the real item keeps it). **Not yet**: Extra Life shows no change (1 -> 1; probably
       "banked" and counted at the next change, like issue #1 says); the lives rules' `UpdateUI` redraws nothing; the
       HUD timer reads tenths (30.0 showed 0:300).
-- [ ] Round 3: Ctrl+0 Extra Life + the lives widget's `ExtraLifeEvent`, lives read again 3 s later; Ctrl+4 lose a
-      life + the widget's `DeathUpdate(value)`; Ctrl+H with tenths (3.0 = 0:30).
+- [x] Round 3 (owner, 2026-11-30): **Wumpa Bundle + the Wumpa `UpdateUI` works** (Wumpa half of issue #1 done for
+      both items). Extra Life adds nothing, even at 4 lives (4 -> 4, still 4 after 3 s; max 99), although the same
+      call worked on 2026-11-28; the lives widget's `ExtraLifeEvent` / `DeathUpdate` change nothing on screen. The
+      HUD timer shows M:SS plus a stray last digit (3.0 -> "0:030", so 30.0 was right: "0:300" = 0:30 + "0") and
+      appears slowly.
+- [ ] Round 4: Ctrl+0 logs the difficulty rules (Modern = infinite lives?) before adding a life; Ctrl+H tries the
+      next time format on each press (M:SS.t, M:SS.tt, S.t, M:SS).
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
