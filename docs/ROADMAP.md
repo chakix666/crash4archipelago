@@ -269,6 +269,11 @@ Three code reviews (by other AI agents, on older commits) were checked against t
 
 How the game's parts behave, learnt by testing. The short version of what works is in `FINDING_HOOKS.md`.
 
+- **Never draw on a finished level's screen (crash 2026-11-30).** From the finish line on, the level's screen is on its
+  way out (results, then loading). Feed lines that arrived after the finish line (checks, received items) were drawn
+  on it 12 s later, just as the game freed it, and the game crashed. Since then the finish line marks the level as
+  over (`Diag.feed_level_over`, cleared by the next game flow): the feed, the status marker and the F1 / F2 boxes let
+  go of that screen without touching it, and the lines wait for the map.
 - **N. Verted unlock:** the game's `IsAnyBZModeUnlocked` tells whether N. Verted is open (default: after N. Brio).
 - **Time-trial relics:** the save's `TimeTrialRelic` is ELavaMedalType (-1 none, 0 Sapphire, 1 Gold, 2 Platinum,
   3 Developer), `TimeTrialTime` the best time. Checks come from the run: `ObjectRules_TimeAttack:CompletedTimeAttack`

@@ -200,6 +200,32 @@ do
   check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
   Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
 end
+-- crash 2026-11-30: after the finish line nothing of ours touches the level's screen (it is taken down soon)
+do
+  local touched = 0
+  local hud = { IsValid = function() return true end, AddChildToOverlay = function() touched = touched + 1 end }
+  local line_widget = { IsValid = function() return true end,
+    SetRenderOpacity = function() touched = touched + 1 end, RemoveFromParent = function() touched = touched + 1 end }
+  local o_onmap, o_gen, o_inlvl, o_hud = Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host
+  Diag.on_map = function() return false end
+  Diag.ui_in_level = true
+  Diag.ui_hud_host = { overlay = hud, tree = {}, kind = "level", gen = Diag.ui_level_gen }
+  Diag.feed_level_over = true
+  check(Diag.feed_find_host(Diag.AP) == nil and Diag.ui_level_host(Diag.AP) == nil,
+    "a finished level: no screen to draw on (feed, F1 / F2 boxes)")
+  Diag.feed_host = { overlay = hud, tree = {}, kind = "level" }
+  Diag.feed_widgets = { line_widget }
+  Diag.feed_msgs = { { segs = { { "", "old" } }, born = 0, widget = line_widget } }
+  Diag.feed_add({ { "", "received after the finish line" } }, 1)
+  Diag.feed_tick(Diag.AP)
+  check(touched == 0 and Diag.feed_host == nil and Diag.feed_msgs[2] and Diag.feed_msgs[2].born == nil,
+    "...the feed lets go of that screen without touching it, and the new line waits (unseen) for the map")
+  Diag.status_level = { sig = "x", gen = Diag.ui_level_gen }
+  Diag.status_level_tick(Diag.AP)
+  check(Diag.status_level == nil and touched == 0, "...the level status marker is forgotten, not touched")
+  Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host = o_onmap, o_gen, o_inlvl, o_hud
+  Diag.feed_host, Diag.feed_msgs, Diag.feed_widgets, Diag.feed_level_over, Diag.status_level = nil, {}, {}, false, nil
+end
 
 -- ---------------------------------------------------------------- connection status (ui_status.lua)
 local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })

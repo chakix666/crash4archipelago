@@ -142,6 +142,9 @@ function Diag.feed_find_host(AP)
     end
     return nil
   end
+  -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (crash
+  -- 2026-11-30: lines that arrived after the finish line were drawn on it just as the game freed it)
+  if Diag.feed_level_over then return nil end
   -- in a level: the level screen the watcher handed over (ui_common.lua), never a search while it runs: right after a
   -- restart a search can find the OLD screen still being taken down, and use it once it is freed
   if Diag.ui_watching then
@@ -219,6 +222,12 @@ function Diag.feed_tick(AP)
   end
   -- drop lines that were seen and have faded out (unseen lines wait for a screen)
   if Diag.feed_expire(now) then changed = true end
+  -- the level is finished: let go of its screen without touching it (no redraw, no fade); the lines wait for the map
+  if Diag.feed_level_over and Diag.feed_host and Diag.feed_host.kind == "level" then
+    Diag.feed_host = nil
+    Diag.feed_widgets = {}
+    for _, m in ipairs(Diag.feed_msgs) do m.widget = nil end
+  end
   -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then

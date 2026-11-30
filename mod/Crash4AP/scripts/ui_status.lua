@@ -146,6 +146,8 @@ function Diag.status_level_tick(AP)
   -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
   -- crashes the game, see the items panel crash of 2026-11-29)
   if on_map then Diag.status_level = nil; return end
+  -- a finished level: its screen is on its way out; forget the marker, never touch it (crash 2026-11-30)
+  if Diag.feed_level_over then Diag.status_level = nil; return end
   if not Diag.status_level_wanted(on_map, Diag.status_row, Diag.ui_in_level) then level_clear(); return end
   local m = Diag.status_level
   local sig = ""

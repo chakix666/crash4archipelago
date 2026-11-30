@@ -101,6 +101,7 @@ end
 -- The level screen (the HUD's root Overlay): the one the game just made, else the feed's, else looked for once.
 function Diag.ui_level_host(AP)
   local U = require("util")
+  if Diag.feed_level_over then return nil end -- a finished level's screen is on its way out: never draw there
   if Diag.ui_hud_host and Diag.ui_hud_host.gen == Diag.ui_level_gen then return Diag.ui_hud_host end
   local host = Diag.feed_host
   if host and host.kind == "level" and U.valid(host.overlay) then return host end
