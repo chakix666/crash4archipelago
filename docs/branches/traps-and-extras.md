@@ -8,7 +8,7 @@ The working file for this branch: its checklist, what was decided, what we tried
 
 1. [x] **Brainstorm** the scope with the owner (2026-11-30, below).
 2. [x] **Research round**: one developer-mode test key per effect (`extras_probe.lua`), tested in game (5 rounds).
-3. [ ] **Build** (one game test per step):
+3. [x] **Build** (one game test per step; all five steps tested in game 2026-11-30):
    - [x] Step 1, counters (GitHub issue #1, closed 2026-11-30): the existing Extra Life, Wumpa Bundle, Wumpa Drain and the lives reset
          at the start of a seed use the level's own lives rules and the Wumpa redraw (`effects.lua`:
          `Diag.level_rules`, `Diag.lives_rules`, `Diag.change_lives`, `Diag.wumpa_redraw`). Tested in game 2026-11-30 with real items: both counters
