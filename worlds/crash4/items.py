@@ -4,8 +4,9 @@ from BaseClasses import Item, ItemClassification
 
 from .data import (CHARACTERS, DIMENSIONS, FILLER_NAMES, GEM_OBJECTIVES, ITEM_ID_CHARACTER,
                    ITEM_ID_DIMENSION_PASS, ITEM_ID_FILLER, ITEM_ID_FINAL_BOSS_PASS, ITEM_ID_MASK,
-                   ITEM_ID_TRAP, LEVELS, MASKS, RELIC_KIND_BASE, RELIC_TIERS, STARTING_DIMENSION,
-                   TRAP_NAMES, Level, collectible_item_id, has_relic, tape_for_level)
+                   ITEM_ID_NVERTED_UNLOCK, ITEM_ID_TRAP, ITEM_ID_TRIPLE_SPIN, LEVELS, MASKS, RELIC_KIND_BASE,
+                   RELIC_TIERS, RETIRED_TRAPS, STARTING_DIMENSION, TRAP_NAMES, Level, collectible_item_id, has_relic,
+                   tape_for_level)
 
 
 class Crash4Item(Item):
@@ -30,6 +31,8 @@ def character_item_name(character: str) -> str:
 
 
 FINAL_BOSS_PASS = "Final Boss Pass"
+TRIPLE_SPIN = "Triple Spin"
+NVERTED_UNLOCK = "N. Verted Unlock"
 
 
 # ------------------------------------------------------------- collectibles
@@ -90,6 +93,10 @@ for _i, _dim in enumerate(DIMENSIONS):
         ITEM_ID_DIMENSION_PASS + _i, ItemClassification.progression)
 
 ITEM_TABLE[FINAL_BOSS_PASS] = ItemData(ITEM_ID_FINAL_BOSS_PASS, ItemClassification.progression)
+# Triple Spin: useful for now; Branch 2 makes Platinum / Developer relics need it (then progression).
+ITEM_TABLE[TRIPLE_SPIN] = ItemData(ITEM_ID_TRIPLE_SPIN, ItemClassification.useful)
+# N. Verted Unlock: every N. Verted check needs it (only in a seed with N. Verted checks).
+ITEM_TABLE[NVERTED_UNLOCK] = ItemData(ITEM_ID_NVERTED_UNLOCK, ItemClassification.progression)
 
 for _i, _mask in enumerate(MASKS):
     ITEM_TABLE[mask_item_name(_mask)] = ItemData(
@@ -107,6 +114,8 @@ FILLER_ITEMS = {n: ItemData(ITEM_ID_FILLER + off, ItemClassification.filler)
                 for n, off in FILLER_NAMES.items()}
 TRAP_ITEMS = {n: ItemData(ITEM_ID_TRAP + off, ItemClassification.trap)
               for n, off in TRAP_NAMES.items()}
+# what a new seed may draw (the retired Nitro Trap stays in ITEM_TABLE only, so old seeds still read)
+ACTIVE_TRAPS = [n for n in TRAP_ITEMS if n not in RETIRED_TRAPS]
 ITEM_TABLE.update(FILLER_ITEMS)
 ITEM_TABLE.update(TRAP_ITEMS)
 
@@ -121,4 +130,6 @@ ITEM_GROUPS: Dict[str, set] = {
     "Dimension Passes": {dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION},
     "Masks": {mask_item_name(m) for m in MASKS},
     "Characters": set(CHARACTERS),
+    "Extras": set(FILLER_ITEMS),
+    "Traps": set(ACTIVE_TRAPS),
 }

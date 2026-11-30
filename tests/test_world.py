@@ -248,24 +248,41 @@ filler = next(i for i in mw.itempool if not i.advancement)
 w.collect(st, filler)
 check(not st.prog_items[1], "a filler item changes no count")
 
-# --------------------------------------------------- N. Verted opens when Trouble Brewing (N. Brio) can be beaten
+# --------------------------------------------------- N. Verted opens with the item N. Verted Unlock (owner 2026-11-30)
 mw, w = build(seed=3, include_nverted=1, lock_strictness=0)
-tb_node = w.level_to_node[data.GAME_KEYS[data.NVERTED_UNLOCK_LEVEL]]
-tb_pass = item_mod.dimension_pass_name(data.DIMENSIONS[data.dimension_number(tb_node) - 1])
-others = [i for i in mw.itempool if i.advancement and i.name != tb_pass]
+names = [i.name for i in mw.itempool]
+check(names.count(item_mod.NVERTED_UNLOCK) == 1, "N. Verted checks on: one N. Verted Unlock in the item pool")
 probe = next(lv for lv in data.LEVELS if not lv.is_boss
-             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != data.dimension_number(tb_node)
-             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != 1)
-st = ap_stubs.CollectionState(mw, others)
-reach = {l.name for l in st.reachable_locations(1)}
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) == 1)
+without = [i for i in mw.itempool if i.advancement and i.name != item_mod.NVERTED_UNLOCK]
+reach = {l.name for l in ap_stubs.CollectionState(mw, without).reachable_locations(1)}
 check(f"{probe.name} - Clear" in reach and f"{probe.name} (N. Verted) - Clear" not in reach,
-      f"without Trouble Brewing's pass ({tb_pass}): {probe.name} is in logic, its N. Verted clear is not")
-check(not st.has("N. Verted Unlocked", 1), "...and the 'N. Verted Unlocked' event is not collected")
-st = ap_stubs.CollectionState(mw, others + [i for i in mw.itempool if i.name == tb_pass])
-check(f"{probe.name} (N. Verted) - Clear" in {l.name for l in st.reachable_locations(1)},
-      "with it, Trouble Brewing can be beaten and N. Verted checks are in logic")
+      f"without N. Verted Unlock: {probe.name} is in logic, its N. Verted clear is not")
+reach = {l.name for l in ap_stubs.CollectionState(mw, without + [i for i in mw.itempool
+                                                                  if i.name == item_mod.NVERTED_UNLOCK]).reachable_locations(1)}
+check(f"{probe.name} (N. Verted) - Clear" in reach, "with it, the N. Verted checks are in logic")
+check(not any(l.name == "N. Verted Unlocked" for l in mw.get_locations(1)), "the old 'N. Verted Unlocked' event is gone")
+check(all(assumed_fill(build(seed=s, include_nverted=1)[0], s) for s in range(5)), "seeds with N. Verted Unlock can be beaten")
 mw, w = build(seed=3, include_nverted=0)
-check("N. Verted Unlocked" not in {l.name for l in mw.get_locations(1)}, "no N. Verted event without N. Verted checks")
+check(item_mod.NVERTED_UNLOCK not in [i.name for i in mw.itempool], "N. Verted checks off: no N. Verted Unlock")
+
+# --------------------------------------------------- Triple Spin, extras and traps (Branch 1, owner 2026-11-30)
+check([i.name for i in mw.itempool].count(item_mod.TRIPLE_SPIN) == 1, "one Triple Spin in every seed")
+from collections import Counter as _C  # noqa: E402
+mw, w = build(seed=5, trap_percentage=50)
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
+check("Nitro Trap" not in fill, f"the dropped Nitro Trap is never in a seed ({dict(fill)})")
+drawn = _C(w.get_filler_item_name() for _ in range(2000))
+check(set(drawn) == set(item_mod.FILLER_ITEMS) | set(item_mod.ACTIVE_TRAPS) and drawn["Wumpa Bundle"] > drawn["Invincibility"],
+      f"2000 draws: every extra and active trap appears, following the default weights ({dict(drawn)})")
+mw, w = build(seed=5, trap_percentage=100, trap_weights={"Big Crash Trap": 1})
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.TRAP_ITEMS)
+check(set(fill) == {"Big Crash Trap"}, "trap weights decide which trap (only Big Crash here)")
+mw, w = build(seed=5, trap_percentage=0, extra_weights={})
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
+check(set(fill) == {"Wumpa Bundle"}, "every extra weight 0: plain Wumpa Bundles (the seed still generates)")
+check("Nitro Trap" in item_mod.ITEM_NAME_TO_ID and item_mod.ITEM_NAME_TO_ID["Nitro Trap"] == data.ITEM_ID_TRAP + 1,
+      "the Nitro Trap keeps its id (old seeds still read)")
 
 
 # --------------------------------------------------- generated_data.lua is up to date with data.py

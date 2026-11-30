@@ -13,8 +13,20 @@ The working file for this branch: its checklist, what was decided, what we tried
          at the start of a seed use the level's own lives rules and the Wumpa redraw (`effects.lua`:
          `Diag.level_rules`, `Diag.lives_rules`, `Diag.change_lives`, `Diag.wumpa_redraw`). Tested in game 2026-11-30 with real items: both counters
          change at once.
-   - [ ] Step 2, the generator: the new extras and traps (trap percentage plus a share per type), the Nitro Trap
-         removed (id kept), Triple Spin, N. Verted Unlock (only with N. Verted on; N. Verted checks need it).
+   - [~] Step 2, the generator (built 2026-11-30, game test pending):
+     - extras Extra Life, Wumpa Bundle, **Aku Aku**, **Invincibility**, **Small Crash**; traps Wumpa Drain Trap,
+       **Lose Aku Aku Trap**, **Nitro Countdown Trap**, **Lose a Life Trap**, **Low Gravity Trap**, **Big Crash
+       Trap** (item ids: extras 4940200 + 0..4, traps 4940300 + 0, 2..6);
+     - the Nitro Trap (4940301) is never drawn again but keeps its id (`RETIRED_TRAPS`);
+     - options `extra_weights` / `trap_weights` (Archipelago's "name: weight" option, 0-100; a name left out
+       counts as 0; all 0 = plain Wumpa Bundle / Wumpa Drain Trap) on top of `trap_percentage`; defaults extras
+       25 / 35 / 25 / 5 / 10, traps 25 / 20 / 15 / 15 / 15 / 10;
+     - **Triple Spin** (4940060, useful for now) in every seed; **N. Verted Unlock** (4940061, progression) only
+       with N. Verted checks on, and every N. Verted check needs it (the old "N. Verted Unlocked" event in Trouble
+       Brewing is gone); slot data `nverted_item = true` tells the mod (step 5);
+     - item groups "Extras" and "Traps" (for `!hint`).
+     Checked: local tests, Archipelago 0.6.7 `test/general` (208 passed), real `Generate.py` 18/18 seeds. Until
+     steps 3-5 the new items arrive but do nothing in game, and N. Verted still opens the old way.
    - [ ] Step 3, the new effects in game: Aku Aku, Invincibility, Small Crash; lose Aku Aku, Big Crash, gravity
          shift, lose a life (10 s for timed ones; effects wait on the map as now).
    - [ ] Step 4, the Nitro countdown: 0:30 on the game's timer, break 10 crates or boom.

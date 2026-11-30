@@ -25,7 +25,7 @@ from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
                    NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
-from .items import (COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
+from .items import (ACTIVE_TRAPS, NVERTED_UNLOCK, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
                     dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
@@ -45,8 +45,8 @@ except Exception:  # pragma: no cover
     pass
 
 
-# Event item (and its location) for "N. Brio beaten: N. Verted is open"; see create_regions.
-NVERTED_EVENT = "N. Verted Unlocked"
+# (Until 2026-11-30 an event item "N. Verted Unlocked" sat in Trouble Brewing; now N. Verted opens with the item
+#  N. Verted Unlock, owner's choice: see create_items and set_rules.)
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
@@ -481,9 +481,16 @@ class Crash4World(World):
         return cached
 
     def get_filler_item_name(self) -> str:
+        """Trap Percentage decides extra or trap; Extra Weights / Trap Weights decide which one (owner 2026-11-30).
+        All weights 0: the plain Wumpa Bundle / Wumpa Drain Trap, so a seed never fails over the weights."""
         if self.random.randrange(100) < self.options.trap_percentage.value:
-            return self.random.choice(list(TRAP_ITEMS))
-        return self.random.choice(list(FILLER_ITEMS))
+            names, weights, fallback = ACTIVE_TRAPS, self.options.trap_weights.value, "Wumpa Drain Trap"
+        else:
+            names, weights, fallback = list(FILLER_ITEMS), self.options.extra_weights.value, "Wumpa Bundle"
+        w = [max(0, int(weights.get(n, 0))) for n in names]
+        if not any(w):
+            return fallback
+        return self.random.choices(names, weights=w)[0]
 
     def _level_rule(self, lv: Level):
         """What playing this level needs, on top of reaching its node: its own items + its random lock."""
@@ -538,15 +545,7 @@ class Crash4World(World):
         victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
         self.level_regions[FINAL_LEVEL].locations.append(victory)
 
-        # N. Verted opens once N. Brio is beaten (Trouble Brewing). An EVENT models that: a location without an id
-        # in Trouble Brewing, holding the item "N. Verted Unlocked" (Archipelago collects it as soon as the level can
-        # be played). N. Verted checks need that item. (Until 2026-11-28 they asked "can Trouble Brewing be
-        # reached?", which meant the same here, but an event is Archipelago's usual, faster way.)
-        if self.options.include_nverted:
-            nv_region = self.level_regions[NVERTED_UNLOCK_LEVEL]
-            nv_event = Crash4Location(player, NVERTED_EVENT, None, nv_region)
-            nv_event.place_locked_item(Crash4Item(NVERTED_EVENT, ItemClassification.progression, None, player))
-            nv_region.locations.append(nv_event)
+        # (N. Verted: no event any more. Since 2026-11-30 the item N. Verted Unlock opens it; see set_rules.)
 
     def set_rules(self) -> None:
         player = self.player
@@ -554,7 +553,7 @@ class Crash4World(World):
             for loc_name in self._level_locations(lv):
                 if "(N. Verted)" in loc_name:
                     add_rule(self.multiworld.get_location(loc_name, player),
-                             lambda state: state.has(NVERTED_EVENT, player))
+                             lambda state: state.has(NVERTED_UNLOCK, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
         self._keep_key_items_off_start()
 
@@ -588,6 +587,9 @@ class Crash4World(World):
             pool += [self.create_item(character_item_name(c)) for c in CHARACTERS
                      if character_item_name(c) not in precollected]
         pool += [self.create_item(n) for n in self.seed_collectibles]
+        pool.append(self.create_item(TRIPLE_SPIN))            # an item you keep (Branch 1, owner 2026-11-30)
+        if opts.include_nverted:
+            pool.append(self.create_item(NVERTED_UNLOCK))     # opens N. Verted; every N. Verted check needs it
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
@@ -606,6 +608,9 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),
+            # N. Verted opens with the item N. Verted Unlock, not by beating N. Brio (seeds from 2026-11-30 on; the
+            # mod keeps the old way for older seeds, which do not have this key)
+            "nverted_item": True,
             "include_tapes": bool(o.include_tapes),
             "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
