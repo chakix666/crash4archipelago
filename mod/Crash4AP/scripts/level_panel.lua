@@ -240,7 +240,7 @@ end
 function Diag.level_has_nverted_todo(key)
   for _, ck in ipairs(Diag.check_kinds) do
     local name = ck[1]
-    if (name == "nvclear" or name:match("^n%d$")) and Diag.check_state(key, ck) == "todo" then return true end
+    if (name == "nvclear" or name:match("^n%d$")) and Diag.check_state(key, ck, true) == "todo" then return true end
   end
   return false
 end

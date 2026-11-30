@@ -724,6 +724,13 @@ do
     Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
     check(not Diag.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
     Diag.check_state = o_state
+    -- (owner's test 2026-11-30: N. Verted closed = its checks show "off", so the requirement must look past that)
+    local o_unl = Diag.nverted_unlocked
+    Diag.nverted_unlocked = function() return false end
+    check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
+      "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
+    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Unlock")
+    Diag.nverted_unlocked = o_unl
   end
   -- polish: a feed line when the item arrives while playing, not at every game start
   local said = {}

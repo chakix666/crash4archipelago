@@ -419,12 +419,15 @@ function Diag.nverted_unlocked()
   return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kind.clear) == "done"
 end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
-function Diag.check_state(key, ck)
+-- past_nv_lock: answer for N. Verted checks as if N. Verted were open (the level panel's "Requires: N. Verted
+-- Unlock" asks whether there is one still to do behind the lock; normally a closed N. Verted shows them "off")
+function Diag.check_state(key, ck, past_nv_lock)
   local p = Diag.panel_checks[key]
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not Diag.nverted_unlocked() then return "off" end
+  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_nv_lock
+    and not Diag.nverted_unlocked() then return "off" end
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
   local gn = tonumber(ck[1]:match("^[gn](%d)$"))
