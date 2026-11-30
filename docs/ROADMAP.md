@@ -99,9 +99,15 @@ Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; resu
       mention in the setup guide); Ctrl+N did open N. Verted, but "N. Verted off for this seed" closed it again a
       second later; the HUD timer in "Seconds" format shows tenths without a point (30 s as "300") and only moves
       when we update it.
-- [ ] Round 2: Ctrl+1 one mask level up; Ctrl+2 / 3 as before; Ctrl+4 lose a life + `UpdateUI`; Ctrl+5 / 6 / 7
-      now end after 10 s (gravity 0.65); Ctrl+9 Wumpa Drain + the Wumpa rules' `UpdateUI`; Ctrl+0 Extra Life + the
-      lives rules' `UpdateUI`; Ctrl+T; Ctrl+N kept open for the test; Ctrl+B crates broken; Ctrl+H timer as 0:30.
+- [x] Round 2 (owner, 2026-11-30): **works**: one mask level per press (0 -> 1 -> 2 -> 3), lose a life (4 -> 3,
+      but the counter does not show it), Small / Big Crash now end after 10 s, **Wumpa Drain with the Wumpa rules'
+      `UpdateUI`: the counter updates at once** (half of issue #1 solved), crates broken (`GetScoredCrateCount`, 0 ->
+      4 of 153), N. Verted opens when its unlock level points at Rude Awakening (`IsAnyBZModeUnlocked` true; the test
+      code then put 4-BOSS back, the real item keeps it). **Not yet**: Extra Life shows no change (1 -> 1; probably
+      "banked" and counted at the next change, like issue #1 says); the lives rules' `UpdateUI` redraws nothing; the
+      HUD timer reads tenths (30.0 showed 0:300).
+- [ ] Round 3: Ctrl+0 Extra Life + the lives widget's `ExtraLifeEvent`, lives read again 3 s later; Ctrl+4 lose a
+      life + the widget's `DeathUpdate(value)`; Ctrl+H with tenths (3.0 = 0:30).
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7

@@ -15,6 +15,9 @@
 --   Ctrl+0  Extra Life + counter refresh     Ctrl+T  triple spin on / off
 --   Ctrl+N  N. Verted open / blocked         Ctrl+B  how many crates broken so far
 --   Ctrl+H  the game's own HUD timer: 30 s countdown as 0:30, counting down by itself or by us
+-- ROUND 3: the lives counter. Ctrl+0 Extra Life, then the lives widget's own ExtraLifeEvent (the "+1" animation),
+-- and the lives read again 3 s later (is the life "banked" and only counted later?). Ctrl+4 lose a life, then the
+-- widget's DeathUpdate(new value). Ctrl+H passes tenths (3.0 = 0:30; round 2 showed "0:300").
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -44,6 +47,16 @@ local function wumpa_ui(AP, pawn, pc)
   if not valid(rules) then log(AP, "  Wumpa UpdateUI: no Wumpa rules"); return end
   local ok, err = pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
   log(AP, "  Wumpa UpdateUI: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+end
+-- the lives counter on screen (UI_SP_Icon_Lives_C): looked up fresh on every press, never kept
+local function lives_widget()
+  for _, w in ipairs(FindAllOf("UI_SP_Icon_Lives_C") or {}) do
+    local ok, shown = pcall(function()
+      return w:IsValid() and not w:GetFullName():find("Default__", 1, true) and w:IsVisible()
+    end)
+    if ok and shown then return w end
+  end
+  return nil
 end
 local function lives(pc)
   local rules = FindFirstOf("ObjectRules_PlayerLives")
@@ -132,9 +145,13 @@ P.keys = {
     local can = "?"
     pcall(function() can = tostring(rules:GetCanLoseLives()) end)
     local ok, err = pcall(function() rules:UpdatePlayerLives(pc, -1, false) end)
-    log(AP, "lose a life: " .. n .. " -> " .. tostring(lives(pc)) .. " (can lose lives: " .. can .. ")" ..
+    local now = lives(pc)
+    log(AP, "lose a life: " .. n .. " -> " .. tostring(now) .. " (can lose lives: " .. can .. ")" ..
       (ok and "" or (" FAILED " .. tostring(err))))
-    lives_ui(AP, rules, pc)
+    local w = lives_widget()
+    local ok2, err2 = pcall(function() w:DeathUpdate(now) end)
+    log(AP, "  lives widget DeathUpdate(" .. tostring(now) .. "): " .. tostring(w ~= nil and ok2) ..
+      ((w and not ok2) and (" " .. tostring(err2)) or "") .. " (did the counter show it now?)")
   end },
   { "FIVE", "Small Crash", function(AP, pawn) resize(AP, "Small Crash", pawn, P.SMALL) end },
   { "SIX", "Big Crash", function(AP, pawn) resize(AP, "Big Crash", pawn, P.BIG) end },
@@ -147,10 +164,19 @@ P.keys = {
   { "ZERO", "Extra Life (100 Wumpa way)", function(AP, pawn, pc)
     local n, rules = lives(pc)
     if not n then log(AP, "extra life: no lives rules (Modern mode?)"); return end
+    local maxl, defl = "?", "?"
+    pcall(function() maxl = tostring(rules.MaxLives) end)
+    pcall(function() defl = tostring(rules:GetDefaultLives()) end)
     local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc)) ..
-      (ok and "" or (" FAILED " .. tostring(err))) .. " (did the counter on screen show it?)")
-    lives_ui(AP, rules, pc)
+    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc)) .. " (max " .. maxl .. ", default " .. defl .. ")" ..
+      (ok and "" or (" FAILED " .. tostring(err))))
+    local w = lives_widget()
+    local ok2, err2 = pcall(function() w:ExtraLifeEvent() end)
+    log(AP, "  lives widget ExtraLifeEvent: " .. tostring(w ~= nil and ok2) ..
+      ((w and not ok2) and (" " .. tostring(err2)) or "") .. " (a +1 animation? the number?)")
+    ExecuteWithDelay(3000, function() ExecuteInGameThread(function()
+      log(AP, "  extra life: 3 s later the game says " .. tostring(lives(pc)) .. " lives")
+    end) end)
   end },
   { "T", "triple spin", function(AP)
     local sm = FindFirstOf("LavaSaveManager")
@@ -188,11 +214,11 @@ P.keys = {
   { "H", "HUD timer", function(AP)
     local ui = lib("/Script/Lava.Default__LavaUIFunctionLibrary")
     local pawn = Diag.player_pawn()
-    local ok, err = pcall(function() ui:HudTimerShow(pawn, 30.0, 0) end) -- 0 = MinutesSeconds (3 showed "300")
+    local ok, err = pcall(function() ui:HudTimerShow(pawn, 3.0, 0) end) -- tenths: 3.0 = 0:30 (round 2: 30.0 showed 0:300)
     log(AP, "HUD timer show 0:30: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) .. " (shows 0:30? counts by itself?)")
     for i = 1, 10 do -- round 1: it only moved when we updated it; now once a second for 10 s
       ExecuteWithDelay(i * 1000, function() ExecuteInGameThread(function()
-        pcall(function() ui:HudTimerUpdateTime(pawn, 30.0 - i) end)
+        pcall(function() ui:HudTimerUpdateTime(pawn, 3.0 - i / 10) end)
       end) end)
     end
     ExecuteWithDelay(11000, function() ExecuteInGameThread(function()
@@ -217,7 +243,7 @@ function P.install(AP)
     end, { ModifierKey.CONTROL })
     if ok then bound = bound + 1 end
   end
-  if Diag.dev_mode then log(AP, "research keys round 2: Ctrl+1..7, 9, 0, T, N, B, H ready (" .. bound .. ")") end
+  if Diag.dev_mode then log(AP, "research keys round 3: Ctrl+1..7, 9, 0, T, N, B, H ready (" .. bound .. ")") end
 end
 
 Diag.extras_probe = P
