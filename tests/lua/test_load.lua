@@ -693,11 +693,11 @@ do
   Diag.nverted_enabled = false
   check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
   Diag.nverted_enabled = true
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Unlock yet: still blocked")
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Pass yet: still blocked")
   ap.received.nvunlock = true
-  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Unlock item opens it")
+  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Pass item opens it")
   ap.slot.nverted_item = nil
-  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Unlock item): the game's own unlock")
+  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Pass item): the game's own unlock")
   check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
   check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
@@ -708,10 +708,23 @@ do
     local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
     local row = Diag.items_unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
-      and row[4][2] == "N. Verted Unlock" and row[4][1] == "grey", "items panel: Unlocks row (have = white, not yet = grey)")
+      and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
     check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
-    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
-      "...N. Verted Unlock only listed with N. Verted checks on")
+    -- the N. Verted Pass: last in the passes (owner 2026-11-30)
+    local prows = Diag.items_rows(function() return false end, function(k) return k == "pass" end, false, 6,
+      { { "N. Verted Pass", true } })
+    local last = prows[#prows][#prows[#prows]]
+    check(last[2] == "N. Verted Pass" and last.owned == true and last.pic == "pass:N. Verted Pass",
+      "items panel: the N. Verted Pass is the last pass (with the Wumpa Berry picture)")
+    check(#prows == 2 and #prows[1] == 12, "...11 pass pictures in 2 rows (6 + 5)")
+    local o_icons, o_tex = Diag.items_icons, Diag.items_tex
+    Diag.items_icons, Diag.items_tex = true, { ["Final Boss"] = {} }
+    local o_slot2, o_rec2 = Diag.AP.slot, Diag.AP.received
+    local cur = Diag.items_current_rows({ slot = { nverted_item = true, include_nverted = true, shuffle_masks = false,
+      shuffle_characters = false }, received = { pass = {}, nvunlock = false } })
+    local plast = cur[#cur][#cur[#cur]]
+    check(plast[2] == "N. Verted Pass" and plast.owned == false, "...listed only with N. Verted checks on, see-through until received")
+    Diag.items_icons, Diag.items_tex = o_icons, o_tex
     ap.slot = { nverted_item = true }
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true
@@ -729,7 +742,7 @@ do
     Diag.nverted_unlocked = function() return false end
     check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
       "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
-    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Unlock")
+    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
     Diag.nverted_unlocked = o_unl
   end
   -- polish: a feed line when the item arrives while playing, not at every game start

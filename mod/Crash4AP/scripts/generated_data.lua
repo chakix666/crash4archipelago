@@ -122,7 +122,7 @@ D.items = {
   [4940152] = { kind = "character", name = "Cortex" },
   [4940050] = { kind = "finalpass", name = "Final Boss Pass" },
   [4940060] = { kind = "triplespin", name = "Triple Spin" },
-  [4940061] = { kind = "nvunlock", name = "N. Verted Unlock" },
+  [4940061] = { kind = "nvunlock", name = "N. Verted Pass" },
   [4950101] = { kind = "gem", name = "Rude Awakening", key = "1-1", index = 1, loc_kind = 1 },
   [4950102] = { kind = "gem", name = "Rude Awakening", key = "1-1", index = 1, loc_kind = 2 },
   [4950103] = { kind = "gem", name = "Rude Awakening", key = "1-1", index = 1, loc_kind = 3 },

@@ -69,7 +69,7 @@ for i, c in enumerate(data.CHARACTERS):
     lines.append(f"  [{data.ITEM_ID_CHARACTER + i}] = {{ kind = \"character\", name = {q(c)} }},")
 lines.append(f"  [{data.ITEM_ID_FINAL_BOSS_PASS}] = {{ kind = \"finalpass\", name = \"Final Boss Pass\" }},")
 lines.append(f"  [{data.ITEM_ID_TRIPLE_SPIN}] = {{ kind = \"triplespin\", name = \"Triple Spin\" }},")
-lines.append(f"  [{data.ITEM_ID_NVERTED_UNLOCK}] = {{ kind = \"nvunlock\", name = \"N. Verted Unlock\" }},")
+lines.append(f"  [{data.ITEM_ID_NVERTED_PASS}] = {{ kind = \"nvunlock\", name = \"N. Verted Pass\" }},")
 # collectible items: one per gem / relic / N. Sane / tape location (kind numbers as for locations)
 for lv in data.LEVELS:
     if lv.is_boss:

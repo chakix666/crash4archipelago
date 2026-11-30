@@ -267,7 +267,7 @@ TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "N
 RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
 # Key items of their own (Branch 1)
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
-ITEM_ID_NVERTED_UNLOCK = BASE_ID + 61     # opens N. Verted (only with N. Verted checks on)
+ITEM_ID_NVERTED_PASS = BASE_ID + 61     # opens N. Verted (only with N. Verted checks on)
 
 
 def location_id(level: Level, kind: int) -> int:

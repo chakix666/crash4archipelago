@@ -53,8 +53,8 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
--- Branch 1 step 5: the Triple Spin and N. Verted Unlock items are remembered as flags
-check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Unlock at the start")
+-- Branch 1 step 5: the Triple Spin and N. Verted Pass items are remembered as flags
+check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Pass at the start")
 do
   local dirB = root .. "seed_items/"
   make_dir(dirB)
@@ -64,7 +64,7 @@ do
   local apB = new_main()
   loop()
   check(apB.received.triplespin == true and apB.received.nvunlock == true,
-    "the Triple Spin and N. Verted Unlock items are remembered once received")
+    "the Triple Spin and N. Verted Pass items are remembered once received")
   write(root .. "active.txt", "seed_1\n")
   AP = new_main()
   loop()

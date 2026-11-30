@@ -148,7 +148,7 @@ check(slot["requirements"]["6-1B"] == {"masks": ["Kupuna-Wa"], "characters": ["C
       "slot data carries the masks and character of Ship Happens")
 check("1-1" not in slot["requirements"], "Rude Awakening needs nothing")
 check(slot.get("nverted_item") is True and slot.get("triple_spin_item") is True,
-      "slot data tells the mod that N. Verted Unlock and Triple Spin are items (Branch 1)")
+      "slot data tells the mod that N. Verted Pass and Triple Spin are items (Branch 1)")
 
 # --------------------------------------------------- difficulty curve
 def avg_diff(nodes, w):
@@ -250,23 +250,23 @@ filler = next(i for i in mw.itempool if not i.advancement)
 w.collect(st, filler)
 check(not st.prog_items[1], "a filler item changes no count")
 
-# --------------------------------------------------- N. Verted opens with the item N. Verted Unlock (owner 2026-11-30)
+# --------------------------------------------------- N. Verted opens with the item N. Verted Pass (owner 2026-11-30)
 mw, w = build(seed=3, include_nverted=1, lock_strictness=0)
 names = [i.name for i in mw.itempool]
-check(names.count(item_mod.NVERTED_UNLOCK) == 1, "N. Verted checks on: one N. Verted Unlock in the item pool")
+check(names.count(item_mod.NVERTED_PASS) == 1, "N. Verted checks on: one N. Verted Pass in the item pool")
 probe = next(lv for lv in data.LEVELS if not lv.is_boss
              and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) == 1)
-without = [i for i in mw.itempool if i.advancement and i.name != item_mod.NVERTED_UNLOCK]
+without = [i for i in mw.itempool if i.advancement and i.name != item_mod.NVERTED_PASS]
 reach = {l.name for l in ap_stubs.CollectionState(mw, without).reachable_locations(1)}
 check(f"{probe.name} - Clear" in reach and f"{probe.name} (N. Verted) - Clear" not in reach,
-      f"without N. Verted Unlock: {probe.name} is in logic, its N. Verted clear is not")
+      f"without N. Verted Pass: {probe.name} is in logic, its N. Verted clear is not")
 reach = {l.name for l in ap_stubs.CollectionState(mw, without + [i for i in mw.itempool
-                                                                  if i.name == item_mod.NVERTED_UNLOCK]).reachable_locations(1)}
+                                                                  if i.name == item_mod.NVERTED_PASS]).reachable_locations(1)}
 check(f"{probe.name} (N. Verted) - Clear" in reach, "with it, the N. Verted checks are in logic")
 check(not any(l.name == "N. Verted Unlocked" for l in mw.get_locations(1)), "the old 'N. Verted Unlocked' event is gone")
-check(all(assumed_fill(build(seed=s, include_nverted=1)[0], s) for s in range(5)), "seeds with N. Verted Unlock can be beaten")
+check(all(assumed_fill(build(seed=s, include_nverted=1)[0], s) for s in range(5)), "seeds with N. Verted Pass can be beaten")
 mw, w = build(seed=3, include_nverted=0)
-check(item_mod.NVERTED_UNLOCK not in [i.name for i in mw.itempool], "N. Verted checks off: no N. Verted Unlock")
+check(item_mod.NVERTED_PASS not in [i.name for i in mw.itempool], "N. Verted checks off: no N. Verted Pass")
 
 # --------------------------------------------------- Triple Spin, extras and traps (Branch 1, owner 2026-11-30)
 check([i.name for i in mw.itempool].count(item_mod.TRIPLE_SPIN) == 1, "one Triple Spin in every seed")

@@ -25,7 +25,7 @@ from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
                    NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
-from .items import (ACTIVE_TRAPS, NVERTED_UNLOCK, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
+from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
                     dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
@@ -46,7 +46,7 @@ except Exception:  # pragma: no cover
 
 
 # (Until 2026-11-30 an event item "N. Verted Unlocked" sat in Trouble Brewing; now N. Verted opens with the item
-#  N. Verted Unlock, owner's choice: see create_items and set_rules.)
+#  N. Verted Pass, owner's choice: see create_items and set_rules.)
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
@@ -545,7 +545,7 @@ class Crash4World(World):
         victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
         self.level_regions[FINAL_LEVEL].locations.append(victory)
 
-        # (N. Verted: no event any more. Since 2026-11-30 the item N. Verted Unlock opens it; see set_rules.)
+        # (N. Verted: no event any more. Since 2026-11-30 the item N. Verted Pass opens it; see set_rules.)
 
     def set_rules(self) -> None:
         player = self.player
@@ -553,7 +553,7 @@ class Crash4World(World):
             for loc_name in self._level_locations(lv):
                 if "(N. Verted)" in loc_name:
                     add_rule(self.multiworld.get_location(loc_name, player),
-                             lambda state: state.has(NVERTED_UNLOCK, player))
+                             lambda state: state.has(NVERTED_PASS, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
         self._keep_key_items_off_start()
 
@@ -589,7 +589,7 @@ class Crash4World(World):
         pool += [self.create_item(n) for n in self.seed_collectibles]
         pool.append(self.create_item(TRIPLE_SPIN))            # an item you keep (Branch 1, owner 2026-11-30)
         if opts.include_nverted:
-            pool.append(self.create_item(NVERTED_UNLOCK))     # opens N. Verted; every N. Verted check needs it
+            pool.append(self.create_item(NVERTED_PASS))     # opens N. Verted; every N. Verted check needs it
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
@@ -608,7 +608,7 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),
-            # N. Verted opens with the item N. Verted Unlock, not by beating N. Brio (seeds from 2026-11-30 on; the
+            # N. Verted opens with the item N. Verted Pass, not by beating N. Brio (seeds from 2026-11-30 on; the
             # mod keeps the old way for older seeds, which do not have this key)
             "nverted_item": True,
             # the triple spin is an item too (seeds from 2026-11-30 on): the mod keeps the save's triple spin in step

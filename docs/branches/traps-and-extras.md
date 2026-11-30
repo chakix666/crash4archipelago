@@ -97,6 +97,12 @@ The working file for this branch: its checklist, what was decided, what we tried
            N. Verted Unlock only with N. Verted checks on). (10) the level panel's top line adds "Requires: N.
            Verted Unlock" when the level has an N. Verted check (clear or gem) still to do and the item has not
            arrived (`Diag.nverted_needs_unlock`, `Diag.level_has_nverted_todo`).
+           Fix after the owner's test: a closed N. Verted shows its checks "off", so the requirement never showed;
+           `check_state(key, ck, past_nv_lock)` now looks behind the lock. Owner's changes (2026-11-30): the item
+           is renamed **N. Verted Pass** (same id 4940061) and sits last in the Passes row of the items panel with
+           the Wumpa Berry picture (`RichIcons_WumpaBerry`, as the N. Verted Clear check); the Triple Spin keeps its
+           own "Unlocks:" row with Aku Aku's picture (`ICONS/UI_AkuAku_001`; the game files have no Triple Spin
+           picture: searched the FModel export's UI folders and the object dump). Pass pictures: two rows (6 + 5).
      - [ ] Round D: (6) size, speed and gravity effects on the other characters; rename "Crash" if they all work.
 4. [ ] **Code review** of the whole branch.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes

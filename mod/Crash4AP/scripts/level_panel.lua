@@ -219,7 +219,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
   -- polish 2026-11-30: N. Verted checks still to do here, but N. Verted is closed until its item arrives
   if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
-    parts[#parts + 1] = "Requires: N. Verted Unlock"
+    parts[#parts + 1] = "Requires: N. Verted Pass"
   end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end

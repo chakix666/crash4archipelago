@@ -327,7 +327,7 @@ end
 Diag.nverted_block_row = "AP_NVerted_Off"
 -- Which unlock level N. Verted should have (Branch 1 step 5, 2026-11-30). nil = the game's own (N. Brio).
 --   no seed: the game's own;  N. Verted checks off: blocked (a missing row: never unlocks)
---   a seed with the N. Verted Unlock ITEM (slot data nverted_item): open once the item arrived (unlock level =
+--   a seed with the N. Verted Pass ITEM (slot data nverted_item): open once the item arrived (unlock level =
 --     Rude Awakening, which a seed always marks done: research 2026-11-30, the game then says N. Verted is open),
 --     blocked until then;  older seeds: the game's own (N. Brio).
 Diag.nverted_open_row = "1-1"
@@ -340,7 +340,7 @@ function Diag.nverted_wanted_row()
   end
   return nil
 end
--- Say it in the feed when Triple Spin / N. Verted Unlock arrives while playing (polish 2026-11-30). The first look
+-- Say it in the feed when Triple Spin / N. Verted Pass arrives while playing (polish 2026-11-30). The first look
 -- after the game starts only notes what is already there (no message every game start).
 function Diag.item_arrival_say(key, have, text)
   Diag.items_seen = Diag.items_seen or {}
@@ -352,7 +352,7 @@ function Diag.item_arrival_say(key, have, text)
   end
   return false
 end
--- N. Verted is still closed because the N. Verted Unlock item has not arrived (the level panel says so)
+-- N. Verted is still closed because the N. Verted Pass item has not arrived (the level panel says so)
 function Diag.nverted_needs_unlock()
   return Diag.seed_mode() and Diag.AP.slot.nverted_item == true and Diag.nverted_enabled == true
     and not (Diag.AP.received and Diag.AP.received.nvunlock)
@@ -376,8 +376,8 @@ function Diag.apply_nverted_block(AP)
       gs.BZUnlockLevel.RowName = FName(target)
       local now = gs.BZUnlockLevel.RowName:ToString()
       local why = target == Diag.nverted_block_row
-        and ((Diag.nverted_enabled and " (N. Verted waits for the N. Verted Unlock item)") or " (N. Verted OFF for this seed)")
-        or (target == Diag.nverted_open_row and " (N. Verted Unlock received: N. Verted is open)" or " (restored)")
+        and ((Diag.nverted_enabled and " (N. Verted waits for the N. Verted Pass item)") or " (N. Verted OFF for this seed)")
+        or (target == Diag.nverted_open_row and " (N. Verted Pass received: N. Verted is open)" or " (restored)")
       AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. why)
       Diag.bz_real = nil -- ask the game again
       pcall(Diag.poll_bz, AP)
