@@ -111,8 +111,11 @@ Research round (2026-11-30, `extras_probe.lua`, developer mode, Ctrl + key; resu
       call worked on 2026-11-28; the lives widget's `ExtraLifeEvent` / `DeathUpdate` change nothing on screen. The
       HUD timer shows M:SS plus a stray last digit (3.0 -> "0:030", so 30.0 was right: "0:300" = 0:30 + "0") and
       appears slowly.
-- [ ] Round 4: Ctrl+0 logs the difficulty rules (Modern = infinite lives?) before adding a life; Ctrl+H tries the
-      next time format on each press (M:SS.t, M:SS.tt, S.t, M:SS).
+- [x] Round 4 (owner, 2026-11-30): Retro mode (so not the difficulty). Lives still unchanged; the log shows the search
+      for the lives rules returns different objects at different times (one "can lose lives: false" that ignored
+      -1, probably the game's "Default__" template). HUD timer: **format 0 (M:SS) looks best**; it starts with the
+      old value (0:20 from the press before) until our first update.
+- [ ] Round 5 (from scratch, owner's request): list every lives-rules object, change only the one in Crash's level.
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7

@@ -144,6 +144,41 @@ local function gravity(AP, name, pawn, factor)
   end, function() m.GravityScale = g0 end)
 end
 
+
+-- the map path of the level Crash is in, e.g. "/L062/Maps/L062_MASTER.L062_MASTER:PersistentLevel"
+local function level_path(pawn)
+  local full = ""
+  pcall(function() full = pawn:GetFullName() end)
+  return full:match("^%S+%s+(.-:PersistentLevel)") or ""
+end
+function P.lives_change(AP, pawn, pc, n)
+  local path = level_path(pawn)
+  log(AP, (n > 0 and "extra life" or "lose a life") .. ": Crash's level is " .. (path ~= "" and path or "?"))
+  local pick
+  for _, cls in ipairs({ "ObjectRules_PlayerLives", "ObjectRules_BonusPathLives", "ObjectRules_FlashbackLives",
+      "ObjectRules_TimeTrialPlayerLives", "ObjectRules_CouchPlay_PlayerLives" }) do
+    for _, r in ipairs(FindAllOf(cls) or {}) do
+      local full, lv, can = "?", "?", "?"
+      pcall(function() full = r:GetFullName() end)
+      pcall(function() lv = tostring(r:GetPlayerLives(pc)) end)
+      pcall(function() can = tostring(r:GetCanLoseLives()) end)
+      local here = path ~= "" and full:find(path, 1, true) ~= nil and not full:find("Default__", 1, true)
+      log(AP, "  " .. (here and "THIS LEVEL " or "") .. full .. " | lives " .. lv .. ", can lose " .. can)
+      if here and not pick then pick = r end
+    end
+  end
+  if not pick then log(AP, "  no lives rules of this level found: nothing changed"); return end
+  local before = "?"
+  pcall(function() before = tostring(pick:GetPlayerLives(pc)) end)
+  if n < 0 and tonumber(before) and tonumber(before) <= 1 then log(AP, "  only 1 life: skipped (never a game over)"); return end
+  local ok, err = pcall(function() pick:UpdatePlayerLives(pc, n, false) end)
+  local okui = pcall(function() pick:UpdateUI(pc, false) end)
+  local after = "?"
+  pcall(function() after = tostring(pick:GetPlayerLives(pc)) end)
+  log(AP, "  changed by " .. n .. ": " .. before .. " -> " .. after .. (ok and "" or (" FAILED " .. tostring(err))) ..
+    ", redraw " .. tostring(okui) .. " (did the counter show it at once?)")
+end
+
 P.keys = {
   { "ONE", "one Aku Aku", function(AP, pawn)
     local before = aku_level(pawn)
@@ -164,24 +199,6 @@ P.keys = {
     local ok, r = pcall(function() return lib(MASKS):RemoveAllAkuMasks(pawn) end)
     log(AP, "lose Aku Aku: level " .. before .. " -> " .. aku_level(pawn) .. " (call " .. tostring(ok) .. ", " .. tostring(r) .. ")")
   end },
-  { "FOUR", "lose a life", function(AP, pawn, pc)
-    local cur = current_lives_rules(AP, pawn, false)
-    local n, rules = lives(pc, cur)
-    log(AP, "lose a life: using " .. (cur and "this level's lives rules" or "the searched one (none in the level's list)"))
-    if not n then log(AP, "lose a life: no lives rules (Modern mode?)"); return end
-    if n <= 1 then log(AP, "lose a life: only " .. n .. " left, skipped (never a game over)"); return end
-    local can = "?"
-    pcall(function() can = tostring(rules:GetCanLoseLives()) end)
-    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, -1, false) end)
-    pcall(function() rules:UpdateUI(pc, false) end)
-    local now = lives(pc, rules)
-    log(AP, "lose a life: " .. n .. " -> " .. tostring(now) .. " (can lose lives: " .. can .. ")" ..
-      (ok and "" or (" FAILED " .. tostring(err))))
-    local w = lives_widget()
-    local ok2, err2 = pcall(function() w:DeathUpdate(now) end)
-    log(AP, "  lives widget DeathUpdate(" .. tostring(now) .. "): " .. tostring(w ~= nil and ok2) ..
-      ((w and not ok2) and (" " .. tostring(err2)) or "") .. " (did the counter show it now?)")
-  end },
   { "FIVE", "Small Crash", function(AP, pawn) resize(AP, "Small Crash", pawn, P.SMALL) end },
   { "SIX", "Big Crash", function(AP, pawn) resize(AP, "Big Crash", pawn, P.BIG) end },
   { "SEVEN", "low gravity", function(AP, pawn) gravity(AP, "low gravity", pawn, P.LOW_GRAVITY) end },
@@ -195,36 +212,10 @@ P.keys = {
     log(AP, "Wumpa Drain ran " .. tostring(ok) .. " (did the counter on screen change this time?)")
     wumpa_ui(AP, pawn, pc)
   end },
-  { "ZERO", "Extra Life (100 Wumpa way)", function(AP, pawn, pc)
-    local cur = current_lives_rules(AP, pawn, true)
-    local searched = FindFirstOf("ObjectRules_PlayerLives")
-    local same_obj = "?"
-    pcall(function() same_obj = tostring(cur:GetAddress() == searched:GetAddress()) end)
-    log(AP, "  this level's lives rules " .. (cur and "found" or "NOT found") .. "; the same object as the search: " .. same_obj)
-    local n, rules = lives(pc, cur)
-    if not n then log(AP, "extra life: no lives rules (Modern mode?)"); return end
-    local diff = FindFirstOf("ObjectRules_SelectDifficulty")
-    local inf, counter, bar = "?", "?", "?"
-    pcall(function() inf = tostring(diff:GetInfiniteLives()) end)
-    pcall(function() counter = tostring(diff:GetDisplayLivesCounter()) end)
-    pcall(function() bar = tostring(diff:GetDisplayLivesBar()) end)
-    log(AP, "difficulty: infinite lives " .. inf .. ", lives counter shown " .. counter .. ", lives bar " .. bar ..
-      " (rules object: " .. (valid(diff) and "found" or "NOT found") .. ")")
-    local maxl, defl = "?", "?"
-    pcall(function() maxl = tostring(rules.MaxLives) end)
-    pcall(function() defl = tostring(rules:GetDefaultLives()) end)
-    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-    pcall(function() rules:UpdateUI(pc, false) end)
-    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc, rules)) .. " (max " .. maxl .. ", default " .. defl .. ")" ..
-      (ok and "" or (" FAILED " .. tostring(err))))
-    local w = lives_widget()
-    local ok2, err2 = pcall(function() w:ExtraLifeEvent() end)
-    log(AP, "  lives widget ExtraLifeEvent: " .. tostring(w ~= nil and ok2) ..
-      ((w and not ok2) and (" " .. tostring(err2)) or "") .. " (a +1 animation? the number?)")
-    ExecuteWithDelay(3000, function() ExecuteInGameThread(function()
-      log(AP, "  extra life: 3 s later the game says " .. tostring(lives(pc, rules)) .. " lives")
-    end) end)
-  end },
+  -- ROUND 5 (owner: "start from scratch"): every lives-rules object in memory is listed; the one that belongs to the
+  -- level you are in (its full name holds the same map path as Crash's) gets the change, never a "Default__" template.
+  { "ZERO", "Extra Life (from scratch)", function(AP, pawn, pc) P.lives_change(AP, pawn, pc, 1) end },
+  { "FOUR", "lose a life (from scratch)", function(AP, pawn, pc) P.lives_change(AP, pawn, pc, -1) end },
   { "T", "triple spin", function(AP)
     local sm = FindFirstOf("LavaSaveManager")
     if not valid(sm) then log(AP, "triple spin: no save manager"); return end
@@ -294,7 +285,7 @@ function P.install(AP)
     end, { ModifierKey.CONTROL })
     if ok then bound = bound + 1 end
   end
-  if Diag.dev_mode then log(AP, "research keys round 4: Ctrl+1..0, T, N, B, H ready (" .. bound .. ")") end
+  if Diag.dev_mode then log(AP, "research keys round 5: Ctrl+1..0, T, N, B, H ready (" .. bound .. ")") end
 end
 
 Diag.extras_probe = P
