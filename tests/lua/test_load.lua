@@ -575,8 +575,15 @@ do
   -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
   do
     local says, timer_calls = {}, 0
-    local o_tt, o_sfo = Diag.in_time_trial, StaticFindObject
+    local o_tt, o_sfo, o_rules = Diag.in_time_trial, StaticFindObject, Diag.level_rules
     Diag.in_time_trial = function() return true end
+    -- the time trial rules: their frozen time grows as crates are broken
+    local frozen, rule_lookups = 0, 0
+    local ta = { IsValid = function() return true end, GetTotalTimeTrialPauseTime = function() return frozen end }
+    Diag.level_rules = function(_, class)
+      if class == "ObjectRules_TimeAttack" then rule_lookups = rule_lookups + 1; return ta end
+      return o_rules(_, class)
+    end
     StaticFindObject = function(path)
       if path:find("LavaUIFunctionLibrary", 1, true) then
         timer_calls = timer_calls + 1
@@ -590,9 +597,20 @@ do
     check(Diag.nitro and Diag.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
     for _ = 1, 5 do tick() end
     check(timer_calls == 0, "...the game's timer (the time trial clock) is never touched")
-    check(says[#says] == "Nitro! 25 s, 10 crates left", "...every 5 s a feed line says the time and crates left")
+    check(says[#says] == "Nitro! 25 s, 10 s of freeze to go", "...every 5 s a feed line says the time and freeze left")
     for _ = 1, 25 do tick() end
     check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
+    check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
+    -- crates freeze the clock: 10 s of freeze defuses it
+    later = {}; says = {}
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    frozen = 3; tick()
+    check(Diag.nitro and Diag.nitro.frozen == 3, "time trial: 3 s frozen by crates counts")
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
+      "...a second one: 10 s more freeze needed")
+    frozen = 23; tick()
+    check(Diag.nitro == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
     -- the clock picked up while a countdown runs on the timer: it moves to the feed at once
     Diag.in_time_trial = o_tt
     Diag.tt_active = false; later = {}; says = {}
@@ -604,11 +622,11 @@ do
     tick()
     check(Diag.nitro.time_trial == true and timer_calls == calls_before,
       "...the time trial clock picked up: it moves to the feed and stops touching the timer")
-    check(says[#says] == "Nitro! 29 s, 10 crates left", "...and the feed says the time left at once")
+    check(says[#says] == "Nitro! 29 s, 10 s of freeze to go", "...and the feed says the time left at once")
     for _ = 1, 30 do tick() end
     check(Diag.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
     Diag.tt_active = false
-    StaticFindObject = o_sfo
+    StaticFindObject, Diag.level_rules = o_sfo, o_rules
     Diag.ap_say = function() end
   end
   -- no crates left

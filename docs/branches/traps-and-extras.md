@@ -60,6 +60,13 @@ The working file for this branch: its checklist, what was decided, what we tried
          breaking crates, the level's own fresh game state); normal run just before: defused with 11. Round 2
          logs every LavaGameState's count, the time trial rules' `GetTotalTimeTrialPauseTime`, and the calls of
          the finish-line Blueprint's `UpdateCrateCounts` (developer mode only, counting only).
+         Round 2 result (log 17:38): one game state, count stays 0; `UpdateCrateCounts` runs ~5 times a second
+         whatever happens (a tick, useless); **`GetTotalTimeTrialPauseTime` grows with each crate** (0, 2, 5, 7, 8,
+         10, 14: time trial crates freeze the clock 1-3 s each). The research searched all objects every second
+         and lagged badly. Owner's choice: in a time trial the goal is **10 s of frozen clock** (about 5 crates;
+         `Diag.NITRO.freeze`), the time trial rules found once per countdown. Research code removed. A crash on
+         entering a level from the map 4 s after arriving (17:35, before any trap or research code ran) did not
+         happen again: noted for the code review (the map screen being freed while we draw on it?).
    - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
          seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
          `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.
