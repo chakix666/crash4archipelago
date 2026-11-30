@@ -147,6 +147,8 @@ slot = w.fill_slot_data()
 check(slot["requirements"]["6-1B"] == {"masks": ["Kupuna-Wa"], "characters": ["Cortex"]},
       "slot data carries the masks and character of Ship Happens")
 check("1-1" not in slot["requirements"], "Rude Awakening needs nothing")
+check(slot.get("nverted_item") is True and slot.get("triple_spin_item") is True,
+      "slot data tells the mod that N. Verted Unlock and Triple Spin are items (Branch 1)")
 
 # --------------------------------------------------- difficulty curve
 def avg_diff(nodes, w):

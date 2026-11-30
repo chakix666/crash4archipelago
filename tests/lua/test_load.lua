@@ -582,6 +582,29 @@ do
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
 end
+-- Branch 1 step 5: N. Verted and the triple spin follow their items
+do
+  local ap = Diag.AP
+  local o_slot, o_rec = ap.slot, ap.received
+  ap.slot = nil
+  check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
+  ap.slot = { include_nverted = false, nverted_item = true, triple_spin_item = true }
+  ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+  Diag.nverted_enabled = false
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
+  Diag.nverted_enabled = true
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Unlock yet: still blocked")
+  ap.received.nvunlock = true
+  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Unlock item opens it")
+  ap.slot.nverted_item = nil
+  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Unlock item): the game's own unlock")
+  check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
+  ap.received.triplespin = true
+  check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
+  ap.slot.triple_spin_item = nil
+  check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
+  ap.slot, ap.received = o_slot, o_rec
+end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)

@@ -37,7 +37,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          lives rules, the Wumpa rules, the player state). Fix: `Diag.cached` finds each one once per level and keeps
          it until the next game flow (`Diag.ui_level_gen`), checked as valid before each use; a `[time] effect ...
          took N ms` line when an effect is still slow (15 ms or more). Owner: "that worked well" (2026-11-30).
-   - [~] Step 4, the Nitro countdown (built 2026-11-30, game test pending; `effects.lua`, `Diag.nitro_start` /
+   - [x] Step 4, the Nitro countdown (built 2026-11-30, owner: "the trap works great"; `effects.lua`, `Diag.nitro_start` /
          `Diag.nitro_tick`): 0:30 on the game's timer (set to 30 before it shows, updated every second, stands
          still while the game is paused); a feed line "Nitro! Break 10 crates in 30 seconds"; 10 crates broken
          (`GetScoredCrateCount` minus the count at the start; fewer if the level has fewer left, none left =
@@ -45,8 +45,16 @@ The working file for this branch: its checklist, what was decided, what we tried
          the old Nitro Trap). Stops without a boom when Crash dies anyway, the level changes or it is finished
          (never hides the timer on a screen being taken down). A second one while one runs: back to 30 s and 10
          more crates.
-   - [ ] Step 5, Triple Spin and N. Verted Unlock in game: blocked until received; the save re-sync takes the
-         triple spin out of a save that has it without the item.
+   - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
+         seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
+         `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.
+         N. Verted (`locks.lua`, `Diag.nverted_wanted_row`): checks off = blocked ("AP_NVerted_Off"); on = blocked
+         until the N. Verted Unlock item, then the unlock level becomes Rude Awakening ("1-1", always done in a
+         seed), which opens N. Verted at once (research round 3).
+         Triple spin (`Diag.apply_triple_spin`, every 2 s in the watcher but acts only once per level and value):
+         `LavaSaveManager:SetTripleSpinUnlockStatus(want, false)` so the save's triple spin equals "Triple Spin
+         received" (on with the item, taken out without it, also from a save that had it from normal play).
+         Log lines `[nverted] unlock level ...` and `[triplespin] false -> true (Triple Spin received)`.
 4. [ ] **Code review** of the whole branch.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.

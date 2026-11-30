@@ -316,6 +316,8 @@ local function own_item(owned, code)
   local set = owned[item.kind]
   if set and item.loc_kind == nil then set[item.name] = true end
   if item.kind == "finalpass" then owned.finalpass = true end
+  if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
+  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted
   if item.loc_kind then
     -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
     owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true

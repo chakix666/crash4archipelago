@@ -611,6 +611,9 @@ class Crash4World(World):
             # N. Verted opens with the item N. Verted Unlock, not by beating N. Brio (seeds from 2026-11-30 on; the
             # mod keeps the old way for older seeds, which do not have this key)
             "nverted_item": True,
+            # the triple spin is an item too (seeds from 2026-11-30 on): the mod keeps the save's triple spin in step
+            # with it (older seeds leave the game's own triple spin alone)
+            "triple_spin_item": True,
             "include_tapes": bool(o.include_tapes),
             "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer

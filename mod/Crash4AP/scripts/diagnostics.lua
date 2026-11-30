@@ -354,6 +354,7 @@ function Diag.install(AP)
         if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
+      pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 
