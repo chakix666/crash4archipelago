@@ -206,11 +206,12 @@ risky game change per round):
    items. The review's fix ("wait for the first ReceivedItems") alone would wait forever on a slot with no items:
    the server only sends ReceivedItems when there are items (MultiServer.py). So the inbox waits for the items, or
    1 s. Tested in game 2026-11-30 (reconnects: 0 to clear, received gems and relics stay).
-5. [~] Mod file writes checked (`safefile.lua`): outbox lines (a line that broke off half-way no longer swallows
+5. [x] Mod file writes checked (`safefile.lua`): outbox lines (a line that broke off half-way no longer swallows
    the next), lua_state.txt written whole via .tmp with the previous one kept as .bak and an END line (a cut-short
    file falls back to the backup), chat.txt, connect.txt; a death that could not be written is kept
-   (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Built 2026-11-30,
-   game test pending.
+   (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Tested in game
+   2026-11-30 (normal play; outbox.txt set read-only: the death waited, retried every 2 s, and DeathLink went out as
+   soon as the file was writable again).
 6. [ ] DeathLink "ignore my next death" becomes a 3 s window; a failed client start says so; the launcher path is
    checked before use; item effects that failed because the player was not loaded are retried.
 7. [ ] Generator: collectibles nothing counts in a seed are not progression (N. Sane relics always, others when no

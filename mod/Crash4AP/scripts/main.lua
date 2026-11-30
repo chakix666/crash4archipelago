@@ -275,10 +275,9 @@ function AP.flush_deaths()
   if AP.deaths_pending > 0 then
     log("[deathlink] " .. AP.deaths_pending .. " death(s) could not be written yet: will try again")
     save_state() -- kept over a game restart too
-  elseif before > 1 then
-    log("[deathlink] " .. before .. " waiting deaths written")
-    save_state()
-  elseif AP.deaths_pending_saved then
+  elseif before > 1 or AP.deaths_pending_saved then
+    -- a death that had to wait is out now (owner's test 2026-11-30: the log did not say so)
+    log("[deathlink] " .. before .. " waiting death(s) written to the outbox: sent to the others now")
     save_state()
   end
   AP.deaths_pending_saved = AP.deaths_pending > 0
