@@ -147,20 +147,68 @@ Deaths are left for later (Phase 6).
 instead of the test switches; the client bridge (send checks, receive items);
 dimension pass locks in game; filler and trap effects; DeathLink.
 
-**In-game client UI [stretch, requested 2026-11-26].** Make playing feel snappier, with less switching to the
-Python client window:
-* **Connect from inside the game:** a small in-game screen to type the server address (ip:port), slot name and
-  password and press Connect. Note: the Lua mod cannot open network connections itself, so the screen would hand
-  the details to the client over the bridge folder (e.g. a `connect.txt` the client watches), and the client keeps
-  doing the networking. It could also show the connection status (connected / reconnecting / wrong slot).
-* **Item notifications:** an on-screen message feed for items you **send** (to whom) and **receive** (from whom),
-  colour coded like Archipelago's own text client: progression = plum, useful = slate blue, filler = cyan,
-  trap = salmon, plus colours for player and location names. The client would pass the server's item messages
-  (PrintJSON) to the mod through the inbox; the mod draws them with a game text widget (rich-text colours).
-  Messages should fade after a few seconds and stack without covering the gameplay.
+**In-game client UI [done on branch `feature/ingame-ui`, planned 2026-11-28, all tested 2026-11-29; merge after the test-key tidy-up].** Less switching to the
+Python client window. The Lua mod cannot open network connections, so the Python client keeps doing all the
+networking and the game shows (and later sends) what goes through the bridge folder.
 
-**Known limits:** masks have no inline icon (the game's icon table cannot be
-extended from Lua); with the shuffle switched off, mask/character/count locks
+Order (decided 2026-11-28): 1. message feed, 2. collected-items panel, 3. connection status, 4. connect screen,
+5. sending chat. 1 and 2 need no typing; typing in game (4, 5) is the big unknown and comes last.
+
+1. **Message feed** (bottom left, just above the game's "Enter PLAY LEVEL" prompt; in levels too). DONE 2026-11-28
+   (`ui_feed.lua`), tested in game on the map and in levels.
+   * Shows only what involves this slot: items we send or receive (also our own items), hints about our items or
+     locations, plus chat and server messages. Other players' swaps with each other are left out.
+   * Colours as in Archipelago's own client: our slot magenta `EE00EE`, other players yellow `FAFAD2`,
+     progression items plum `AF99EF`, useful slate blue `6D8BE8`, filler cyan `00EEEE`, traps salmon `FA8072`,
+     locations green `00FF7F`, entrances blue `6495ED`, plain text white.
+   * A few lines at most, newest at the bottom; each line fades after a few seconds.
+   * Bridge: the client turns each server message (PrintJSON) into one line of `feed.txt`:
+     `<number>\t<colour>\t<text>\t<colour>\t<text>...` (colour names as above, empty = white). The number only grows,
+     so the mod shows each line once, also after the file was shortened or the game restarted (it starts at the end).
+2. **Collected-items panel** (world map only; top right, below the lives counter and the Tab prompt). DONE
+   2026-11-28 (`ui_items.lua`), tested in game.
+   * Rows "Masks:", "Characters:", "Passes:" (only the kinds shuffled in this seed), all as pictures: owned ones in
+     full colour, missing ones faded (30% opacity). Built from the items the mod already tracks (no new bridge data).
+   * Pictures: masks `UI_OptionsMasks_001..004` (Lani-Loli, Kupuna-Wa, Akano, Ika-Ika); characters the rich-text
+     icons `RichIcons_Tawna / _Dingo / _NeoCortex`; passes a skin portrait per dimension (owner's picks):
+     Hazardous Wastes Rawkit Hed, Salty Wharf Booty Seeker, Tranquility Falls Papercut (Coco), Mosquito Marsh Party
+     Gras, 11th Dimension Shreddin' the Gnar, Eggipus Marsupus Erectus (Coco), Bermugula's Orbit Interstellar
+     Buccaneer, Sn@xx Future Past, Cortex Island The Classic, Final Boss Through the Wringer (Crash unless noted).
+     Passes go 5 per row. If a picture cannot be found the name is shown instead (2 passes per row).
+   * Tried and dropped: bigger pictures and labels, an outline around pictures, a white round badge behind them.
+3. **Connection status.** DONE 2026-11-29 (`worlds/crash4/status.py`, `ui_status.lua`), tested in game.
+   * The client rewrites `<bridge root>/status.txt` every 2 s and at once on a change: `STATE` (connected /
+     connecting / waiting / reconnecting / refused / not_connected / closed), `SERVER`, `SLOT`, `REASON` (plain
+     words), `TIME`. In the bridge root, as the game needs it before any seed is known.
+   * The game shows "client not running" when `TIME` is 10 s old or the file is missing; a short line under the items
+     panel on the map and in levels (green / amber / red, with "[F1] Connect [F2] Chat") and a feed line whenever the status changes.
+   * "Option 1" (chosen 2026-11-29): the Python client keeps the networking, the game starts it. DONE: at game
+     start, if no client runs, the mod starts it through the Archipelago launcher (`--from-game`); such a client
+     closes within ~2 s of the game closing. A C++ client inside the game (UE4SS C++ mod with `apclientpp`) stays a
+     stretch goal.
+4. **Connecting** (split 2026-11-29):
+   * **4a. Remember and reconnect:** the client saves the last details that worked (server, slot, password) in the
+     bridge root; a client the game starts connects with them at once. Day to day: start the game, connected.
+   * **4b. Connect box on a hotkey (owner, 2026-11-29).** DONE 2026-11-29 (`ui_connectbox.lua`), tested in game.
+     **F1** (on the map, and since the polish in levels too) opens Server / Slot name / Password (filled in from the last details that worked) with a
+     Connect button; Enter / Tab / the mouse move between fields; the mod writes `<bridge root>/connect.txt` (same
+     lines as `last_connect.txt`), the client reads and deletes it and reconnects; with no client running the mod
+     starts one, which takes the request. While it is open the game is in "UI only" input mode (no key reaches the
+     game) and the mod's test keys pause.
+5. **Chat from the game.** DONE 2026-11-29 (`ui_chat.lua`, `worlds/crash4/chat.py`), tested in game. **F2** on the
+   world map (owner's choices: F2, map only; later also in levels) opens a one-line box just above the PLAY LEVEL
+   prompt (the feed moves up meanwhile). `/show`, `/hide` and `/restart` handle the hidden client. Enter appends the line to `<bridge root>/chat.txt`; the client takes the file and handles each line
+   like typing in its own window: chat, `!` commands (their replies, PrintJSON "CommandResult", show in the feed,
+   one feed line per line), `/` commands. Not connected: the box keeps the text.
+
+How to draw our own text (UI experiment 1, 2026-11-28, summary in `ui_common.lua`; the tries are in the git history): new text blocks
+(one per colour, side by side), colour and the game's font (UI_Body_Font) written into their own structs. They are
+only drawn when added to an Overlay panel: on the map the map screen's `Overlay_Button_Bottom_Left` (feed) and
+`Overlay_Button_Bottom_Right` (a still spot for the items panel), in levels the HUD's root Overlay. Widgets added
+to a CanvasPanel never show, and a layer of our own (a copied screen in the viewport) never showed either.
+
+**Known limits:** masks have no inline icon in the game's own rich text (its icon table cannot be
+extended from Lua; our own pictures next to text work, see the items panel); with the shuffle switched off, mask/character/count locks
 are not applied yet.
 
 ## 6. Mask and character data (Decision E)
@@ -211,7 +259,11 @@ its missing masks/characters go early too, or are given at the start if the star
   with the locks (same first dimensions, may add one more if the start is too tight); if it added one, locks are
   sized again along the final order. Each level draws from its own random generator, so only moved levels change.
 * `classic`: any lock up to the strictness maximum, anywhere (the old behaviour).
-* Lock kind weights (`lock_weight_gems / relics / tapes`, 0-10, default 4 / 2 / 1; 0 = never), used by both styles.
+* Lock kind weights (`lock_weight_gems / relics / tapes / nsane`, 0-10, default 4 / 2 / 1 / 1; 0 = never), used by
+  both styles. N. Sane relic locks (owner, 2026-11-29) only happen with N. Sane Relic Checks on.
+* A gem / relic / tape / N. Sane item is progression only when this seed counts its kind (a lock, or the final
+  boss); otherwise it is filler (code review 2026-11-29, owner agreed). The counts are kept as running totals in
+  Archipelago's CollectionState (`collect` / `remove`), not added up on every rule check.
 * Measured with `tools/compare_locks.py`, 100 seeds per row. "Early" is the first 10 nodes of the play order;
   "too big" means a lock asks for more than the levels before it hold:
 

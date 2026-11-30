@@ -17,6 +17,7 @@ import random
 from typing import Any, Dict, List, Optional, Set
 
 from BaseClasses import ItemClassification, Region, Tutorial
+from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 from worlds.generic.Rules import add_item_rule, add_rule, set_rule
 
@@ -57,8 +58,11 @@ LOCK_PROGRESS_SHARE = {1: 0.4, 2: 0.6, 3: 0.8}
 LOCK_SOFTEN_CHANCE = 0.66
 LOCK_SOFTEN_TO = 0.6
 LOCK_STAGES = 4
-LOCK_KINDS = ("gems", "relics", "tapes")
-GROUP_TO_KIND = {"gem": "gems", "relic": "relics", "tape": "tapes"}
+LOCK_KINDS = ("gems", "relics", "tapes", "nsane")
+GROUP_TO_KIND = {"gem": "gems", "relic": "relics", "tape": "tapes", "nsane": "nsane"}
+# Running counts kept in the CollectionState (see collect / remove): a lock asking for 30 gems used to add up
+# hundreds of item counts every time Archipelago checked it (code review 2026-11-29, M5).
+COUNTER = {kind: f"_crash4_count_{kind}" for kind in LOCK_KINDS}
 # How often a character level may stay on a starting node (its character must then come early).
 B_LEVEL_ON_START_CHANCE = 0.2
 # Difficulty curve: random spread added to each level's difficulty rating (1.0..10.0) before sorting.
@@ -162,7 +166,7 @@ class Crash4World(World):
         """Weighted pick (Lock Weight options) among the lock kinds that are possible here."""
         o = self.options
         weights = {"gems": int(o.lock_weight_gems.value), "relics": int(o.lock_weight_relics.value),
-                   "tapes": int(o.lock_weight_tapes.value)}
+                   "tapes": int(o.lock_weight_tapes.value), "nsane": int(o.lock_weight_nsane.value)}
         kinds = [k for k in candidates if weights[k] > 0]
         if not kinds:
             return None
@@ -172,8 +176,29 @@ class Crash4World(World):
         return [n for n in self.seed_collectibles if COLLECTIBLES[n].group == group]
 
     @staticmethod
-    def _count_rule(names: List[str], need: int, player: int):
-        return lambda state: sum(state.count(n, player) for n in names) >= need
+    def _count_rule(kind: str, need: int, player: int):
+        """At least `need` gem / relic / tape / N. Sane items: one look at the running count (see collect)."""
+        name = COUNTER[kind]
+        return lambda state: state.has(name, player, need)
+
+    def collect(self, state, item) -> bool:
+        changed = super().collect(state, item)
+        if changed and item.name in COLLECTIBLES:
+            kind = GROUP_TO_KIND.get(COLLECTIBLES[item.name].group)
+            if kind:
+                state.prog_items[self.player][COUNTER[kind]] += 1
+        return changed
+
+    def remove(self, state, item) -> bool:
+        changed = super().remove(state, item)
+        if changed and item.name in COLLECTIBLES:
+            kind = GROUP_TO_KIND.get(COLLECTIBLES[item.name].group)
+            if kind:
+                counts = state.prog_items[self.player]
+                counts[COUNTER[kind]] -= 1
+                if counts[COUNTER[kind]] < 1:
+                    del counts[COUNTER[kind]]
+        return changed
 
     # -------------------------------------------------------- generate_early
     def _use_slot_data(self, slot: Dict[str, Any]) -> None:
@@ -240,7 +265,7 @@ class Crash4World(World):
         #    Dimension Passes are placed in checks reachable from the start.
         #    Progressive locks need to know which dimensions open first, so there the early plan comes first.
         pools = {"gems": len(self._group_names("gem")), "relics": len(self._group_names("relic")),
-                 "tapes": len(self._group_names("tape"))}
+                 "tapes": len(self._group_names("tape")), "nsane": len(self._group_names("nsane"))}
         self.locks: Dict[str, Dict[str, int]] = {}
         if int(self.options.lock_scaling.value) == 1:
             # a first plan (no locks yet) says which dimensions open first; the locks are sized along that order;
@@ -426,13 +451,34 @@ class Crash4World(World):
         data = ITEM_TABLE[name]
         classification = data.classification
         # A mask / character only matters to logic once some level requires it.
-        if name in [mask_item_name(m) for m in MASKS]:
-            needed = {m for ms in self._mask_reqs().values() for m in ms}
-            if name in [mask_item_name(m) for m in needed]:
-                classification = ItemClassification.progression
-        if name in [character_item_name(c) for cs in self._char_reqs().values() for c in cs]:
+        if name in self._needed_mask_and_char_items():
             classification = ItemClassification.progression
+        # A gem / relic / tape / N. Sane item only matters when this seed COUNTS its kind (a lock, or the final
+        # boss). Otherwise it is filler: not shown as important to other players or in hints, and Archipelago
+        # can put it anywhere, excluded locations too (code review 2026-11-29, M6; owner agreed).
+        if name in COLLECTIBLES and not self._kind_counted(GROUP_TO_KIND.get(COLLECTIBLES[name].group)):
+            classification = ItemClassification.filler
         return Crash4Item(name, classification, data.code, self.player)
+
+    def _kind_counted(self, kind: Optional[str]) -> bool:
+        """Does any lock or the final boss count this kind in this seed? (Before the locks exist: yes, to be safe.)"""
+        locks = getattr(self, "locks", None)
+        if kind is None or locks is None:
+            return True
+        if any(kind in lock for lock in locks.values()):
+            return True
+        return (kind == "gems" and bool(getattr(self, "final_gems", 0))) or \
+            (kind == "relics" and bool(getattr(self, "final_relics", 0)))
+
+    def _needed_mask_and_char_items(self) -> Set[str]:
+        """Masks and characters some level requires. Worked out once, the first time an item is made (it used to be
+        rebuilt for each of the ~700 items, code review 2026-11-29); the requirements are fixed by then."""
+        cached = getattr(self, "_needed_items_cache", None)
+        if cached is None:
+            cached = {mask_item_name(m) for ms in self._mask_reqs().values() for m in ms}
+            cached |= {character_item_name(c) for cs in self._char_reqs().values() for c in cs}
+            self._needed_items_cache = cached
+        return cached
 
     def get_filler_item_name(self) -> str:
         if self.random.randrange(100) < self.options.trap_percentage.value:
@@ -444,11 +490,9 @@ class Crash4World(World):
         player = self.player
         items = self._items_needed_for(lv.name)
         lock = self.locks.get(GAME_KEYS[lv.name], {})
-        groups = {"gems": self._group_names("gem"), "relics": self._group_names("relic"),
-                  "tapes": self._group_names("tape")}
         parts = [lambda state, n=n: state.has(n, player) for n in items]
         for kind, need in lock.items():
-            parts.append(self._count_rule(groups[kind], need, player))
+            parts.append(self._count_rule(kind, need, player))
         if lv.name == FINAL_LEVEL:
             if self.final_needs_passes:
                 names = [FINAL_BOSS_PASS]
@@ -456,9 +500,9 @@ class Crash4World(World):
                     names += [dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION]
                 parts += [lambda state, n=n: state.has(n, player) for n in names]
             if self.final_gems:
-                parts.append(self._count_rule(groups["gems"], self.final_gems, player))
+                parts.append(self._count_rule("gems", self.final_gems, player))
             if self.final_relics:
-                parts.append(self._count_rule(groups["relics"], self.final_relics, player))
+                parts.append(self._count_rule("relics", self.final_relics, player))
         return lambda state: all(p(state) for p in parts)
 
     def create_regions(self) -> None:
@@ -548,7 +592,8 @@ class Crash4World(World):
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
         if len(pool) > total_locations:
-            raise Exception(f"Crash 4: {len(pool)} items but only {total_locations} locations")
+            raise OptionError(f"Crash 4 (player {self.player}): {len(pool)} items but only {total_locations} "
+                              f"locations. Turn on more checks (gems, tapes, relics) or shuffle fewer items.")
         while len(pool) < total_locations:
             pool.append(self.create_item(self.get_filler_item_name()))
         self.multiworld.itempool += pool

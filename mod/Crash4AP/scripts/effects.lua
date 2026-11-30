@@ -28,15 +28,14 @@ function Diag.death_hooks(AP)
       if Diag.death_probe then AP.log("[death] game ran " .. name) end
       -- DEATHS (confirmed 2026-11-28): the death rule's OnPlayerDied runs once per death. Tell the client (it
       -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
-      -- not reported back (suppress_death_report, set before killing).
+      -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
-        if not AP.suppress_death_report then
+        if AP.death_is_ours and AP.death_is_ours() then
+          AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
+        else
           AP.log("[death] Crash died")
           if AP.died then AP.died() end
-        else
-          AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
         end
-        AP.suppress_death_report = false
       end
     end)
     res[#res + 1] = name .. "=" .. tostring(ok)
@@ -115,6 +114,23 @@ function Diag.run_effect(AP, name)
     AP.log("[effect] " .. tostring(name) .. ": no effect for this item")
   end
 end
+-- Is the game ready for this effect (the objects it needs exist)? Code review 2026-11-29 (CR4-009): an effect was
+-- taken off the list and then failed when, say, the lives rules were not loaded yet, and it was lost. Now it waits
+-- for them a little. Only "not there yet" waits: once an effect has RUN it is never run again, even if it reported
+-- an error (it may have worked half-way, and a second Extra Life or Nitro Trap would be wrong).
+Diag.effect_max_waits = 5  -- tries 2 s apart while in a level; then it runs anyway (and may fail, as before)
+function Diag.effect_ready(name)
+  local pawn, pc = Diag.player_pawn()
+  if name == "Extra Life" then
+    if not (valid(FindFirstOf("ObjectRules_PlayerLives")) and valid(pc)) then return false, "lives not loaded yet" end
+  elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
+    if not valid(FindFirstOf("LavaPlayerState")) then return false, "Wumpa counter not loaded yet" end
+  elseif name == "Nitro Trap" then
+    if not (valid(pawn) and valid(pc)) then return false, "no Crash to hit yet" end
+  end
+  return true
+end
+
 function Diag.apply_effect(AP, name)
   AP.pending_effects = AP.pending_effects or {}
   AP.pending_effects[#AP.pending_effects + 1] = name
@@ -157,7 +173,18 @@ function Diag.flush_effects(AP)
   Diag.flushing = true
   local function step()
     local q2 = AP.pending_effects or {}
-    if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; return end
+    if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; Diag.effect_waits = 0; return end
+    local ready, why = Diag.effect_ready(q2[1])
+    if not ready then
+      Diag.effect_waits = (Diag.effect_waits or 0) + 1
+      if Diag.effect_waits <= Diag.effect_max_waits then
+        if Diag.effect_waits == 1 then AP.log("[effect] " .. tostring(q2[1]) .. ": " .. why .. ", waiting (kept on the list)") end
+        ExecuteWithDelay(2000, function() ExecuteInGameThread(step) end)
+        return
+      end
+      AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Diag.effect_max_waits .. " tries: trying anyway")
+    end
+    Diag.effect_waits = 0
     local name = table.remove(q2, 1)
     if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
     pcall(Diag.run_effect, AP, name)
@@ -166,15 +193,15 @@ function Diag.flush_effects(AP)
   step()
 end
 -- A received DeathLink: kill Crash with Nitro. Only in a level (on the map there is nothing to kill: the death is
--- skipped, as most Archipelago games do). The death it causes is not sent back (suppress_death_report).
+-- skipped, as most Archipelago games do). The death it causes is not sent back (AP.death_is_ours).
 function Diag.deathlink_kill(AP)
   if not Diag.in_level() then
-    AP.suppress_death_report = false
+    AP.suppress_death_until = nil
     AP.log("[deathlink] received a death while not in a level: skipped")
     return
   end
   AP.log("[deathlink] received a death: Crash goes boom")
-  if not Diag.kill_player(AP, "nitro") then AP.suppress_death_report = false end
+  if not Diag.kill_player(AP, "nitro") then AP.suppress_death_until = nil end
 end
 
 return Diag

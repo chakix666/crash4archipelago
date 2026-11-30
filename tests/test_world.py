@@ -1,5 +1,6 @@
 """Run with: python -I tests/test_world.py   (no Archipelago needed, uses ap_stubs.py)"""
 import importlib
+import importlib.util
 import os
 import sys
 
@@ -40,6 +41,11 @@ check(len(item_ids) == len(set(item_ids)), "item ids unique")
 check(not set(loc_ids) & set(item_ids), "item and location ids don't overlap")
 check(len(loc_mod.ALL_LOCATIONS) == 43 + 38 * 6 + 38 * 7 + 21 + 38 * 5, "total location count 748 (all tiers + N. Sane exist, on all 38 normal levels)")
 check(set(data.RELIC_GOAL_TIMES) == {l.name for l in data.LEVELS if data.has_relic(l)}, "relic goal times for every level with relics")
+# the debug panel reads its dimension / mask / character names from generated_data.lua (code review L6)
+_spec = importlib.util.spec_from_file_location("debug_panel", os.path.join(ROOT, "mod", "Crash4AP", "debug_panel.py"))
+debug_panel = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(debug_panel)
+check(debug_panel.DIM_NAMES == data.DIMENSIONS and debug_panel.MASKS == data.MASKS
+      and debug_panel.CHARACTERS == data.CHARACTERS, "the debug panel's names come from data.py (via generated_data.lua)")
 
 
 # -------------------------------------------------------------- generation
@@ -193,6 +199,54 @@ kinds = Counter(k for s in range(15) for lk in build(seed=s, lock_scaling=0, loc
                 for k in lk)
 check(kinds["relics"] == 0 and kinds["gems"] > 0, f"classic locks follow the weights too ({dict(kinds)})")
 check(all(assumed_fill(build(seed=s, lock_scaling=0)[0], s) for s in range(5)), "classic locks still generate")
+
+# -------------------------------------------------- N. Sane relic locks (owner 2026-11-29, code review round 7)
+kinds = Counter(k for s in range(10) for lk in build(seed=s, include_nsane=1, lock_weight_gems=0, lock_weight_relics=0,
+                                                       lock_weight_tapes=0, lock_weight_nsane=10)[1].locks.values()
+                for k in lk)
+check(kinds["nsane"] > 0 and set(kinds) == {"nsane"}, f"N. Sane relics can be a lock kind ({dict(kinds)})")
+check(all(assumed_fill(build(seed=s, include_nsane=1, lock_weight_nsane=10)[0], s) for s in range(5)),
+      "seeds with N. Sane relic locks can be beaten")
+kinds = Counter(k for s in range(10) for lk in build(seed=s, include_nsane=0, lock_weight_nsane=10)[1].locks.values()
+                for k in lk)
+check(kinds["nsane"] == 0, "N. Sane Relic Checks off: no N. Sane relic locks (there are none to count)")
+
+# -------------------------------------------------- progression only when counted (code review M6)
+def collectible_classes(w, mw, group):
+    return {bool(i.advancement) for i in mw.itempool if i.name in item_mod.COLLECTIBLES
+            and item_mod.COLLECTIBLES[i.name].group == group}
+mw, w = build(lock_strictness=0, final_boss_requirement=0, include_nsane=1)
+check(not any(i.advancement for i in mw.itempool if i.name in item_mod.COLLECTIBLES),
+      "no locks and a passes-only final boss: no gem / relic / tape / N. Sane item is progression")
+mw, w = build(include_nsane=1, lock_weight_nsane=0)
+check(collectible_classes(w, mw, "nsane") == {False}, "N. Sane relics nothing counts: filler")
+mw, w = build(seed=3, lock_strictness=3)
+used = {k for lk in w.locks.values() for k in lk}
+check(all(collectible_classes(w, mw, g) == ({True} if k in used else {False})
+          for g, k in world_mod.GROUP_TO_KIND.items() if collectible_classes(w, mw, g)),
+      f"each kind is progression exactly when a lock counts it (counted: {sorted(used)})")
+mw, w = build(lock_strictness=0, final_boss_requirement=1)
+check(collectible_classes(w, mw, "gem") == {True} and collectible_classes(w, mw, "relic") == {True}
+      and collectible_classes(w, mw, "tape") == {False}, "a gems-and-relics final boss: gems and relics progression, tapes not")
+check(assumed_fill(mw, 1), "...and that seed can still be beaten")
+
+# -------------------------------------------------- running counts (code review M5)
+class _State:
+    def __init__(self):
+        self.prog_items = {1: Counter()}
+mw, w = build(lock_strictness=3)
+st = _State()
+gem_items = [i for i in mw.itempool if i.name in item_mod.COLLECTIBLES and item_mod.COLLECTIBLES[i.name].group == "gem"]
+for i in gem_items[:3]:
+    w.collect(st, i)
+check(st.prog_items[1][world_mod.COUNTER["gems"]] == 3, "collect keeps a running count of gems")
+w.remove(st, gem_items[0])
+check(st.prog_items[1][world_mod.COUNTER["gems"]] == 2, "remove takes one off again")
+w.remove(st, gem_items[1]); w.remove(st, gem_items[2])
+check(world_mod.COUNTER["gems"] not in st.prog_items[1], "...and the count goes away at 0 (like Archipelago's own)")
+filler = next(i for i in mw.itempool if not i.advancement)
+w.collect(st, filler)
+check(not st.prog_items[1], "a filler item changes no count")
 
 # --------------------------------------------------- N. Verted opens when Trouble Brewing (N. Brio) can be beaten
 mw, w = build(seed=3, include_nverted=1, lock_strictness=0)

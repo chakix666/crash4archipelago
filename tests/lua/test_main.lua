@@ -18,11 +18,15 @@ end
 local function write(path, text) local f = assert(io.open(path, "w")); f:write(text); f:close() end
 local function read(path) local f = io.open(path); if not f then return "" end; local t = f:read("*a"); f:close(); return t end
 local function count(text, pat) local n = 0; for _ in text:gmatch(pat) do n = n + 1 end; return n end
+-- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
+local function make_dir(path)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
 
 local dir = root .. "seed_1/"
-os.execute('mkdir "' .. dir .. '" 2>nul || mkdir -p "' .. dir .. '"')
+make_dir(dir)
 write(root .. "active.txt", "seed_1\n")
 write(dir .. "slot_data.lua", "return { death_link = true }\n")
 write(dir .. "inbox.txt", "SEED seed 1\nSESSION 5\nMISSING 4941100\nMISSING 4941101\nMISSING 4941143\n" ..
@@ -49,6 +53,12 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
+-- code review 2026-11-29 (H1): the save scan finds the final boss beaten (an old save) while the re-sync is pending:
+-- no GOAL (the server could never take it back)
+AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "GOAL") == 0 and not AP.goal_sent,
+  "GOAL from the save waits while the re-sync is pending (an old save never finishes a new seed)")
+
 -- the re-sync finishes: the held check is written once
 AP.synced_session = AP.server.session
 loop()
@@ -57,8 +67,8 @@ loop()
 check(count(read(dir .. "outbox.txt"), "LOC 4941100") == 1, "...and not again")
 check(not read(dir .. "lua_state.txt"):find("HELD"), "...and is no longer held")
 
--- GOAL only once
-AP.goal(); AP.goal(); AP.goal()
+-- GOAL only once (from the save too, now that the re-sync is done)
+AP.goal(true); AP.goal(true); AP.goal()
 check(count(read(dir .. "outbox.txt"), "GOAL") == 1, "GOAL is written once")
 AP = new_main()
 loop()
@@ -74,6 +84,83 @@ check(AP.held[4941101] and not AP.sent[4941101], "a check whose write failed is 
 AP.dir = real_dir
 AP.flush_held()
 check(count(read(dir .. "outbox.txt"), "LOC 4941101") == 1 and AP.sent[4941101], "...and written on the next try")
+
+-- code review 2026-11-29, round 5: a write that FAILS after the file opened (full disk) is not taken as done
+do
+  local real_open = io.open
+  io.open = function(path, mode)
+    if path:find("outbox.txt", 1, true) and mode == "a" then
+      return { write = function() return nil, "disk full" end, close = function() return true end }
+    end
+    return real_open(path, mode)
+  end
+  AP.server.missing[4941102] = true -- (60% Fruit of Rude Awakening: a location of this seed for this test)
+  AP.check_gem("Rude Awakening", "60% Fruit", false)
+  AP.goal_sent = false
+  AP.goal()
+  AP.died()
+  io.open = real_open
+  check(AP.held[4941102] and not AP.sent[4941102], "a check whose write broke off is held, not marked sent")
+  check(not AP.goal_sent, "...GOAL too (tried again by the next scan)")
+  check(AP.deaths_pending == 1 and read(dir .. "lua_state.txt"):find("DEATHS_PENDING 1"),
+    "...and a death is kept (DEATHS_PENDING in lua_state.txt), not lost")
+  local deaths_before = count(read(dir .. "outbox.txt"), "DEATH")
+  AP.flush_deaths()
+  check(count(read(dir .. "outbox.txt"), "DEATH") == deaths_before + 1 and AP.deaths_pending == 0
+    and not read(dir .. "lua_state.txt"):find("DEATHS_PENDING"), "the waiting death is written on the next try")
+  AP.goal_sent = true
+end
+-- a line that broke off half-way: the next line still starts on a line of its own
+do
+  local f = io.open(dir .. "outbox.txt", "a"); f:write("LO"); f:close()
+  AP.flush_held()
+  local text = read(dir .. "outbox.txt")
+  check(text:find("\nLO\nLOC 4941102\n", 1, true) ~= nil, "after a broken-off line the next one starts on a new line")
+end
+-- lua_state.txt is written whole (END at the end); a cut-short one falls back to the backup
+do
+  local st = read(dir .. "lua_state.txt")
+  check(st:sub(-4) == "END\n" and read(dir .. "lua_state.txt.bak"):sub(-4) == "END\n",
+    "lua_state.txt ends with END, and the one before is kept as lua_state.txt.bak")
+  write(dir .. "lua_state.txt.bak", st)
+  write(dir .. "lua_state.txt", "APPLIED 0\nDEA")  -- cut short (a crash in the middle of writing, before the fix)
+  local sent_before = 0
+  for _ in pairs(AP.sent) do sent_before = sent_before + 1 end
+  AP = new_main()
+  loop() -- (the state is read when the seed folder is picked)
+  local n = 0
+  for _ in pairs(AP.sent) do n = n + 1 end
+  check(n == sent_before and AP.goal_sent, "a cut-short lua_state.txt: the backup is loaded (nothing re-sent)")
+end
+-- a whole-file write that fails keeps the old file
+do
+  local SF = require("safefile")
+  write(root .. "keep.txt", "old\n")
+  local real_open = io.open
+  io.open = function(path, mode)
+    if path:find("keep.txt.tmp", 1, true) then
+      return { write = function() return nil, "disk full" end, close = function() return true end }
+    end
+    return real_open(path, mode)
+  end
+  local ok = SF.write_whole(root .. "keep.txt", "new\n", false)
+  io.open = real_open
+  check(not ok and read(root .. "keep.txt") == "old\n", "a whole-file write that fails leaves the old file as it was")
+  check(SF.write_whole(root .. "keep.txt", "new\n", false) and read(root .. "keep.txt") == "new\n"
+    and read(root .. "keep.txt.old") == "" and read(root .. "keep.txt.tmp") == "", "...and when it works, the new one is in place, nothing left over")
+end
+
+-- code review 2026-11-29, round 6 (M2): the "don't send back the death we caused" is a window of a few seconds
+do
+  AP.suppress_next_death(1000)
+  check(AP.death_is_ours(1002), "a death 2 s after our DeathLink kill: ours, not sent back")
+  check(not AP.death_is_ours(1003), "...the window is used up by it: the next death is sent")
+  AP.suppress_next_death(1000)
+  check(not AP.death_is_ours(1000 + AP.SUPPRESS_DEATH_S + 1), "a death after the window: sent (the kill never happened)")
+  AP.suppress_next_death(1000)
+  AP.suppress_expire(1000 + AP.SUPPRESS_DEATH_S + 1)
+  check(AP.suppress_death_until == nil, "a window that passed without a death is closed by the 2 s loop")
+end
 
 -- a check that is not in this seed is never held forever
 AP.check_clear("A Real Grind", false)
@@ -124,5 +211,39 @@ end
 check(same, "save gem fields built from generated_data match the old hand-written list (12, same order)")
 check(Kinds.by_key.tape[2] == 30 and Kinds.by_key.r4[2] == 43 and Kinds.relic(2) == 41 and Kinds.nv_gem(6) == 17,
   "named kind lookups: tape 30, Developer relic 43, Gold relic 41, N. Verted Hidden Gem 17")
+
+-- code review 2026-11-29 (H2): a new seed folder whose inbox has not been read yet counts as "re-sync pending".
+-- It used to count as "not pending", and checks from the save were then sent with no server list to filter them.
+do
+  local dir2 = root .. "seed_2/"
+  make_dir(dir2)
+  write(dir2 .. "slot_data.lua", "return { death_link = false }\n")
+  write(root .. "active.txt", "seed_2\n")
+  local AP2 = new_main()
+  loop()
+  check(AP2.slot ~= nil and AP2.server == nil and AP2.sync_pending(),
+    "seed settings read, inbox not yet: the re-sync counts as pending")
+  AP2.check_clear("Rude Awakening", false, true)
+  AP2.goal(true)
+  check(read(dir2 .. "outbox.txt") == "" and not AP2.held[4941100] and not AP2.goal_sent,
+    "...a clear or GOAL read from the save sends nothing")
+  AP2.check_clear("Rude Awakening", false)
+  check(read(dir2 .. "outbox.txt") == "" and AP2.held[4941100], "...a clear made by playing is held, not lost")
+  -- switching seeds forgets the old seed's server list (it must not filter the new seed's checks)
+  write(dir2 .. "inbox.txt", "SEED s2 1\nSESSION 9\nMISSING 4941100\n")
+  loop()
+  check(AP2.server ~= nil and AP2.server.session == "9", "the new seed's inbox is read")
+  local dir3 = root .. "seed_3/"
+  make_dir(dir3)
+  write(dir3 .. "slot_data.lua", "return { death_link = false }\n")
+  write(root .. "active.txt", "seed_3\n")
+  loop()
+  check(AP2.server == nil and AP2.sync_pending(), "a seed switch forgets the old server list: pending again")
+  -- with no seed folder at all nothing is pending (and nothing is ever written)
+  local AP3 = new_main()
+  write(root .. "active.txt", "")
+  check(AP3.dir == nil and not AP3.sync_pending(), "no seed folder: nothing pending")
+  write(root .. "active.txt", "seed_1\n")
+end
 
 os.exit(fails == 0 and 0 or 1)

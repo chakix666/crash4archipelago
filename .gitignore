@@ -10,3 +10,5 @@ observed_keys.txt
 dist/
 # Lua compiler output from checking by hand
 *.out
+# Windows device name: a stray `> nul` from a Linux shell makes this file, and Windows cannot check it out
+nul

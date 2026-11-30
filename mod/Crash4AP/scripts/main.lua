@@ -9,6 +9,7 @@
 
 local D = require("generated_data")
 local Hooks = require("hooks")
+local SafeFile = require("safefile") -- checked writes (code review 2026-11-29, round 5)
 
 local AP = {}
 -- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
@@ -29,11 +30,12 @@ AP.slot = nil             -- the seed's settings (slot_data.lua from the client)
 AP.slot_text = nil
 AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
 AP.synced_session = nil   -- the SESSION whose save re-sync has finished (see sync.lua)
-AP.on_slot = {}
+AP.on_slot = {}            -- functions called with (AP.slot) whenever new slot data is loaded
 -- The two opening levels. With a seed active the mod marks them COMPLETED in the save, because that is how the
 -- game knows the intro is over (otherwise it keeps sending you back into Rude Awakening). So their "completed"
--- flag says nothing about Archipelago: their Level Clear checks must be detected another way (to do).
-AP.intro_levels = { ["Rude Awakening"] = true, ["N. Sanity Peak"] = true }           -- functions called with (AP.slot) whenever new slot data is loaded
+-- flag says nothing about Archipelago: their Level Clear checks come from the finish line instead
+-- (level_results.lua), never from the save.
+AP.intro_levels = { ["Rude Awakening"] = true, ["N. Sanity Peak"] = true }
 AP.sent = {}              -- location ids already written to the outbox
 AP.held = {}              -- checks waiting to be written (made during the save re-sync, or the write failed)
 AP.goal_sent = false      -- GOAL already written for this seed
@@ -68,22 +70,39 @@ local function read_lines(path)
   return lines
 end
 
+-- true only when the line really reached the file (the write AND the close worked); see safefile.lua
 local function append_line(path, line)
-  local f = io.open(path, "a")
-  if not f then log("cannot write " .. path); return false end
-  f:write(line .. "\n")
-  f:close()
-  return true
+  local ok, err = SafeFile.append_line(path, line)
+  if not ok then log("cannot write " .. path .. ": " .. tostring(err)) end
+  return ok
 end
 
 -- ---------------------------------------------------------------- state --
 local function state_path() return AP.dir .. "lua_state.txt" end
 
+-- lua_state.txt ends with an END line (since 2026-11-30): a file without it was cut short. Then the backup
+-- (lua_state.txt.bak, the snapshot before the last one) is used if it is whole. Files from before END existed are
+-- still read as they are.
+local function state_lines()
+  local function whole(lines)
+    return lines and #lines > 0 and lines[#lines] == "END"
+  end
+  local live = read_lines(state_path())
+  if whole(live) then return live end
+  local bak = read_lines(state_path() .. ".bak")
+  if whole(bak) then
+    log("lua_state.txt is missing or cut short: using the backup (lua_state.txt.bak)")
+    return bak
+  end
+  return live or {}
+end
+
 local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
+  AP.deaths_pending = 0
   AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
-  for _, line in ipairs(read_lines(state_path()) or {}) do
+  for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
     elseif k == "DEATHS" then AP.deaths_applied = tonumber(v)
@@ -91,26 +110,32 @@ local function load_state()
     elseif k == "LIVES_RESET" then AP.lives_reset = v == "1"
     elseif k == "HELD" then AP.held[tonumber(v)] = true
     elseif k == "GOAL_SENT" then AP.goal_sent = v == "1"
+    elseif k == "DEATHS_PENDING" then AP.deaths_pending = tonumber(v)
     elseif k == "EFFECT" then
       local item = D.items[tonumber(v)]
       if item then AP.pending_effects[#AP.pending_effects + 1] = item.name end
     end
   end
+  AP.deaths_pending_saved = AP.deaths_pending > 0
 end
 
+-- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
+-- disk can no longer leave an empty or half state file (code review 2026-11-29, round 5).
 local function save_state()
-  local f = io.open(state_path(), "w")
-  if not f then return end
-  f:write("APPLIED " .. AP.applied .. "\nDEATHS " .. AP.deaths_applied .. "\n")
-  if AP.lives_reset then f:write("LIVES_RESET 1\n") end
-  if AP.goal_sent then f:write("GOAL_SENT 1\n") end
-  for id in pairs(AP.held) do f:write("HELD " .. id .. "\n") end
+  if not AP.dir then return end
+  local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
+  if AP.lives_reset then out[#out + 1] = "LIVES_RESET 1" end
+  if AP.goal_sent then out[#out + 1] = "GOAL_SENT 1" end
+  if (AP.deaths_pending or 0) > 0 then out[#out + 1] = "DEATHS_PENDING " .. AP.deaths_pending end
+  for id in pairs(AP.held) do out[#out + 1] = "HELD " .. id end
   for _, name in ipairs(AP.pending_effects) do
     local code = AP.effect_codes[name]
-    if code then f:write("EFFECT " .. code .. "\n") end
+    if code then out[#out + 1] = "EFFECT " .. code end
   end
-  for id in pairs(AP.sent) do f:write("SENT " .. id .. "\n") end
-  f:close()
+  for id in pairs(AP.sent) do out[#out + 1] = "SENT " .. id end
+  out[#out + 1] = "END"
+  local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
+  if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
 AP.save_state = save_state
 
@@ -124,8 +149,13 @@ for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
+-- Code review 2026-11-29 (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
+-- been read yet also counts as pending. That used to read as "not pending", and a save scan in that gap (one 2 s
+-- poll at most) could send the save's old progress unfiltered.
 function AP.sync_pending()
-  return AP.slot ~= nil and AP.server ~= nil and AP.server.session ~= AP.synced_session
+  if AP.dir == nil then return false end -- no seed folder at all (nothing is ever written then)
+  if AP.slot == nil or AP.server == nil then return true end
+  return AP.server.session ~= AP.synced_session
 end
 
 -- Write one check to the outbox. Fixed 2026-11-28 (code review):
@@ -207,8 +237,20 @@ function AP.check_relic(level, tier)
 end
 
 -- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
-function AP.goal()
-  if not AP.dir or AP.goal_sent then return end
+-- from_save = true: found by reading the save. Code review 2026-11-29 (H1): like a check from the save, it waits
+-- for the save re-sync. Before, a save where the final boss was beaten (normal play, or an older seed) could send
+-- GOAL to a new seed the moment it connected, and the server cannot take that back. After the re-sync the save's
+-- final boss clear is only still there if the server (or this game) has that clear, so it is a real one.
+function AP.goal(from_save)
+  if not AP.dir or AP.goal_sent or AP.slot == nil then return end
+  if from_save and AP.sync_pending() then
+    local session = AP.server and AP.server.session or "none"
+    if AP.goal_wait_logged ~= session then
+      AP.goal_wait_logged = session
+      log("[goal] ignored: save re-sync pending (the save may still hold another seed's progress)")
+    end
+    return
+  end
   if append_line(AP.dir .. "outbox.txt", "GOAL") then
     AP.goal_sent = true
     save_state()
@@ -216,10 +258,52 @@ function AP.goal()
   end
 end
 
-function AP.died()
-  if AP.dir and not AP.suppress_death_report then
-    append_line(AP.dir .. "outbox.txt", "DEATH")
+-- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
+-- written by the 2 s loop (AP.flush_deaths), instead of being lost (code review 2026-11-29, round 5).
+-- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review 2026-11-29 (M2): this was a flag set before
+-- the kill and cleared by the next death; if the kill did not happen (a cutscene, an invulnerable moment) the flag
+-- stayed on and the player's next REAL death was never sent. Now it is a window of a few seconds.
+AP.SUPPRESS_DEATH_S = 4
+function AP.suppress_next_death(now)
+  AP.suppress_death_until = (now or os.time()) + AP.SUPPRESS_DEATH_S
+end
+-- Called for every death: true when it is the one we caused (the window is used up either way).
+function AP.death_is_ours(now)
+  local until_s = AP.suppress_death_until
+  AP.suppress_death_until = nil
+  return until_s ~= nil and (now or os.time()) <= until_s
+end
+-- Called every 2 s: a window that passed without a death is closed (and said in the log).
+function AP.suppress_expire(now)
+  if AP.suppress_death_until and (now or os.time()) > AP.suppress_death_until then
+    AP.suppress_death_until = nil
+    log("[deathlink] the death we caused did not come within " .. AP.SUPPRESS_DEATH_S ..
+      " s: your next death is sent as usual")
   end
+end
+
+function AP.died()
+  if AP.dir then
+    AP.deaths_pending = (AP.deaths_pending or 0) + 1
+    AP.flush_deaths()
+  end
+end
+
+function AP.flush_deaths()
+  if not AP.dir or (AP.deaths_pending or 0) <= 0 then return end
+  local before = AP.deaths_pending
+  while AP.deaths_pending > 0 and append_line(AP.dir .. "outbox.txt", "DEATH") do
+    AP.deaths_pending = AP.deaths_pending - 1
+  end
+  if AP.deaths_pending > 0 then
+    log("[deathlink] " .. AP.deaths_pending .. " death(s) could not be written yet: will try again")
+    save_state() -- kept over a game restart too
+  elseif before > 1 or AP.deaths_pending_saved then
+    -- a death that had to wait is out now (owner's test 2026-11-30: the log did not say so)
+    log("[deathlink] " .. before .. " waiting death(s) written to the outbox: sent to the others now")
+    save_state()
+  end
+  AP.deaths_pending_saved = AP.deaths_pending > 0
 end
 
 -- ------------------------------------------------------------ AP -> game --
@@ -321,6 +405,7 @@ local function poll()
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
     AP.inbox_text = nil -- ...and its inbox
+    AP.server = nil -- the old seed's server list must not filter this seed's checks (pending until the new inbox)
     load_state()
     log("using seed folder " .. active .. " (already applied " .. AP.applied .. " items)")
   end
@@ -363,7 +448,7 @@ local function poll()
       AP.deaths_applied = tonumber(n)
       changed = true
       ExecuteInGameThread(function()
-        AP.suppress_death_report = true       -- don't echo a DeathLink back out
+        AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
         Hooks.kill_player(AP)
       end)
     end
@@ -380,6 +465,9 @@ LoopAsync(2000, function()
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
   if not okh then log("held checks error: " .. tostring(errh)) end
+  pcall(AP.suppress_expire)
+  local okd, errd = pcall(AP.flush_deaths)
+  if not okd then log("waiting deaths error: " .. tostring(errd)) end
   return false -- keep looping
 end)
 

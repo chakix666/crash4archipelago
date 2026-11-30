@@ -42,12 +42,34 @@ class _CommonContext:
     def on_deathlink(self, data):
         pass
 
+    def on_print_json(self, args):
+        self.printed = getattr(self, "printed", 0) + 1  # the client window would show it
+
+    def slot_concerns_self(self, slot):
+        return slot == self.slot
+
+    class _Names:
+        def __init__(self, table):
+            self.table = table
+
+        def lookup_in_slot(self, code, slot=None):
+            return self.table.get(code, f"Unknown {code}")
+
+    item_names = _Names({4950806: "Hidden Gem (Booty Calls)"})
+    location_names = _Names({4941140: "Rude Awakening - Sapphire Relic", 500: "Blizzard Bluff: Trophy Race"})
+
+
+import logging
+_quiet_logger = logging.getLogger("Client.test")  # a real logger (the client listens to it), printing nothing
+_quiet_logger.propagate = False
+_quiet_logger.addHandler(logging.NullHandler())
+_quiet_logger.setLevel(logging.INFO)
 
 fake = {
     "Utils": types.SimpleNamespace(init_logging=lambda *a, **k: None),
     "CommonClient": types.SimpleNamespace(ClientCommandProcessor=object, CommonContext=_CommonContext,
                                           get_base_parser=None, gui_enabled=False, server_loop=None,
-                                          logger=types.SimpleNamespace(info=lambda *a: None)),
+                                          logger=_quiet_logger),
     "NetUtils": types.SimpleNamespace(ClientStatus=types.SimpleNamespace(CLIENT_GOAL=30)),
 }
 sys.modules.update(fake)
@@ -56,6 +78,7 @@ pkg.__path__ = [os.path.join(ROOT, "worlds", "crash4")]
 sys.modules["worlds"] = types.ModuleType("worlds")
 sys.modules["worlds.crash4"] = pkg
 client = importlib.import_module("worlds.crash4.client")
+client_status = importlib.import_module("worlds.crash4.status")
 
 
 def connect(root, missing=(4941100, 4941101, 4941102)):
@@ -167,6 +190,266 @@ with tempfile.TemporaryDirectory() as root:
         await asyncio.sleep(0)
         check(not [m for m in sc2.sent if m.get("cmd") == "LocationScouts"], "show_level_items off: nothing scouted")
     asyncio.run(scouting())
+
+    # the in-game message feed: server messages that involve us go to feed.txt (see test_feed.py for the details)
+    fd = connect(root)
+    fd.player_names = {1: "Chaki", 2: "Chaki2", 3: "Bob"}
+    def send(finder, receiver, item, loc):
+        return {"cmd": "PrintJSON", "type": "ItemSend", "receiving": receiver,
+                "item": {"item": item, "location": loc, "player": finder, "flags": 1},
+                "data": [{"type": "player_id", "text": str(finder)}, {"text": " sent "},
+                         {"type": "item_id", "text": str(item), "player": receiver, "flags": 1}, {"text": " to "},
+                         {"type": "player_id", "text": str(receiver)}, {"text": " ("},
+                         {"type": "location_id", "text": str(loc), "player": finder}, {"text": ")"}]}
+    feed_path = os.path.join(fd.bridge_dir, "feed.txt")
+    fd.on_print_json(send(2, 1, 4950806, 500))
+    fd.on_print_json(send(2, 3, 77, 600))          # Chaki2 -> Bob: not about us
+    fd.on_print_json({"type": "Join", "slot": 2, "data": [{"text": "Chaki2 joined"}]})
+    fd.on_print_json({"type": "Chat", "slot": 2, "message": "hi", "data": [{"text": "Chaki2: hi"}]})
+    lines = open(feed_path, encoding="utf-8").read().splitlines()
+    check(fd.printed == 4, "every message still goes to the client window")
+    check(len(lines) == 2 and "\tplum\tHidden Gem (Booty Calls)\t" in lines[0] and lines[1].endswith("\tChaki2: hi"),
+          "feed.txt gets the item for us (colour coded) and the chat, not the others' swap or the join")
+    nums = [int(l.split("\t")[0]) for l in lines]
+    check(nums[1] > nums[0], "feed line numbers grow")
+    for _ in range(client.FEED_MAX_LINES):
+        fd.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "spam"}]})
+    lines = open(feed_path, encoding="utf-8").read().splitlines()
+    check(len(lines) <= client.FEED_MAX_LINES, f"feed.txt is cut back when it grows too long ({len(lines)} lines)")
+    before = len(open(feed_path, encoding="utf-8").read().splitlines())
+    fd.on_print_json({"type": "CommandResult", "data": [{"text": "Commands:\n!help\n!hint"}]})
+    after = open(feed_path, encoding="utf-8").read().splitlines()
+    check(len(after) == before + 3 and after[-3].endswith("\tCommands:") and after[-1].endswith("\t!hint"),
+          "the reply to !help goes to feed.txt, one line per line")
+    later = connect(root)  # a client restart: numbers must still grow past the old ones
+    later.player_names = fd.player_names
+    later.on_print_json({"type": "Chat", "slot": 2, "data": [{"text": "after restart"}]})
+    last = open(feed_path, encoding="utf-8").read().splitlines()[-1]
+    check(int(last.split("\t")[0]) > max(int(l.split("\t")[0]) for l in lines),
+          "after a client restart the numbers still grow (the game never shows a line twice or skips one)")
+
+    # the connection status for the game: <root>/status.txt (see test_status.py for the rules)
+    st = connect(root)
+    st.player_names, st.server_address = {1: "Chaki"}, "archipelago.gg:38281"
+    st.server = types.SimpleNamespace(socket=object())
+    st_path = os.path.join(root, "status.txt")
+    st.write_status(now=1000)
+    check(open(st_path).read() == "STATE connected\nSERVER archipelago.gg:38281\nSLOT Chaki\nREASON \nTIME 1000\n",
+          "status.txt in the bridge root says connected, with the server and slot")
+    st.server, st.slot = None, None
+    st.write_status(now=1001)
+    check(open(st_path).read().startswith("STATE connecting\n"),
+          "a change is written at once (lost the socket, address kept: connecting)")
+    st.write_status(now=1001.5)
+    check("TIME 1001\n" in open(st_path).read(), "no change: not rewritten within 2 s")
+    st.write_status(now=1003.5)
+    check("TIME 1003\n" in open(st_path).read(), "no change: rewritten after 2 s anyway (the game sees we run)")
+    st.event_invalid_slot = types.MethodType(client.Crash4Context.event_invalid_slot, st)
+    try:
+        client.Crash4Context.event_invalid_slot(st)
+    except AttributeError:
+        pass  # the stand-in has no event_invalid_slot of its own (the real one raises an Exception)
+    st.write_status(now=1004)
+    check("STATE refused\n" in open(st_path).read() and "REASON wrong slot name\n" in open(st_path).read(),
+          "a refused slot name shows as refused, with the reason")
+    st.write_status(force_state="closed", now=1005)
+    check(open(st_path).read().startswith("STATE closed\n"), "on exit the client writes closed")
+
+    # closing with the game: only a client the game started, only when game.txt stops
+    gc = connect(root)
+    gc.started = 0
+    game_txt = os.path.join(root, "game.txt")
+    with open(game_txt, "w") as f:
+        f.write("TIME 1000\n")
+    check(not gc.game_closed(now=5000), "a client started by hand never closes with the game")
+    gc.from_game = True
+    check(not gc.game_closed(now=1010), "started by the game, game heartbeat fresh: keeps running")
+    check(gc.game_closed(now=5000), "started by the game, heartbeat stopped: closes")
+    check(not gc.game_closed(now=1005, running=False),
+          "the game never seen running (e.g. a wrong process name), heartbeat fresh: 'not running' alone is ignored")
+    check(gc.game_closed(now=1000 + client_status.QUICK_GONE_S + 1, running=False),
+          "never seen, Windows finds no game AND the heartbeat stopped: the game closed while the client started")
+    check(not gc.game_closed(now=1010, running=True) and gc.game_closed(now=1010, running=False),
+          "seen running, then Windows says it is gone: closes at once, even with a fresh heartbeat")
+    check(gc.game_closed(now=5000, running=None), "Windows cannot be asked: the heartbeat still closes it")
+    os.remove(game_txt)
+    stopped = []
+    gc.ui = types.SimpleNamespace(stop=lambda: stopped.append(True))
+    gc.exit_event = asyncio.Event()
+    gc.close_client()
+    check(stopped == [True] and gc.exit_event.is_set(),
+          "closing the client stops its window too, then ends the client (like Archipelago's /exit)")
+
+    # remembering the connection (UI step 4a)
+    lc_path = os.path.join(root, "last_connect.txt")
+    rm = connect(root)
+    rm.server_address, rm.auth, rm.password = "wss://archipelago.gg:38281", "Chaki", None
+    rm.missing_locations = set()  # nothing to scout: this test is only about saving the details
+    rm.on_package("Connected", {"slot_data": {}})
+    check(open(lc_path).read() == "SERVER wss://archipelago.gg:38281\nSLOT Chaki\nPASSWORD \n",
+          "a successful login saves the server and slot in last_connect.txt")
+    fresh = client.Crash4Context(None, None, root)
+    fresh.server_address = fresh.username = fresh.password = None
+    check(fresh.use_last_connect() and fresh.server_address == "wss://archipelago.gg:38281" and
+          fresh.username == "Chaki" and fresh.password is None, "a new client takes the saved details")
+    fresh.event_invalid_slot = None
+    try:
+        client.Crash4Context.event_invalid_slot(fresh)
+    except AttributeError:
+        pass
+    check(fresh.username is None, "a refused slot name is forgotten, so the next /connect asks for it")
+    os.remove(lc_path)
+    check(not client.Crash4Context(None, None, root).use_last_connect(), "nothing saved yet: nothing taken")
+
+    # code review 2026-11-29 (M1): a (re)connect empties Archipelago's item list; the items come right after
+    # "Connected". The inbox must not show the new session with no items in between.
+    rc = connect(root)
+    rc.items_received = [types.SimpleNamespace(item=4940200)]
+    rc.session = 111
+    rc._write_inbox()
+    inbox_path = os.path.join(rc.bridge_dir, "inbox.txt")
+    rc.items_received = []  # what Archipelago does on a reconnect
+    rc.on_package("Connected", {"slot_data": {}})  # (no DeathLink: no task to start outside a loop)
+    text = open(inbox_path, encoding="utf-8").read()
+    check("SESSION 111" in text and "ITEM 0 4940200" in text,
+          "right after Connected the old inbox stays (no new session with an empty item list)")
+    rc.on_package("RoomUpdate", {})
+    check("SESSION 111" in open(inbox_path, encoding="utf-8").read(), "...also when another update comes first")
+    rc.items_received = [types.SimpleNamespace(item=4940200)]
+    rc.on_package("ReceivedItems", {"index": 0, "items": []})
+    text = open(inbox_path, encoding="utf-8").read()
+    check("SESSION 111" not in text and "ITEM 0 4940200" in text,
+          "once the items arrived: the new session WITH its items")
+    # a connect with no items at all (the server then sends no ReceivedItems): written after INBOX_WAIT_S
+    rc.on_package("Connected", {"slot_data": {}})  # (no DeathLink: no task to start outside a loop)
+    new_session = rc.session
+    rc.items_received = []
+    rc.inbox_catch_up()
+    check(f"SESSION {new_session}" not in open(inbox_path, encoding="utf-8").read() and rc.inbox_wait_until > 0,
+          "no items yet: still waiting")
+    rc.inbox_wait_until = 1.0  # (the wait is over)
+    rc.inbox_catch_up()
+    check(f"SESSION {new_session}" in open(inbox_path, encoding="utf-8").read(),
+          "no items came at all: the inbox is written once the wait is over")
+
+    # the game's connect box (UI step 4b): connect.txt is taken once, and the client connects with it
+    req_path = os.path.join(root, "connect.txt")
+    with open(req_path, "w") as f:
+        f.write("SERVER other.host:40000\nSLOT Crash Fan\nPASSWORD pw\n")
+    cb = client.Crash4Context(None, None, root)
+    cb.refused, cb.last_error = "wrong slot name", "old problem"
+    called = []
+    async def fake_connect(address=None):
+        called.append((address, cb.username, cb.password))
+    cb.connect = fake_connect
+    cb.input_requests, cb.input_queue = 1, asyncio.Queue()  # the old connection waits for a typed slot name
+    req = cb.take_connect_request()
+    check(req == {"server": "other.host:40000", "slot": "Crash Fan", "password": "pw"} and not os.path.exists(req_path),
+          "connect.txt is read and deleted (so it is used once)")
+    asyncio.run(cb.connect_from_game(req))
+    check(called == [("other.host:40000", "Crash Fan", "pw")] and cb.refused == "" and cb.last_error == "",
+          "a connect request reconnects with the new server, slot and password (old problems cleared)")
+    check(cb.input_requests == 0 and cb.input_queue.qsize() == 1,
+          "a question the old connection still waited on is let go first (no window to answer it)")
+    cb.from_game = True
+    check(cb.hidden(), "a client the game started has no window")
+    check(cb.take_connect_request() is None, "no request file: nothing to do")
+
+    # code review 2026-11-29: the request is TAKEN (renamed) before it is read, so a newer request the game writes
+    # meanwhile is not deleted unread
+    with open(req_path, "w") as f:
+        f.write("SERVER first.host:1\nSLOT A\n")
+    real_open = open
+    def open_then_game_writes(path, *a, **k):
+        fh = real_open(path, *a, **k)
+        if path.endswith("connect.txt.taking"):
+            with real_open(req_path, "w") as g:  # the game writes a newer request while the old one is being read
+                g.write("SERVER second.host:2\nSLOT B\n")
+        return fh
+    client.open = open_then_game_writes
+    try:
+        first = cb.take_connect_request()
+    finally:
+        del client.open
+    second = cb.take_connect_request()
+    check(first and first["server"] == "first.host:1" and second and second["server"] == "second.host:2",
+          "a newer connect request written while the old one is taken survives and is taken next")
+    check(not os.path.exists(req_path + ".taking"), "the taken request file is cleaned up")
+
+    # code review 2026-11-29 (H3): Windows refuses a replace while the game reads the file: tried again
+    real_replace, fails = client.os.replace, [2]
+    def flaky_replace(src, dst):
+        if fails[0] and not dst.endswith(".taking"):
+            fails[0] -= 1
+            raise PermissionError("the game has the file open")
+        return real_replace(src, dst)
+    client.os.replace = flaky_replace
+    try:
+        target = os.path.join(root, "flaky.txt")
+        client._atomic_write(target, "hello\n")
+        check(open(target).read() == "hello\n" and fails[0] == 0, "a refused replace is tried again and then works")
+        fails[0] = 99
+        boom = client.Crash4Context(None, None, root)
+        boom.seed_name, boom.slot, boom.slot_data = "flaky", 1, {}
+        try:
+            boom.on_package("Connected", {"slot_data": {}})
+            survived = True
+        except Exception:
+            survived = False
+        check(survived, "a bridge file that cannot be written never escapes on_package (no lost connection)")
+    finally:
+        client.os.replace = real_replace
+
+    # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
+    chat_path = os.path.join(root, "chat.txt")
+    with open(chat_path, "w") as f:
+        f.write("hello\n!hint Akano\n")
+    ch = connect(root)
+    typed = []
+    ch.command_processor = lambda ctx: (lambda line: typed.append(line))
+    lines = ch.take_chat()
+    check(lines == ["hello", "!hint Akano"] and not os.path.exists(chat_path) and
+          not os.path.exists(chat_path + ".sending"), "chat.txt is taken whole and deleted")
+    for line in lines:
+        ch.chat_from_game(line)
+    check(typed == ["hello", "!hint Akano"], "each chat line goes through the client's own input handling")
+    ch.slot = None
+    ch.chat_from_game("lost?")
+    check(typed == ["hello", "!hint Akano"], "not logged in: a chat line is not sent")
+    check(ch.take_chat() == [], "no chat.txt: nothing")
+
+    # /show opens the hidden client's window (once)
+    sh = connect(root)
+    opened = []
+    sh.ui = None
+    sh.run_gui = lambda: (opened.append(True), setattr(sh, "ui", object()))
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    check(opened == [True], "/show opens the client window, a second /show does not open another")
+    seen = []
+    client._window_visible = lambda visible: seen.append(visible)
+    sh.from_game = True
+    client.Crash4CommandProcessor._cmd_hide(types.SimpleNamespace(ctx=sh))
+    check(seen == [False] and sh.window_hidden and sh.hidden(), "/hide puts the window away (the client keeps running)")
+    client.Crash4CommandProcessor._cmd_show(types.SimpleNamespace(ctx=sh))
+    check(seen == [False, True] and not sh.window_hidden and opened == [True], "/show brings the same window back")
+    closed_by = []
+    sh.close_client = lambda: closed_by.append(True)
+    client.Crash4CommandProcessor._cmd_restart(types.SimpleNamespace(ctx=sh))
+    check(closed_by == [True], "/restart closes this client (the game then starts a new one)")
+
+    # "/" commands from the game work while not connected, and their answer reaches the game's feed
+    off = connect(root)
+    off.slot = None
+    feed_file = os.path.join(off.bridge_dir, "feed.txt")
+    before_lines = open(feed_file, encoding="utf-8").read().splitlines() if os.path.exists(feed_file) else []
+    def fake_processor(ctx):
+        return lambda line: client.logger.info("Answer one\nAnswer two") if line == "/help" else None
+    off.command_processor = fake_processor
+    off.chat_from_game("/help")
+    after_lines = open(feed_file, encoding="utf-8").read().splitlines()
+    check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
+          "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)

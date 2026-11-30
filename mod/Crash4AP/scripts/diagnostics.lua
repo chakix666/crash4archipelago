@@ -14,10 +14,25 @@ require("level_panel")
 require("map_shuffle")
 require("level_results")
 require("effects")
+require("ui_common") -- shared UI helpers (UI experiment 1, the former ui_overlay.lua, is in the git history)
+require("ui_feed")
+require("ui_items")
+require("ui_status")
+require("ui_connectbox")
+require("ui_chat")
 require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
+-- SWITCHES. Code review 2026-11-29 asked to tell features from experiments. The names stay (other files use them).
+-- IN USE by the randomiser (do not switch off):
+--   cam_fix, cam_invert, uncull_target, uncull_all, open_all, paths_unlock_call, auto_skip_intro, unlock_levels,
+--   camera_world_trick, keep_islands, lock_invalid_test + lock_text_test (despite the names: these ARE how a node
+--   is locked and how its lock text is shown)
+-- FINISHED EXPERIMENTS / RESEARCH (off; kept so the code paths stay documented): probe_results, probe_timetrial,
+--   no_culling, reload_after_arrival, unlock_node, arrive_node, cull_activate, lock_controls_test,
+--   lock_active_test, level_end_hooks, log_signal_hook
+-- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_target = true
@@ -44,8 +59,24 @@ Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); 
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 
+-- Back at the main menu (found 2026-11-29 in the owner's test): from here ANOTHER save can be loaded, a new one or
+-- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
+-- loaded this way, could then have sent GOAL at once. So the re-sync is due again: until the next map, checks and
+-- GOAL from the save wait (AP.sync_pending), then the loaded save is matched to the seed like after a connect.
+function Diag.save_may_change(AP)
+  if AP.synced_session ~= nil then
+    AP.log("[sync] back at the main menu: the next save loaded is re-synced before anything from it is sent")
+  end
+  AP.synced_session = nil
+  if Diag.sync then Diag.sync.dry_done = nil end
+end
+
 function Diag.install(AP)
   Diag.AP = AP
+  pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
+  pcall(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
+  pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
+  pcall(Diag.chat_install, AP) -- chat box, F2 (ui_chat.lua)
   -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
   if AP.on_slot then
     AP.on_slot[#AP.on_slot + 1] = function(slot)
@@ -67,6 +98,10 @@ function Diag.install(AP)
     Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
     Diag.top_empty = false
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
+    pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
+    pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
+    -- (the "Crash 4 AP: message feed ready" line at the first map was removed 2026-11-29, owner: the status line
+    -- already shows the mod is there)
     -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
     -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
     -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).
@@ -141,6 +176,10 @@ function Diag.install(AP)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
   -- save state of the first levels at that moment. Read-only.
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
+    -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
+    pcall(Diag.ui_game_flow_created, obj)
+    -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
+    if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()
       local name = "?"
       pcall(function() name = obj:GetFullName() end)
@@ -162,6 +201,7 @@ function Diag.install(AP)
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
         Diag.level_gen = (Diag.level_gen or 0) + 1
+        pcall(Diag.feed_new_screen) -- the message feed moves to the level HUD
         Diag.came_from_level = true -- the next map load comes back from this level
         -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
@@ -223,37 +263,29 @@ function Diag.install(AP)
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
   local oks, sync = pcall(require, "sync")
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
-  local ok, err = pcall(RegisterKeyBind, Key.F9, function()
+  local ok, err = pcall(Diag.test_key, Key.F9, function()
     ExecuteInGameThread(function()
       pcall(Diag.hook_level_end, AP)
       Diag.dump(AP, "F9")
     end)
   end)
-  pcall(RegisterKeyBind, Key.F1, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  -- F2: TEST (does un-completing the intro levels send a loaded save back into Rude Awakening?)
-  -- 1st press: Rude Awakening + N. Sanity Peak NOT completed, automatic intro skip OFF for this game session.
-  -- 2nd press: both completed again, skip back on.
-  pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
-    local sm = FindFirstOf("LavaSaveManager")
-    if not (sm and sm:IsValid()) then AP.log("[keys] F2: no save manager"); return end
-    Diag.intro_test = not Diag.intro_test
-    local done = not Diag.intro_test
-    pcall(function() sm:SetLevelComplete("1-1", done) end)
-    pcall(function() sm:SetLevelComplete("1-2", done) end)
-    Diag.auto_skip_intro = done
-    AP.log("[keys] F2: intro levels completed=" .. tostring(done) .. ", automatic skip " .. (done and "ON" or "OFF"))
-  end) end)
+  -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
+  -- research key)
+  pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
+  -- (the F2 intro-levels test was removed 2026-11-29: F2 is the chat box, and the automatic intro skip it tested
+  --  works; it is in the git history)
+  -- Developer mode only (Diag.test_key registers nothing otherwise):
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
   -- Each press tries the next way of naming the map.
-  pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
+  pcall(Diag.test_key, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
-  pcall(RegisterKeyBind, Key.F7, function() ExecuteInGameThread(function()
+  pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
     Diag.locks_off = not Diag.locks_off
     AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
   end) end)
   pcall(Diag.hook_map_events, AP)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
-  pcall(RegisterKeyBind, Key.F4, function() ExecuteInGameThread(function()
+  pcall(Diag.test_key, Key.F4, function() ExecuteInGameThread(function()
     pcall(function()
       Diag.hook_auto_shuffle(AP)
       Diag.auto_shuffle = not Diag.auto_shuffle
@@ -263,8 +295,8 @@ function Diag.install(AP)
   end) end)
   -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
-  pcall(RegisterKeyBind, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
-  pcall(RegisterKeyBind, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
+  pcall(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
+  pcall(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
   -- death / lives / Wumpa probe keys (see Diag.death_probe): only when the probe is on (Ctrl+K kills Crash!)
   if Diag.death_probe then
   local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
@@ -273,7 +305,8 @@ function Diag.install(AP)
   pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
   AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
   end
-  AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))))
+  -- (only in developer mode: otherwise nothing was bound, and "F9 keybind: true" in the log was misleading)
+  if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
   local ok2, err2 = pcall(LoopAsync, 2000, function()
@@ -290,7 +323,7 @@ function Diag.install(AP)
         pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
         if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       end
-      pcall(Diag.load_debug_state, AP)
+      if Diag.dev_mode then pcall(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
       pcall(Diag.poll_level_end, AP)
       -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.

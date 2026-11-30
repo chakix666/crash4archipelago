@@ -7,7 +7,8 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 local Req = require("requirements")
--- TEST: items "owned" for now (later these come from Archipelago). Everything else needing a mask/character is locked.
+-- TEST values, used only in developer mode without a seed (the debug panel can change them). Without developer mode
+-- and without a seed nothing is locked (a player who has not connected yet sees the plain game).
 Diag.held_masks = { ["Akano"] = true }
 Diag.held_chars = { ["Tawna"] = true }
 Diag.lock_levels = {} -- individual levels to lock (level name -> true); empty for the dimension test
@@ -21,6 +22,7 @@ function Diag.has_mask(m)
     if Diag.AP.slot.shuffle_masks == false then return true end -- masks not shuffled: never a lock
     return Diag.AP.received.mask[m] == true
   end
+  if not Diag.dev_mode then return true end
   return Diag.held_masks[m] == true
 end
 function Diag.has_char(c)
@@ -28,6 +30,7 @@ function Diag.has_char(c)
     if Diag.AP.slot.shuffle_characters == false then return true end
     return Diag.AP.received.character[c] == true
   end
+  if not Diag.dev_mode then return true end
   return Diag.held_chars[c] == true
 end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
@@ -37,7 +40,7 @@ function Diag.dim_locked(d)
     if d <= 1 or Diag.AP.slot.shuffle_dimensions == false then return false end
     return not Diag.AP.received.pass[Diag.dim_names[d] or ""]
   end
-  return Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
+  return Diag.dev_mode and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
 end
 -- Masks / characters a level needs: from the seed (slot data "requirements"), else the test data.
 -- Returns two lists (masks, characters). Test data may use single values (mask = "...", character = "...").
@@ -46,8 +49,8 @@ function Diag.level_reqs(shown_level)
   if Diag.seed_mode() then
     local all = Diag.AP.slot.requirements
     r = all and all[shown_level]
-  else
-    r = Req.by_level[shown_level]
+  elseif Diag.dev_mode then
+    r = Req.by_level[shown_level] -- test data (requirements.lua / debug panel)
   end
   if not r then return {}, {} end
   local masks = r.masks or (r.mask and { r.mask }) or {}
@@ -61,7 +64,8 @@ function Diag.level_counts(shown_level)
     local locks = Diag.AP.slot.locks
     return locks and locks[shown_level] or nil
   end
-  return Req.counts[shown_level]
+  if not Diag.dev_mode then return nil end
+  return Req.counts[shown_level] -- test data (requirements.lua / debug panel)
 end
 -- FINAL BOSS (The Past Unmasked, node 10-BOSS): its own requirement from the seed. Returns a list of
 -- what is missing (empty = open). Parts: Dimension Passes, Final Boss Pass, gem and relic items.
@@ -110,8 +114,7 @@ function Diag.is_node_locked(node_key, shown_level)
   if shown_level == Diag.final_boss_key and #Diag.final_boss_missing() > 0 then return true end
   return false
 end
-Diag.dim_names = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh",
-  "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit", "The Sn@xx Dimension", "Cortex Island" }
+Diag.dim_names = D.dimensions -- from data.py through generated_data.lua (no hand-made copy to get out of step)
 -- Text for the level-name line of a locked node: says what is missing.
 local GD = require("generated_data")
 Diag.key_to_name = {}
@@ -123,7 +126,7 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 -- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
 -- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
-Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS" }
+Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS", nsane = "Nsane" }
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
@@ -188,7 +191,9 @@ end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
 -- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed 2026-11-28.)
-Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes" }
+-- (N. Sane relics since 2026-11-30: the owner's new lock kind, option "Lock Weight: N. Sane Relics")
+Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes",
+  "nsane" }
 Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end
@@ -240,11 +245,11 @@ end
 Diag.check_kinds = require("kinds").check_kinds -- built from generated_data.lua (see kinds.lua)
 Diag.check_kind = require("kinds").by_key   -- e.g. Diag.check_kind.tape
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
-Diag.relic_enabled = { true, true, true, true } -- Sapphire, Gold, Platinum, Developer (TEST: all on; default is Sapphire + Gold)
--- WHICH CHECKS EXIST in this seed. The real defaults (apworld) are: N. Verted OFF, N. Sane relic OFF, relics Sapphire+Gold.
--- ALL ON FOR TESTING. Later these come from the slot data.
-Diag.nverted_enabled = true -- N. Verted clear + N. Verted gems
-Diag.nsane_enabled = true   -- N. Sane relic
+-- WHICH CHECKS EXIST in this seed: the seed's slot data sets these (Diag.apply_slot). Until then the apworld's
+-- defaults: relics Sapphire + Gold, N. Verted off, N. Sane relic off.
+Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer
+Diag.nverted_enabled = false -- N. Verted clear + N. Verted gems
+Diag.nsane_enabled = false   -- N. Sane relic
 Diag.gems_enabled = true    -- the six gems (normal and N. Verted)
 Diag.wumpa_enabled = true   -- of those, the three Wumpa gems (40/60/80%): g1-g3 and n1-n3
 Diag.tapes_enabled = true   -- flashback tapes

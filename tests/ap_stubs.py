@@ -4,6 +4,7 @@ real generation (fill, entrance logic, option parsing) is more involved. A test
 passing here means "my code is self-consistent", not "Archipelago will accept it".
 Run the real generator (docs/TESTING.md) before trusting a seed.
 """
+import collections
 import enum
 import os
 import random
@@ -14,6 +15,10 @@ from typing import Callable, Dict, List, Optional
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+
+
+class OptionError(ValueError):
+    pass
 
 class ItemClassification(enum.IntFlag):
     filler = 0
@@ -31,6 +36,8 @@ class Item:
 
     @property
     def advancement(self):
+        if self.classification is None:  # (an item rebuilt from a name by the test fill: counts as owned)
+            return True
         return bool(self.classification & ItemClassification.progression)
 
 
@@ -84,6 +91,7 @@ class MultiWorld:
         self.itempool: List[Item] = []
         self.completion_condition: Dict[int, Callable] = {}
         self.precollected_items: Dict[int, List[Item]] = {}
+        self.worlds: Dict[int, "World"] = {}  # player -> world (World.__init__ adds itself)
         self.early_items: Dict[int, Dict[str, int]] = {}
 
     def push_precollected(self, item):
@@ -103,10 +111,15 @@ class CollectionState:
     def __init__(self, multiworld, owned=()):
         self.multiworld = multiworld
         self.owned = {}
+        # Like Archipelago: a world may keep its own running counts here (its collect / remove), read by has().
+        self.prog_items = collections.defaultdict(collections.Counter)
         # Like Archipelago: items given at the start always count as owned.
         pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
+        worlds = getattr(multiworld, "worlds", {})
         for it in list(owned) + pre:
             self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
+            if it.player in worlds:
+                worlds[it.player].collect(self, it)  # (the base collect below only answers; owned is counted here)
         self._collect_events()
 
     def _collect_events(self):
@@ -129,10 +142,10 @@ class CollectionState:
             self.__dict__.pop("_region_cache", None)  # reachability can grow with the new event items
 
     def has(self, name, player, count=1):
-        return self.owned.get((name, player), 0) >= count
+        return self.count(name, player) >= count
 
     def count(self, name, player):
-        return self.owned.get((name, player), 0)
+        return self.owned.get((name, player), 0) + self.prog_items[player].get(name, 0)
 
     def _reachable_regions(self, player):
         # A state never changes after it is built, so the answer is worked out once and remembered
@@ -212,9 +225,20 @@ class World:
 
     def __init__(self, multiworld, player):
         self.multiworld, self.player = multiworld, player
+        if hasattr(multiworld, "worlds"):
+            multiworld.worlds[player] = self
         self.random = random.Random(1234)
         self.options = self.options_dataclass(
             **{f.name: f.type() for f in fields(self.options_dataclass)})
+
+
+    # Like Archipelago's World.collect / remove: True when the item counts for logic (progression). Archipelago also
+    # adds it to state.prog_items here; the stand-in CollectionState keeps that count itself (owned).
+    def collect(self, state, item):
+        return item.advancement
+
+    def remove(self, state, item):
+        return item.advancement
 
 
 def set_rule(spot, rule):
@@ -238,6 +262,7 @@ def install():
               "CollectionState", "MultiWorld"):
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
+    opts.OptionError = OptionError
     for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions"):
         setattr(opts, n, globals()[n])
 

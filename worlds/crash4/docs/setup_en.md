@@ -1,7 +1,6 @@
 # Crash Bandicoot 4 Setup Guide
 
-Status: early development. Check sending/receiving works end to end only once the hooks in
-`mod/Crash4AP/scripts/hooks.lua` are filled in.
+Status: playable and tested end to end; a full check against a clean install is still to do (see docs/ROADMAP.md).
 
 ## Requirements
 
@@ -20,7 +19,35 @@ HookLoadMap = 0
 
 ## Playing
 
-1. Generate a seed and host it.
-2. Start the "Crash Bandicoot 4 Client" from the Archipelago launcher and connect.
-3. Start the game. The mod finds the active seed through the bridge folder
-   (`%LOCALAPPDATA%\Crash4AP`).
+1. Generate a seed and host it (or join a room someone else hosts).
+2. Start the game. The mod starts the Crash Bandicoot 4 client for you, without a window, and closes it again when
+   you close the game.
+3. The first time, a connect box opens on the world map: enter the server (e.g. `archipelago.gg:38281`), your slot
+   name and, if the room has one, the password, then press Connect. From then on the client connects by itself with
+   the last details that worked. (They are kept in `%LOCALAPPDATA%\Crash4AP\last_connect.txt`, the password in
+   plain text: fine for a room password on your own computer, but don't reuse an important password there.)
+
+You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
+uses that one and leaves it open.
+
+## In game
+
+On the world map, under the collected-items panel, the line `Archipelago: Connected` shows the connection (green
+connected, yellow connecting / waiting, red refused / not connected / offline); the feed at the bottom left shows
+items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom right.
+
+| Key | What it does |
+|---|---|
+| **F1** | Connect box: server, slot name, password, Connect (to switch rooms or fix a wrong slot name) |
+| **F2** | Chat box: Enter sends, Esc closes, Up / Down bring back what you sent |
+
+Both work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
+box). In the chat box:
+
+| Type | What it does |
+|---|---|
+| any text | chat with the other players |
+| `!hint <item>`, `!help` | Archipelago's server commands (the answers show in the feed) |
+| `/show`, `/hide` | show or hide the client's window (it keeps running when hidden) |
+| `/restart` | start the client again (e.g. after it was closed); works even when it is not running |
+| `/help` | the client's own commands |

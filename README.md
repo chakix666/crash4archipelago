@@ -16,18 +16,21 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
   curve (easier levels on early nodes).
 - **Items:** Dimension Passes open dimensions; Quantum Masks and Tawna / Dingodile / Cortex gate the levels that need
   them; every gem, relic, N. Sane relic and Flashback Tape is an item for its own level; random level locks ask for
-  a number of gem / relic / tape items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
+  a number of gem / relic / tape / N. Sane relic items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
   relic counts open The Past Unmasked. Filler: Extra Life, Wumpa Bundle. Traps: Wumpa Drain, Nitro.
 - **Checks:** level clears, the 6 gems per level (Wumpa gems have their own toggle), Flashback Tapes, Time Trial
   relics (all 38 normal levels, tiers chosen in the YAML), N. Sanely Perfect relics, N. Verted clears and gems.
   Up to 748 locations.
 - **In game:** locked nodes say what they need; the level panel shows which checks are left and what items are
-  behind them; the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
+  behind them; a colour-coded message feed and a collected-items panel with pictures; the connection status, F1 to
+  connect and F2 to chat (map and levels), the client started and closed by the game, without a window (keys and
+  commands: `worlds/crash4/docs/setup_en.md`); the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
   Universal Tracker support.
 
 Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the ordered to-do list ("Still to
-do": merge into main, the mask data of six levels that share a map file, the on-screen counters, ...), the stretch
-goals, the findings and the test history.
+do": the mask data of six levels that share a map file, the on-screen counters, a clean-install check of the setup
+guide, ...), the stretch goals, the findings and the test history. The in-game UI and the fixes from the code
+reviews of 2026-11-29 are on the branch `feature/ingame-ui` until it is merged.
 
 ## Layout
 
@@ -39,6 +42,10 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   client.py               the client: Archipelago server <-> bridge folder
   bridge_io.py            the client's file handling, as plain testable functions
   bridge_format.py        writes slot_data.lua
+  feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
+  status.py               the connection status for the game (status.txt), closing with the game
+  last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  chat.py                 chat from the game (chat.txt)
 mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
   main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
@@ -52,6 +59,12 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     map_shuffle.lua       level shuffle on the map nodes, arrival / Enter hooks, islands
     level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
     effects.lua           deaths, DeathLink, item effects, lives
+    ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
+    ui_items.lua          the collected-items panel on the map (masks, characters, passes as pictures; missing faded)
+    ui_common.lua         shared UI helpers (colours) and what UI experiment 1 taught us
+    ui_status.lua         the connection status (map and level line, feed lines) and starting / closing the client
+    ui_connectbox.lua     the connect box (F1, map and levels)
+    ui_chat.lua           the chat box (F2, map and levels; /show, /hide, /restart)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,
@@ -70,9 +83,14 @@ Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Arc
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
+python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
 python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
+python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
+python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
+python -I tests/test_last_connect.py    remembered connection details and connect requests
+python -I tests/test_chat.py            chat lines from the game
 ```
 
 GitHub runs all of this by itself on every push and pull request (`.github/workflows/tests.yml`; green tick or red
@@ -81,3 +99,15 @@ cross on the commit), with Lua 5.4 and against real Archipelago 0.6.7.
 The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself. Against real Archipelago (a copy of its
 source with `worlds/crash4` added): `python -m pytest test/general` there, and `python tools/real_generate.py
 <archipelago folder>` for real `Generate.py` runs with five extreme option sets (both passed on 2026-11-28).
+
+## Developer mode
+
+The mod's test tools are off for players. To switch them on, create an empty file `dev_mode.txt` in
+`%LOCALAPPDATA%\Crash4AP\` and start the game (delete it and restart to switch off). Then:
+
+- test keys: F3 load-map experiment, F4 full shuffle on / off, F5 replay first-arrival cutscenes, F6 open every
+  map path, F7 every lock off / on, F8 save scan, F9 snapshot, F11 object scan (all write to `UE4SS.log`)
+- the debug panel (`mod/Crash4AP/debug_panel.py`, writes `debug_state.lua`) is read every 2 s
+- without a seed, the made-up test locks in `requirements.lua` show on the map
+
+F1 (connect) and F2 (chat) always work. The log says which mode is on: `[dev] developer mode ...`.

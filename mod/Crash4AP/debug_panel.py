@@ -19,15 +19,32 @@ import re
 import sys
 import time
 
-MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
-CHARACTERS = ["Tawna", "Dingodile", "Cortex"]
-COUNT_KINDS = ["gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes", "clears"]  # "relics" = any relic
+COUNT_KINDS = ["gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes", "nsane"]  # "relics" = any relic
 CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane", "r1", "r2", "r3", "r4"]
 CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
                 "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic", "Sapphire", "Gold", "Platinum", "Developer"]
-DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls",
-             "Mosquito Marsh", "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit",
-             "The Sn@xx Dimension", "Cortex Island"]
+
+
+def parse_name_list(generated_data_text, field):
+    """A list of names from generated_data.lua, e.g. field "dimensions" reads  D.dimensions = { "a", "b" }."""
+    block = re.search(r"D\." + field + r"\s*=\s*\{(.*?)\}", generated_data_text, re.S)
+    return re.findall(r'"([^"]*)"', block.group(1)) if block else []
+
+
+def _names(field):
+    # dimension, mask and character names come from generated_data.lua (made from data.py): one place for them
+    # (code review 2026-11-29, L6; they used to be copied here by hand)
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "generated_data.lua")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return parse_name_list(f.read(), field)
+    except OSError:
+        return []
+
+
+MASKS = _names("masks")
+CHARACTERS = _names("characters")
+DIM_NAMES = _names("dimensions")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -35,7 +52,8 @@ DIM_NAMES = ["N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranqui
 # ---------------------------------------------------------------------------------------------
 
 def bridge_root():
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    # the same folder as the client and the mod: %LOCALAPPDATA%, else <home>\AppData\Local
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
     return os.path.join(base, "Crash4AP")
 
 

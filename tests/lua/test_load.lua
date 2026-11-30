@@ -6,6 +6,10 @@
 local scripts = arg[1]
 package.path = scripts .. "/?.lua;" .. package.path
 
+-- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
+local function make_dir(path)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
 
@@ -60,10 +64,33 @@ check(ok, "main.lua loads (and with it hooks.lua, diagnostics.lua, sync.lua, gen
   (ok and "" or (": " .. tostring(err))))
 check(#loops >= 2, "the 2 s loops are started (bridge poll and the game-side watcher): " .. #loops)
 check(next(hooks) ~= nil, "hooks are registered")
+-- developer mode is off by default (no dev_mode.txt): only F1 (connect) and F2 (chat) are bound, no test keys
+do
+  local bound_keys = {}
+  for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
+  local list = " " .. table.concat(bound_keys, " ") .. " "
+  local test_keys = false
+  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11" }) do
+    if list:find(" " .. k .. " ", 1, true) then test_keys = true end
+  end
+  check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
+  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true), "player mode: F1 and F2 are still bound")
+end
 local D = require("generated_data")
 check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
 
 -- ---------------------------------------------------------------- run the moving parts once
+-- the mod's bridge folder: a temporary one (on Linux there is no LOCALAPPDATA, and the loops write files such as the
+-- game's heartbeat game.txt; it must never land in the repository)
+do
+  local Dg = require("diag")
+  local root = os.tmpname()
+  os.remove(root)
+  root = root .. "_root/"
+  -- (never "2>nul" here: on Linux that makes a real file named nul, which is how one ended up in the repo)
+  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. root .. '"') else os.execute('mkdir -p "' .. root .. '"') end
+  if Dg.AP then Dg.AP.root = root end
+end
 for i = 1, 3 do for _, fn in ipairs(loops) do guard("loop", fn) end end
 for cls, fn in pairs(notify) do
   guard("notify " .. cls, fn, fake("LavaSPGameFlow /L057/Maps/L057_MASTER.L057_MASTER:PersistentLevel.LavaSPGameFlow_1"))
@@ -106,6 +133,563 @@ if AP_main then
   check(#delayed == 3, "a level end starts ONE batch of 3 save scans, however often the game calls it (" .. #delayed .. ")")
 end
 run_delayed(2)
+
+-- ---------------------------------------------------------------- shared UI helpers (ui_common.lua)
+local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
+local m = Diag.ui_linear("EE00EE")
+check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
+  "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
+
+-- ---------------------------------------------------------------- message feed (ui_feed.lua)
+local num, segs = Diag.feed_parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
+check(num == 17 and #segs == 3 and segs[1][1] == "magenta" and segs[2][1] == "" and segs[3][2] == "Gem",
+  "a feed.txt line reads as number + coloured pieces (empty colour = plain)")
+check(Diag.feed_parse("x\ty\tz") == nil and Diag.feed_parse("5\tonly") == nil, "broken feed lines are skipped")
+local tmp = os.tmpname()
+os.remove(tmp)
+local dir = tmp .. "_feed/"
+make_dir(dir)
+local function write_feed(text) local f = assert(io.open(dir .. "feed.txt", "w")); f:write(text); f:close() end
+write_feed("5\t\told message\n")
+local fake_ap = { dir = dir }
+Diag.feed_last, Diag.feed_msgs = nil, {}
+Diag.feed_read(fake_ap, 0)
+check(#Diag.feed_msgs == 0 and Diag.feed_last == 5, "at start-up the feed skips the messages already in the file")
+write_feed("5\t\told message\n6\tyellow\tChaki2\t\t sent you\n7\t\tsecond\n")
+check(Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2 and Diag.feed_last == 7, "new lines are added once")
+check(not Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
+write_feed("8\t\tafter the client cut the file\n")
+Diag.feed_read(fake_ap, 0)
+check(#Diag.feed_msgs == 3, "after the file was cut back, a newer number is still shown")
+for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
+check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
+os.remove(dir .. "feed.txt")
+
+local kept_host = { overlay = {}, kind = "map" }
+Diag.feed_host, Diag.feed_dirty = kept_host, false
+Diag.feed_local({ { "white", "hello" } })
+check(Diag.feed_host == kept_host and Diag.feed_dirty == true,
+  "a line from the mod keeps the feed's place and only asks for a redraw (no slow search: the click hitch)")
+Diag.feed_host, Diag.feed_dirty, Diag.feed_msgs = nil, false, {}
+-- 2026-11-29: back at the main menu another save can be loaded: the re-sync is due again
+do
+  local ap = { synced_session = "123", log = function() end }
+  Diag.sync = Diag.sync or {}
+  Diag.sync.dry_done = "123"
+  Diag.save_may_change(ap)
+  check(ap.synced_session == nil and Diag.sync.dry_done == nil,
+    "back at the main menu: the save re-sync runs again for the next save loaded")
+end
+-- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
+-- results / loading screen and used to time out before the map appeared)
+do
+  local alive = { IsValid = function() return true end }
+  Diag.feed_add({ { "", "check sent at the finish line" } }, 1000)
+  Diag.feed_expire(60000)
+  check(#Diag.feed_msgs == 1 and Diag.feed_msgs[1].born == nil, "an unseen line never times out (no screen yet)")
+  Diag.feed_msgs[1].widget = alive
+  Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "level" }, true
+  Diag.feed_mark_seen(60000)
+  check(Diag.feed_msgs[1].born == nil, "drawn on a finished level's screen (results / loading): still unseen")
+  Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "map" }, false
+  Diag.feed_mark_seen(70000)
+  check(Diag.feed_msgs[1].born == 70000, "drawn on the map: its 10 s start now")
+  Diag.feed_expire(70000 + Diag.feed_show_ms)
+  check(#Diag.feed_msgs == 1, "...so it is still shown 10 s after the map appeared")
+  Diag.feed_expire(70000 + Diag.feed_show_ms + Diag.feed_fade_ms + 1)
+  check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
+  Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
+end
+-- crash 2026-11-30: after the finish line nothing of ours touches the level's screen (it is taken down soon)
+do
+  local touched = 0
+  local hud = { IsValid = function() return true end, AddChildToOverlay = function() touched = touched + 1 end }
+  local line_widget = { IsValid = function() return true end,
+    SetRenderOpacity = function() touched = touched + 1 end, RemoveFromParent = function() touched = touched + 1 end }
+  local o_onmap, o_gen, o_inlvl, o_hud = Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host
+  Diag.on_map = function() return false end
+  Diag.ui_in_level = true
+  Diag.ui_hud_host = { overlay = hud, tree = {}, kind = "level", gen = Diag.ui_level_gen }
+  Diag.feed_level_over = true
+  check(Diag.feed_find_host(Diag.AP) == nil and Diag.ui_level_host(Diag.AP) == nil,
+    "a finished level: no screen to draw on (feed, F1 / F2 boxes)")
+  Diag.feed_host = { overlay = hud, tree = {}, kind = "level" }
+  Diag.feed_widgets = { line_widget }
+  Diag.feed_msgs = { { segs = { { "", "old" } }, born = 0, widget = line_widget } }
+  Diag.feed_add({ { "", "received after the finish line" } }, 1)
+  Diag.feed_tick(Diag.AP)
+  check(touched == 0 and Diag.feed_host == nil and Diag.feed_msgs[2] and Diag.feed_msgs[2].born == nil,
+    "...the feed lets go of that screen without touching it, and the new line waits (unseen) for the map")
+  Diag.status_level = { sig = "x", gen = Diag.ui_level_gen }
+  Diag.status_level_tick(Diag.AP)
+  check(Diag.status_level == nil and touched == 0, "...the level status marker is forgotten, not touched")
+  Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host = o_onmap, o_gen, o_inlvl, o_hud
+  Diag.feed_host, Diag.feed_msgs, Diag.feed_widgets, Diag.feed_level_over, Diag.status_level = nil, {}, {}, false, nil
+end
+
+-- ---------------------------------------------------------------- connection status (ui_status.lua)
+local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
+check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
+  "status.txt reads as state, server, slot, reason and time")
+check(Diag.status_parse({}) == nil and Diag.status_parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
+local function segs_text(sg) if not sg then return nil end local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return table.concat(t, "|") end
+local function view(stt, now) local k, m, f = Diag.status_view(stt, now) return k, segs_text(m), segs_text(f) end
+local key, map, feed = view(st, 1005)
+check(key == "connected|" and map == "orange:Archipelago: |green:Connected"
+  and feed == "orange:Archipelago: |white:Connected as Chaki (archipelago.gg:38281)",
+  "connected: short map line (orange label, green word), the feed says as whom and where")
+key, map, feed = view({ state = "connected", slot = "Chaki", server = "ws://localhost", time = 1000 }, 1001)
+check(feed:find("(localhost)", 1, true) ~= nil, "the server is shown without ws://")
+key, map, feed = view(st, 1000 + Diag.status_stale_s + 1)
+check(key == "no_client" and map == "orange:Archipelago: |red:Offline" and feed:find("isn't running", 1, true),
+  "an old TIME: Offline on the map, 'the client isn't running' in the feed")
+key = view(nil, 0)
+check(key == "no_client", "no status.txt means the client is not running")
+key, map, feed = view({ state = "refused", reason = "wrong slot name", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |red:Refused" and feed == "orange:Archipelago: |white:Refused: wrong slot name. Press F1 to change it.",
+  "refused: 'Refused' on the map, the reason and what to do in the feed")
+key, map, feed = view({ state = "connecting", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Connecting..." and feed == nil, "connecting: amber on the map, no feed line")
+key, map, feed = view({ state = "reconnecting", reason = string.rep("x", 80), time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Reconnecting..." and feed:sub(-3) == "...", "reconnecting: amber, a long reason is cut")
+key, map, feed = view({ state = "waiting", reason = "press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |amber:Press F1" and feed:find("Press F1 on the world map", 1, true),
+  "waiting (no client window): 'Press F1' on the map")
+key, map, feed = view({ state = "waiting", reason = "wrong password: press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(feed:find("Refused: wrong password. Press F1 to enter it.", 1, true), "a wrong password: says so, F1 to enter it")
+key, map, feed = view({ state = "waiting", reason = "password needed: press F1 on the world map and enter the details", time = 1000 }, 1001)
+check(feed:find("needs a password. Press F1", 1, true), "a password asked for the first time: 'needs a password', not 'wrong'")
+key, map, feed = view({ state = "not_connected", reason = "nothing answered at that address (is the server running?)", time = 1000 }, 1001)
+check(map == "orange:Archipelago: |red:Not connected" and feed:find("Not connected: nothing answered", 1, true),
+  "not connected: short on the map, the plain reason in the feed")
+key, map = view({ state = "closed", time = 1 }, 99999)
+check(key == "closed|" and map == "orange:Archipelago: |red:Offline", "closed: Offline however old (the feed says 'was closed')")
+local _, red_map = Diag.status_view({ state = "refused", reason = "x", time = 1 }, 2)
+local _, ok_map = Diag.status_view({ state = "connected", time = 1 }, 2)
+check(segs_text(Diag.status_hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
+  and segs_text(Diag.status_hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
+  "key hints under the status: [F1] Connect stands out (amber) while the connection needs the player")
+local logged, fed = {}, 0
+local old_local = Diag.feed_local
+Diag.feed_local = function() fed = fed + 1 end
+local sdir = tmp .. "_status/"
+make_dir(sdir)
+local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
+local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
+Diag.status_key = nil
+Diag.client_start_tried = true -- the status ticks below must never start a real client
+write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
+Diag.status_tick(sap); Diag.status_tick(sap)
+check(fed == 1 and #logged == 1 and logged[1]:find("Connected as Chaki", 1, true) and Diag.status_row[2][1] == "green"
+  and Diag.status_hint_row ~= nil,
+  "status tick: the map line is set, the feed and log get ONE line for the status")
+write_status("STATE reconnecting\nREASON Lost connection\nTIME " .. os.time() .. "\n")
+Diag.status_tick(sap)
+check(fed == 2 and Diag.status_row[2][1] == "amber", "a change of status gives a new feed line")
+os.remove(sdir .. "status.txt")
+Diag.status_tick(sap)
+check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
+local _, off_map = Diag.status_view(nil, 0)
+local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
+check(Diag.status_level_wanted(false, off_map, true) and Diag.status_level_wanted(false, on_map_ok, true)
+  and not Diag.status_level_wanted(true, off_map, true) and not Diag.status_level_wanted(false, on_map_ok, false),
+  "level status line: in every level, connected or not; not on the map, the title screen or menus")
+-- a level restart builds a new level screen: everything on the old one is forgotten, never touched
+do
+  local watch = notify["/Script/UMG.UserWidget"]
+  check(watch ~= nil and Diag.ui_watching, "level screens: the mod watches new widgets for a new level screen")
+  if watch then
+    local touched = false
+    local stale = setmetatable({}, { __index = function() touched = true; return function() return true end end })
+    Diag.status_level = { widget = stale, sig = "x", host = { overlay = stale }, gen = Diag.ui_level_gen }
+    Diag.feed_host = { overlay = stale, kind = "level" }
+    Diag.feed_msgs = { { segs = {}, born = 0, widget = stale } }
+    local gen0 = Diag.ui_level_gen
+    local function widget_of(class) return { GetClass = function() return { GetFName = function() return
+      { ToString = function() return class end } end } end } end
+    watch(widget_of("UI_SP_Something_Else_C"))
+    check(Diag.ui_level_gen == gen0 and Diag.status_level ~= nil, "level screens: other new widgets change nothing")
+    local d0 = #delayed
+    watch(widget_of("UI_SP_HUD_Screen_PC_C"))
+    check(Diag.ui_level_gen == gen0 + 1 and Diag.status_level == nil and Diag.feed_host == nil
+      and Diag.feed_msgs[1].widget == nil and not touched,
+      "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
+    check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
+    -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
+    -- forgotten at once (second crash of 2026-11-29)
+    local function flow(class) return { GetClass = function() return { GetFName = function() return
+      { ToString = function() return class end } end } end } end
+    local fake_root = { IsValid = function() return true end }
+    local o_onmap = Diag.on_map
+    Diag.on_map = function() return false end -- in a level
+    Diag.ui_in_level = true
+    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, Diag.ui_level_gen)
+    check(Diag.ui_hud_host ~= nil, "level screens: in a level, the new screen is taken")
+    Diag.ui_game_flow_created(flow("LavaSPGameFlow"))
+    check(Diag.ui_hud_host == nil and Diag.ui_in_level == true,
+      "level screens: a new level game flow (a restart) forgets the old screen at once")
+    Diag.ui_game_flow_created(flow("LavaMenuGameFlow"))
+    local g = Diag.ui_level_gen
+    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, g)
+    check(Diag.ui_in_level == false and Diag.ui_hud_host == nil,
+      "level screens: on the title screen / menu the level-style screen is not taken")
+    Diag.on_map = o_onmap
+    Diag.feed_msgs = {}
+  end
+end
+-- starting the client
+local now_s = os.time()
+check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
+  not Diag.client_running({ state = "closed", time = now_s }, now_s) and
+  not Diag.client_running({ state = "connected", time = now_s - 60 }, now_s) and not Diag.client_running(nil, now_s),
+  "client running = fresh status that is not 'closed'")
+check(Diag.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
+  'start "" "C:\\AP\\ArchipelagoLauncher.exe" "Crash Bandicoot 4 Client" -- --from-game',
+  "the start command: the launcher, our client, --from-game")
+local ran = {}
+local fake_run = function(cmd) ran[#ran + 1] = cmd; return true end
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "connected", time = now_s }, now_s, fake_run) == "running" and #ran == 0,
+  "a running client: nothing started")
+check(Diag.client_autostart_once(sap, nil, now_s, fake_run) == nil, "only one try per game session")
+local fake_launcher = sdir .. "ArchipelagoLauncher.exe"
+local fl = assert(io.open(fake_launcher, "w")); fl:write("x"); fl:close()
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s, fake_run)
+  == "started" and #ran == 1 and ran[1]:find(fake_launcher, 1, true), "no client: started with the launcher from status.txt")
+local gf = io.open(sdir .. "game.txt", "r")
+check(gf and gf:read("*a"):match("^TIME %d+") ~= nil, "the game's heartbeat game.txt is written before starting")
+if gf then gf:close() end
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "gone/ArchipelagoLauncher.exe" },
+  now_s, fake_run) == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
+-- code review 2026-11-29, round 6: a command that RAN but failed is reported as failed (not "Starting the client...")
+local fl2 = assert(io.open(fake_launcher, "w")); fl2:write("x"); fl2:close()
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() return nil, "exit", 1 end) == "failed", "the start command ran but failed (exit 1): reported as failed")
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() return 0 end) == "started", "an older Lua's 0 means it worked")
+Diag.client_start_tried = false
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
+  function() error("no shell") end) == "failed", "a start command that throws: failed")
+-- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
+check(Diag.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
+  and Diag.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
+check(not Diag.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
+  and not Diag.launcher_ok("C:\\AP\\evil.exe") and not Diag.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
+  and not Diag.launcher_ok("") and not Diag.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
+Diag.client_start_tried = false
+local before_ran = #ran
+check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
+  now_s, fake_run) == "no_launcher" and #ran == before_ran, "a strange launcher path: the default is used instead (missing here)")
+os.remove(fake_launcher); os.remove(sdir .. "game.txt")
+Diag.client_start_tried = false
+Diag.feed_local = old_local
+
+-- code review 2026-11-29, round 6 (CR4-009): an effect whose game objects are not loaded yet waits on the list
+do
+  local o_in, o_delay, o_run, o_save = Diag.in_level, ExecuteWithDelay, Diag.run_effect, nil
+  local later, ran_fx = {}, {}
+  Diag.in_level = function() return true end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  local eap = { pending_effects = { "Extra Life" }, log = function() end }
+  Diag.flushing, Diag.effect_waits = false, 0
+  check(not Diag.effect_ready("Extra Life"), "effects: no lives rules loaded = not ready")
+  Diag.flush_effects(eap)
+  check(#eap.pending_effects == 1 and #ran_fx == 0, "effects: not ready = kept on the list, not run (not lost)")
+  for _ = 1, Diag.effect_max_waits + 1 do
+    local fn = table.remove(later, 1)
+    if fn then fn() end
+  end
+  check(#eap.pending_effects == 0 and ran_fx[1] == "Extra Life", "effects: after " .. Diag.effect_max_waits ..
+    " tries it runs anyway (never stuck on the list)")
+  Diag.in_level, ExecuteWithDelay, Diag.run_effect = o_in, o_delay, o_run
+  Diag.flushing, Diag.effect_waits = false, 0
+end
+
+-- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
+do
+  local ap = Diag.AP
+  local o_slot, o_rec = ap.slot, ap.received
+  ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
+    shuffle_dimensions = false }
+  ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
+  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
+  ap.received.counts.nsane = 2
+  check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
+  ap.slot, ap.received = o_slot, o_rec
+end
+check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
+
+-- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
+local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
+check(d.server == "archipelago.gg:38281" and d.slot == "Crash Fan" and d.password == "my pw",
+  "connect box: last_connect.txt read (server trimmed, slot and password kept with spaces)")
+check(Diag.cbox_parse(nil).server == "", "connect box: no file = empty fields")
+check(Diag.cbox_request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
+  "connect box: the request has the same lines as last_connect.txt")
+local _, miss1 = Diag.cbox_request(" ", "Chaki", "")
+local _, miss2 = Diag.cbox_request("host:1", "  ", "")
+check(miss1 == 1 and miss2 == 2, "connect box: a missing server or slot name is reported (field 1 / 2)")
+local cdir = tmp .. "_cbox/"
+make_dir(cdir)
+check(Diag.cbox_write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
+local cf = io.open(cdir .. "connect.txt", "r")
+check(cf and cf:read("*a") == "SERVER a\n" and io.open(cdir .. "connect.txt.tmp", "r") == nil,
+  "connect box: written whole, then renamed into place (no .tmp left)")
+if cf then cf:close() end
+os.remove(cdir .. "connect.txt")
+-- keys while the form is open: Enter / Tab move on, Enter on the last field connects, Esc closes
+local focused, submitted, closed = {}, 0, 0
+local fake_field = function(i) return { SetKeyboardFocus = function() focused[#focused + 1] = i end } end
+local old_submit, old_close = Diag.cbox_submit, Diag.cbox_close
+Diag.cbox_submit = function() submitted = submitted + 1 end
+Diag.cbox_close = function() closed = closed + 1; Diag.cbox = nil end
+Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, focus = 1 }
+Diag.cbox_key({}, "enter"); Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+check(focused[1] == 2 and focused[2] == 3 and focused[3] == 1 and Diag.cbox.focus == 1,
+  "connect box: Enter and Tab move to the next field, Tab wraps around")
+Diag.cbox.focus = 3
+Diag.cbox_key({}, "enter")
+check(submitted == 1, "connect box: Enter on the password field connects")
+Diag.cbox_key({}, "escape")
+check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
+Diag.cbox_key({}, "enter")
+check(submitted == 1, "connect box: keys do nothing when the form is closed")
+Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
+-- the form opens by itself for a new player
+local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
+check(Diag.cbox_should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
+check(not Diag.cbox_should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
+check(not Diag.cbox_should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
+check(not Diag.cbox_should_auto_open(none, nil, false, true, false) and not Diag.cbox_should_auto_open(none, nil, true, false, false)
+  and not Diag.cbox_should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
+-- the Connect button
+check(Diag.cbox_is_click(true, false, false, 1000, nil) and Diag.cbox_is_click(false, false, true, 1000, nil)
+  and not Diag.cbox_is_click(false, true, false, 1000, nil) and not Diag.cbox_is_click(false, false, false, 1000, nil),
+  "connect box: a click = pressed then let go, or the button taking the focus")
+check(not Diag.cbox_is_click(true, false, true, 1200, 1000), "connect box: one click is never counted twice")
+focused = {}
+Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, button = fake_field(4), focus = 3 }
+Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+check(focused[1] == 4 and focused[2] == 1, "connect box: Tab goes through the button, then back to the server field")
+local submitted2 = 0
+local old_submit2 = Diag.cbox_submit
+Diag.cbox_submit = function() submitted2 = submitted2 + 1 end
+Diag.cbox.focus = 4
+Diag.cbox_key({ log = function() end }, "enter")
+check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
+Diag.cbox_submit = old_submit2
+Diag.cbox = nil
+-- developer mode (code review 2026-11-29): test keys only with dev_mode.txt, and they pause while typing
+local fired = 0
+local saved_rkb = RegisterKeyBind
+local bound
+RegisterKeyBind = function(key, fn) bound = fn end
+Diag.dev_mode = false
+check(Diag.test_key("F7", function() fired = fired + 1 end) == false and bound == nil,
+  "player mode: a test key is not registered at all")
+Diag.dev_mode = true
+Diag.test_key("F7", function() fired = fired + 1 end)
+RegisterKeyBind = saved_rkb
+Diag.typing = true; bound(); Diag.typing = false; bound()
+check(fired == 1, "developer mode: test keys work, and do nothing while the player types in the connect box")
+do
+  local root = Diag.AP.root
+  check(Diag.dev_mode_load(root) == false, "no dev_mode.txt: developer mode off")
+  local f = io.open(root .. "dev_mode.txt", "w"); f:write("on\n"); f:close()
+  check(Diag.dev_mode_load(root) == true, "dev_mode.txt present: developer mode on")
+  os.remove(root .. "dev_mode.txt")
+  Diag.dev_mode_load(root)
+end
+-- the made-up test locks only show in developer mode; without a seed a player sees the plain game
+do
+  local slot = Diag.AP.slot
+  Diag.AP.slot = nil
+  Diag.dev_mode = false
+  local masks = Diag.level_reqs("1-2")
+  check(#masks == 0 and Diag.level_counts("1-2") == nil and Diag.has_mask("Ika-Ika") and Diag.has_char("Cortex")
+    and not Diag.dim_locked(3), "player mode, no seed: no test locks (nothing needed, nothing locked)")
+  Diag.dev_mode = true
+  masks = Diag.level_reqs("1-2")
+  check(#masks == 1 and Diag.level_counts("1-2") ~= nil and not Diag.has_mask("Ika-Ika"),
+    "developer mode, no seed: the test locks from requirements.lua are back")
+  Diag.dev_mode = false
+  -- "sync gems" (debug panel) is refused with a seed: it would stop checks being sent for the whole session
+  Diag.AP.slot = slot or {}
+  Diag.AP.suppress_checks = nil
+  Diag.sync_gems(Diag.AP, 3)
+  check(Diag.AP.suppress_checks == nil, "sync gems is refused while a seed is loaded (checks keep being sent)")
+  Diag.AP.slot = slot
+end
+
+-- ---------------------------------------------------------------- chat box (ui_chat.lua)
+check(Diag.chat_line("  hello there \n") == "hello there" and Diag.chat_line("a\r\nb") == "a b"
+  and Diag.chat_line("   ") == nil and Diag.chat_line(nil) == nil, "chat: one clean line per message, empty = nothing")
+local chdir = tmp .. "_chat/"
+make_dir(chdir)
+Diag.chat_write({ root = chdir }, "hi"); Diag.chat_write({ root = chdir }, "!hint Akano")
+local chf = io.open(chdir .. "chat.txt", "r")
+check(chf and chf:read("*a") == "hi\n!hint Akano\n", "chat: messages are added to chat.txt, one per line")
+if chf then chf:close() end
+os.remove(chdir .. "chat.txt")
+local chat_sent, chat_closed, chat_fed = nil, nil, 0
+local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status
+Diag.chat_write = function(_, line) chat_sent = line; return true end
+Diag.chat_close = function(_, why) chat_closed = why; Diag.chat = nil end
+Diag.feed_local = function() chat_fed = chat_fed + 1 end
+local box_text = "  !hint Akano "
+local fake_box = { GetText = function() return { ToString = function() return box_text end } end,
+  SetKeyboardFocus = function() end }
+Diag.status = { state = "refused" }
+Diag.chat = { widget = fake_box }
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_sent == nil and Diag.chat ~= nil and chat_fed == 1, "chat: not connected = not sent, the box and text stay")
+Diag.status = { state = "connected" }
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_sent == "!hint Akano" and chat_closed == "sent" and Diag.chat == nil, "chat: connected = sent, box closed")
+Diag.chat = { widget = fake_box }
+Diag.chat_key({ log = function() end }, "escape")
+check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
+-- code review 2026-11-29, round 5: chat.txt could not be written: the box and the text stay
+Diag.chat = { widget = fake_box }
+chat_closed = nil
+Diag.chat_write = function() return false end
+Diag.chat_key({ log = function() end }, "enter")
+check(chat_closed == nil and Diag.chat ~= nil, "chat: a message that could not be written keeps the box and the text")
+Diag.chat = nil
+Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+-- what happens to a typed line
+check(Diag.chat_route("/restart", "closed", false) == "restart" and Diag.chat_route("/RESTART", "connected", true) == "restart",
+  "chat: /restart is the game's own (works with or without a client)")
+check(Diag.chat_route("/show", "not_connected", true) == "send" and Diag.chat_route("/show", nil, false) == "offline",
+  "chat: /commands need only a running client, not the server")
+check(Diag.chat_route("hi", "refused", true) == "not_connected" and Diag.chat_route("!hint x", "connected", true) == "send",
+  "chat: chat and !commands need the server")
+-- /restart: start now when no client runs; else ask it to close and start a fresh one once it is gone
+do
+  local o_status, o_run, o_auto, o_write, o_say = Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say
+  local started, written = 0, {}
+  Diag.client_autostart_once = function() started = started + 1; return "started" end
+  Diag.chat_write = function(_, l) written[#written + 1] = l; return true end
+  Diag.ap_say = function() end
+  local running = false
+  Diag.client_running = function() return running end
+  Diag.client_restart({ log = function() end })
+  check(started == 1 and #written == 0, "/restart with no client: starts one at once")
+  running, started = true, 0
+  Diag.client_restart({ log = function() end })
+  check(started == 0 and written[1] == "/restart" and Diag.client_restart_wanted, "/restart with a client: asks it to close first")
+  Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say = o_status, o_run, o_auto, o_write, o_say
+  Diag.client_restart_wanted = false
+end
+-- a screen change with a box open: forgotten, never touched
+do
+  local touched = false
+  local w = setmetatable({}, { __index = function() touched = true; return function() end end })
+  Diag.chat = { widget = w, where = "level" }
+  Diag.typing, Diag.feed_lift = true, 42
+  Diag.ui_boxes_forget()
+  check(Diag.chat == nil and Diag.typing == false and Diag.feed_lift == 0 and not touched,
+    "boxes: a screen change forgets an open box without touching its widgets, typing and feed room reset")
+  Diag.chat = { widget = w, where = "level" }
+  Diag.feed_new_screen()
+  check(Diag.chat == nil and not touched, "boxes: a new screen (map or level) forgets an open box")
+end
+-- chat history (Up / Down)
+local hist = { "first", "second", "third" }
+local p1, t1 = Diag.chat_hist_step(hist, nil, -1)
+local p2, t2 = Diag.chat_hist_step(hist, p1, -1)
+local p3, t3 = Diag.chat_hist_step(hist, 1, -1)
+check(t1 == "third" and t2 == "second" and p3 == 1 and t3 == "first", "chat history: Up goes back, newest first, stops at the oldest")
+local p4, t4 = Diag.chat_hist_step(hist, 2, 1)
+local p5, t5 = Diag.chat_hist_step(hist, 3, 1)
+check(t4 == "third" and p5 == nil and t5 == nil, "chat history: Down goes forward; past the newest = the line being typed")
+check(select(1, Diag.chat_hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
+Diag.chat_history = {}
+for i = 1, Diag.chat_history_max + 5 do Diag.chat_remember("m" .. i) end
+Diag.chat_remember("m" .. (Diag.chat_history_max + 5))
+check(#Diag.chat_history == Diag.chat_history_max and Diag.chat_history[#Diag.chat_history] == "m" .. (Diag.chat_history_max + 5),
+  "chat history: kept to the last " .. Diag.chat_history_max .. ", a repeat is stored once")
+Diag.chat_history = {}
+local shown = {}
+local hbox = { GetText = function() return { ToString = function() return "half typed" end } end,
+  SetText = function(_, t) shown[#shown + 1] = t end }
+local o_ftext = FText
+FText = function(s) return s end
+Diag.chat_history = { "one", "two" }
+Diag.chat = { widget = hbox }
+Diag.chat_key({}, "up"); Diag.chat_key({}, "up"); Diag.chat_key({}, "down"); Diag.chat_key({}, "down")
+check(shown[1] == "two" and shown[2] == "one" and shown[3] == "two" and shown[4] == "half typed",
+  "chat history: Up, Up, Down, Down shows two, one, two, then what was being typed")
+FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
+
+-- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
+local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
+local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)
+local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
+check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
+  "items panel: masks you have are white, missing ones grey")
+check(not row_text(rows[2]):find("Tawna", 1, true), "items panel: a kind that is not shuffled is not listed")
+local all = ""
+for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
+check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 6,
+  "items panel: 9 passes + Final Boss in rows of 2 (white = have), " .. #rows .. " rows in all")
+local saved_tex = Diag.items_tex
+Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
+local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
+Diag.items_tex = saved_tex
+check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
+  "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
+local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, true, 5)
+check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].owned == true,
+  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), Final Boss last and owned")
+for _, row in ipairs(prow) do for _, seg in ipairs(row) do
+  if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
+end end
+Diag.items_tex = { Akano = {} }
+Diag.items_new_screen()
+check(Diag.items_tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
+local old_on_map = Diag.on_map
+Diag.on_map = function() return false end
+Diag.items_tex = { Akano = {} }
+Diag.items_tick({ slot = {}, received = {} }, 0)
+check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
+Diag.on_map = old_on_map
+-- a status change redraws only the status lines, a change in what you own the whole panel
+do
+  local full, status_only = 0, 0
+  local o_render, o_srender, o_rows, o_onmap = Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map
+  local o_host, o_srow, o_hrow = Diag.items_host, Diag.status_row, Diag.status_hint_row
+  Diag.items_render = function() full = full + 1 end
+  Diag.items_status_render = function() status_only = status_only + 1; Diag.items_status_sig = "drawn" end
+  Diag.on_map = function() return true end
+  local owned = { { { "white", "Akano" } } }
+  Diag.items_current_rows = function() return owned end
+  Diag.items_host = { overlay = { IsValid = function() return true end } }
+  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Diag.status_row = { { "orange", "Archipelago: " }, { "green", "Connected" } }
+  Diag.items_tick({}, 0)
+  check(full == 1, "items panel: first tick draws the whole panel")
+  Diag.items_status_sig = "drawn"
+  Diag.status_row = { { "orange", "Archipelago: " }, { "red", "Offline" } }
+  Diag.items_tick({}, 0)
+  check(full == 1 and status_only == 1, "items panel: a status change redraws only the status lines")
+  owned = { { { "white", "Akano" }, { "white", "Ika-Ika" } } }
+  Diag.items_tick({}, 0)
+  check(full == 2, "items panel: a new item redraws the whole panel")
+  Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
+  Diag.items_host, Diag.status_row, Diag.status_hint_row = o_host, o_srow, o_hrow
+  Diag.items_sig, Diag.items_status_sig = nil, nil
+end
+local mt = Diag.items_mask_tex["Ika-Ika"]
+check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
+  "items panel: mask pictures are loaded from the ICONS folder")
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end

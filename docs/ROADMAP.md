@@ -8,7 +8,7 @@ Rule for risky game calls: one new risky change per test round, with a log line 
 
 ---
 
-## Where we are (2026-11-28)
+## Where we are (2026-11-30)
 
 The randomiser is playable end to end, tested in game with a real Archipelago server and a second game
 (Crash Team Racing) in the same multiworld:
@@ -26,6 +26,13 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   the save re-syncs with Archipelago on every connect.
 - **Code:** the mod is split into one file per feature (code review phase D); tests for the client, the bridge,
   the mod's main.lua and every Lua file (`tools/lua_check.py`).
+- **In-game UI (branch `feature/ingame-ui`, not merged yet):** a colour-coded message feed (map and levels) and a
+  collected-items panel with pictures on the map. Both tested in game 2026-11-28. Connection status and the game starting / closing the client done 2026-11-29. All five UI steps done and tested 2026-11-29 (feed, items panel, status + the game starting the client, F1
+  connect box, F2 chat), then polished: hidden client (`/show` opens its window), short status on the map with key
+  hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
+  Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
+  longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
+  (below), each tested in game. Next: push, pull request, merge (owner 2026-11-29: one merge after all eight).
 
 Merged into `main` on 2026-11-28 (pull request #3). New work: a branch per piece, merged once tested in game.
 
@@ -52,13 +59,57 @@ In order:
    play: make it optional or drop what is no longer used. The test lock list in `requirements.lua` and the
    debug panel file (`debug_state.lua`) are only for testing without a seed.
 
+7. [~] **In-game client UI (branch `feature/ingame-ui`, plan in DESIGN.md).**
+   - [x] Step 1, message feed (`ui_feed.lua`): bottom left on the map and in levels, only what involves us, colours
+         as in Archipelago's client, lines fade after 10 s.
+   - [x] Step 2, collected-items panel (`ui_items.lua`): masks, characters and passes as pictures, missing ones
+         faded; passes use a skin portrait per dimension.
+   - [x] Step 3, connection status (`status.py`, `ui_status.lua`): the client writes `status.txt` in the bridge root
+         every 2 s; a line on the map and a feed line on every change. Tested in game 2026-11-29 (no client,
+         connected, reconnecting, wrong slot, client closed).
+   - [x] Step 3b, the game starts the client by itself (option 1 of "client inside the game", chosen 2026-11-29:
+         the Python client keeps the networking; a C++ client inside the game stays a stretch goal). At game start,
+         if no client runs: `ArchipelagoLauncher.exe "Crash Bandicoot 4 Client" -- --from-game` (path from the
+         client's LAUNCHER line in status.txt, else C:\ProgramData\Archipelago). Such a client closes within ~2 s of
+         the game closing (asks Windows for CrashBandicoot4.exe; the game.txt heartbeat is the backup). Tested in game
+         2026-11-29.
+   - [x] Step 4a, remember the last connection details (`last_connect.py`, `<bridge root>/last_connect.txt`); a client
+         the game starts connects with them at once; a refused slot name is forgotten. Tested in game 2026-11-29.
+   - [x] Step 4b, the connect box on **F1** (`ui_connectbox.lua`), to switch servers: Server / Slot name / Password
+         (dots), filled in from last_connect.txt; Enter / Tab / mouse between fields, Ctrl+V works; a Connect button
+         (Connect only, owner's choice); writes `<bridge root>/connect.txt`, the client reconnects with it (or a new
+         client starts with it). The game ignores the keys meanwhile and the mod's test keys pause. Tested in game
+         2026-11-29 (typing experiment first, then the form; a click hitch found and fixed, see Findings).
+   - [x] Step 5, chat from the game (`ui_chat.lua`, `chat.py`): **F2** on the map (owner's choices: F2, map only)
+         opens a one-line box above the PLAY LEVEL prompt; Enter sends via `<bridge root>/chat.txt`, and the client
+         handles each line like typing in its window (chat, `!` commands, `/` commands). Replies to our own commands
+         (PrintJSON "CommandResult") now show in the feed, one feed line per line. Tested in game 2026-11-29.
+   - [x] Polish (tested in game 2026-11-29): the client the game starts has no window (`/show` opens it, `/hide`
+         hides it again, `/restart` starts it again if it was closed); short status on the map ("[F1] Connect
+         [F2] Chat" hints), the wordy part in the feed; the connect box opens by itself for a new player; chat
+         history (Up / Down) and a once-per-session help line; F1 and F2 work in levels too (the game keeps running;
+         a pause was tried and dropped, it did not stop the relic timer); a status line in levels at all times; a
+         client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
+         fixed (see Findings).
+   - [x] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
+         F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
+         dev_mode.txt` at game start. Tested in game 2026-11-29 (both modes).
+   - [ ] Merge into `main` after all eight code review rounds (pull request; owner reviews first).
+
 Smaller, when there is time:
+
+- [ ] N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5;
+      e.g. up to 25%). Owner 2026-11-30: leave it for now.
+
+- [ ] Add an `archipelago.json` manifest to the apworld (tools/build_apworld.py). Archipelago 0.6.7 warns
+      "Invalid or missing manifest file for ...crash4.apworld. This apworld will stop working with Archipelago 0.7.0."
 
 - [ ] N. Verted gem outlines on the level panel look dimmer than the normal six. Check whether our recolour reaches
       them or whether it is the game's own look.
 - [ ] Mask icons on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
       are not in the rich-text icon table and the table cannot be changed from Lua. Options: separate Image widgets
-      next to the line (all Lua), or a patch pak with extra icon rows (needs UAssetGUI, breaks on game updates).
+      next to the line (all Lua; the items panel shows this works, pictures loaded with `LoadAsset`), or a patch pak
+      with extra icon rows (needs UAssetGUI, breaks on game updates).
 - [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not played a level in can
       vanish until you play one. Decision (owner): leave it unless it becomes a problem. Fallback idea: load and quit
       one level automatically on a new save.
@@ -69,11 +120,18 @@ Smaller, when there is time:
 
 ## Stretch goals
 
-- [ ] In-game client UI: connect and see received items inside the game (DESIGN.md, requested 2026-11-26).
+- [~] In-game client UI: now item 7 of "Still to do" (all steps done; tidy-up and merge left).
 - [ ] More fun traps and power-ups (DESIGN.md, requested 2026-11-26).
+- [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
+      (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
+      bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
+      game, richer UI. Costs: a Windows C++ build, a rewrite of the client, crashes take the game down, breaks more
+      easily on UE4SS / game updates. Keep the bridge files as the boundary so it can replace the Python client.
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Skins as locations and items (option, default off); skin locks as a separate option. Detect skins from the save,
-      never hook `SetRewardUnLocked` (crashes the skins menu).
+      never hook `SetRewardUnLocked` (crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`, in
+      `Plugins/Global/GlobalDataTables`) gives every skin's name, Crash or Coco, the level that unlocks it and its
+      portrait (`/UserInterfaceArtProduction/Textures/Portraits/UI_Portrait_...`).
 - [ ] Crate checks (every N crates, or each crate), colour gems, flashback levels as checks.
 - [ ] Co-op / second-player awareness.
 
@@ -126,6 +184,67 @@ Smaller, when there is time:
 
 ---
 
+## Code review 2026-11-29 (two reviews of the `feature/ingame-ui` branch)
+
+Both reports were checked against the code; almost everything they found is real. Worked through in rounds (one
+risky game change per round):
+
+1. [x] Client and repo (no game test): stray `nul` file removed (it came from `2>nul` in the Lua tests, now gone); Python bridge writes retry while the game has the
+   file open and a failed write can no longer drop the server connection; `connect.txt` is taken by renaming it
+   first (a newer request is never deleted unread); a failed Windows process check counts as "unknown" (the
+   heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
+   password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
+   the same AppData folder; a clear error when there are more items than locations; README test list complete.
+2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / F11, the debug panel file and the fake
+   test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
+   contents as code deleted.
+3. [x] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch
+   forgets the old seed's server list (H1, H2). The owner's test found one more way in: back at the main menu
+   another save can be loaded, and the re-sync had only matched the save loaded before; now the main menu makes
+   the re-sync due again. Tested in game 2026-11-30 (a save with the final boss beaten, connected to a new seed: no
+   GOAL, the clear taken out). Also in this round (owner's request): feed lines start their 10 s only once they
+   can be seen, so a finish-line check shows on the map (tested 2026-11-30).
+4. [x] After a reconnect, no new session before the item list arrived (M1). Real: Archipelago empties its item list
+   when the connection closes (`reset_server_state`), and the inbox written at Connected had the new session and no
+   items. The review's fix ("wait for the first ReceivedItems") alone would wait forever on a slot with no items:
+   the server only sends ReceivedItems when there are items (MultiServer.py). So the inbox waits for the items, or
+   1 s. Tested in game 2026-11-30 (reconnects: 0 to clear, received gems and relics stay).
+5. [x] Mod file writes checked (`safefile.lua`): outbox lines (a line that broke off half-way no longer swallows
+   the next), lua_state.txt written whole via .tmp with the previous one kept as .bak and an END line (a cut-short
+   file falls back to the backup), chat.txt, connect.txt; a death that could not be written is kept
+   (DEATHS_PENDING) and written later; a failed chat / connect write keeps the box and the text. Tested in game
+   2026-11-30 (normal play; outbox.txt set read-only: the death waited, retried every 2 s, and DeathLink went out as
+   soon as the file was writable again).
+6. [x] DeathLink "ignore my next death" is a 4 s window (a kill that never happened no longer hides the next real
+   death); a client start command that ran but failed says so (no "Starting the client..."); the launcher path
+   from status.txt is only used when it is a plain ...ArchipelagoLauncher.exe path; an item effect whose game
+   objects are not loaded yet stays on the list and is tried again (5 tries, 2 s apart; once run, never run
+   again). Tested in game 2026-11-30.
+7. [x] Generator (2026-11-30):
+   - collectibles nothing counts in a seed are filler, not progression (a kind is progression exactly when a lock
+     or the final boss counts it);
+   - count rules read running totals kept by `collect` / `remove`: real `Generate.py`, 25 seeds (5 option sets x 5,
+     two Crash 4 players each) took 19 s instead of 35 s;
+   - **N. Sane relics as a lock kind** (owner): option `lock_weight_nsane` (0-10, default 1, like tapes; only with
+     N. Sane Relic Checks on); the map shows `1/2 [N. Sane icon]` and opens at the count;
+   - "Shuffle dimensions" option text: off = every dimension open (not story order);
+   - dimension, mask and character names come from data.py only (generated_data.lua: `D.dimensions`, `D.masks`,
+     `D.characters`; locks.lua and the debug panel read them);
+   - hint colours as in Archipelago's own client (unspecified white, no priority slate blue, avoid salmon,
+     priority plum, found green).
+   Checked: all local tests, Archipelago 0.6.7's own `test/general` (208 passed), real `Generate.py` 30/30 seeds
+   (new option set "N. Sane relic locks"). Tested in game 2026-11-30 (N. Sane relic locks on the map; early ones are
+   0/2 by design: medium strictness allows at most 12% of the 38, a quarter of that in the first stage; owner: fine
+   for now, a bigger share for N. Sane relics is an idea for later). Found during this test and fixed: a crash
+   after finishing a level (see Findings).
+8. [x] Docs and nits (2026-11-30): README, roadmap and setup guide agree on the UI's status; the setup guide says
+   the remembered password is kept in plain text; a misplaced and an outdated comment in main.lua. Left as a note:
+   a time-trial time exactly equal to a goal time earns the relic (`<=`, level_results.lua), not confirmed in game.
+
+Not changing: the six levels' mask data stays a game check (owner: no guessed data); N. Verted unlocking at
+Trouble Brewing (a deliberate simplification); DeathLink "at most once" (a missed death beats a double one);
+the saved password in plain text (local only; mentioned in the setup guide).
+
 ## Code review 2026-11-28
 
 Three code reviews (by other AI agents, on older commits) were checked against the code and acted on:
@@ -158,6 +277,11 @@ Three code reviews (by other AI agents, on older commits) were checked against t
 
 How the game's parts behave, learnt by testing. The short version of what works is in `FINDING_HOOKS.md`.
 
+- **Never draw on a finished level's screen (crash 2026-11-30).** From the finish line on, the level's screen is on its
+  way out (results, then loading). Feed lines that arrived after the finish line (checks, received items) were drawn
+  on it 12 s later, just as the game freed it, and the game crashed. Since then the finish line marks the level as
+  over (`Diag.feed_level_over`, cleared by the next game flow): the feed, the status marker and the F1 / F2 boxes let
+  go of that screen without touching it, and the lines wait for the map.
 - **N. Verted unlock:** the game's `IsAnyBZModeUnlocked` tells whether N. Verted is open (default: after N. Brio).
 - **Time-trial relics:** the save's `TimeTrialRelic` is ELavaMedalType (-1 none, 0 Sapphire, 1 Gold, 2 Platinum,
   3 Developer), `TimeTrialTime` the best time. Checks come from the run: `ObjectRules_TimeAttack:CompletedTimeAttack`
@@ -192,6 +316,34 @@ How the game's parts behave, learnt by testing. The short version of what works 
 - **Never:** call `DataTableFunctionLibrary:GetDataTableRowNames` (crash); hook `LavaSaveManager:SetRewardUnLocked`
   (crashes the skins menu); declare more hook parameters than the function has (memory corruption); hook functions
   with FText parameters (slow and noisy); bind F10 (Windows system key).
+- **Drawing our own UI:** text blocks and pictures only show when added to an Overlay panel (map:
+  `Overlay_Button_Bottom_Left` / `_Right` of `UI_SP_Map_Screen_C`; levels: the HUD's root Overlay), never in a
+  CanvasPanel or a screen of our own. Write colours into the widget's own struct (a new table arrives as zeros).
+  Pictures: `UMG.Image` + `SetBrushFromTexture`, size via `Brush.ImageSize`; textures the map has not loaded are
+  loaded with UE4SS `LoadAsset(path)` on the game thread. UI colours only multiply and are capped at full
+  brightness, so a picture can be darkened but never turned white. Too many widgets (an outline of 8 copies per
+  picture, ~150 pictures) made the map's paths disappear: keep the widget count low. Never keep game objects
+  (pictures, widgets) over a level visit: the game frees them, and using the old pointer crashes the game later
+  inside its own drawing code, so the crash report shows no UE4SS frames (two crashes 2026-11-29, fixed by finding
+  the pictures again on every map screen).
+- **Level restarts:** restarting a level builds a new level screen (`UI_SP_HUD_Screen_PC_C`) with no "game flow
+  created" event, and frees what we drew on the old one (crash 2026-11-29: the level status line was checked after a
+  restart). The mod watches new widgets (`NotifyOnNewObject("/Script/UMG.UserWidget")`, one class-name check each)
+  and, on a new level screen, forgets the old one's widgets untouched and draws on the new one a second later. A
+  restart makes a NEW GAME FLOW first and the new level screen seconds later: the old screen is forgotten the moment
+  any game flow is made (second crash the same day), and in levels the UI never searches for the screen while the
+  watcher runs (a search could still find the old one). Level-style screens exist on the title screen too: only a
+  level's game flow (LavaSPGameFlow) counts.
+- **Buttons from Lua:** Lua cannot receive a UMG Button's OnClicked event; watch it instead (every 50 ms):
+  `IsPressed()` going from true to false, or the button taking the keyboard focus (a click gives it). Count a click
+  once (500 ms), as Enter on a focused button also triggers it.
+- **Hitches from searching:** `FindAllOf("Overlay")` (and similar) on every UI change is felt as a hitch. Find a
+  screen place once per map / level and keep it (`feed_local` used to drop the feed's place on every message: two
+  searches per connect box click, fixed 2026-11-29). UI work over 15 ms is logged as `[time] ...`.
+- **Finding game pictures:** the FModel export has every texture as a `.json` file; the asset path is
+  `/<Plugin>/<folder under Content>/<name>.<name>` (e.g. `Plugins/UserInterfaceArtProduction/Content/Textures/ICONS/
+  UI_OptionsMasks_001` -> `/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_001.UI_OptionsMasks_001`).
+  Its size is in the `.json` (`SizeX`, `SizeY`). Windows search does not index the export; list the folders instead.
 - **Windows server console:** clicking inside it pauses the program until Esc (the 7-minute "freeze" of 2026-11-28).
 - **Tools:** Ctrl+J in UE4SS dumps every object (~130 MB). FModel exports: `D:\Downloads\0b91b3ee...\Output\Exports\Lava\`.
   `tools/lua_check.py` checks the mod without the game. `UE4SS.log` is wiped on relaunch: read it before restarting
@@ -246,3 +398,16 @@ Nitro Trap, reconnect and boss clear all worked. Found and fixed during the test
 killed Crash again; camera jump on the first walk after a map load; stale or placeholder panel top line after
 coming back (now redrawn from the level you played). If the mod ever needs to go back to before phase D:
 `git checkout ea8aa4c -- mod/`.
+
+### TEST Q: in-game UI steps 1 and 2 (PASSED 2026-11-28, branch `feature/ingame-ui`)
+Message feed on the map and in levels, and the collected-items panel with mask, character and pass pictures, all
+showing and updating. Found on the way: only Overlay panels draw added widgets; colours must be written in place;
+the mask pictures are not loaded on the map (`LoadAsset` fixes it); an 8-copy outline per picture hid the map's
+paths (dropped); a white badge behind pictures looked wrong (dropped).
+
+### TEST R: in-game UI steps 3 to 5 and polish (PASSED 2026-11-29, branch `feature/ingame-ui`)
+Connection status, the game starting and closing the client, remembered details, the F1 connect box, F2 chat, the
+hidden client with `/show`, `/hide`, `/restart`, F1 / F2 and the status line in levels. Found on the way: the client
+ignored connect.txt (a stale apworld; the client now logs a build stamp); clicking Connect lagged (a full object
+search on every feed line, fixed); a pause in levels did not stop the relic timer (dropped); level restarts crashed
+twice (old level screen used after the game freed it; fixed by forgetting it the moment a new game flow appears).
