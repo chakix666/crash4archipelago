@@ -428,6 +428,27 @@ do
   check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
 end
 
+-- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
+do
+  local found = 0
+  local thing = { IsValid = function() return true end }
+  local o_gen = Diag.ui_level_gen
+  Diag.ui_level_gen = 41
+  Diag.level_cache = { gen = -1 }
+  local function find() found = found + 1; return thing end
+  Diag.cached("x", find); Diag.cached("x", find); Diag.cached("x", find)
+  check(found == 1, "level cache: three uses, one search")
+  Diag.ui_level_gen = 42
+  Diag.cached("x", find)
+  check(found == 2, "...a new level (game flow): searched again")
+  thing.IsValid = function() return false end
+  local fresh = { IsValid = function() return true end }
+  check(Diag.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
+    "...an object that is no longer valid is searched again")
+  Diag.ui_level_gen = o_gen
+  Diag.level_cache = { gen = -1 }
+end
+
 -- Branch 1 step 3: the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
 do
   local logs = {}

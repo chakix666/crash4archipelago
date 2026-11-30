@@ -53,8 +53,24 @@ Diag.kill_damage_types = {
   nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
   fall = "/DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C",
 }
+-- REMEMBERED PER LEVEL (owner 2026-11-30: effects made the game stutter). Finding an object searches every object in
+-- the game (FindFirstOf / FindAllOf), which costs a frame inside a level (see the 2026-11-28 finding: "searches only
+-- on the map"). Each effect did several. Now each object is found once per level and remembered until the next
+-- game flow (level, restart, map, menu: Diag.ui_level_gen changes); it is still checked as valid before every use,
+-- and found again if it is not.
+Diag.level_cache = { gen = -1 }
+function Diag.cached(key, find)
+  local c = Diag.level_cache
+  local gen = Diag.ui_level_gen or 0
+  if c.gen ~= gen then c = { gen = gen }; Diag.level_cache = c end
+  local o = c[key]
+  if valid(o) then return o end
+  o = find()
+  c[key] = valid(o) and o or nil
+  return c[key]
+end
 function Diag.player_pawn()
-  local pc = FindFirstOf("LavaPlayerController")
+  local pc = Diag.cached("pc", function() return FindFirstOf("LavaPlayerController") end)
   if not valid(pc) then return nil, nil end
   local pawn
   pcall(function() pawn = pc:K2_GetPawn() end)
@@ -116,7 +132,12 @@ function Diag.level_rules(pawn, class, prefer, find_all)
   end
   return first
 end
-function Diag.lives_rules(pawn) return Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end
+function Diag.lives_rules(pawn)
+  return Diag.cached("lives", function() return Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end)
+end
+function Diag.player_state()
+  return Diag.cached("ps", function() return FindFirstOf("LavaPlayerState") end)
+end
 -- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
 -- has no lives: Modern mode, or no level).
 function Diag.change_lives(pawn, pc, n)
@@ -131,7 +152,9 @@ function Diag.change_lives(pawn, pc, n)
 end
 -- Redraw the Wumpa counter (the Wumpa rules' own UpdateUI; research 2026-11-30: shows the new count at once).
 function Diag.wumpa_redraw(pawn, pc)
-  local rules = Diag.level_rules(pawn, "ObjectRules_Wumpa") or FindFirstOf("ObjectRules_Wumpa")
+  local rules = Diag.cached("wumpa", function()
+    return Diag.level_rules(pawn, "ObjectRules_Wumpa") or FindFirstOf("ObjectRules_Wumpa")
+  end)
   return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
 end
 -- NEW EXTRAS AND TRAPS (Branch 1, step 3, 2026-11-30; how each one works was found in the research round, see
@@ -226,7 +249,7 @@ function Diag.run_effect(AP, name)
     AP.log("[effect] Extra Life: " .. (before and ("lives " .. tostring(before) .. " -> " .. tostring(after))
       or "no lives in this level (Modern mode?)"))
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
-    local ps = FindFirstOf("LavaPlayerState")
+    local ps = Diag.player_state()
     local have = 0
     pcall(function() have = tonumber(ps.CollectedWumpa) or 0 end)
     local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
@@ -279,7 +302,7 @@ function Diag.effect_ready(name)
   if name == "Extra Life" then
     if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
-    if not valid(FindFirstOf("LavaPlayerState")) then return false, "Wumpa counter not loaded yet" end
+    if not valid(Diag.player_state()) then return false, "Wumpa counter not loaded yet" end
   elseif name == "Nitro Trap" then
     if not (valid(pawn) and valid(pc)) then return false, "no Crash to hit yet" end
   elseif name == "Aku Aku" or name == "Invincibility" or name == "Lose Aku Aku Trap" then
@@ -347,9 +370,14 @@ function Diag.flush_effects(AP)
       AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Diag.effect_max_waits .. " tries: trying anyway")
     end
     Diag.effect_waits = 0
+    local t0 = Diag.now_ms and Diag.now_ms()
     local name = table.remove(q2, 1)
     if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
     pcall(Diag.run_effect, AP, name)
+    if t0 then
+      local ms = Diag.now_ms() - t0
+      if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] effect %s took %.0f ms", tostring(name), ms)) end
+    end
     ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
   end
   step()
