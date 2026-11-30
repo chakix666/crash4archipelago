@@ -240,7 +240,7 @@ function Diag.grant_aku(AP, label, pawn, level)
 end
 
 -- NITRO COUNTDOWN TRAP (Branch 1 step 4; owner: "Nitro in 30 s unless you break 10 crates"). The game's own HUD timer
--- shows the time (format 0 = M:SS; it does not count by itself, so it is updated every second, and set to 30 before
+-- shows the time (style: Diag.NITRO.timer_format; it does not count by itself, so it is updated every second, and set to 30 before
 -- it appears so it never shows an old value). Crates broken: LavaGameState:GetScoredCrateCount().
 --   * defused: 10 crates broken in time (fewer if the level has fewer left; none left = nothing to defuse, skipped)
 --   * boom: time is up -> Crash is killed with Nitro (a real death, sent out as a DeathLink like any other)
@@ -249,7 +249,12 @@ end
 --     level is still running
 --   * a second countdown while one runs: the time goes back to 30 and it needs 10 more crates
 --   * the game paused: the time stands still
-Diag.NITRO = { seconds = 30, crates = 10 }
+--   * a TIME TRIAL (owner 2026-11-30): the HUD timer is the time trial's own clock, so the countdown is not shown on
+--     it; a feed line says the time and crates left every NITRO_TEXT_EVERY seconds instead (the clock is untouched)
+-- timer_format: the HUD timer's style (research round 4: 1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS). Owner
+-- 2026-11-30: 4 (the 3rd option of the Ctrl+H test) "works well".
+Diag.NITRO_TEXT_EVERY = 5
+Diag.NITRO = { seconds = 30, crates = 10, timer_format = 4 }
 Diag.nitro = nil
 local TIMER_LIB = "/Script/Lava.Default__LavaUIFunctionLibrary"
 local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then pcall(fn, ui) end end
@@ -265,6 +270,16 @@ local function game_paused(pawn)
   pcall(function() paused = StaticFindObject("/Script/Engine.Default__GameplayStatics"):IsGamePaused(pawn) == true end)
   return paused
 end
+-- Is Crash in a time trial? The time trial rules (ObjectRules_TimeAttack) in Crash's own level (ROADMAP:
+-- "Time-trial relics"). Looked up once per countdown, not every second.
+function Diag.in_time_trial(pawn)
+  return Diag.level_rules(pawn, "ObjectRules_TimeAttack") ~= nil
+end
+local function nitro_text(n)
+  if Diag.ap_say then
+    Diag.ap_say("Nitro! " .. math.max(0, n.left) .. " s, " .. (n.need - n.broken) .. " crates left", "salmon")
+  end
+end
 function Diag.nitro_start(AP, pawn)
   local scored, total = crates_now()
   if not scored then AP.log("[effect] Nitro Countdown Trap: no crate count in this level, skipped"); return end
@@ -274,7 +289,7 @@ function Diag.nitro_start(AP, pawn)
     n.need = n.need + Diag.NITRO.crates
     AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.need .. " crates")
     if Diag.ap_say then Diag.ap_say("Another Nitro! " .. (n.need - n.broken) .. " crates to go, " .. n.left .. " seconds", "salmon") end
-    hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, n.left + 0.0) end)
+    if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, n.left + 0.0) end) end
     return
   end
   local need = math.min(Diag.NITRO.crates, math.max(0, (total or scored) - scored))
@@ -283,22 +298,24 @@ function Diag.nitro_start(AP, pawn)
     return
   end
   n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Diag.NITRO.seconds,
-    deaths = Diag.death_count or 0, id = (Diag.nitro_id or 0) + 1 }
+    deaths = Diag.death_count or 0, id = (Diag.nitro_id or 0) + 1, time_trial = Diag.in_time_trial(pawn) }
   Diag.nitro_id = n.id
   Diag.nitro = n
-  hud_timer(function(ui)
-    ui:HudTimerUpdateTime(pawn, n.left + 0.0)
-    ui:HudTimerShow(pawn, n.left + 0.0, 0)
-  end)
+  if not n.time_trial then
+    hud_timer(function(ui)
+      ui:HudTimerUpdateTime(pawn, n.left + 0.0)
+      ui:HudTimerShow(pawn, n.left + 0.0, Diag.NITRO.timer_format)
+    end)
+  end
   AP.log("[effect] Nitro Countdown Trap: break " .. need .. " crates in " .. n.left .. " s (" .. scored .. " of " ..
-    tostring(total) .. " broken so far)")
+    tostring(total) .. " broken so far)" .. (n.time_trial and "; time trial: shown as text, the clock is left alone" or ""))
   if Diag.ap_say then Diag.ap_say("Nitro! Break " .. need .. " crates in " .. n.left .. " seconds", "salmon") end
   ExecuteWithDelay(1000, function() ExecuteInGameThread(function() pcall(Diag.nitro_tick, AP, n.id) end) end)
 end
 -- the end of a countdown: hide the timer only while the level still runs (never on a screen being taken down)
 local function nitro_end(n, hide)
   if Diag.nitro == n then Diag.nitro = nil end
-  if hide and not Diag.feed_level_over and n.gen == Diag.ui_level_gen then
+  if hide and not n.time_trial and not Diag.feed_level_over and n.gen == Diag.ui_level_gen then
     hud_timer(function(ui) ui:HudTimerHide(n.pawn) end)
   end
 end
@@ -327,8 +344,11 @@ function Diag.nitro_tick(AP, id)
       end
     end
   end
-  if not game_paused(pawn) then n.left = n.left - 1 end
-  hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end)
+  if not game_paused(pawn) then
+    n.left = n.left - 1
+    if n.time_trial and n.left > 0 and n.left % Diag.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
+  end
+  if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
   if n.left <= 0 then
     AP.log("[effect] Nitro Countdown Trap: time is up (" .. n.broken .. " of " .. n.need .. " crates): boom")
     nitro_end(n, true)

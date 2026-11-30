@@ -560,6 +560,30 @@ do
   Diag.death_count = (Diag.death_count or 0) + 1
   tick()
   check(Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped")
+  -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
+  do
+    local says, timer_calls = {}, 0
+    local o_tt, o_sfo = Diag.in_time_trial, StaticFindObject
+    Diag.in_time_trial = function() return true end
+    StaticFindObject = function(path)
+      if path:find("LavaUIFunctionLibrary", 1, true) then
+        timer_calls = timer_calls + 1
+        return { IsValid = function() return true end }
+      end
+      return o_sfo(path)
+    end
+    Diag.ap_say = function(text) says[#says + 1] = text end
+    later = {}; Diag.nitro = nil
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro and Diag.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
+    for _ = 1, 5 do tick() end
+    check(timer_calls == 0, "...the game's timer (the time trial clock) is never touched")
+    check(says[#says] == "Nitro! 25 s, 10 crates left", "...every 5 s a feed line says the time and crates left")
+    for _ = 1, 25 do tick() end
+    check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
+    Diag.in_time_trial, StaticFindObject = o_tt, o_sfo
+    Diag.ap_say = function() end
+  end
   -- no crates left
   scored, total = 100, 100; later = {}
   Diag.run_effect(ap, "Nitro Countdown Trap")
