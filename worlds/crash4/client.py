@@ -129,6 +129,13 @@ def default_bridge_root() -> str:
     return os.path.join(base, "Crash4AP")
 
 
+# Code review 2026-11-29 (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
+# right after "Connected" (in the same message batch, and only when there ARE items). An inbox written at Connected
+# had the new SESSION but no ITEM lines; a game that read that version re-synced the save as if nothing had been
+# received (every gem, relic and tape taken out until the next inbox). Now the inbox waits for the items, or this
+# long when none come.
+INBOX_WAIT_S = 1.0
+
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
 REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up (code review 2026-11-29)
 
@@ -195,6 +202,7 @@ class Crash4Context(CommonContext):
         self.game_seen = False  # Windows has shown the game's process running at least once
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
+        self.inbox_wait_until = 0.0  # after Connected: the inbox waits for the item list until then (see INBOX_WAIT_S)
         os.makedirs(bridge_root, exist_ok=True)
 
     # --------------------------------------------------------- AP events
@@ -224,13 +232,15 @@ class Crash4Context(CommonContext):
             self.save_last_connect()
             self.slot_data = args.get("slot_data", {})
             self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
+            self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
             self._open_bridge()
             if self.slot_data.get("death_link"):
                 asyncio.create_task(self.update_death_link(True))
             self.scouted = set()
             self._scout_missing()
-            self._write_inbox()
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
+            if cmd == "ReceivedItems":
+                self.inbox_wait_until = 0.0  # the item list is complete again
             if cmd == "RoomUpdate":
                 self._scout_missing()
             self._write_inbox()
@@ -574,9 +584,16 @@ class Crash4Context(CommonContext):
         if self.bridge_dir:
             _atomic_write(os.path.join(self.bridge_dir, ClientState.FILE), self.state.text())
 
+    def inbox_catch_up(self) -> None:
+        """Called by the bridge loop: a connect that brought no items (none received yet) still gets its inbox."""
+        if self.inbox_wait_until and time.time() >= self.inbox_wait_until:
+            self.inbox_wait_until = 0.0
+            if self.slot is not None:  # still connected (a lost connection empties the slot)
+                self._write_inbox()
+
     def _write_inbox(self) -> None:
-        if not self.bridge_dir:
-            return
+        if not self.bridge_dir or self.inbox_wait_until:
+            return  # (no seed yet, or just connected and the item list is not here yet)
         seed = self.seed_name or getattr(self, "room_seed", None)
         lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
@@ -635,6 +652,10 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             ctx.write_status()
         except Exception:
             logger.exception("Writing status.txt failed")
+        try:
+            ctx.inbox_catch_up()
+        except Exception:
+            logger.exception("Writing inbox.txt failed")
         try:
             request = ctx.take_connect_request()
             if request:

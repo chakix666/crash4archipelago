@@ -301,6 +301,37 @@ with tempfile.TemporaryDirectory() as root:
     os.remove(lc_path)
     check(not client.Crash4Context(None, None, root).use_last_connect(), "nothing saved yet: nothing taken")
 
+    # code review 2026-11-29 (M1): a (re)connect empties Archipelago's item list; the items come right after
+    # "Connected". The inbox must not show the new session with no items in between.
+    rc = connect(root)
+    rc.items_received = [types.SimpleNamespace(item=4940200)]
+    rc.session = 111
+    rc._write_inbox()
+    inbox_path = os.path.join(rc.bridge_dir, "inbox.txt")
+    rc.items_received = []  # what Archipelago does on a reconnect
+    rc.on_package("Connected", {"slot_data": {}})  # (no DeathLink: no task to start outside a loop)
+    text = open(inbox_path, encoding="utf-8").read()
+    check("SESSION 111" in text and "ITEM 0 4940200" in text,
+          "right after Connected the old inbox stays (no new session with an empty item list)")
+    rc.on_package("RoomUpdate", {})
+    check("SESSION 111" in open(inbox_path, encoding="utf-8").read(), "...also when another update comes first")
+    rc.items_received = [types.SimpleNamespace(item=4940200)]
+    rc.on_package("ReceivedItems", {"index": 0, "items": []})
+    text = open(inbox_path, encoding="utf-8").read()
+    check("SESSION 111" not in text and "ITEM 0 4940200" in text,
+          "once the items arrived: the new session WITH its items")
+    # a connect with no items at all (the server then sends no ReceivedItems): written after INBOX_WAIT_S
+    rc.on_package("Connected", {"slot_data": {}})  # (no DeathLink: no task to start outside a loop)
+    new_session = rc.session
+    rc.items_received = []
+    rc.inbox_catch_up()
+    check(f"SESSION {new_session}" not in open(inbox_path, encoding="utf-8").read() and rc.inbox_wait_until > 0,
+          "no items yet: still waiting")
+    rc.inbox_wait_until = 1.0  # (the wait is over)
+    rc.inbox_catch_up()
+    check(f"SESSION {new_session}" in open(inbox_path, encoding="utf-8").read(),
+          "no items came at all: the inbox is written once the wait is over")
+
     # the game's connect box (UI step 4b): connect.txt is taken once, and the client connects with it
     req_path = os.path.join(root, "connect.txt")
     with open(req_path, "w") as f:

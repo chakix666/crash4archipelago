@@ -195,9 +195,17 @@ risky game change per round):
 2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / F11, the debug panel file and the fake
    test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
    contents as code deleted.
-3. [~] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch
-   forgets the old seed's server list (H1, H2). Built 2026-11-29, game test pending.
-4. [ ] After a reconnect, no new session before the item list arrived (M1; a test first to see if it is real).
+3. [x] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch
+   forgets the old seed's server list (H1, H2). The owner's test found one more way in: back at the main menu
+   another save can be loaded, and the re-sync had only matched the save loaded before; now the main menu makes
+   the re-sync due again. Tested in game 2026-11-30 (a save with the final boss beaten, connected to a new seed: no
+   GOAL, the clear taken out). Also in this round (owner's request): feed lines start their 10 s only once they
+   can be seen, so a finish-line check shows on the map (tested 2026-11-30).
+4. [~] After a reconnect, no new session before the item list arrived (M1). Real: Archipelago empties its item list
+   when the connection closes (`reset_server_state`), and the inbox written at Connected had the new session and no
+   items. The review's fix ("wait for the first ReceivedItems") alone would wait forever on a slot with no items:
+   the server only sends ReceivedItems when there are items (MultiServer.py). So the inbox waits for the items, or
+   1 s. Built 2026-11-30, game test pending.
 5. [ ] Mod file writes checked (outbox, state file with a backup, chat, connect); a death that could not be written
    is kept and written later; a failed chat / connect write keeps the box open.
 6. [ ] DeathLink "ignore my next death" becomes a 3 s window; a failed client start says so; the launcher path is
