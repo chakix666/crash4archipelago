@@ -72,12 +72,15 @@ Brainstorm notes (step 1, started 2026-11-30; the owner answers the open questio
   locations need this item in logic. In game: N. Verted stays blocked (the existing `BZUnlockLevel` trick) until
   the item arrives.
 - **Extras** (owner 2026-11-30): Wumpa (exists), Extra Life (exists), one Aku Aku mask, Invincibility, Small Crash
-  (Crash smaller to see and to hit, and a little faster), Big Crash (the opposite).
-- **Traps** (owner 2026-11-30): lose your Aku Aku, Nitro in 30 s unless you do X (X to be decided), Wumpa Drain
-  (exists, untested), lose a life without dying, gravity shift. **The Nitro Trap is dropped** (its item id stays
+  (Crash smaller to see and to hit, and a little faster).
+- **Traps** (owner 2026-11-30): lose your Aku Aku, Nitro in 30 s unless you break 10 crates, Wumpa Drain (exists,
+  untested), lose a life without dying, gravity shift, Big Crash (bigger to hit, a little slower). **The Nitro Trap is dropped** (its item id stays
   reserved so old seeds still read).
 - All power-ups are **one-off** (nothing adds up over the run).
 - **Options:** the existing trap percentage, then a share per type.
+- Settled (owner 2026-11-30): **Big Crash is a trap**, not an extra; timed effects last **10 s**; extras get a share
+  per type too; lose a life only when you have more than 1 (never a game over); the Nitro countdown's X is
+  **break 10 crates** within the 30 s.
 - Nothing else for this branch.
 - Next: the research round (one developer-mode test key per effect, tested in game), then build what works.
 
