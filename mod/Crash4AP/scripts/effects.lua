@@ -343,18 +343,48 @@ function Diag.nitro_died(AP)
   if Diag.ap_say then Diag.ap_say("Nitro stopped: Crash died", "white") end
   nitro_end(n, not n.time_trial)
 end
--- RESEARCH (owner 2026-11-30: crates seem not to count in a time trial): while a countdown runs in a time trial, log
--- the crate count every time it (or the game state object it comes from) changes
+-- RESEARCH (owner 2026-11-30): in a time trial the game's crate count (GetScoredCrateCount) stays at 0 (log
+-- 17:31: 0 of 86 for 8 s of breaking crates, from the level's own, fresh game state). Round 2 looks at three other
+-- sources while a countdown runs in a time trial, and logs a line whenever one of them changes:
+--   * every LavaGameState and its crate count (is a different one counting?)
+--   * the time trial rules' frozen time (GetTotalTimeTrialPauseTime: grows with each time-freeze crate?)
+--   * how often the finish-line Blueprint's UpdateCrateCounts ran (it "fires on every crate" in normal play,
+--     2026-11-27). Counting only, nothing read from it; hooked once, developer mode only (the level-end hooks are
+--     otherwise off: a suspect in the flashback-menu crash).
+local function crate_hook(AP)
+  if Diag.tt_crate_hooked or not Diag.dev_mode then return end
+  Diag.tt_crate_hooked = true
+  local ok = pcall(RegisterHook, "/GP_LevelMechanics/Blueprints/LD_LevelEnd.LD_LevelEnd_C:UpdateCrateCounts",
+    function() Diag.tt_crate_events = (Diag.tt_crate_events or 0) + 1 end)
+  AP.log("[effect] research: UpdateCrateCounts hook: " .. tostring(ok))
+end
 local function tt_crate_log(AP, n, scored, total)
   if not n.time_trial then return end
-  local gs = Diag.cached("gamestate", function() return FindFirstOf("LavaGameState") end)
-  local name = "?"
-  pcall(function() name = gs:GetFullName() end)
-  local line = tostring(scored) .. " of " .. tostring(total) .. " (" .. name .. ")"
+  crate_hook(AP)
+  local parts = { "count " .. tostring(scored) .. " of " .. tostring(total) }
+  pcall(function()
+    local states = {}
+    for _, g in ipairs(FindAllOf("LavaGameState") or {}) do
+      if g:IsValid() then
+        local name, c = "?", "?"
+        pcall(function() name = g:GetFullName():match("([%w_]+)$") or "?" end)
+        pcall(function() c = tostring(g:GetScoredCrateCount()) end)
+        states[#states + 1] = name .. "=" .. c
+      end
+    end
+    parts[#parts + 1] = "game states " .. table.concat(states, ", ")
+  end)
+  pcall(function()
+    local ta = Diag.level_rules(n.pawn, "ObjectRules_TimeAttack")
+    local t = "?"
+    if ta then pcall(function() t = string.format("%.2f", ta:GetTotalTimeTrialPauseTime()) end) end
+    parts[#parts + 1] = "frozen time " .. t
+  end)
+  parts[#parts + 1] = "UpdateCrateCounts calls " .. tostring(Diag.tt_crate_events or 0)
+  local line = table.concat(parts, "; ")
   if line ~= n.tt_crate_line then
     n.tt_crate_line = line
-    AP.log("[effect] Nitro Countdown Trap (time trial): crate count " .. line .. ", start " .. n.start ..
-      ", broken " .. n.broken .. " of " .. n.need)
+    AP.log("[effect] Nitro (time trial) crates: " .. line)
   end
 end
 function Diag.nitro_tick(AP, id)

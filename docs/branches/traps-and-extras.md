@@ -55,7 +55,11 @@ The working file for this branch: its checklist, what was decided, what we tried
          cancels a time trial but the flag stayed on until the next level. Now the death hook clears it, and a
          death stops a running countdown at once with "Nitro stopped: Crash died" in the feed. (2) Crates did not
          seem to count in a time trial: cause unknown; a log line `(time trial): crate count X of Y (game state)`
-         every time the count changes, to find out. Game test pending.
+         every time the count changes, to find out. Death test: passed (owner, 2026-11-30).
+         Crate research round 1 (log 17:31): in a time trial `GetScoredCrateCount` stays 0 (0 of 86 for 8 s of
+         breaking crates, the level's own fresh game state); normal run just before: defused with 11. Round 2
+         logs every LavaGameState's count, the time trial rules' `GetTotalTimeTrialPauseTime`, and the calls of
+         the finish-line Blueprint's `UpdateCrateCounts` (developer mode only, counting only).
    - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
          seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
          `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.
