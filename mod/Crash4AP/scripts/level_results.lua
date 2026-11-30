@@ -153,6 +153,7 @@ function Diag.relic_hooks(AP)
     Diag.tt_reported = false
     Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
+    if Diag.nitro_to_text then pcall(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear

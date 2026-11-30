@@ -48,7 +48,9 @@ The working file for this branch: its checklist, what was decided, what we tried
          Changes after the test (owner, 2026-11-30): the timer style is now format 4 (the 3rd Ctrl+H option,
          "works well"; `Diag.NITRO.timer_format`). In a time trial the game's timer is the time trial clock (both
          fought over it), so there the countdown is a feed line every 5 s ("Nitro! 25 s, 7 crates left") and the
-         clock is never touched (`Diag.in_time_trial`: the level's own `ObjectRules_TimeAttack`; game test pending).
+         clock is never touched (`Diag.in_time_trial`: `Diag.tt_active`, set by the game's time trial start hook).
+         The clock picked up while a countdown runs: it moves to the feed at once (`Diag.nitro_to_text`, from
+         that hook and checked every second) and leaves the timer to the clock. Game test pending.
    - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
          seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
          `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.

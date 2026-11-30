@@ -581,7 +581,22 @@ do
     check(says[#says] == "Nitro! 25 s, 10 crates left", "...every 5 s a feed line says the time and crates left")
     for _ = 1, 25 do tick() end
     check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
-    Diag.in_time_trial, StaticFindObject = o_tt, o_sfo
+    -- the clock picked up while a countdown runs on the timer: it moves to the feed at once
+    Diag.in_time_trial = o_tt
+    Diag.tt_active = false; later = {}; says = {}
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro and not Diag.nitro.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
+    tick()
+    local calls_before = timer_calls
+    Diag.tt_active = true
+    tick()
+    check(Diag.nitro.time_trial == true and timer_calls == calls_before,
+      "...the time trial clock picked up: it moves to the feed and stops touching the timer")
+    check(says[#says] == "Nitro! 29 s, 10 crates left", "...and the feed says the time left at once")
+    for _ = 1, 30 do tick() end
+    check(Diag.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
+    Diag.tt_active = false
+    StaticFindObject = o_sfo
     Diag.ap_say = function() end
   end
   -- no crates left
