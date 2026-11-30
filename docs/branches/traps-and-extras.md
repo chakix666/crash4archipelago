@@ -68,7 +68,8 @@ The working file for this branch: its checklist, what was decided, what we tried
          entering a level from the map 4 s after arriving (17:35, before any trap or research code ran) did not
          happen again: noted for the code review (the map screen being freed while we draw on it?).
          Owner (2026-11-30): the time trial version "all works" (freeze goal, no lag).
-   - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
+   - [x] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30; owner: "all works": N. Verted closed
+         until the item, opened by it; triple spin off until the item, on with it). Both only for
          seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
          `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.
          N. Verted (`locks.lua`, `Diag.nverted_wanted_row`): checks off = blocked ("AP_NVerted_Off"); on = blocked
