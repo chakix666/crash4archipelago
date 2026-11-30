@@ -22,6 +22,9 @@
 -- ROUND 4: Extra Life added nothing even at 4 lives (it worked on 2026-11-28): Ctrl+0 now logs the difficulty
 -- rules first (Modern = infinite lives, no counter?). Ctrl+H: the timer shows a stray last digit ("0:020" for 2 s);
 -- each press tries the next format with 30.0 (1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS).
+-- Owner: Retro mode. New suspect: FindFirstOf("ObjectRules_PlayerLives") may return a LEFTOVER copy from an earlier
+-- level (the 2026-11-28 test ran right after the game started, with only one copy). Ctrl+0 / Ctrl+4 now take the
+-- lives rules from the current game mode's own ActiveObjectRules list and log both.
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
@@ -62,8 +65,27 @@ local function lives_widget()
   end
   return nil
 end
-local function lives(pc)
-  local rules = FindFirstOf("ObjectRules_PlayerLives")
+-- the lives rules of THIS level: from the current game mode's ActiveObjectRules (not a search, which can find a
+-- leftover copy from an earlier level). Logs every active rule's class once per press when asked.
+local function current_lives_rules(AP, pawn, say)
+  local gm
+  pcall(function() gm = StaticFindObject("/Script/Engine.Default__GameplayStatics"):GetGameMode(pawn) end)
+  if not valid(gm) then if say then log(AP, "  no current game mode") end; return nil end
+  local found, names = nil, {}
+  pcall(function()
+    gm.ActiveObjectRules:ForEach(function(_, elem) -- (UE4SS arrays: ForEach hands a wrapper, :get() the object)
+      local r = elem:get()
+      local cls = "?"
+      pcall(function() cls = r:GetClass():GetFName():ToString() end)
+      names[#names + 1] = cls
+      if not found and cls:find("Lives", 1, true) then found = r end
+    end)
+  end)
+  if say then log(AP, "  active rules of this level: " .. table.concat(names, ", ")) end
+  return found
+end
+local function lives(pc, rules)
+  rules = rules or FindFirstOf("ObjectRules_PlayerLives")
   local n
   pcall(function() n = tonumber(rules:GetPlayerLives(pc)) end)
   return n, rules
@@ -143,13 +165,16 @@ P.keys = {
     log(AP, "lose Aku Aku: level " .. before .. " -> " .. aku_level(pawn) .. " (call " .. tostring(ok) .. ", " .. tostring(r) .. ")")
   end },
   { "FOUR", "lose a life", function(AP, pawn, pc)
-    local n, rules = lives(pc)
+    local cur = current_lives_rules(AP, pawn, false)
+    local n, rules = lives(pc, cur)
+    log(AP, "lose a life: using " .. (cur and "this level's lives rules" or "the searched one (none in the level's list)"))
     if not n then log(AP, "lose a life: no lives rules (Modern mode?)"); return end
     if n <= 1 then log(AP, "lose a life: only " .. n .. " left, skipped (never a game over)"); return end
     local can = "?"
     pcall(function() can = tostring(rules:GetCanLoseLives()) end)
     local ok, err = pcall(function() rules:UpdatePlayerLives(pc, -1, false) end)
-    local now = lives(pc)
+    pcall(function() rules:UpdateUI(pc, false) end)
+    local now = lives(pc, rules)
     log(AP, "lose a life: " .. n .. " -> " .. tostring(now) .. " (can lose lives: " .. can .. ")" ..
       (ok and "" or (" FAILED " .. tostring(err))))
     local w = lives_widget()
@@ -171,7 +196,12 @@ P.keys = {
     wumpa_ui(AP, pawn, pc)
   end },
   { "ZERO", "Extra Life (100 Wumpa way)", function(AP, pawn, pc)
-    local n, rules = lives(pc)
+    local cur = current_lives_rules(AP, pawn, true)
+    local searched = FindFirstOf("ObjectRules_PlayerLives")
+    local same_obj = "?"
+    pcall(function() same_obj = tostring(cur:GetAddress() == searched:GetAddress()) end)
+    log(AP, "  this level's lives rules " .. (cur and "found" or "NOT found") .. "; the same object as the search: " .. same_obj)
+    local n, rules = lives(pc, cur)
     if not n then log(AP, "extra life: no lives rules (Modern mode?)"); return end
     local diff = FindFirstOf("ObjectRules_SelectDifficulty")
     local inf, counter, bar = "?", "?", "?"
@@ -184,14 +214,15 @@ P.keys = {
     pcall(function() maxl = tostring(rules.MaxLives) end)
     pcall(function() defl = tostring(rules:GetDefaultLives()) end)
     local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc)) .. " (max " .. maxl .. ", default " .. defl .. ")" ..
+    pcall(function() rules:UpdateUI(pc, false) end)
+    log(AP, "extra life: " .. n .. " -> " .. tostring(lives(pc, rules)) .. " (max " .. maxl .. ", default " .. defl .. ")" ..
       (ok and "" or (" FAILED " .. tostring(err))))
     local w = lives_widget()
     local ok2, err2 = pcall(function() w:ExtraLifeEvent() end)
     log(AP, "  lives widget ExtraLifeEvent: " .. tostring(w ~= nil and ok2) ..
       ((w and not ok2) and (" " .. tostring(err2)) or "") .. " (a +1 animation? the number?)")
     ExecuteWithDelay(3000, function() ExecuteInGameThread(function()
-      log(AP, "  extra life: 3 s later the game says " .. tostring(lives(pc)) .. " lives")
+      log(AP, "  extra life: 3 s later the game says " .. tostring(lives(pc, rules)) .. " lives")
     end) end)
   end },
   { "T", "triple spin", function(AP)
