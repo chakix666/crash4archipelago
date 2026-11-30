@@ -30,7 +30,12 @@ function Diag.death_hooks(AP)
       -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
-        Diag.death_count = (Diag.death_count or 0) + 1 -- (a running Nitro Countdown stops when Crash dies)
+        Diag.death_count = (Diag.death_count or 0) + 1
+        -- dying cancels a time trial (ROADMAP "Time-trial relics"); owner 2026-11-30: a Nitro Countdown after that
+        -- went to the feed as if the time trial still ran
+        Diag.tt_active = false
+        -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)
+        if Diag.nitro_died then pcall(Diag.nitro_died, AP) end
         if AP.death_is_ours and AP.death_is_ours() then
           AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
         else
@@ -330,6 +335,28 @@ local function nitro_end(n, hide)
     hud_timer(function(ui) ui:HudTimerHide(n.pawn) end)
   end
 end
+-- Crash died of something else while a countdown runs (death hook above): stop it and say so in the feed
+function Diag.nitro_died(AP)
+  local n = Diag.nitro
+  if not n then return end
+  AP.log("[effect] Nitro Countdown Trap: Crash died anyway: stopped")
+  if Diag.ap_say then Diag.ap_say("Nitro stopped: Crash died", "white") end
+  nitro_end(n, not n.time_trial)
+end
+-- RESEARCH (owner 2026-11-30: crates seem not to count in a time trial): while a countdown runs in a time trial, log
+-- the crate count every time it (or the game state object it comes from) changes
+local function tt_crate_log(AP, n, scored, total)
+  if not n.time_trial then return end
+  local gs = Diag.cached("gamestate", function() return FindFirstOf("LavaGameState") end)
+  local name = "?"
+  pcall(function() name = gs:GetFullName() end)
+  local line = tostring(scored) .. " of " .. tostring(total) .. " (" .. name .. ")"
+  if line ~= n.tt_crate_line then
+    n.tt_crate_line = line
+    AP.log("[effect] Nitro Countdown Trap (time trial): crate count " .. line .. ", start " .. n.start ..
+      ", broken " .. n.broken .. " of " .. n.need)
+  end
+end
 function Diag.nitro_tick(AP, id)
   local n = Diag.nitro
   if not n or n.id ~= id then return end
@@ -338,12 +365,10 @@ function Diag.nitro_tick(AP, id)
     AP.log("[effect] Nitro Countdown Trap: the level ended or changed: stopped")
     return nitro_end(n, false)
   end
-  if (Diag.death_count or 0) ~= n.deaths then
-    AP.log("[effect] Nitro Countdown Trap: Crash died anyway: stopped")
-    return nitro_end(n, true)
-  end
+  if (Diag.death_count or 0) ~= n.deaths then return Diag.nitro_died(AP) end -- (in case the death hook missed it)
   if not n.time_trial and Diag.in_time_trial() then Diag.nitro_to_text(AP) end -- (in case the hook missed it)
-  local scored = crates_now()
+  local scored, total = crates_now()
+  pcall(tt_crate_log, AP, n, scored, total)
   if scored then
     if scored < n.start then n.start = scored end -- crates came back (a checkpoint): count from there
     local broken = scored - n.start

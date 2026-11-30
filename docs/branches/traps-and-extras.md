@@ -50,7 +50,12 @@ The working file for this branch: its checklist, what was decided, what we tried
          fought over it), so there the countdown is a feed line every 5 s ("Nitro! 25 s, 7 crates left") and the
          clock is never touched (`Diag.in_time_trial`: `Diag.tt_active`, set by the game's time trial start hook).
          The clock picked up while a countdown runs: it moves to the feed at once (`Diag.nitro_to_text`, from
-         that hook and checked every second) and leaves the timer to the clock. Game test pending.
+         that hook and checked every second) and leaves the timer to the clock.
+         Owner's test (2026-11-30): (1) after dying in a time trial the next countdown still used the feed: dying
+         cancels a time trial but the flag stayed on until the next level. Now the death hook clears it, and a
+         death stops a running countdown at once with "Nitro stopped: Crash died" in the feed. (2) Crates did not
+         seem to count in a time trial: cause unknown; a log line `(time trial): crate count X of Y (game state)`
+         every time the count changes, to find out. Game test pending.
    - [~] Step 5, Triple Spin and N. Verted Unlock in game (built 2026-11-30, game test pending). Both only for
          seeds made from now on (slot data `nverted_item` / `triple_spin_item`; older seeds keep the game's own).
          `main.lua` remembers the items as `received.triplespin` / `received.nvunlock`.

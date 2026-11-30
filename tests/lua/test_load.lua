@@ -554,12 +554,24 @@ do
   Diag.ui_level_gen = 301; fresh(); Diag.level_cache.gen = 301
   tick()
   check(Diag.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
-  -- Crash dies anyway
+  -- Crash dies anyway (the game's death hook): stopped at once, and the feed says so
   Diag.ui_level_gen = 300; fresh(); later = {}
+  local said = {}
+  Diag.ap_say = function(text) said[#said + 1] = text end
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.tt_active = true
+  local death = hooks["/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied"]
+  if death then death({}) end
+  check(death ~= nil and Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped at once")
+  check(said[#said] == "Nitro stopped: Crash died", "...the feed says it was stopped")
+  check(Diag.tt_active == false, "dying cancels a time trial: the next Nitro Countdown uses the timer again")
+  Diag.ap_say = function() end
+  -- (the backup: a death the hook missed is still seen on the next second)
+  later = {}
   Diag.run_effect(ap, "Nitro Countdown Trap")
   Diag.death_count = (Diag.death_count or 0) + 1
   tick()
-  check(Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped")
+  check(Diag.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
   -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
   do
     local says, timer_calls = {}, 0
