@@ -163,7 +163,7 @@ function Diag.install(AP)
   -- (registered on the game's own C++ class: the Blueprint class is not loaded yet when the mod starts, and a
   --  notification on it never fired)
   local okle = pcall(NotifyOnNewObject, "/Script/Lava.LavaLevelEnd", function(obj)
-    Diag.level_end_actor = obj
+    Diag.level_end_path = Diag.obj_path(obj) -- its name only, looked up for each read (level_results.lua)
     Diag.level_end_reported = false
   end)
   AP.log("[diag] level-end notification: " .. tostring(okle))
@@ -214,7 +214,6 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
-      pcall(Diag.leave_hooks, AP)
       -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe

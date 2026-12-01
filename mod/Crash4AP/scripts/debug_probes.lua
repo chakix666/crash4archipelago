@@ -840,7 +840,7 @@ function Diag.results_probe(AP, tag)
   local P = "[results " .. tag .. "] "
   -- 1. the finish-line actor: crate / challenge / collectible counters
   pcall(function()
-    local a = Diag.level_end_actor
+    local a = Diag.by_path(Diag.level_end_path)
     if not (a and a:IsValid()) then AP.log(P .. "no finish-line actor"); return end
     local parts = {}
     for _, f in ipairs({ "CurrentLevel", "LevelEnded", "Data_Crate_Count", "Data_Crate_Max", "Data_Challenges_Count",
@@ -1022,7 +1022,7 @@ function Diag.tt_probe(AP, tag)
   end
   -- 3. the finish-line actor's Time Trial counters
   pcall(function()
-    local a = Diag.level_end_actor
+    local a = Diag.by_path(Diag.level_end_path)
     if not (a and a:IsValid()) then AP.log(P .. "no finish-line actor"); return end
     local parts = {}
     for _, f in ipairs({ "CurrentLevel", "LevelEnded", "Int_TimeTrialCompleted", "Int_TimeTrialTotals",

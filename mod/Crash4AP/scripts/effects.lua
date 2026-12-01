@@ -62,19 +62,33 @@ Diag.kill_damage_types = {
 -- REMEMBERED PER LEVEL (owner 2026-11-30: effects made the game stutter). Finding an object searches every object in
 -- the game (FindFirstOf / FindAllOf), which costs a frame inside a level (see the 2026-11-28 finding: "searches only
 -- on the map"). Each effect did several. Now each object is found once per level and remembered until the next
--- game flow (level, restart, map, menu: Diag.ui_level_gen changes); it is still checked as valid before every use,
--- and found again if it is not.
+-- game flow (level, restart, map, menu: Diag.ui_level_gen changes).
+-- Only the object's NAME is kept, never the object (crash reports 2026-11-30 / 12-01: reading an object the game
+-- had deleted crashed inside UE4SS). Each use looks the name up (StaticFindObject: a direct lookup, not a search),
+-- which simply finds nothing once the object is gone.
 Diag.level_cache = { gen = -1 }
+-- an object's path (its full name without the class in front), and the object for a path (nil when gone)
+function Diag.obj_path(o)
+  local full
+  pcall(function() full = o:GetFullName() end)
+  return full and full:match("^%S+%s+(.+)$") or nil
+end
+function Diag.by_path(path)
+  if not path then return nil end
+  local o
+  pcall(function() o = StaticFindObject(path) end)
+  return valid(o) and o or nil
+end
 function Diag.cached(key, find)
-  if Diag.leaving_level then return nil end -- the level is being taken down: touch nothing of it
   local c = Diag.level_cache
   local gen = Diag.ui_level_gen or 0
   if c.gen ~= gen then c = { gen = gen }; Diag.level_cache = c end
-  local o = c[key]
-  if valid(o) then return o end
+  local o = Diag.by_path(c[key])
+  if o then return o end
   o = find()
-  c[key] = valid(o) and o or nil
-  return c[key]
+  if not valid(o) then c[key] = nil; return nil end
+  c[key] = Diag.obj_path(o)
+  return o
 end
 function Diag.player_pawn()
   local pc = Diag.cached("pc", function() return FindFirstOf("LavaPlayerController") end)
@@ -323,14 +337,16 @@ end
 -- the time trial's frozen time so far (nil when unknown). The time trial rules are found once per countdown (retried
 -- at most every 5 s if missing), so no object search runs every second (the research version did and lagged).
 local function frozen_now(n)
-  if not valid(n.ta) then
-    n.ta = nil
+  -- (the rules' name is kept, not the object: looked up for each read; see Diag.cached)
+  local ta = Diag.by_path(n.ta_path)
+  if not ta then
     if n.ta_retry and n.ta_retry > 0 then n.ta_retry = n.ta_retry - 1; return nil end
-    n.ta = Diag.level_rules(n.pawn, "ObjectRules_TimeAttack")
-    if not n.ta then n.ta_retry = 4; return nil end
+    ta = Diag.level_rules(n.pawn, "ObjectRules_TimeAttack")
+    if not ta then n.ta_retry = 4; return nil end
+    n.ta_path = Diag.obj_path(ta)
   end
   local t
-  pcall(function() t = tonumber(n.ta:GetTotalTimeTrialPauseTime()) end)
+  pcall(function() t = tonumber(ta:GetTotalTimeTrialPauseTime()) end)
   return t
 end
 -- the countdown becomes a time trial one: the goal is frozen time from now on

@@ -30,7 +30,14 @@ RegisterKeyBind = function(...) keys[#keys + 1] = { ... } end
 FindFirstOf = function() return nil end
 FindAllOf = function() return nil end
 FindObject = function() return nil end
-StaticFindObject = function() return nil end
+-- objects found by name (StaticFindObject): stand-ins put themselves here with test_object(path, obj)
+test_objects = {}
+StaticFindObject = function(path) return test_objects[path] end
+function test_object(path, o)
+  o.GetFullName = function() return "TestClass " .. path end
+  test_objects[path] = o
+  return o
+end
 StaticConstructObject = function() return nil end
 ForEachUObject = function() end
 FName = function(s) return s end
@@ -431,7 +438,7 @@ end
 -- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
 do
   local found = 0
-  local thing = { IsValid = function() return true end }
+  local thing = test_object("/Test/Thing.Thing_1", { IsValid = function() return true end })
   local o_gen = Diag.ui_level_gen
   Diag.ui_level_gen = 41
   Diag.level_cache = { gen = -1 }
@@ -442,9 +449,13 @@ do
   Diag.cached("x", find)
   check(found == 2, "...a new level (game flow): searched again")
   thing.IsValid = function() return false end
-  local fresh = { IsValid = function() return true end }
+  local fresh = test_object("/Test/Thing.Thing_2", { IsValid = function() return true end })
   check(Diag.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
     "...an object that is no longer valid is searched again")
+  check(type(Diag.level_cache.x) == "string", "...only its name is kept, never the object (crash reports 2026-12-01)")
+  test_objects["/Test/Thing.Thing_2"] = nil -- the game deleted it: the name finds nothing
+  check(Diag.cached("x", function() found = found + 1; return nil end) == nil and found == 4,
+    "...a deleted object is simply not found (nothing of it is read)")
   Diag.ui_level_gen = o_gen
   Diag.level_cache = { gen = -1 }
 end
@@ -532,7 +543,8 @@ do
   Diag.kill_player = function() kills = kills + 1; return true end
   Diag.ap_say = function() end
   Diag.ui_level_gen, Diag.feed_level_over, Diag.nitro = 300, false, nil
-  local function fresh() Diag.level_cache = { gen = 300, gamestate = gs } end
+  test_object("/Test/Level.GameState_1", gs)
+  local function fresh() Diag.level_cache = { gen = 300, gamestate = "/Test/Level.GameState_1" } end
   local function tick() local fn = table.remove(later, 1); if fn then fn() end end
   fresh()
   Diag.run_effect(ap, "Nitro Countdown Trap")
@@ -607,7 +619,8 @@ do
     Diag.in_time_trial = function() return true end
     -- the time trial rules: their frozen time grows as crates are broken
     local frozen, rule_lookups = 0, 0
-    local ta = { IsValid = function() return true end, GetTotalTimeTrialPauseTime = function() return frozen end }
+    local ta = test_object("/Test/Level.TimeAttack_1",
+      { IsValid = function() return true end, GetTotalTimeTrialPauseTime = function() return frozen end })
     Diag.level_rules = function(_, class)
       if class == "ObjectRules_TimeAttack" then rule_lookups = rule_lookups + 1; return ta end
       return o_rules(_, class)
@@ -785,7 +798,8 @@ do
     -- (in the game the value reads back unchanged right after a change that worked: the check must not depend on it)
     local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
     Diag.ui_level_gen = 900
-    Diag.level_cache = { gen = 900, savemanager = sm }
+    test_object("/Test/SaveManager_1", sm)
+    Diag.level_cache = { gen = 900, savemanager = "/Test/SaveManager_1" }
     ap.log = function() end
     ap.slot = { triple_spin_item = true }
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
@@ -823,29 +837,17 @@ do
   Diag.ap_say, Diag.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
--- crash reports 2026-12-01: leaving a level from the pause menu lets go of the level at once
+-- crash reports 2026-12-01: the finish line is kept by name; once the game deletes it, nothing of it is read
 do
-  local o_in = Diag.ui_in_level
-  Diag.leave_hooked = nil
-  Diag.leave_hooks({ log = function() end })
-  local h = hooks["/Script/Lava.LavaGameFlowState_Menu:OnQuitToMapSelected"]
-  check(h ~= nil and hooks["/Script/Lava.LavaGameFlowState_Menu:OnRestartSelected"] ~= nil,
-    "pause menu hooks: Quit to Map and Restart are hooked")
-  Diag.ui_in_level = true
-  Diag.level_end_actor = { IsValid = function() error("a deleted object must not be read") end }
-  Diag.level_cache = { gen = Diag.ui_level_gen, pc = { IsValid = function() error("deleted") end } }
-  Diag.feed_level_over = false
-  h({})
-  check(Diag.leaving_level and Diag.feed_level_over and Diag.level_end_actor == nil,
-    "...Quit to Map: the finish-line object is dropped and the feed lets go of the level screen")
-  check(Diag.cached("pc", function() error("no search while leaving") end) == nil, "...no cached level object is touched")
-  check(pcall(Diag.poll_level_end, { log = function() end }), "...the 2 s finish-line poll reads nothing")
-  Diag.level_end_actor = { IsValid = function() return true end }
+  local lap = { log = function() end }
+  test_object("/Test/Level.LevelEnd_1", { IsValid = function() return true end, LevelEnded = false })
+  Diag.level_end_path, Diag.level_end_reported = "/Test/Level.LevelEnd_1", false
+  check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path ~= nil, "finish line: read by its name while it exists")
+  test_objects["/Test/Level.LevelEnd_1"] = nil -- Quit to Map: the game deletes it
+  check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path == nil, "...deleted: not found, nothing read, forgotten")
+  Diag.level_end_path = "/Test/Level.LevelEnd_1"
   Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
-  check(not Diag.leaving_level and not Diag.feed_level_over and Diag.level_end_actor == nil,
-    "the map loads: flags cleared, and no finish-line object is kept on the map (it was read every 2 s there)")
-  Diag.ui_in_level = o_in
-  Diag.level_cache = { gen = -1 }
+  check(Diag.level_end_path == nil, "...and the map forgets the old level's finish line")
 end
 -- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
 do

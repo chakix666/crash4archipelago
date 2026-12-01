@@ -147,7 +147,12 @@ The working file for this branch: its checklist, what was decided, what we tried
          pause / game-over menu choices (`LavaGameFlowState_Menu:OnQuitToMapSelected / OnRestartSelected /
          OnSkipLevelSelected`, names from the CXXHeaderDump) let go of the level at once (finish-line object, cached
          objects, feed / status on the level screen); the finish-line object is also dropped whenever a map or menu
-         loads. Game test pending.
+         loads. Owner's test (16:39-16:48): no crash in 6 level trips and a finish, but the pause-menu hooks
+         loaded and NEVER fired (5 Quit to Map, no "leaving the level" line): the game does not call those
+         functions in a way UE4SS sees. Removed. Instead (more solid, needs no "leaving" signal): the mod keeps
+         only the NAMES of game objects (the finish line, the per-level cache `Diag.cached`, the time trial rules)
+         and looks each one up for every use (`Diag.by_path` = StaticFindObject, a direct lookup, not a search),
+         which finds nothing once the game has deleted it. Game test pending.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).
