@@ -823,6 +823,30 @@ do
   Diag.ap_say, Diag.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
+-- crash reports 2026-12-01: leaving a level from the pause menu lets go of the level at once
+do
+  local o_in = Diag.ui_in_level
+  Diag.leave_hooked = nil
+  Diag.leave_hooks({ log = function() end })
+  local h = hooks["/Script/Lava.LavaGameFlowState_Menu:OnQuitToMapSelected"]
+  check(h ~= nil and hooks["/Script/Lava.LavaGameFlowState_Menu:OnRestartSelected"] ~= nil,
+    "pause menu hooks: Quit to Map and Restart are hooked")
+  Diag.ui_in_level = true
+  Diag.level_end_actor = { IsValid = function() error("a deleted object must not be read") end }
+  Diag.level_cache = { gen = Diag.ui_level_gen, pc = { IsValid = function() error("deleted") end } }
+  Diag.feed_level_over = false
+  h({})
+  check(Diag.leaving_level and Diag.feed_level_over and Diag.level_end_actor == nil,
+    "...Quit to Map: the finish-line object is dropped and the feed lets go of the level screen")
+  check(Diag.cached("pc", function() error("no search while leaving") end) == nil, "...no cached level object is touched")
+  check(pcall(Diag.poll_level_end, { log = function() end }), "...the 2 s finish-line poll reads nothing")
+  Diag.level_end_actor = { IsValid = function() return true end }
+  Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
+  check(not Diag.leaving_level and not Diag.feed_level_over and Diag.level_end_actor == nil,
+    "the map loads: flags cleared, and no finish-line object is kept on the map (it was read every 2 s there)")
+  Diag.ui_in_level = o_in
+  Diag.level_cache = { gen = -1 }
+end
 -- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
 do
   local logs, later2 = {}, {}

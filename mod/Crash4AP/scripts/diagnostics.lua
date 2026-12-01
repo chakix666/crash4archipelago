@@ -214,6 +214,7 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
+      pcall(Diag.leave_hooks, AP)
       -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe

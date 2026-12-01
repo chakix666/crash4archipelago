@@ -66,6 +66,7 @@ Diag.kill_damage_types = {
 -- and found again if it is not.
 Diag.level_cache = { gen = -1 }
 function Diag.cached(key, find)
+  if Diag.leaving_level then return nil end -- the level is being taken down: touch nothing of it
   local c = Diag.level_cache
   local gen = Diag.ui_level_gen or 0
   if c.gen ~= gen then c = { gen = gen }; Diag.level_cache = c end

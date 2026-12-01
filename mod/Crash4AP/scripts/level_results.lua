@@ -393,9 +393,35 @@ function Diag.level_tape(AP, name)
   end
 end
 
+-- LEAVING A LEVEL from the pause menu (Quit to Map, Restart, Skip Level; also the game-over menu, which uses the same
+-- menu functions). Crash reports 2026-11-30 11:57 / 17:35 and 2026-12-01 16:28 all crashed inside UE4SS on a
+-- deleted game object during a level change. From the moment a choice is picked, the mod lets go of the level: no
+-- more reads of the finish-line object or the cached level objects, and the feed / status line / boxes let go of
+-- the level screen (as at the finish line, Diag.feed_level_over). Cleared when the next game flow is created.
+Diag.LEAVE_LEVEL_FNS = { "OnQuitToMapSelected", "OnRestartSelected", "OnSkipLevelSelected" }
+function Diag.leaving_level_start(AP, why)
+  Diag.leaving_level = true
+  Diag.feed_level_over = true
+  Diag.level_end_actor = nil
+  Diag.level_cache = { gen = -1 }
+  if Diag.ui_level_forget then pcall(Diag.ui_level_forget) end
+  AP.log("[level] leaving the level (" .. tostring(why) .. "): the mod lets go of it")
+end
+function Diag.leave_hooks(AP)
+  if Diag.leave_hooked then return end
+  Diag.leave_hooked = true
+  local res = {}
+  for _, fn in ipairs(Diag.LEAVE_LEVEL_FNS) do
+    local ok = pcall(RegisterHook, "/Script/Lava.LavaGameFlowState_Menu:" .. fn, function(self)
+      if Diag.ui_in_level then pcall(Diag.leaving_level_start, AP, fn) end
+    end)
+    res[#res + 1] = fn .. "=" .. tostring(ok)
+  end
+  AP.log("[level] pause menu hooks: " .. table.concat(res, " "))
+end
 function Diag.poll_level_end(AP)
   local a = Diag.level_end_actor
-  if not a or Diag.level_end_reported then return end
+  if not a or Diag.level_end_reported or Diag.leaving_level then return end
   local ok, ended, key = false, false, nil
   pcall(function() ok = a:IsValid() end)
   if not ok then Diag.level_end_actor = nil; return end

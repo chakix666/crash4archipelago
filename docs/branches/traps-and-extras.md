@@ -138,6 +138,16 @@ The working file for this branch: its checklist, what was decided, what we tried
          is false: the 4 s / 8 s map passes and the map set-up are skipped (`[mapready] ... skipped: entering a
          level`), the feed lets go of the map screen without touching it, the items panel forgets it. No level
          within 10 s: back on the map.
+         Owner's test (2026-12-01 16:28): crash when going back to the map (pause menu, Quit to Map). The game's
+         crash reports (`%LOCALAPPDATA%\CrashBandicoot4\Saved\Crashes\*\CrashContext.runtime-xml`) show the same
+         access violation inside UE4SS (UE4SS+87a0d4, Lua frames under it) for this crash, for 2026-11-30 17:35 and
+         for 2026-11-30 11:57: the mod calling a game object the game has deleted. So the map-pass theory was not
+         the cause. Likely culprit: the finish-line object (`Diag.level_end_actor`) kept and read every 2 s, also
+         after Quit to Map, on the loading screen and on the map, until the read failed. Fix: hooks on the game's
+         pause / game-over menu choices (`LavaGameFlowState_Menu:OnQuitToMapSelected / OnRestartSelected /
+         OnSkipLevelSelected`, names from the CXXHeaderDump) let go of the level at once (finish-line object, cached
+         objects, feed / status on the level screen); the finish-line object is also dropped whenever a map or menu
+         loads. Game test pending.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).
