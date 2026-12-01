@@ -823,6 +823,33 @@ do
   Diag.ap_say, Diag.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
+-- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
+do
+  local logs, later2 = {}, {}
+  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow
+  ExecuteWithDelay = function(ms, fn) later2[#later2 + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.gameflow = { IsValid = function() return true end }
+  local ap2 = { log = function(t) logs[#logs + 1] = t end }
+  check(Diag.on_map(), "leaving the map: on the map before Enter")
+  Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
+  Diag.leaving_map_start(ap2)
+  check(not Diag.on_map() and logs[#logs]:find("leaves the map alone", 1, true), "...after Enter: not on the map any more")
+  Diag.feed_on = true
+  Diag.feed_msgs = Diag.feed_msgs or {}
+  pcall(Diag.feed_tick, ap2)
+  check(Diag.feed_host == nil, "...the feed lets go of the map screen without touching it")
+  Diag.map_ready(ap2)
+  check(logs[#logs]:find("map set-up skipped", 1, true), "...the map set-up is skipped")
+  local o_now = Diag.now_ms
+  local t = Diag.leaving_map
+  Diag.now_ms = function() return t + Diag.LEAVING_MAP_MS end
+  later2[1]()
+  check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
+  Diag.now_ms = o_now
+  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow = o_delay, o_gt, o_gf
+  Diag.feed_host, Diag.feed_on, Diag.leaving_map = nil, nil, nil
+end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)

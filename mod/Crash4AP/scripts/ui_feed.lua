@@ -223,7 +223,8 @@ function Diag.feed_tick(AP)
   -- drop lines that were seen and have faded out (unseen lines wait for a screen)
   if Diag.feed_expire(now) then changed = true end
   -- the level is finished: let go of its screen without touching it (no redraw, no fade); the lines wait for the map
-  if Diag.feed_level_over and Diag.feed_host and Diag.feed_host.kind == "level" then
+  if (Diag.feed_level_over and Diag.feed_host and Diag.feed_host.kind == "level")
+     or (Diag.leaving_map and Diag.feed_host and Diag.feed_host.kind == "map") then -- (leaving the map, too)
     Diag.feed_host = nil
     Diag.feed_widgets = {}
     for _, m in ipairs(Diag.feed_msgs) do m.widget = nil end

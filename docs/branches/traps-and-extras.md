@@ -120,7 +120,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          (the Triple Spin rule was built and taken out again, see above), item group "Unlocks", relic limit 152, unused NVERTED_UNLOCK_LEVEL removed,
          `tests/conftest.py` (pytest runs each script as one test; CR4-006), player text (N. Verted / relic
          options, README, game page, Ctrl+R in the setup guide), ROADMAP notes.
-   - [~] Fix round 2, the mod (built, game test pending): only filler and traps are effects (the Triple Spin and
+   - [x] Fix round 2, the mod (owner: all tests pass, optional ones too, 2026-12-01, after the fix below): only filler and traps are effects (the Triple Spin and
          N. Verted Pass went on the effects list; both reviews); a second Nitro asks at most for the crates the
          level still has (none to spare: it waits for the next level; #2); the time trial freeze counts from the
          first successful read (CR4-002); a triple spin change that did not happen (read back) is tried again
@@ -133,6 +133,11 @@ The working file for this branch: its checklist, what was decided, what we tried
          every item after it (a step 5 bug, only seen with a duplicate unlock item). Fixed (only lists are indexed)
          with a test. Also: reading the triple spin back right after the change still gives the old value although
          the change works, so the read-back is out again; only an error is tried again.
+   - [~] Fix round 3 (built, game test pending; #5, the crash entering a level ~4 s after reaching the map): from
+         Enter on an open level (`Diag.leaving_map_start`, LevelSelect hook) until the next game flow, `Diag.on_map()`
+         is false: the 4 s / 8 s map passes and the map set-up are skipped (`[mapready] ... skipped: entering a
+         level`), the feed lets go of the map screen without touching it, the items panel forgets it. No level
+         within 10 s: back on the map.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).

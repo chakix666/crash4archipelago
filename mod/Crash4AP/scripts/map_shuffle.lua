@@ -223,7 +223,23 @@ end
 -- Are we on the world map? The game TELLS us when the map object is created (NotifyOnNewObject, set up in
 -- install), so normally no search is needed at all. Searching for it cost ~50 ms inside a level (the
 -- lag spike every 10 s). The search below is only a fallback if that notification could not be set up.
+-- LEAVING THE MAP (code review 2026-11-30, #5; crash 2026-11-30 17:35: Enter on a level 4 s after arriving, just as
+-- the map's 4 s pass redraws every path and moves the camera). From Enter on an open level until the next game flow,
+-- the mod counts as "not on the map": the map passes, the feed and the items panel leave the map alone (the feed and
+-- the panel let go of it without touching it). If no level loads within LEAVING_MAP_MS, the map is back.
+Diag.LEAVING_MAP_MS = 10000
+function Diag.leaving_map_start(AP)
+  Diag.leaving_map = Diag.now_ms()
+  AP.log("[map] entering a level: the mod leaves the map alone from now on")
+  ExecuteWithDelay(Diag.LEAVING_MAP_MS, function() ExecuteInGameThread(function()
+    if Diag.leaving_map and Diag.now_ms() - Diag.leaving_map >= Diag.LEAVING_MAP_MS - 100 then
+      Diag.leaving_map = nil
+      AP.log("[map] no level loaded after Enter: back on the map")
+    end
+  end) end)
+end
 function Diag.on_map()
+  if Diag.leaving_map then return false end
   local gf = Diag.gameflow
   local ok = false
   if gf then pcall(function() ok = gf:IsValid() end) end
@@ -777,6 +793,7 @@ function Diag.disable_culling(AP)
   AP.log("[islands] DisableCulling via " .. tostring(done or "nothing (no cheat manager, no console)"))
 end
 function Diag.map_ready(AP)
+  if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
   if Diag.no_culling then pcall(Diag.disable_culling, AP) end
   if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
@@ -911,6 +928,7 @@ function Diag.hook_map_events(AP)
         return
       end
       if is_locked_node(cur) then apply_strategy(AP, gf, cur) end
+      if key ~= "Locked" then Diag.leaving_map_start(AP) end
     end)
   end, function(self)
     AP.log("[map] LevelSelect finished (post)")
