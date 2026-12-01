@@ -407,14 +407,13 @@ function Diag.apply_triple_spin(AP)
   local have
   pcall(function() have = sm:GetTripleSpinUnlockStatus() end)
   if have ~= want then
-    local ok = pcall(function() sm:SetTripleSpinUnlockStatus(want, false) end)
-    local now
-    pcall(function() now = sm:GetTripleSpinUnlockStatus() end)
-    ok = ok and now == want -- read back: the change really happened
+    local ok, err = pcall(function() sm:SetTripleSpinUnlockStatus(want, false) end)
     AP.log("[triplespin] " .. tostring(have) .. " -> " .. tostring(want) ..
       (want and " (Triple Spin received)" or " (not received yet: taken out of the save)") ..
-      (ok and "" or (" FAILED (reads " .. tostring(now) .. "), will try again")))
-    if not ok then return end -- (code review 2026-11-30, CR4-003: a failure was marked done and never retried)
+      (ok and "" or (" FAILED (" .. tostring(err) .. "), will try again")))
+    -- an error is tried again (code review 2026-11-30, CR4-003). (Reading the value back right after does NOT
+    -- work: the game still reads the old value while the change has worked, owner's test 2026-12-01.)
+    if not ok then return end
   end
   Diag.triple_spin_done = key
 end

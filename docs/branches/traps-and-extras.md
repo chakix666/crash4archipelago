@@ -128,6 +128,11 @@ The working file for this branch: its checklist, what was decided, what we tried
          the Wumpa redraw keeps only the level's own rules (#8); the level panel's "Items:" line shows the N.
          Verted Pass (Wumpa Berry) and "Triple Spin" (#9); a Nitro stopped by a new screen in the same level says
          "Nitro stopped" (#10).
+         Owner's test (2026-12-01): everything failed. Cause: a second Triple Spin (sent again for the test) made
+         `own_item` index the plain flag `owned.triplespin` as a list; the error repeated on every poll and stopped
+         every item after it (a step 5 bug, only seen with a duplicate unlock item). Fixed (only lists are indexed)
+         with a test. Also: reading the triple spin back right after the change still gives the old value although
+         the change works, so the read-back is out again; only an error is tried again.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).

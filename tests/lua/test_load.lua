@@ -782,6 +782,7 @@ do
     local sm = { IsValid = function() return true end,
       GetTripleSpinUnlockStatus = function() return status end,
       SetTripleSpinUnlockStatus = function(_, v) if fail_next then fail_next = false; error("busy") end status = v end }
+    -- (in the game the value reads back unchanged right after a change that worked: the check must not depend on it)
     local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
     Diag.ui_level_gen = 900
     Diag.level_cache = { gen = 900, savemanager = sm }

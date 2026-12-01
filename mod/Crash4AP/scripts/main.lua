@@ -314,7 +314,9 @@ local function own_item(owned, code)
   local item = D.items[code]
   if not item then return end
   local set = owned[item.kind]
-  if set and item.loc_kind == nil then set[item.name] = true end
+  -- (only the kinds kept as lists; owned.triplespin / nvunlock / finalpass are plain flags: a second copy of one
+  --  of those indexed a boolean and stopped every item after it, owner's test 2026-12-01)
+  if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
   if item.kind == "finalpass" then owned.finalpass = true end
   if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
   if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted
