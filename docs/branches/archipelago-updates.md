@@ -176,6 +176,33 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               checks away from the start (the early plan still coped in every seed).
             - Bosses would only matter with more checks on them (for example the boss's own time or a "no hit"
               check, if the game can tell) or a goal that counts bosses beaten.
+          - **Seven one-change tests** (owner asked; `tools/lock_tests.py`, 200 seeds each, same seeds, thorough
+            experienced player played to every check; generator not changed). Baseline = gentle curve, medium
+            locks, goal any 5 passes + 60 gems + 10 relics. Full output in the tool's run; the main numbers:
+
+            | Variant | Goal h | Levels before goal | Seed overlap | First-5 overlap / difficulty | Locks / seed | Useless parts |
+            |---|---|---|---|---|---|---|
+            | baseline | 3.6 | 11 | 33% | 33% / 2.2 | 18.9 | 95% |
+            | 1 relics 30 | 5.1 | 16 | 39% | 33% / 2.2 | 18.9 | 95% |
+            | 2 balanced curve | 3.8 | 11 | 29% | 22% / 2.5 | 18.9 | 96% |
+            | 3 locks 60% | 3.6 | 11 | 33% | 34% / 2.2 | 22.9 | 96% |
+            | 4 easy levels mixed (rating floor 3.5) | 3.7 | 11 | 29% | 22% / 2.4 | 18.9 | 95% |
+            | 5 new lock algorithm | 3.6 | 11 | 33% | 34% / 2.2 | 18.9 | 93% |
+            | 6 new + two-kind locks (40%) | 3.6 | 11 | 33% | 33% / 2.2 | 18.9 | 92% |
+            | all (1+2+3+4+6) | 5.3 | 16 | 36% | 18% / 2.7 | 22.7 | 91% |
+
+            - Every check took 14.5 h in every variant: locks and curve don't change the full length.
+            - The big finding: about 95% of lock parts never held the player up. When a locked level's dimension
+              opened, the player already had about 5x the gems and 4-5x the relics / tapes it asked for. Progressive
+              locks are sized on what the walk order says could be collected, but the thorough player has done much
+              more by the time the pass turns up. The new algorithm (5) brings relics / tapes down to about 2.4x /
+              2x (useless 90% / 86%), gems stay at 5x. Two-kind locks: both parts useless in 87%.
+            - Caveats: the thorough player does everything it can (a goal-rusher meets more locks), and the
+              stand-in is a solo seed: in a multiworld your gems come from other games, so you'd own fewer.
+            - 1 (relics 30) is the only change that makes the goal longer (+1.5 h, 16 levels) and relics then
+              matter (31 owned at the goal). 2 and 4 both spread the first levels (overlap 33% -> 22%); 4 keeps the
+              hardest levels late, 2 doesn't. 3 adds 4 locks per seed that do nothing.
+            - 6 lost one seed in the stand-in fill (1 of 200).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
