@@ -252,6 +252,28 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               - Why locks don't matter even when they block: the goal is "any 5 of 9 passes", so a player can go
                 around a locked level, and what's behind a lock is rarely needed. Locks will only matter if the
                 things the player needs are behind them (idea 3) or the goal leaves fewer ways round.
+            - **Rare but big gem locks** (owner, 2026-12-04; goal 5 passes + 30 relics; 100 seeds; generator not
+              changed: `kinds:` variants in tools/strategy.py, same walk and running count as the progressive
+              locks). Lock kind weights gems 1 / relics 4 / tapes 3; each lock asks for a random share of what the
+              levels before it hold: "rare-gems" gems 70-100%, relics 60-95%, tapes 60-100%, caps x2.5;
+              "strong" gems 100-150%, relics / tapes 90-130%, caps x4. Smart = rusher / chaser.
+
+              | Locks | Locks per seed (gems / relics / tapes) | Sizes, median (max) | Lock parts reached before the goal | Blocking (gems / relics / tapes) | Smart h | Thorough h | Fill failed |
+              |---|---|---|---|---|---|---|---|
+              | today | 19 (10.8 / 5.5 / 2.9) | 21 (28) / 5 (10) / 2 (3) | 14 | 2.2-2.4 (1.3 / 0.5 / 0.5) | 4.2-4.3 | 6.8 | 0 |
+              | rare-gems | 19 (2.3 / 9.5 / 7.4) | 35 (69) / 12 (23) / 4 (7) | 12 | 5.0-5.6 (0.8 / 2.3 / 2.3) | 4.2-4.5 | 6.7 | 3 |
+              | strong | 19 (2.2 / 9.6 / 7.5) | 55 (110) / 19 (37) / 6 (11) | 10 | 6.6-7.0 (0.9 / 3.2 / 2.8) | 4.2-4.5 | 6.5 | 8 |
+
+              - More than twice as many blocking locks (strong: about 2 in 3 locks reached block), mostly relic and
+                tape locks; the rare gem locks block about 2 times in 3 when met. Even the thorough player is
+                blocked now (3.4 / 5.7 per seed, was 1.0).
+              - Hours for the smart players don't change; close choices drop a little (8 of 15 -> 6-7 of 15).
+              - The stand-in fill failed in 3 / 8 seeds of 100: "strong" is too tight without a safety net in the
+                generator.
+            - A third tool bug (2026-12-04): a beaten boss still offered an empty fight, repeated up to 39 times when
+              a player stayed in the level (thorough / blind, seeds where they visit a boss). Fixed, and the goal and
+              resize tests above were run again with the fix: every number moved by 0.1 h or less (payoffs by 0.06 or
+              less), so the tables above stand.
             - Two tool bugs found and fixed on the way (rusher looping in a few seeds: it counted items in checks
               it couldn't reach yet, and its lock fallback didn't tell the stop rule which lock it chased).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;

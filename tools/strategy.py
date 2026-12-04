@@ -124,6 +124,8 @@ class Seed:
         """The player's moves in a level, cheapest first (the runs, which clear the level, always first)."""
         m, p = self.model, EXPERIENCED
         out = []
+        if not todo:
+            return out
         if level in BOSSES:
             return [(m.tries_cost(p["boss"][0], p["boss"][1], level), list(todo), "boss")]
         for nv in (False, True):
@@ -193,6 +195,7 @@ class Player:
         self.trace = []           # (level, minutes, goal reached)
         self.first_run_done = set()
         self.spent = Counter()
+        self.block_kinds = Counter()  # (kind, met when reached) -> lock parts
         self.have_at_open = {}    # level key -> what the player owned of each lock kind when it reached the level
 
     # ---- what the player wants right now
@@ -309,6 +312,8 @@ class Player:
             if lock and key not in self.lock_seen and self.s.otherwise_open(name, st):
                 met = all(st.count(world_mod.COUNTER[k], 1) >= n for k, n in lock.items())
                 self.lock_seen[key] = "decorative" if met else "blocking"
+                for k, n in lock.items():
+                    self.block_kinds[(k, st.count(world_mod.COUNTER[k], 1) >= n)] += 1
                 self.have_at_open[key] = {k: st.count(world_mod.COUNTER[k], 1) for k in lock}
 
     def do_action(self, action):
@@ -483,11 +488,51 @@ def build_with_locks(seed, opts, lock_sizes):
     return mw, w
 
 
+# Owner, 2026-12-04: gems the least likely lock kind but big when they lock; relics and tapes lock more and bigger.
+# Same walk and running count as the generator's progressive locks (a lock never asks for more than the levels
+# before it in the walk hold, unless the size range goes past 1.0: then at most what the whole seed holds).
+KIND_LOCKS = {
+    #          weights (gems, relics, tapes)   share of the running count asked, per kind      cap x today's
+    "rare-gems": ({"gems": 1, "relics": 4, "tapes": 3},
+                  {"gems": (0.7, 1.0), "relics": (0.6, 0.95), "tapes": (0.6, 1.0)}, 2.5),
+    "rare-gems-strong": ({"gems": 1, "relics": 4, "tapes": 3},
+                         {"gems": (1.0, 1.5), "relics": (0.9, 1.3), "tapes": (0.9, 1.3)}, 4.0),
+}
+
+
+def kind_locks(self, pools, seed, keep_open, setting):
+    weights, ranges, cap_mult = KIND_LOCKS[setting]
+    chance, share = world_mod.STRICTNESS[int(self.options.lock_strictness.value)]
+    have = {k: 0 for k in world_mod.LOCK_KINDS}
+    for node in D.START_NODES:
+        for k, n in self._level_lock_supply(world_mod.KEY_TO_LEVEL[self.node_to_level[node]]).items():
+            have[k] += n
+    order = self._walk_order()
+    for pos, node in enumerate(order):
+        key = self.node_to_level[node]
+        lv = world_mod.KEY_TO_LEVEL[key]
+        rnd = random.Random(f"{seed}-{key}")
+        if lv.name != world_mod.FINAL_LEVEL and key not in keep_open and rnd.random() < chance:
+            stage = 1 + pos * world_mod.LOCK_STAGES // len(order)
+            caps = {k: math.ceil(pools[k] * share * cap_mult * stage / world_mod.LOCK_STAGES) for k in weights}
+            cands = [k for k in weights if have[k] > 0 and caps[k] >= 1]
+            if cands:
+                kind = rnd.choices(cands, weights=[weights[k] for k in cands])[0]
+                lo, hi = ranges[kind]
+                need = math.ceil(have[kind] * rnd.uniform(lo, hi))
+                self.locks[key] = {kind: max(1, min(need, caps[kind], pools[kind]))}
+        for k, n in self._level_lock_supply(lv).items():
+            have[k] += n
+
+
 def parse_variant(variant):
     """'baseline' and lock_tests.py's names; 'goal:P/G/R' = any P passes + G gems + R relics;
     'resize:LO-HI' or 'resize:LO-HI@P/G/R' = locks sized on what the chaser owns when it reaches them x LO..HI."""
-    goal, resize = None, None
+    goal, resize, kinds = None, None, None
     name = variant
+    if variant.startswith("kinds:"):
+        kinds, _, g = variant[len("kinds:"):].partition("@")
+        name = "goal:" + g if g else "baseline"
     if variant.startswith("resize:"):
         rest = variant[len("resize:"):]
         rng, _, g = rest.partition("@")
@@ -501,6 +546,8 @@ def parse_variant(variant):
     v = dict(LT.VARIANTS[name])
     if goal:
         v["goal"] = goal
+    if kinds:
+        v["kinds"] = kinds
     return v, resize
 
 
@@ -533,6 +580,9 @@ def one(args):
     variant, seed = args
     v, resize = parse_variant(variant)
     LT.apply(v)
+    if v.get("kinds"):
+        world_mod.Crash4World._make_locks_progressive = (
+            lambda self, p, sd, k, setting=v["kinds"]: kind_locks(self, p, sd, k, setting))
     goal = v.get("goal", LT.GOAL_DEFAULT)
     opts = {k: val for k, val in goal.items() if k != "_goal"}
     opts["difficulty_curve"] = 1
@@ -569,7 +619,8 @@ def one(args):
                       "levels": list(dict.fromkeys(t[0] for t in p.trace)),
                       "blocking": sum(r == "blocking" for r in p.lock_seen.values()),
                       "locks_reached": len(p.lock_seen), "decisions": p.decisions, "choices": p.choices,
-                      "stuck": p.stuck, "visits": p.visits, "spent": dict(p.spent)}
+                      "stuck": p.stuck, "visits": p.visits, "spent": dict(p.spent),
+                      "block_kinds": dict(p.block_kinds)}
     out["locks"] = {k: dict(x) for k, x in w.locks.items()}
     return out
 
@@ -598,6 +649,16 @@ def report(variant, rows, seeds):
               + (f"   (failed in {n - len(rs)} seeds)" if len(rs) < n else ""))
     sizes = {k: [lock[k] for r in rows for lock in r["locks"].values() if k in lock] for k in ("gems", "relics",
                                                                                               "tapes")}
+    nk = Counter(k for r in rows for lock in r["locks"].values() for k in lock)
+    print("  locks per seed by kind: " + ", ".join(f"{k} {c / n:.1f}" for k, c in nk.most_common()))
+    for style in ("thorough", "rusher", "chaser"):
+        bk = Counter()
+        for r in rows:
+            if r.get(style):
+                bk.update(r[style]["block_kinds"])
+        kinds = sorted({k for k, _ in bk})
+        print(f"  {style:9} lock parts reached before the goal, per seed (blocking / reached): " + ", ".join(
+            f"{k} {bk[(k, False)] / n:.1f} / {(bk[(k, False)] + bk[(k, True)]) / n:.1f}" for k in kinds))
     print("  lock sizes: " + ", ".join(f"{k} median {statistics.median(x):.0f} (max {max(x)})"
                                        for k, x in sizes.items() if x))
     print("  minutes by kind (median per seed):")
