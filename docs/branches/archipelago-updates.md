@@ -225,6 +225,33 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               to find one item.
             - Decisions: about 6 of 11 level choices have a close second, so choices exist, but they don't change
               the result much. Never stuck.
+            - **Goal shapes and resized locks** (owner picked ideas 1 and 2; 100 seeds each; thorough vs rusher /
+              chaser on the run-by-run model; goal = any P passes + G gems + R relics):
+
+              | Goal P/G/R | Thorough h | Smart h | Payoff | Decisions | Blocking locks |
+              |---|---|---|---|---|---|
+              | 5/60/10 (today) | 4.7 | 4.1 | 1.1 | 6.3 of 11 | 1.5 |
+              | 5/30/10 | 3.6 | 2.4 | 1.5 | 3.0 of 8 | 1.4 |
+              | 5/0/10 | 3.6 | 1.8 | 2.1 | 1.9 of 7 | 1.9-2.2 |
+              | 5/30/20 | 4.6 | 3.5 | 1.35 | 5.2 of 11 | 1.5 |
+              | 5/0/20 | 4.6 | 2.9 | 1.6 | 4.4-5.1 of 10 | 2.2-2.4 |
+              | 5/0/30 | 7.0 | 4.2 | 1.6 | 7.3-8.0 of 14 | 2.2-2.4 |
+              | 5/30/30 | 7.0 | 4.7 | 1.45 | 8.0 of 14 | 1.5 |
+              | 7/0/0 | 7.5 | 2.1 | 3.6 | 1.9-2.7 of 10 | 2.7-3.2 |
+              | 7/0/20 | 7.5 | 3.3 | 2.3 | 4.1-4.9 of 11 | 2.3-2.5 |
+              | 3/30/20 | 4.3 | 3.4 | 1.25 | 5.4 of 10 | 1.5 |
+
+              - Gems flatten strategy: every run gives gems, so a gem goal is met by just playing. Fewer gems =
+                a bigger payoff. Relics keep decisions alive (5/0/20 and 5/0/30: about half the choices are close).
+                Passes alone (7/0/0) give the biggest payoff but few decisions: the panel shows where passes are,
+                so the smart player just follows it.
+              - Resized locks (each lock = what the chaser owned when it reached the level, with locks at 0, x a
+                random 0.8-1.3 / 1.0-1.5; items placed again; no fill failures): blocking locks rise from 1.5 to
+                3.3 / 4.9 of about 8, but hours, payoff (1.1) and decisions don't move. Sizes grow a lot (gems
+                median 24 / 29, up to 75 / 87).
+              - Why locks don't matter even when they block: the goal is "any 5 of 9 passes", so a player can go
+                around a locked level, and what's behind a lock is rarely needed. Locks will only matter if the
+                things the player needs are behind them (idea 3) or the goal leaves fewer ways round.
             - Two tool bugs found and fixed on the way (rusher looping in a few seeds: it counted items in checks
               it couldn't reach yet, and its lock fallback didn't tell the stop rule which lock it chased).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;

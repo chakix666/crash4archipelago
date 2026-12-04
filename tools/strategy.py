@@ -51,6 +51,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dry_run as dr  # noqa: E402
 import lock_tests as LT  # noqa: E402
 import variety as V  # noqa: E402
+import harness  # noqa: E402
 from dry_run import D, build, assumed_fill, world_mod, Model, EXPERIENCED, state_for, split, BOSSES  # noqa: E402
 from worlds.crash4 import items as I  # noqa: E402
 
@@ -192,6 +193,7 @@ class Player:
         self.trace = []           # (level, minutes, goal reached)
         self.first_run_done = set()
         self.spent = Counter()
+        self.have_at_open = {}    # level key -> what the player owned of each lock kind when it reached the level
 
     # ---- what the player wants right now
     def goal_gaps(self, st):
@@ -307,6 +309,7 @@ class Player:
             if lock and key not in self.lock_seen and self.s.otherwise_open(name, st):
                 met = all(st.count(world_mod.COUNTER[k], 1) >= n for k, n in lock.items())
                 self.lock_seen[key] = "decorative" if met else "blocking"
+                self.have_at_open[key] = {k: st.count(world_mod.COUNTER[k], 1) for k in lock}
 
     def do_action(self, action):
         cost, locs, kind = action
@@ -464,17 +467,85 @@ def calibration():
 STYLES = ("thorough", "rusher", "chaser", "balanced", "blind")
 
 
+def build_with_locks(seed, opts, lock_sizes):
+    """tests/harness.py's build, but the locks (same levels, same kinds) get the sizes lock_sizes(w) gives,
+    before the rules are made."""
+    mw = harness.ap_stubs.MultiWorld()
+    w = world_mod.Crash4World(mw, 1)
+    w.random = random.Random(seed)
+    for k, val in opts.items():
+        getattr(w.options, k).value = val
+    w.generate_early()
+    w.locks = lock_sizes(w)
+    w.create_regions()
+    w.set_rules()
+    w.create_items()
+    return mw, w
+
+
+def parse_variant(variant):
+    """'baseline' and lock_tests.py's names; 'goal:P/G/R' = any P passes + G gems + R relics;
+    'resize:LO-HI' or 'resize:LO-HI@P/G/R' = locks sized on what the chaser owns when it reaches them x LO..HI."""
+    goal, resize = None, None
+    name = variant
+    if variant.startswith("resize:"):
+        rest = variant[len("resize:"):]
+        rng, _, g = rest.partition("@")
+        lo, hi = (float(x) for x in rng.split("-"))
+        resize = (lo, hi)
+        name = "goal:" + g if g else "baseline"
+    if name.startswith("goal:"):
+        p, g, r = (int(x) for x in name[len("goal:"):].split("/"))
+        goal = LT._goal(p, g, r, cortex=False)
+        name = "baseline"
+    v = dict(LT.VARIANTS[name])
+    if goal:
+        v["goal"] = goal
+    return v, resize
+
+
+def resized_seed(seed, opts, goal, lo, hi):
+    """Step 1: the seed with every lock at 0 (same levels and kinds); the chaser plays it and we note what it owns
+    of each kind when it reaches each locked level. Step 2: the same seed with each lock part = that x a random
+    LO..HI (at least 1), items placed again."""
+    mw0, w0 = build_with_locks(seed, opts, lambda w: {k: {kind: 0 for kind in v} for k, v in w.locks.items()})
+    if not assumed_fill(mw0, seed):
+        return None
+    p0 = Player(Seed(mw0, w0, goal), "chaser", random.Random(f"{seed}-probe"))
+    if p0.play() is None:
+        return None
+    have = p0.have_at_open
+    rnd = random.Random(f"{seed}-resize")
+
+    def sizes(w):
+        out = {}
+        for key, lock in w.locks.items():
+            seen = have.get(key)
+            out[key] = {k: max(1, round((seen[k] if seen else n) * rnd.uniform(lo, hi))) for k, n in lock.items()}
+        return out
+    mw, w = build_with_locks(seed, opts, sizes)
+    if not assumed_fill(mw, seed):
+        return None
+    return mw, w
+
+
 def one(args):
     variant, seed = args
-    v = LT.VARIANTS[variant]
+    v, resize = parse_variant(variant)
     LT.apply(v)
     goal = v.get("goal", LT.GOAL_DEFAULT)
     opts = {k: val for k, val in goal.items() if k != "_goal"}
     opts["difficulty_curve"] = 1
     opts.update(v.get("opts", {}))
-    mw, w = build(seed=seed, **opts)
-    if not assumed_fill(mw, seed):
-        return None
+    if resize:
+        got = resized_seed(seed, opts, goal["_goal"], *resize)
+        if got is None:
+            return None
+        mw, w = got
+    else:
+        mw, w = build(seed=seed, **opts)
+        if not assumed_fill(mw, seed):
+            return None
     s = Seed(mw, w, goal["_goal"])
     out = {}
     trace = []
@@ -499,6 +570,7 @@ def one(args):
                       "blocking": sum(r == "blocking" for r in p.lock_seen.values()),
                       "locks_reached": len(p.lock_seen), "decisions": p.decisions, "choices": p.choices,
                       "stuck": p.stuck, "visits": p.visits, "spent": dict(p.spent)}
+    out["locks"] = {k: dict(x) for k, x in w.locks.items()}
     return out
 
 
@@ -508,7 +580,7 @@ def report(variant, rows, seeds):
     print(f"  {'player':12} {'goal h':>7} {'payoff':>7} {'checks':>7} {'wasted':>7} {'levels':>7} {'overlap':>8} "
           f"{'locks met':>10} {'blocking':>9} {'decisions':>10} {'stuck':>6}")
     for style in ("old thorough",) + STYLES:
-        rs = [r for r in rows if r.get(style)]
+        rs = [r for r in rows if r.get(style) and r.get("thorough")]
         if not rs:
             continue
         x = [r[style] for r in rs]
@@ -524,6 +596,10 @@ def report(variant, rows, seeds):
               f"{statistics.mean(y['blocking'] for y in x):9.1f} {dec:>10} "
               f"{(statistics.mean(y['stuck'] for y in x) if 'stuck' in x[0] else 0):6.1f}"
               + (f"   (failed in {n - len(rs)} seeds)" if len(rs) < n else ""))
+    sizes = {k: [lock[k] for r in rows for lock in r["locks"].values() if k in lock] for k in ("gems", "relics",
+                                                                                              "tapes")}
+    print("  lock sizes: " + ", ".join(f"{k} median {statistics.median(x):.0f} (max {max(x)})"
+                                       for k, x in sizes.items() if x))
     print("  minutes by kind (median per seed):")
     for style in STYLES:
         x = [r[style]["spent"] for r in rows if r.get(style)]
