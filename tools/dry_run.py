@@ -210,7 +210,7 @@ def needed_checks(mw, model, gem_counts, goal=None):
     return keep
 
 
-def play(mw, model, way, goal=None):
+def play(mw, model, way, goal=None, trace=None):
     """Play one seed one way. Returns (minutes to goal, minutes to every check or None, one-choice share)."""
     locs = [l for l in mw.get_locations(1) if l.address is not None]
     gem_counts = {}
@@ -253,6 +253,9 @@ def play(mw, model, way, goal=None):
                 groups = {k: v for k, v in groups.items() if v}
             pick = max(groups.values(), key=lambda g: len(g) / model.batch([l.name for l in g], gem_counts))
         minutes += model.batch([l.name for l in pick], gem_counts)
+        if trace is not None:  # (tools/variety.py) each visit: level, N. Verted, checks, minutes so far, goal reached
+            trace.append((split(pick[0].name)[0], split(pick[0].name)[1], [l.name for l in pick], minutes,
+                          goal_at is not None))
         for l in pick:
             done.add(id(l))
             if l.item is not None and l.item.advancement:
