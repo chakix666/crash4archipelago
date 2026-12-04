@@ -103,9 +103,10 @@ def report(curve_name, rows):
           + (f"; never: {', '.join(never)}" if never else ""))
     f5 = [set(r["first5"]) for r in rows]
     first = Counter(r["first5"][0] for r in rows if r["first5"])
-    print(f"  start    first 5 levels: difficulty {statistics.mean(r['first5_diff'] for r in rows):.1f} avg "
-          f"(range {min(r['first5_diff'] for r in rows):.1f}-{max(r['first5_diff'] for r in rows):.1f}); overlap "
-          f"{overlap(f5) * 100:.0f}%; first level: " + ", ".join(f"{l} {c * 100 // n}%" for l, c in first.most_common(4)))
+    diffs = [r["first5_diff"] for r in rows]
+    print(f"  start    first 5 levels: difficulty {statistics.mean(diffs):.1f} avg (range {min(diffs):.1f}-"
+          f"{max(diffs):.1f}); overlap {overlap(f5) * 100:.0f}%; first level: "
+          + ", ".join(f"{l} {c * 100 // n}%" for l, c in first.most_common(4)))
     dims = Counter(d for r in rows for d in r["passes"])
     print(f"  dims     passes at the goal: {statistics.mean(len(r['passes']) for r in rows):.1f} avg; "
           + ", ".join(f"{d.replace('The ', '')} {dims[d] * 100 // n}%" for d in DIMS))
@@ -119,13 +120,14 @@ def report(curve_name, rows):
           + " / ".join(f"{statistics.mean(size[t]):.1f}" if size[t] else "-" for t in range(3)))
     met_n = [len(r["met"]) for r in rows]
     met_sizes = [need for r in rows for lock in r["met"] for need in lock.values()]
-    print(f"           opened before the goal: {statistics.mean(met_n):.1f} per seed, size {statistics.mean(met_sizes) if met_sizes else 0:.1f} "
+    met_avg = statistics.mean(met_sizes) if met_sizes else 0
+    print(f"           opened before the goal: {statistics.mean(met_n):.1f} per seed, size {met_avg:.1f} "
           f"avg (largest {max(met_sizes) if met_sizes else 0})")
     needs = Counter()
     for r in rows:
         needs.update(set(r["needs"]))
-    print("  items    needed before the goal: " + ", ".join(f"{k.replace(' Mask', '')} {c * 100 // n}%"
-                                                         for k, c in needs.most_common()))
+    print("  items    needed before the goal: "
+          + ", ".join(f"{k.replace(' Mask', '')} {c * 100 // n}%" for k, c in needs.most_common()))
     last = Counter(r["last"] for r in rows)
     print(f"  goal     came last: " + ", ".join(f"{k} {c * 100 // n}%" for k, c in last.most_common())
           + f"; at the goal: gems {statistics.median(r['gems'] for r in rows):.0f}, relics "

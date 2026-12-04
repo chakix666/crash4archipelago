@@ -138,6 +138,22 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               passes 7.3 h; + any 7 passes 7.9 h; + passes + gems / relics 7.6 h. One required item decides again
               (as the Cortex Island Pass did): found on average a bit past half the seed, anywhere from early to
               last, and anything smaller that is usually met by then adds nothing.
+          - **Owner (2026-12-04): drop the Final Boss Pass; assume "any 5 passes + 60 gems / 10 relics" as the
+            default goal for now (nothing changed yet).**
+          - **Variety** (`tools/variety.py 30`; that goal, other options default, thorough player to the goal;
+            difficulty curve off / gentle / strict / balanced):
+            - Levels played before the goal: 11-12 of 43 (~3.5-3.8 h). Overlap of two seeds' level lists: off 24%,
+              gentle 33%, strict 30%, balanced 27%.
+            - Always the same few: Booty Calls 66-93%, Rude Awakening 66-90%, N. Sanity Peak 63-83%, Crash
+              Compactor 50-70%. Never before the goal: Stage Dive, A Hole in Space, Rush Hour (and the final level).
+            - First 5 levels: difficulty 3.2 avg (off) vs 2.0 gentle, 2.2 strict, 2.4 balanced; their overlap 15% /
+              36% / 34% / 22%. First level: off spread out (max 13%), strict N. Sanity Peak 53%.
+            - Passes at the goal 5.4-5.6; every dimension shows up (40-83%).
+            - Locks: ~19 locked levels per seed (gems 54-57%, relics 28-30%, tapes 13-16%), sizes 6 / 12 / 17-18
+              (early / middle / late); only ~4 locks opened before the goal, ~10 items each (largest 28).
+            - Lani-Loli needed before the goal in 76-83% of seeds; the others 30-70%.
+            - The goal's last part: gems 36-53%, passes 46-63%; **relics never** (20-23 owned at the goal vs 10
+              asked).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
