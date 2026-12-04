@@ -123,6 +123,16 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               passes goal is only the Final Boss Pass, one item anywhere. Difficulty curve: no effect on time.
             - "Only one level to play": 1-5% of steps everywhere. The stand-in fill missed 1 seed in 30 twice
               (gems+relics 60/10, N. Verted on): to check with real Archipelago.
+          - **Hypothetical goals** (owner, 2026-12-04; the tool's `goals` and `goals-any` groups; thorough player,
+            hours, share done when the goal opens; default checks):
+            - N passes, **Cortex Island Pass always among them** (the final boss is there): 1 / 3 / 5 passes all
+              4.6-5.0 h, 38-39% (the Cortex Island Pass alone decides: by then ~5 passes are found anyway); 7 passes
+              7.3 h, 57%; 9 passes 9.8 h, 74%. Gems / relics on top only matter when big: +100 / 15 gives 6.5 h,
+              49% (1-5 passes); 1 pass + 150 / 25 gives 9.0 h, 68%.
+            - **Any N passes** (Cortex Island not special): any 3 passes 1.1 h, 10%; any 5 passes 2.9 h, 24%; any 7
+              passes 5.6 h, 46%; + 60 gems / 10 relics: 3.5 / 3.6 / 5.6 h (28 / 29 / 46%).
+            - Spread (10%-90% of seeds): passes goals vary most (e.g. 1 pass 0.6-9.8 h); gem / relic counts make the
+              length steadier (3 passes + 60 / 10: 3.4-9.8 h; any 3 passes + 60 / 10: 2.8-4.2 h).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept

@@ -162,7 +162,9 @@ def goal_reached(st, goal=None):
     if goal is None:
         return any(l.name == "Beat the Game" for l in st.reachable_locations(1))
     passes = [world_mod.dimension_pass_name(d) for d in world_mod.DIMENSIONS if d != world_mod.STARTING_DIMENSION]
-    if not st.has(passes[-1], 1) or sum(st.has(n, 1) for n in passes) < goal.get("passes", 0):
+    if goal.get("cortex", True) and not st.has(passes[-1], 1):
+        return False
+    if sum(st.has(n, 1) for n in passes) < goal.get("passes", 0):
         return False
     return (st.count(world_mod.COUNTER["gems"], 1) >= goal.get("gems", 0)
             and st.count(world_mod.COUNTER["relics"], 1) >= goal.get("relics", 0))
@@ -312,16 +314,19 @@ GROUPS = {
 # strictest real goal (all passes + those gems / relics) so the gems and relics count and every variant can be met.
 
 
-def _goal(passes, gems=0, relics=0):
+def _goal(passes, gems=0, relics=0, cortex=True):
     real = {"final_boss_requirement": 2 if (gems or relics) else 0}
     if gems or relics:
         real.update(final_boss_gems=gems, final_boss_relics=relics)
-    return {**real, "_goal": {"passes": passes, "gems": gems, "relics": relics}}
+    return {**real, "_goal": {"passes": passes, "gems": gems, "relics": relics, "cortex": cortex}}
 
 
 GROUPS["goals"] = {f"goal: {p} passes" + (f" + {g} gems / {r} relics" if g or r else ""): _goal(p, g, r)
                    for p in (1, 3, 5, 7, 9) for g, r in ((0, 0), (30, 5), (60, 10), (100, 15))}
 GROUPS["goals"]["goal: 1 pass + 150 gems / 25 relics"] = _goal(1, 150, 25)
+# any N passes: the Cortex Island Pass not required (the final boss would have to be reachable another way)
+GROUPS["goals-any"] = {f"goal: any {p} passes" + (f" + {g} gems / {r} relics" if g or r else ""): _goal(p, g, r, False)
+                       for p in (3, 5, 7) for g, r in ((0, 0), (60, 10))}
 for _g in list(GROUPS.values()):
     SETS.update(_g)
 GROUPS = {k: list(v) for k, v in GROUPS.items()}
