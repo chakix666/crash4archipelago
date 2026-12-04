@@ -133,6 +133,11 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               passes 5.6 h, 46%; + 60 gems / 10 relics: 3.5 / 3.6 / 5.6 h (28 / 29 / 46%).
             - Spread (10%-90% of seeds): passes goals vary most (e.g. 1 pass 0.6-9.8 h); gem / relic counts make the
               length steadier (3 passes + 60 / 10: 3.4-9.8 h; any 3 passes + 60 / 10: 2.8-4.2 h).
+            - **Final Boss Pass goals** (`goals-fbp`; Cortex Island not special): Final Boss Pass alone 7.3 h, 56%,
+              range 1.5-12.9 h; + 30/5, 60/10 or 100/15 gems / relics 7.6 h, 58%; + 150/25 9.1 h, 70%; + any 3 / 5
+              passes 7.3 h; + any 7 passes 7.9 h; + passes + gems / relics 7.6 h. One required item decides again
+              (as the Cortex Island Pass did): found on average a bit past half the seed, anywhere from early to
+              last, and anything smaller that is usually met by then adds nothing.
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept

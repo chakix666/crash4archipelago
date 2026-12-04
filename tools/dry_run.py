@@ -164,6 +164,8 @@ def goal_reached(st, goal=None):
     passes = [world_mod.dimension_pass_name(d) for d in world_mod.DIMENSIONS if d != world_mod.STARTING_DIMENSION]
     if goal.get("cortex", True) and not st.has(passes[-1], 1):
         return False
+    if goal.get("fbp") and not st.has(world_mod.FINAL_BOSS_PASS, 1):
+        return False
     if sum(st.has(n, 1) for n in passes) < goal.get("passes", 0):
         return False
     return (st.count(world_mod.COUNTER["gems"], 1) >= goal.get("gems", 0)
@@ -314,16 +316,23 @@ GROUPS = {
 # strictest real goal (all passes + those gems / relics) so the gems and relics count and every variant can be met.
 
 
-def _goal(passes, gems=0, relics=0, cortex=True):
+def _goal(passes, gems=0, relics=0, cortex=True, fbp=False):
     real = {"final_boss_requirement": 2 if (gems or relics) else 0}
     if gems or relics:
         real.update(final_boss_gems=gems, final_boss_relics=relics)
-    return {**real, "_goal": {"passes": passes, "gems": gems, "relics": relics, "cortex": cortex}}
+    return {**real, "_goal": {"passes": passes, "gems": gems, "relics": relics, "cortex": cortex, "fbp": fbp}}
 
 
 GROUPS["goals"] = {f"goal: {p} passes" + (f" + {g} gems / {r} relics" if g or r else ""): _goal(p, g, r)
                    for p in (1, 3, 5, 7, 9) for g, r in ((0, 0), (30, 5), (60, 10), (100, 15))}
 GROUPS["goals"]["goal: 1 pass + 150 gems / 25 relics"] = _goal(1, 150, 25)
+# the Final Boss Pass (one item) + any N passes + G gems / R relics; Cortex Island not special (owner, 2026-12-04)
+GROUPS["goals-fbp"] = {}
+for _p, _g, _r in [(0, 0, 0), (0, 30, 5), (0, 60, 10), (0, 100, 15), (0, 150, 25), (3, 0, 0), (5, 0, 0), (7, 0, 0),
+                   (3, 60, 10), (3, 100, 15), (5, 60, 10), (5, 100, 15)]:
+    _name = ("goal: Final Boss Pass" + (f" + any {_p} passes" if _p else "")
+             + (f" + {_g} gems / {_r} relics" if _g else ""))
+    GROUPS["goals-fbp"][_name] = _goal(_p, _g, _r, False, True)
 # any N passes: the Cortex Island Pass not required (the final boss would have to be reachable another way)
 GROUPS["goals-any"] = {f"goal: any {p} passes" + (f" + {g} gems / {r} relics" if g or r else ""): _goal(p, g, r, False)
                        for p in (3, 5, 7) for g, r in ((0, 0), (60, 10))}
