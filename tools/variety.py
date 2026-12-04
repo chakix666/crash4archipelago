@@ -131,7 +131,8 @@ def report(curve_name, rows):
     last = Counter(r["last"] for r in rows)
     print(f"  goal     came last: " + ", ".join(f"{k} {c * 100 // n}%" for k, c in last.most_common())
           + f"; at the goal: gems {statistics.median(r['gems'] for r in rows):.0f}, relics "
-          f"{statistics.median(r['relics'] for r in rows):.0f} (median); hours {statistics.median(r['hours'] for r in rows):.1f}")
+          f"{statistics.median(r['relics'] for r in rows):.0f} (median); hours "
+          f"{statistics.median(r['hours'] for r in rows):.1f}")
 
 
 def main():
