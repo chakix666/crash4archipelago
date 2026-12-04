@@ -83,8 +83,13 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
           - **Agreed (owner) and done 2026-12-04:** the bug report page (GitHub issues); the 8 long lines wrapped;
             the GitHub test job runs on Python 3.11 and 3.12. The tests, option groups / presets / location groups
             stay in steps 9 and 8; the client icon and the website links go to step 8 (optional).
-   3. [ ] **Early-progress plan and N. Verted:** leave N. Verted checks out of the plan's counts unless the N. Verted
+   3. [x] **Early-progress plan and N. Verted:** leave N. Verted checks out of the plan's counts unless the N. Verted
           Pass is early (small, done before the dry runs so they measure the fixed plan).
+          Done 2026-12-04: `_plan_early_progress` counts a level's checks with `playable(lv, have)`, which leaves out
+          its N. Verted checks unless the N. Verted Pass is owned or early (the start's room for early items, the
+          "playable now" counts while choosing dimensions, and the open-checks target). Effect, hard locks + N.
+          Verted checks, 20 seeds: 51 dimensions opened early instead of 40, the same as with N. Verted off. Test
+          added (fails on the old code); real generation 6 option sets x 3 seeds ok.
    4. [ ] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
           how often the fill struggles, and a rough completion-time estimate (first formula).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;

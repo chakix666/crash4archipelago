@@ -367,8 +367,17 @@ class Crash4World(World):
         prefer_dims: open these dimensions first, in this order (the progressive locks were sized for it)."""
         rnd = self.random
         owned = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
-        capacity = sum(len(self._level_locations(KEY_TO_LEVEL[self.node_to_level[n]])) for n in START_NODES)
         early: List[str] = []
+
+        def playable(lv: Level, have: Set[str]) -> int:
+            """How many of a level's checks can be played with these items: its N. Verted checks need the N. Verted
+            Pass (Branch 2, from the Branch 1 code review #12: they were counted as playable from the start)."""
+            locs = self._level_locations(lv)
+            if NVERTED_PASS not in have:
+                locs = [n for n in locs if "(N. Verted)" not in n]
+            return len(locs)
+
+        capacity = sum(playable(KEY_TO_LEVEL[self.node_to_level[n]], owned) for n in START_NODES)
         # dimensions opened early, in order (progressive locks walk these first)
         self.early_dims: List[int] = []
         self.early_open_levels: Set[str] = set()  # the playable level the plan found in each (kept unlocked)
@@ -401,7 +410,7 @@ class Crash4World(World):
                 for node in nodes_by_dim[i]:
                     lv = KEY_TO_LEVEL[self.node_to_level[node]]
                     if lv.name != FINAL_LEVEL and GAME_KEYS[lv.name] not in self.locks and not missing_for(lv):
-                        total += len(self._level_locations(lv))
+                        total += playable(lv, owned | set(early))
                 return total
             # dimensions that already have a playable level first, then the cheapest ones; among equals the one
             # that opens the most checks (more room early, without needing more passes). Ties stay random.
@@ -420,7 +429,7 @@ class Crash4World(World):
                     if lv.name == FINAL_LEVEL or key in self.locks:
                         continue
                     if all(n in have for n in self._items_needed_for(lv.name)):
-                        total += len(self._level_locations(lv))
+                        total += playable(lv, have)
                 return total
 
             # at least two dimensions, more while fewer than the target number of checks are playable. Hard locks

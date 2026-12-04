@@ -284,6 +284,14 @@ for relics in (4, 2):
     early = set(getattr(w, "early_plan", []))
     check(start_locs and (item_mod.NVERTED_PASS in early or not any(l.item_rule(nv) for l in start_locs)),
           f"relic_checks {relics}: the N. Verted Pass is kept off the starting levels")
+# Branch 2 step 3: the early plan does not count N. Verted checks as playable before the N. Verted Pass
+# (before the fix, hard locks + N. Verted checks over 20 seeds: 40 dimensions opened early; after: 51, the same as
+#  with N. Verted checks off, as they cannot be played before the pass)
+same = all(len(build(seed=sd, include_nverted=0, lock_strictness=3)[1].early_dims)
+           == len(build(seed=sd, include_nverted=1, lock_strictness=3)[1].early_dims) for sd in range(12))
+check(same, "hard locks: N. Verted checks no longer change the early plan (they need the N. Verted Pass first)")
+check(all(assumed_fill(build(seed=s, include_nverted=1, lock_strictness=3)[0], s) for s in range(4)),
+      "N. Verted checks + hard locks: seeds can still be beaten")
 # final boss: 'gems and relics' with nothing to count falls back to the passes (code review 2026-11-30)
 mw, w = build(seed=3, include_gems=0, relic_checks=0, final_boss_requirement=1)
 check(w.final_needs_passes and item_mod.FINAL_BOSS_PASS in [i.name for i in mw.itempool],
