@@ -62,9 +62,9 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 
 #### Branch 2: Archipelago updates
 Current branch: `feature/archipelago-updates`, working file `docs/branches/archipelago-updates.md`.
-- [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
+- [x] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
-- [ ] A newer Archipelago version: check whether we can and should move past 0.6.7.
+- [x] A newer Archipelago version: moved to 0.6.8 (2026-12-04).
 - [ ] Submission requirements, technical side: what the world, the apworld and its tests must do to be accepted.
 - [ ] Generation and locks:
   - N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5,

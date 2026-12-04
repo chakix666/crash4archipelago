@@ -46,8 +46,20 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
      - A **Polish** step before the code review (owner).
    - [x] Scope agreed (2026-12-04).
 2. [ ] **Build and test**, in this order (one piece at a time; mod changes tested in game):
-   1. [ ] **Archipelago 0.6.8 and the manifest:** move the local checks and the GitHub checks from 0.6.7 to 0.6.8;
+   1. [x] **Archipelago 0.6.8 and the manifest:** move the local checks and the GitHub checks from 0.6.7 to 0.6.8;
           find out what the manifest warning wants and fill `archipelago.json` in; the apworld version number.
+          Done 2026-12-04:
+          - **The warning's cause:** Archipelago reads the manifest inside the apworld zip and needs
+            `compatible_version` (and `version`) there; our build tool copied the folder's `archipelago.json`
+            (only `game` and `world_version`) as it was, so reading it failed with KeyError 'compatible_version'.
+            Archipelago's own build (setup.py) adds `version` / `compatible_version` 7 when it zips a world.
+          - `worlds/crash4/archipelago.json` now has `game`, `world_version` 0.2.0, `minimum_ap_version` 0.6.7 and
+            `authors`; `tools/build_apworld.py` writes the zip's manifest like Archipelago does.
+          - New `tools/check_apworld.py`: reads a built apworld the way Archipelago's loader does (the old apworld
+            fails with "compatible_version", the new one passes); the GitHub checks run it.
+          - GitHub checks and local checks on Archipelago **0.6.8** (latest release, 2026-10-04): real generation
+            6 option sets x 3 seeds ok; `test/general` 220 passed (its new `test_bounce.py` needs the `websockets`
+            package, which the GitHub job installs but this workspace cannot).
    2. [ ] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
           accepted world must have (tests, docs, file layout, rules). Archipelago-style tests inside the world's
           folder are planned in step 9 unless the research says otherwise.

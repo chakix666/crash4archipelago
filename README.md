@@ -95,7 +95,7 @@ python -I tests/test_chat.py            chat lines from the game
 ```
 
 GitHub runs all of this by itself on every push and pull request (`.github/workflows/tests.yml`; green tick or red
-cross on the commit), with Lua 5.4 and against real Archipelago 0.6.7.
+cross on the commit), with Lua 5.4 and against real Archipelago 0.6.8.
 
 The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself. Against real Archipelago (a copy of its
 source with `worlds/crash4` added): `python -m pytest test/general` there, and `python tools/real_generate.py
