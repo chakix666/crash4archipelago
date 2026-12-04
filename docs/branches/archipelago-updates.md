@@ -30,6 +30,17 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
      put "N. Verted" in front; "N. Sane Relic" (the game: "N. Sanely Perfect Relic"); items say "X (Level)",
      locations "Level - X"; extras have no type word, traps end in "Trap". Open: which items, what "consistent"
      means, and whether the in-game texts follow.
+   - **Decisions (owner, 2026-12-04):**
+     - In: the manifest, Archipelago 0.6.8 (the latest release, 2026-10-04; CI uses 0.6.7), the technical
+       submission requirements. (Note: `worlds/crash4/archipelago.json` exists since the first commit, with only
+       `game` and `world_version`: find out what the warning wants.)
+     - **N. Sane relic locks, widened:** look at all the lock weights; dry runs of many seeds to see whether the
+       locks are too strict or too lax; a rough formula for the time a seed takes to complete.
+     - Hard locks: decided by what the dry runs show.
+     - Lock ideas (second lock per level, mixed locks): moved to Branch 5 (New Checks and Locks).
+     - The early-progress plan and N. Verted: in. The Triple Spin rule: in.
+     - Difficulty ratings and curve: judged from the dry runs.
+     - Item names: last, after the brainstorm.
 2. [ ] Build and test.
 3. [ ] Code review.
 4. [ ] Fix.

@@ -69,8 +69,7 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
   - N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5,
     early ones at 2; e.g. up to 25%).
   - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
-  - Lock ideas: a second lock per level (e.g. for its N. Verted or relic checks, like CTR's two-stage pads), locks
-    that mix kinds.
+  - (Lock ideas moved to Branch 5, owner 2026-12-04.)
   - The early-progress plan counts a level's N. Verted checks as playable at the start (room for early items, the
     "about 30 open checks" target), but they need the N. Verted Pass: leave them out of both counts unless the
     pass is early (Branch 1 code review, #12; does not break generation).
@@ -135,6 +134,8 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Colour gems as checks.
 - [ ] Flashback levels as checks.
 - [ ] Shuffle bosses between the boss nodes.
+- [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
+      like CTR's two-stage pads), locks that mix kinds.
 - [ ] Review the game's own triple spin unlock (`LavaOverlandMapGameFlow:TripleSpinUnlockLevel`): beating the final
       boss still turns it on (the mod takes it out again at the next level visit without the Triple Spin item).
       Accepted for 1.0 because that is the goal; look again if a harder win condition comes (Branch 1 code review,
