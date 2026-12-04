@@ -156,16 +156,24 @@ def state_for(mw, owned):
     return ap_stubs.CollectionState(mw, owned)
 
 
-def goal_reached(st):
-    return any(l.name == "Beat the Game" for l in st.reachable_locations(1))
+def goal_reached(st, goal=None):
+    """The seed's own goal, or a hypothetical one (owner, 2026-12-04): goal = {"passes": N, "gems": G, "relics": R}
+    = N dimension passes (the Cortex Island Pass, where the final boss is, always among them) + G gems + R relics."""
+    if goal is None:
+        return any(l.name == "Beat the Game" for l in st.reachable_locations(1))
+    passes = [world_mod.dimension_pass_name(d) for d in world_mod.DIMENSIONS if d != world_mod.STARTING_DIMENSION]
+    if not st.has(passes[-1], 1) or sum(st.has(n, 1) for n in passes) < goal.get("passes", 0):
+        return False
+    return (st.count(world_mod.COUNTER["gems"], 1) >= goal.get("gems", 0)
+            and st.count(world_mod.COUNTER["relics"], 1) >= goal.get("relics", 0))
 
 
-def reaches_goal(mw, keep):
+def reaches_goal(mw, keep, goal=None):
     """Can the goal be reached when only the items at the locations in `keep` (ids) are picked up?"""
     owned, got = [], set()
     while True:
         st = state_for(mw, owned)
-        if goal_reached(st):
+        if goal_reached(st, goal):
             return True
         new = [l for l in st.reachable_locations(1) if id(l) in keep and id(l) not in got]
         if not new:
@@ -175,7 +183,7 @@ def reaches_goal(mw, keep):
             owned.append(l.item)
 
 
-def needed_checks(mw, model, gem_counts):
+def needed_checks(mw, model, gem_counts, goal=None):
     """The optimal player's list: a smallest set of item-holding checks that still reaches the goal. Starts from
     every check holding a progression item and drops checks, the most expensive first, while the goal can still be
     reached (in blocks, split in half when a block cannot go: fast enough for hundreds of seeds)."""
@@ -187,7 +195,7 @@ def needed_checks(mw, model, gem_counts):
         if not block:
             return
         ids = {id(l) for l in block}
-        if reaches_goal(mw, keep - ids):
+        if reaches_goal(mw, keep - ids, goal):
             keep.difference_update(ids)
         elif len(block) > 1:
             half = len(block) // 2
@@ -198,7 +206,7 @@ def needed_checks(mw, model, gem_counts):
     return keep
 
 
-def play(mw, model, way):
+def play(mw, model, way, goal=None):
     """Play one seed one way. Returns (minutes to goal, minutes to every check or None, one-choice share)."""
     locs = [l for l in mw.get_locations(1) if l.address is not None]
     gem_counts = {}
@@ -206,12 +214,12 @@ def play(mw, model, way):
         level, nv, check = split(l.name)
         if check not in ("Clear", "Flashback Tape") and not check.endswith("Relic"):
             gem_counts[(level, nv)] = gem_counts.get((level, nv), 0) + 1
-    needed = needed_checks(mw, model, gem_counts) if way == "optimal" else None
+    needed = needed_checks(mw, model, gem_counts, goal) if way == "optimal" else None
     done, owned, minutes, goal_at, share_at_goal = set(), [], 0.0, None, None
     steps = one_choice = 0
     while True:
         st = state_for(mw, owned)
-        if goal_at is None and goal_reached(st):
+        if goal_at is None and goal_reached(st, goal):
             share_at_goal = len(done) / max(1, len(locs))
             goal_at = minutes + model.batch([f"{world_mod.FINAL_LEVEL} - Clear"], gem_counts)  # the final boss fight
             if way != "thorough":
@@ -300,6 +308,20 @@ GROUPS = {
         "map: curve balanced": {"difficulty_curve": 3},
     },
 }
+# Hypothetical goals (owner, 2026-12-04): fewer passes, or some passes plus gems / relics. The seed is made with the
+# strictest real goal (all passes + those gems / relics) so the gems and relics count and every variant can be met.
+
+
+def _goal(passes, gems=0, relics=0):
+    real = {"final_boss_requirement": 2 if (gems or relics) else 0}
+    if gems or relics:
+        real.update(final_boss_gems=gems, final_boss_relics=relics)
+    return {**real, "_goal": {"passes": passes, "gems": gems, "relics": relics}}
+
+
+GROUPS["goals"] = {f"goal: {p} passes" + (f" + {g} gems / {r} relics" if g or r else ""): _goal(p, g, r)
+                   for p in (1, 3, 5, 7, 9) for g, r in ((0, 0), (30, 5), (60, 10), (100, 15))}
+GROUPS["goals"]["goal: 1 pass + 150 gems / 25 relics"] = _goal(1, 150, 25)
 for _g in list(GROUPS.values()):
     SETS.update(_g)
 GROUPS = {k: list(v) for k, v in GROUPS.items()}
@@ -329,13 +351,15 @@ def main():
         res = {}
         failed = 0
         for seed in range(seeds):
-            mw, w = build(seed=seed, **SETS[name])
+            opts = {k: v for k, v in SETS[name].items() if k != "_goal"}
+            goal = SETS[name].get("_goal")
+            mw, w = build(seed=seed, **opts)
             if not assumed_fill(mw, seed):
                 failed += 1
                 continue
             for prof, model in models.items():
                 for way in ("optimal", "middle", "thorough"):
-                    g, a, one, share = play(mw, model, way)
+                    g, a, one, share = play(mw, model, way, goal)
                     res.setdefault((prof, way, "goal"), []).append(g)
                     if a is not None:
                         res.setdefault((prof, way, "all"), []).append(a)
