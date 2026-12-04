@@ -47,9 +47,10 @@ Every branch follows the same steps, and keeps its own working file `docs/branch
 branch and links to that file; lasting facts about the game go into `docs/FINDING_HOOKS.md` when it is merged.
 1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it into the branch file.
 2. Build and test one piece at a time (anything in `mod/` tested in game by the owner, one risky change per round).
-3. **Code review** of the whole branch.
-4. Fix what the review finds.
-5. **Merge** into `main` (pull request, owner reviews, GitHub checks green).
+3. **Polish** (owner, 2026-12-04: every branch from Branch 2 on): anything that came up on the way.
+4. **Code review** of the whole branch.
+5. Fix what the review finds.
+6. **Merge** into `main` (pull request, owner reviews, GitHub checks green).
 
 ### Release 1.0
 
