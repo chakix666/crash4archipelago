@@ -145,7 +145,8 @@ def average_profile():
     return p
 
 
-PROFILES = {"experienced": EXPERIENCED, "average": average_profile()}
+# (owner, 2026-12-04: report only the experienced player; the average profile stays here for later)
+PROFILES = {"experienced": EXPERIENCED}
 
 # ---------------------------------------------------------------------------------------------------------------
 # SIMULATION
@@ -206,11 +207,12 @@ def play(mw, model, way):
         if check not in ("Clear", "Flashback Tape") and not check.endswith("Relic"):
             gem_counts[(level, nv)] = gem_counts.get((level, nv), 0) + 1
     needed = needed_checks(mw, model, gem_counts) if way == "optimal" else None
-    done, owned, minutes, goal_at = set(), [], 0.0, None
+    done, owned, minutes, goal_at, share_at_goal = set(), [], 0.0, None, None
     steps = one_choice = 0
     while True:
         st = state_for(mw, owned)
         if goal_at is None and goal_reached(st):
+            share_at_goal = len(done) / max(1, len(locs))
             goal_at = minutes + model.batch([f"{world_mod.FINAL_LEVEL} - Clear"], gem_counts)  # the final boss fight
             if way != "thorough":
                 break
@@ -244,7 +246,7 @@ def play(mw, model, way):
             if l.item is not None and l.item.advancement:
                 owned.append(l.item)
     all_done = minutes if way == "thorough" and len(done) == len(locs) else None
-    return goal_at, all_done, one_choice / max(1, steps)
+    return goal_at, all_done, one_choice / max(1, steps), share_at_goal
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -258,6 +260,50 @@ SETS = {
                         "lock_strictness": 3},
     "nsane locks": {"include_nsane": 1, "lock_weight_nsane": 3},
 }
+
+
+# Owner, 2026-12-04: what else changes how long a seed takes? One option at a time from the defaults, in four groups.
+# Run a group with: python -I tools/dry_run.py 30 goal   (or checks / locks / map / all-groups)
+GROUPS = {
+    "goal": {
+        "goal: passes (default)": {},
+        "goal: gems+relics 60/10": {"final_boss_requirement": 1},
+        "goal: both 60/10": {"final_boss_requirement": 2},
+        "goal: gems+relics 30/5": {"final_boss_requirement": 1, "final_boss_gems": 30, "final_boss_relics": 5},
+        "goal: gems+relics 120/20": {"final_boss_requirement": 1, "final_boss_gems": 120, "final_boss_relics": 20},
+        "goal: gems+relics 200/40": {"final_boss_requirement": 1, "final_boss_gems": 200, "final_boss_relics": 40},
+    },
+    "checks": {
+        "checks: gems off": {"include_gems": 0},
+        "checks: fruit gems off": {"include_wumpa_gems": 0},
+        "checks: tapes off": {"include_tapes": 0},
+        "checks: relics none": {"relic_checks": 0},
+        "checks: relics Sapphire": {"relic_checks": 1},
+        "checks: relics to Platinum": {"relic_checks": 3},
+        "checks: relics to Developer": {"relic_checks": 4},
+        "checks: N. Verted on": {"include_nverted": 1},
+        "checks: N. Sane on": {"include_nsane": 1},
+    },
+    "locks": {
+        "locks: classic sizes": {"lock_scaling": 0},
+        "locks: gems only (10/0/0/0)": {"lock_weight_gems": 10, "lock_weight_relics": 0, "lock_weight_tapes": 0,
+                                        "lock_weight_nsane": 0},
+        "locks: relics heavy (1/10/1/1)": {"lock_weight_gems": 1, "lock_weight_relics": 10},
+        "locks: tapes heavy (1/1/10/1)": {"lock_weight_gems": 1, "lock_weight_relics": 1, "lock_weight_tapes": 10},
+        "locks: N. Sane heavy (1/1/1/10, N. Sane on)": {"include_nsane": 1, "lock_weight_gems": 1,
+                                                       "lock_weight_relics": 1, "lock_weight_nsane": 10},
+    },
+    "map": {
+        "map: nothing shuffled": {"shuffle_dimensions": 0, "shuffle_masks": 0, "shuffle_characters": 0},
+        "map: curve off": {"difficulty_curve": 0},
+        "map: curve strict": {"difficulty_curve": 2},
+        "map: curve balanced": {"difficulty_curve": 3},
+    },
+}
+for _g in list(GROUPS.values()):
+    SETS.update(_g)
+GROUPS = {k: list(v) for k, v in GROUPS.items()}
+GROUPS["all-groups"] = [n for g in ("goal", "checks", "locks", "map") for n in GROUPS[g]]
 
 
 def pct(values, q):
@@ -274,10 +320,11 @@ def fmt(values):
 def main():
     args = sys.argv[1:]
     seeds = int(args[0]) if args and args[0].isdigit() else 20
-    names = [a for a in args[1:] if a in SETS] or list(SETS)
+    names = []
+    for a in args[1:]:
+        names += GROUPS.get(a, [a] if a in SETS else [])
+    names = names or list(SETS)
     models = {k: Model(v) for k, v in PROFILES.items()}
-    print(f"average profile: play x{PROFILES['average']['play']} (clearing every level = {HLTB_MAIN_MINUTES / 60:.0f} h),"
-          f" tries x{TRIES_SCALE}")
     for name in names:
         res = {}
         failed = 0
@@ -288,18 +335,23 @@ def main():
                 continue
             for prof, model in models.items():
                 for way in ("optimal", "middle", "thorough"):
-                    g, a, one = play(mw, model, way)
+                    g, a, one, share = play(mw, model, way)
                     res.setdefault((prof, way, "goal"), []).append(g)
                     if a is not None:
                         res.setdefault((prof, way, "all"), []).append(a)
                     if prof == "experienced" and way == "thorough":
                         res.setdefault("one", []).append(one)
+                        res.setdefault("share", []).append(share or 0)
         print(f"\n== {name} ({seeds} seeds{', ' + str(failed) + ' not filled' if failed else ''}) "
               f"{SETS[name] or '(example defaults)'}")
         for prof in models:
             row = "  ".join(f"{way} {fmt([x for x in res.get((prof, way, 'goal'), []) if x is not None])}"
                             for way in ("optimal", "middle", "thorough"))
             print(f"  {prof:11s} goal: {row}   every check: {fmt(res.get((prof, 'thorough', 'all'), []))}")
+        shares = res.get("share", [])
+        if shares:
+            print(f"  checks done when the goal opens (thorough): {statistics.median(shares) * 100:.0f}% "
+                  f"({pct(shares, 0.1) * 100:.0f}-{pct(shares, 0.9) * 100:.0f}%)")
         ones = res.get("one", [])
         if ones:
             print(f"  one choice (thorough): {statistics.median(ones) * 100:.0f}% of steps (90% of seeds under "
