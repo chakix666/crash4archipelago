@@ -26,9 +26,9 @@ from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
                    RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
-from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
-                    ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
-                    dimension_pass_name, mask_item_name)
+from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS,
+                    ITEM_GROUPS, ITEM_NAME_TO_ID, ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name,
+                    collectible_item_name, dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
                         locations_for_level)
 from .options import Crash4Options
@@ -82,6 +82,7 @@ KEY_TO_LEVEL: Dict[str, Level] = {GAME_KEYS[lv.name]: lv for lv in LEVELS}
 
 class Crash4WebWorld(WebWorld):
     theme = "ocean"
+    bug_report_page = "https://github.com/chakix666/crash4archipelago/issues"
     tutorials = [Tutorial(
         "Multiworld Setup Guide",
         "How to install the Crash 4 UE4SS mod and connect it to an Archipelago multiworld.",
@@ -368,7 +369,8 @@ class Crash4World(World):
         owned = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
         capacity = sum(len(self._level_locations(KEY_TO_LEVEL[self.node_to_level[n]])) for n in START_NODES)
         early: List[str] = []
-        self.early_dims: List[int] = []          # dimensions opened early, in order (progressive locks walk these first)
+        # dimensions opened early, in order (progressive locks walk these first)
+        self.early_dims: List[int] = []
         self.early_open_levels: Set[str] = set()  # the playable level the plan found in each (kept unlocked)
 
         def missing_for(lv: Level) -> List[str]:
@@ -567,8 +569,8 @@ class Crash4World(World):
 
     def _keep_key_items_off_start(self) -> None:
         """The two starting levels may only hold the key items the early plan put there (passes, masks, characters,
-        Final Boss Pass, N. Verted Pass). Every other key item has to be found further out, so the start doesn't hand out half the
-        game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
+        Final Boss Pass, N. Verted Pass). Every other key item has to be found further out, so the start doesn't hand
+        out half the game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
         player = self.player
         key = {dimension_pass_name(d) for d in DIMENSIONS} | {mask_item_name(m) for m in MASKS} \
             | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS, NVERTED_PASS}

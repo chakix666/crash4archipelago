@@ -60,7 +60,7 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
           - GitHub checks and local checks on Archipelago **0.6.8** (latest release, 2026-10-04): real generation
             6 option sets x 3 seeds ok; `test/general` 220 passed (its new `test_bounce.py` needs the `websockets`
             package, which the GitHub job installs but this workspace cannot).
-   2. [~] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
+   2. [x] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
           accepted world must have (tests, docs, file layout, rules). Archipelago-style tests inside the world's
           folder are planned in step 9 unless the research says otherwise.
           Research (2026-12-04, Archipelago 0.6.8's `docs/`: contributing, adding games, apworld specification,
@@ -80,6 +80,9 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
             open our client.
           - **For Branch 4 (paperwork):** merging into the main repository makes us world maintainer (Discord,
             reviewing pull requests, testing release candidates); the other way is an unofficial apworld.
+          - **Agreed (owner) and done 2026-12-04:** the bug report page (GitHub issues); the 8 long lines wrapped;
+            the GitHub test job runs on Python 3.11 and 3.12. The tests, option groups / presets / location groups
+            stay in steps 9 and 8; the client icon and the website links go to step 8 (optional).
    3. [ ] **Early-progress plan and N. Verted:** leave N. Verted checks out of the plan's counts unless the N. Verted
           Pass is early (small, done before the dry runs so they measure the fixed plan).
    4. [ ] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
@@ -90,7 +93,8 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
           off the start); checked with the dry runs and real generation, hard locks included.
    7. [ ] **Difficulty ratings and curve:** judged from the dry runs; easier levels in the dimensions that open first.
    8. [ ] **Player-facing Archipelago features:** hints that say where a level is on the map; spoiler log (map and
-          locks); location groups; option groups and presets (Easy / Normal / Hard, from the tuning).
+          locks); location groups; option groups and presets (Easy / Normal / Hard, from the tuning). Optional: a
+          client icon in the Launcher, and the website's slot links opening our client.
    9. [ ] **Archipelago-style tests** in the world's folder, and Universal Tracker checked on new seeds.
    10. [ ] **Consistent item names** (the owner's naming item; questions in the notes above).
 3. [ ] **Polish** (owner, 2026-12-04): anything that came up on the way.

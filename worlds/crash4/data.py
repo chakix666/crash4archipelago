@@ -177,8 +177,8 @@ LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
 }
 
 
-# Difficulty rating per level, 1.0 (easiest) to 10.0 (hardest), one decimal. Worked out by tools/difficulty_rating.py (2026-11-27)
-# from six ingredients, each scaled 0..1 across the levels, then weighted:
+# Difficulty rating per level, 1.0 (easiest) to 10.0 (hardest), one decimal. Worked out by
+# tools/difficulty_rating.py (2026-11-27) from six ingredients, each scaled 0..1 across the levels, then weighted:
 #   community 35%  - places on "hardest levels" lists (WhatCulture top 10, GamingBolt top 15, Game Rant, WatchMojo,
 #                    Fandom); a level nobody complains about scores 0
 #   length    20%  - Gold time-trial relic time (Bandipedia)

@@ -61,8 +61,8 @@ from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, process_listed, \
-    refusal_reason, status_text
+from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
+    process_listed, refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -684,7 +684,8 @@ def launch(*launch_args: str) -> None:
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
         ctx.from_game = args.from_game
-        logger.info(f"Crash Bandicoot 4 client, build {build_name()}" + (" (started by the game)" if ctx.from_game else ""))
+        started = " (started by the game)" if ctx.from_game else ""
+        logger.info(f"Crash Bandicoot 4 client, build {build_name()}{started}")
         if ctx.from_game and not args.connect:
             request = ctx.take_connect_request()  # the game's connect box started us: its details first
             if request:

@@ -8,14 +8,18 @@ on:
 
 jobs:
   # 1. The project's own tests: generator (on stand-ins), bridge, client, the mod's Lua.
+  #    Twice: Python 3.11 (the oldest Archipelago supports, docs/contributing.md) and 3.12.
   tests:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       # Lua 5.4 is the Lua that UE4SS uses. It provides lua5.4 and luac5.4, which the Lua tests look for.
       - name: Install Lua 5.4

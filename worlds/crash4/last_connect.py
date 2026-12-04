@@ -11,7 +11,8 @@ A client the game starts (--from-game) and given no server connects with these a
 only starts the game.
 
 <bridge_root>/connect.txt (game -> client, same lines): a connect request from the game's connect box (F1, UI step
-4b). The client reads it, deletes it and connects with it; at start it wins over last_connect.txt. Kept free of Archipelago imports so the tests can run without it.
+4b). The client reads it, deletes it and connects with it; at start it wins over last_connect.txt. Kept free of
+Archipelago imports so the tests can run without it.
 """
 from typing import Optional
 

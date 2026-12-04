@@ -192,8 +192,9 @@ class ExtraWeights(OptionCounter):
 
 class TrapWeights(OptionCounter):
     """How often each trap is picked, compared with the others (0 = never). Lose Aku Aku: your masks are gone. Nitro
-    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10 seconds). Lose a Life: one life (never your last). Low
-    Gravity and Grow (your character bigger and a little slower) last 10 seconds. A name left out counts as 0."""
+    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10
+    seconds). Lose a Life: one life (never your last). Low Gravity and Grow (your character bigger and a little
+    slower) last 10 seconds. A name left out counts as 0."""
     display_name = "Trap Weights"
     valid_keys = ["Wumpa Drain Trap", "Lose Aku Aku Trap", "Nitro Countdown Trap", "Lose a Life Trap",
                   "Low Gravity Trap", "Grow Trap"]
