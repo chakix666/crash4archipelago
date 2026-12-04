@@ -154,6 +154,16 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
             - Lani-Loli needed before the goal in 76-83% of seeds; the others 30-70%.
             - The goal's last part: gems 36-53%, passes 46-63%; **relics never** (20-23 owned at the goal vs 10
               asked).
+          - **The locks in detail** (owner asked; 30 seeds, gentle curve, same goal, default lock options:
+            medium strictness, progressive, weights 4 / 2 / 1):
+            - Per seed: gem locks 11 (4-17), relic locks 5 (0-10), tape locks 2 (0-8); 19 in all (9-23).
+            - Sizes: gems median 21, 10%-90% 7-28, all 5-28; relics 6 (3-10), all 3-10; tapes 2 (1-3), all 1-3.
+              The tops are the medium caps (12% of the pool: 228 gems -> 28, 76 relics -> 10, 21 tapes -> 3), and
+              many late locks sit on them.
+            - By stage (early / middle / late): gems 59 / 55 / 55% of locks, avg 8.5 / 17.8 / 26.0; relics 27 / 28 /
+              29%, avg 3.5 / 5.9 / 9.2; tapes 12 / 15 / 14%, avg 1.1 / 2.0 / 2.6. The kind mix is the same all
+              the way; only the sizes grow.
+            - Opened before the goal: 2.3 gem locks (avg 13.7, max 28), 0.9 relic (4.2, max 7), 0.6 tape (1.5).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
