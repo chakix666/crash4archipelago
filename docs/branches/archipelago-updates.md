@@ -203,6 +203,30 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               matter (31 owned at the goal). 2 and 4 both spread the first levels (overlap 33% -> 22%); 4 keeps the
               hardest levels late, 2 doesn't. 3 adds 4 locks per seed that do nothing.
             - 6 lost one seed in the stand-in fill (1 of 200).
+          - **Vocabulary** (agreed 2026-12-04; the aim is choices that matter, not a longer run): *blocking lock*
+            (reached without enough items), *decorative lock* (already met when reached), *decision* (a second
+            option scored at least 75% of the best), *wasted checks* (done before the goal but not in the smallest
+            set of checks for the goal), *strategy payoff* (thorough hours / this player's hours), *stuck*.
+          - **Strategic players** (owner's ideas 1-7; `tools/strategy.py`, 100 seeds per setup, same setups as
+            lock_tests.py). Gems come run by run (all 6 take 2.2 runs on average); the player sees the level panel
+            ("Show Level Items": what is left in a level, not which check) and keeps playing a level until the
+            useful items it saw are found. Players: thorough (same run-by-run model), rusher (goal only), chaser
+            (goal + the best lock), balanced (chaser + cheap leftovers), blind (chaser with the panel off).
+            Baseline (other setups in brackets):
+            - Strategy payoff only 1.1-1.25: thorough 4.7 h, rusher / chaser / balanced 4.1-4.2 h (relics 30: 7.0
+              vs 5.5 h, payoff 1.25; all: 6.8 vs 5.7 h). Rusher, chaser and balanced are within 0.1 h of each
+              other: chasing locks changes nothing.
+            - The panel is what makes strategy possible: blind = thorough in every setup (payoff 1.00).
+            - Locks: strategic players reach 8-9 locks before the goal, 1.5-2 blocking (new locks 2.1, two-kind
+              2.5, all 3.2). Most locks stay decorative even for a player who only does what it needs.
+            - Wasted checks: about 45 of the 100 checks a strategic player does (thorough 49 of 104). The goal's
+              60 gems make everyone do most reachable checks: gems come with every run, so there is little room to
+              do "just enough". The panel shows the level, not the check, so a player still plays a whole level
+              to find one item.
+            - Decisions: about 6 of 11 level choices have a close second, so choices exist, but they don't change
+              the result much. Never stuck.
+            - Two tool bugs found and fixed on the way (rusher looping in a few seeds: it counted items in checks
+              it couldn't reach yet, and its lock fallback didn't tell the stop rule which lock it chased).
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
