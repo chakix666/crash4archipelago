@@ -32,10 +32,11 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
-  (below), each tested in game. Next: the release plan below (Branch 1: Traps and Extras).
+  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04. Next:
+Branch 2 (Archipelago updates).
 
-Merged into `main` on 2026-11-28 (pull request #3) and 2026-11-30 (pull request #5). New work: the release plan
-below, one branch per feature.
+Merged into `main` on 2026-11-28 (pull request #3), 2026-11-30 (pull request #5) and 2026-12-04 (pull request #7,
+Branch 1). New work: the release plan below, one branch per feature.
 
 ---
 
@@ -54,11 +55,12 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 
 #### Branch 1: Traps and Extras ([`docs/branches/traps-and-extras.md`](branches/traps-and-extras.md))
 - [x] Brainstorm and research round (2026-11-30).
-- [ ] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
-      N. Verted Unlock.
-- [ ] Code review, fixes, merge.
+- [x] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
+      N. Verted Pass; then ten polish items.
+- [x] Code review (two agent reports), fixes in four rounds, merged 2026-12-04 (pull request #7).
 
 #### Branch 2: Archipelago updates
+Current branch: `feature/archipelago-updates`, working file `docs/branches/archipelago-updates.md`.
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
 - [ ] A newer Archipelago version: check whether we can and should move past 0.6.7.
@@ -81,6 +83,7 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
       bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
       the dimensions that open first).
+- [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
 - [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
