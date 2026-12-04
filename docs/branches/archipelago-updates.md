@@ -164,6 +164,18 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
               29%, avg 3.5 / 5.9 / 9.2; tapes 12 / 15 / 14%, avg 1.1 / 2.0 / 2.6. The kind mix is the same all
               the way; only the sizes grow.
             - Opened before the goal: 2.3 gem locks (avg 13.7, max 28), 0.9 relic (4.2, max 7), 0.6 tape (1.5).
+          - **Bosses shuffled too?** (owner asked; `tools/boss_shuffle.py`, 30 seeds per curve, same goal; the
+            generator is not changed, the tool swaps in a copy of the shuffle that takes 42 levels over 42 nodes,
+            the final boss stays):
+            - Almost no change. Hours to the goal 3.4-3.7 (fixed 3.5-3.8); levels before the goal 11-12 either way;
+              overlap between seeds 26 / 34 / 36 / 27% (fixed 24 / 33 / 30 / 27%); first-5 difficulty, locks met,
+              passes owned, gems / relics at the goal all the same; no fill failures either way.
+            - Why: a boss has one check (its Clear), so the thorough player almost never plays one before the goal
+              (0.0-0.2 of 4 per seed, fixed or shuffled). Moving bosses only moves 4 one-check nodes around.
+            - Side effect: a boss lands on a starting node in 5-9 of 30 seeds, which takes most of that node's
+              checks away from the start (the early plan still coped in every seed).
+            - Bosses would only matter with more checks on them (for example the boss's own time or a "no hit"
+              check, if the game can tell) or a goal that counts bosses beaten.
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
