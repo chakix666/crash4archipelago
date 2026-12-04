@@ -21,7 +21,6 @@ require("ui_status")
 require("ui_connectbox")
 require("ui_chat")
 require("debug_probes")
-require("extras_probe") -- research keys for Branch 1 "Traps and Extras" (developer mode only)
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
@@ -276,7 +275,6 @@ function Diag.install(AP)
   -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
   -- research key)
   pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  pcall(Diag.extras_probe.install, AP) -- Ctrl+1..0, Ctrl+T / N / R / H (developer mode only)
   -- (the F2 intro-levels test was removed 2026-11-29: F2 is the chat box, and the automatic intro skip it tested
   --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):

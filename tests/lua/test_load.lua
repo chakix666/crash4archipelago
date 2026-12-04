@@ -959,23 +959,8 @@ do
   os.remove(root .. "dev_mode.txt")
   Diag.dev_mode_load(root)
 end
--- Branch 1 research keys (extras_probe.lua): Ctrl + key, developer mode only
-do
-  local got = {}
-  local saved = RegisterKeyBind
-  RegisterKeyBind = function(key, mods, fn) got[#got + 1] = { key = key, mods = mods, fn = fn } end
-  Diag.dev_mode = false
-  Diag.extras_probe.install({ log = function() end })
-  check(#got == 0, "research keys: none in player mode")
-  Diag.dev_mode = true
-  Diag.extras_probe.install({ log = function() end })
-  local all_ctrl = #got == #Diag.extras_probe.keys
-  for _, g in ipairs(got) do all_ctrl = all_ctrl and type(g.mods) == "table" and g.mods[1] == "CONTROL" and type(g.fn) == "function" end
-  check(all_ctrl, "research keys: " .. #got .. " Ctrl + key binds in developer mode")
-  for _, g in ipairs(got) do pcall(g.fn) end -- no level here: each one only says "go into a level first"
-  RegisterKeyBind = saved
-  Diag.dev_mode = false
-end
+-- Branch 1 research keys (extras_probe.lua) were removed before the merge (code review 2026-11-30)
+check(Diag.extras_probe == nil, "the Branch 1 research keys are gone")
 -- the made-up test locks only show in developer mode; without a seed a player sees the plain game
 do
   local slot = Diag.AP.slot

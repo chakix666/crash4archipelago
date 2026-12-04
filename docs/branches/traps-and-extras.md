@@ -133,7 +133,7 @@ The working file for this branch: its checklist, what was decided, what we tried
          every item after it (a step 5 bug, only seen with a duplicate unlock item). Fixed (only lists are indexed)
          with a test. Also: reading the triple spin back right after the change still gives the old value although
          the change works, so the read-back is out again; only an error is tried again.
-   - [~] Fix round 3 (built, game test pending; #5, the crash entering a level ~4 s after reaching the map): from
+   - [x] Fix round 3 (#5, the crash entering a level ~4 s after reaching the map): from
          Enter on an open level (`Diag.leaving_map_start`, LevelSelect hook) until the next game flow, `Diag.on_map()`
          is false: the 4 s / 8 s map passes and the map set-up are skipped (`[mapready] ... skipped: entering a
          level`), the feed lets go of the map screen without touching it, the items panel forgets it. No level
@@ -152,7 +152,11 @@ The working file for this branch: its checklist, what was decided, what we tried
          functions in a way UE4SS sees. Removed. Instead (more solid, needs no "leaving" signal): the mod keeps
          only the NAMES of game objects (the finish line, the per-level cache `Diag.cached`, the time trial rules)
          and looks each one up for every use (`Diag.by_path` = StaticFindObject, a direct lookup, not a search),
-         which finds nothing once the game has deleted it. Game test pending.
+         which finds nothing once the game has deleted it. Owner (2026-12-04): "All worked!" (no crash).
+   - [~] Fix round 4: `extras_probe.lua` and the Ctrl+N hook removed; stale comment (4-BOSS); FINDING_HOOKS.md
+         (lasting findings: names not objects, crash reports, lives / Wumpa / Aku / size / gravity / timer /
+         triple spin / N. Verted / crates / frozen time) and DESIGN.md (N. Verted Pass, Triple Spin, extras and
+         traps) updated. Left: the owner deletes `dev_mode.txt`, then the pull request and merge.
 5. [ ] **Fix** what the review finds; remove the research keys (`extras_probe.lua`); the owner deletes
        `dev_mode.txt`.
 6. [ ] **Merge** into `main` (pull request, checks green).

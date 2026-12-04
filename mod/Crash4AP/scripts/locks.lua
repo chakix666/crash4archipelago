@@ -322,7 +322,7 @@ function Diag.poll_bz(AP)
   end
 end
 -- TURN N. VERTED OFF when the seed does not use it. The game's settings object (ULavaGameSettings) names the
--- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 2-BOSS). Pointing it at a level that does
+-- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 4-BOSS). Pointing it at a level that does
 -- not exist should make the game treat N. Verted as never unlocked. Restored when the seed uses N. Verted.
 Diag.nverted_block_row = "AP_NVerted_Off"
 -- Which unlock level N. Verted should have (Branch 1 step 5, 2026-11-30). nil = the game's own (N. Brio).
@@ -333,7 +333,6 @@ Diag.nverted_block_row = "AP_NVerted_Off"
 Diag.nverted_open_row = "1-1"
 function Diag.nverted_wanted_row()
   if not Diag.seed_mode() then return nil end
-  if Diag.nverted_probe_open then return Diag.nverted_open_row end -- (developer research key)
   if not Diag.nverted_enabled then return Diag.nverted_block_row end
   if Diag.AP.slot.nverted_item then
     return (Diag.AP.received and Diag.AP.received.nvunlock) and Diag.nverted_open_row or Diag.nverted_block_row
