@@ -111,6 +111,18 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
             locks 18.7 / 50.9. Middle player: within ~10% of thorough (default slower, everything faster). Optimal
             floor: 1.2-3.9 h (average 2.1-8.5 h). "Only one level to play": 2-5% of steps in every set.
           - Limits: the stand-in fill (not Archipelago's own), solo seeds, no waiting for other players.
+          - **One option at a time** (owner, 2026-12-04; experienced player only, 30 seeds each, thorough player,
+            hours to the goal, share of checks done when the goal opens; full output in the tool's run):
+            - Goal: passes (default) 10.5 h, 75% done; gems+relics 60/10 **4.3 h, 32%**; both 60/10 10.6 h, 75%;
+              gems+relics 30/5 3.8 h, 31%; 120/20 7.1 h, 55%; 200/40 12.0 h, 89%. The goal is the main knob.
+            - Checks: change the total (gems off 9.7 h, tapes off 7.2, relics none 7.6, to Platinum 12.7, to
+              Developer 17.5, N. Verted 14.6, N. Sane 18.3) but the goal still opens at 74-82% done.
+            - Locks: classic sizes 11.6 h (85% done); gems only 10.6, relics heavy 11.0, tapes heavy 10.6, N. Sane
+              heavy 17.1 (N. Sane checks on). Kinds and weights hardly change the length.
+            - Map: nothing shuffled **5.1 h, 50% done, range 0.9-13.3 h**: there are no dimension passes, so the
+              passes goal is only the Final Boss Pass, one item anywhere. Difficulty curve: no effect on time.
+            - "Only one level to play": 1-5% of steps everywhere. The stand-in fill missed 1 seed in 30 twice
+              (gems+relics 60/10, N. Verted on): to check with real Archipelago.
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
