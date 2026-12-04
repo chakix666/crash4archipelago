@@ -90,8 +90,27 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
           "playable now" counts while choosing dimensions, and the open-checks target). Effect, hard locks + N.
           Verted checks, 20 seeds: 51 dimensions opened early instead of 40, the same as with N. Verted off. Test
           added (fails on the old code); real generation 6 option sets x 3 seeds ok.
-   4. [ ] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
+   4. [x] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
           how often the fill struggles, and a rough completion-time estimate (first formula).
+          Done 2026-12-04: `tools/dry_run.py [seeds] [option sets]`.
+          - **Time model (owner):** a run = Sapphire time x 1.75; all gems 2 runs; N. Sane 5 tries; relic tries
+            Sapphire 1.5 / Gold 3 / Platinum 8 / Developer 25; a failed try = half a run; tries x0.8 (easy) to x1.5
+            (hard) from the difficulty rating; N. Verted x1.15; tape: 2 half-runs + its level 3 min x 2; boss 5 min
+            x 2; map 1.5 min per visit; +10% thinking. Owner did not want to time himself.
+          - **Research for the second profile:** HowLongToBeat (via Deku Deals): main story 10 h, main + extra
+            20.5 h, completionist 86.5 h; GamePressure: 10-12 h / 30-40 h; speedrun.com: Any% ~1 h 14 m, All Clear
+            Gems ~2 h 57 m, 106% ~9 h 16 m. Sapphire times add up to ~1 h 41 m (38 levels), speedrun pace, so x1.75
+            gives ~3 h for the main game vs HLTB's 10 h. Profiles: **experienced** (the owner's numbers) and
+            **average** (play time scaled so that clearing every level = 10 h, i.e. Sapphire x4.26, tries x1.5).
+          - **Three ways (owner asked for the optimal and a middle way too):** optimal = knows the spoiler, plays a
+            smallest set of item checks that still reaches the goal; middle = progress first (clears, then gems /
+            tapes, then Sapphire / Gold relics, the expensive checks last); thorough = everything in a level per visit.
+          - **First results, 30 seeds per set** (experienced / average, goal median, thorough player):
+            default 10.5 / 23.6 h (every check 14.5 / 32.3 h); easy locks 10.8 / 24.4; hard 10.8 / 24.2; everything
+            27.5 / 68.7 (every check 42 / 104 h, in HLTB's completionist range); everything hard 27.4 / 68.7; N. Sane
+            locks 18.7 / 50.9. Middle player: within ~10% of thorough (default slower, everything faster). Optimal
+            floor: 1.2-3.9 h (average 2.1-8.5 h). "Only one level to play": 2-5% of steps in every set.
+          - Limits: the stand-in fill (not Archipelago's own), solo seeds, no waiting for other players.
    5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
           findings and proposals to the owner, then the changes, then the dry runs again.
    6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
