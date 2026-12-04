@@ -53,6 +53,27 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
+-- Branch 1 step 5: the Triple Spin and N. Verted Pass items are remembered as flags
+check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Pass at the start")
+do
+  local dirB = root .. "seed_items/"
+  make_dir(dirB)
+  write(root .. "active.txt", "seed_items\n")
+  write(dirB .. "slot_data.lua", "return { nverted_item = true, triple_spin_item = true }\n")
+  -- (a second Triple Spin / N. Verted Pass, e.g. sent twice: owner's test 2026-12-01 stopped every item after it)
+  write(dirB .. "inbox.txt", "SEED seed items\nSESSION 1\nITEM 0 4940060\nITEM 1 4940061\nITEM 2 4940060\n" ..
+    "ITEM 3 4940061\nITEM 4 4940200\n")
+  local apB = new_main()
+  loop()
+  check(apB.received.triplespin == true and apB.received.nvunlock == true,
+    "the Triple Spin and N. Verted Pass items are remembered once received")
+  check(#(apB.pending_effects or {}) == 1 and apB.pending_effects[1] == "Extra Life",
+    "...they are not effects, and a second copy of each does not stop the items after it (the Extra Life)")
+  write(root .. "active.txt", "seed_1\n")
+  AP = new_main()
+  loop()
+end
+
 -- code review 2026-11-29 (H1): the save scan finds the final boss beaten (an old save) while the re-sync is pending:
 -- no GOAL (the server could never take it back)
 AP.goal(true)

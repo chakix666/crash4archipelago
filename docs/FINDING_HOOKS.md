@@ -16,6 +16,14 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 - UE4SS keys: **Ctrl+J** dumps every object to `UE4SS_ObjectDump.txt` (~130 MB): the way to find asset paths.
   F10 is the console key of the ConsoleEnabler mod (`KillMe` and other cheats are not in the release build).
 - One risky change per test round, then play-test.
+- **Never keep a game object between uses: keep its name and look it up again** (`Diag.obj_path` / `Diag.by_path`
+  = `StaticFindObject(path)`, a direct lookup). The game deletes level objects when you leave a level; reading a
+  kept one crashed inside UE4SS (crash reports 2026-11-30 / 12-01, `UE4SS+87a0d4`). Copies of one object are never
+  `==`: compare `GetAddress()`.
+- The game's crash reports are in `%LOCALAPPDATA%\CrashBandicoot4\Saved\Crashes\*\CrashContext.runtime-xml`
+  (`ErrorMessage`, `PCallStack`): frames in `UE4SS` mean the mod touched something, only game frames a freed widget.
+- **Ctrl+R reloads every UE4SS mod** when `EnableHotReloadSystem = 1`: never use it as a mod key.
+- The pause menu's `LavaGameFlowState_Menu:OnQuitToMapSelected / OnRestartSelected` hook fine but never fire.
 
 ## Reading the game (checks)
 
@@ -29,6 +37,8 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 | Level clears, save state | `LavaSaveManager:GetLevelCompletionData(key)` (one record per save key, e.g. `2-1`, `3-1B`, `4-BOSS`) |
 | Death | hook `ObjectRules_PlayerDeaths:OnPlayerDied` (once per death). `LavaGameMode:GameEvent_PlayerDied` never fires |
 | N. Verted unlocked | `LavaLevelTableFunctions:IsAnyBZModeUnlocked()` |
+| Crates broken | `LavaGameState:GetScoredCrateCount()` / `GetTotalCrateCount()`; stays 0 in a time trial |
+| Time frozen in a time trial | the level's `ObjectRules_TimeAttack:GetTotalTimeTrialPauseTime()` (each time crate adds 1-3 s); a time trial is running from the `SetTimeTrialStartTime` hook until the next death or level |
 
 ## Changing the game (items)
 
@@ -36,9 +46,14 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 |---|---|
 | Collectibles in the save | `SetHasGem`, `SetHasVHSFlashbackCollectible`, `SetHasNSaneSkull`, `SetTimeTrialRelic(key, tier)` (-1 none, 0 Sapphire .. 3 Developer), `SetLevelComplete` |
 | Map shuffle and locks | the map nodes' `TargetLevel` rows, swapped around the game's own arrival / panel code (see `diagnostics.lua`) |
-| Extra Life | `ObjectRules_PlayerLives:UpdatePlayerLives(pc, n, false)` (Retro mode; Modern has no lives). The life is real, but the counter on screen only catches up at the next life gained or lost (confirmed 2026-11-28) |
-| Wumpa | `LavaPlayerState:AddWumpa(n)` (the counter catches up at the next fruit) |
-| Kill Crash (DeathLink, Nitro Trap) | `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, DT_NitroDamage_C)` (`/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C`); Crash has no health, so damage / health functions do nothing |
+| Lives (Extra Life, Lose a Life) | the level's own `ObjectRules_SPPlayerLives` (pick it by Crash's level path: leftover copies sit in `/Engine/Transient`): `UpdatePlayerLives(pc, n, false)` then `UpdateUI(pc, false)` redraws at once. Retro mode only |
+| Wumpa | `LavaPlayerState:AddWumpa(n)`, then `ObjectRules_Wumpa:UpdateUI(pc, pawn, pawn, 0)` redraws |
+| Aku Aku | `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(char, level, show)` (0-3; 3 = invincible, the game ends it), `RemoveAllAkuMasks`, `GetAkuMaskPowerLevel` |
+| Size, speed, gravity | `pawn:SetActorScale3D`, `CharacterMovement.MaxWalkSpeed` (250 normal), `CharacterMovement.GravityScale`: every character |
+| On-screen timer | `LavaUIFunctionLibrary:HudTimerShow(world, secs, format)` (format 4 = seconds.tenths, 0 = M:SS), `HudTimerUpdateTime` (does not count by itself), `HudTimerHide`; in a time trial it is the trial's clock |
+| Triple spin | `LavaSaveManager:SetTripleSpinUnlockStatus(on, false)` works at once (reading it back right after still gives the old value) |
+| N. Verted on / off | `Default__LavaGameSettings.BZUnlockLevel.RowName`: a missing row blocks it, "1-1" opens it at once |
+| Kill Crash (DeathLink, Nitro Countdown) | `TfbCombatFunctionLibrary.KillPlayer(pc, pawn, pawn, DT_NitroDamage_C)` (`/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C`); Crash has no health, so damage / health functions do nothing |
 
 ## Drawing on screen (in-game UI)
 

@@ -205,6 +205,13 @@ class DeathLink(Toggle):
     pass
 
 
+class OptionCounter(_Opt):
+    default: dict = {}
+
+    def __init__(self, value=None):
+        self.value = dict(self.default if value is None else value)
+
+
 class Range(_Opt):
     range_start = 0
     range_end = 1
@@ -263,7 +270,7 @@ def install():
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
     opts.OptionError = OptionError
-    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions"):
+    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions", "OptionCounter"):
         setattr(opts, n, globals()[n])
 
     worlds = types.ModuleType("worlds")

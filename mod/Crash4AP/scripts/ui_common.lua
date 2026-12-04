@@ -63,6 +63,8 @@ function Diag.ui_game_flow_created(obj)
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
+  -- no level any more (map / menu): forget the old level's finish line (crash reports 2026-12-01)
+  if cls ~= "LavaSPGameFlow" then Diag.level_end_path = nil end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
   Diag.ui_level_forget()
 end

@@ -12,6 +12,7 @@ How the world is modelled (see docs/DESIGN.md):
   * Gems, relics, N. Sane relics and tapes are ITEMS, one per location, tied to their level.
   * Goal: beat the final boss (The Past Unmasked), which has its own requirement (YAML option).
 """
+import logging
 import math
 import random
 from typing import Any, Dict, List, Optional, Set
@@ -23,9 +24,9 @@ from worlds.generic.Rules import add_item_rule, add_rule, set_rule
 
 from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
                    LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
-                   NVERTED_UNLOCK_LEVEL, RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
+                   RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
                    dimension_number)
-from .items import (COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
+from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name, collectible_item_name,
                     dimension_pass_name, mask_item_name)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
@@ -45,8 +46,8 @@ except Exception:  # pragma: no cover
     pass
 
 
-# Event item (and its location) for "N. Brio beaten: N. Verted is open"; see create_regions.
-NVERTED_EVENT = "N. Verted Unlocked"
+# (Until 2026-11-30 an event item "N. Verted Unlocked" sat in Trouble Brewing; now N. Verted opens with the item
+#  N. Verted Pass, owner's choice: see create_items and set_rules.)
 # Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
 STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
 # Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
@@ -289,6 +290,13 @@ class Crash4World(World):
         self.final_needs_passes = mode in (0, 2)
         self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
         self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
+        if mode == 1 and not self.final_gems and not self.final_relics:
+            # "gems and relics" with nothing to count (gem / relic checks off, or both numbers 0): the final boss
+            # would need only its node's pass, so the goal could come very early. Fall back to the passes
+            # (code review 2026-11-30; owner agreed).
+            logging.warning(f"Crash 4 (player {self.player}): the final boss requirement counts no gems or relics "
+                            f"in this seed, so it needs every dimension pass instead.")
+            self.final_needs_passes = True
 
     def _make_locks_classic(self, pools: Dict[str, int]) -> None:
         """Classic locks: each level may get a lock of any size up to the strictness maximum, wherever it is."""
@@ -481,9 +489,16 @@ class Crash4World(World):
         return cached
 
     def get_filler_item_name(self) -> str:
+        """Trap Percentage decides extra or trap; Extra Weights / Trap Weights decide which one (owner 2026-11-30).
+        All weights 0: the plain Wumpa Bundle / Wumpa Drain Trap, so a seed never fails over the weights."""
         if self.random.randrange(100) < self.options.trap_percentage.value:
-            return self.random.choice(list(TRAP_ITEMS))
-        return self.random.choice(list(FILLER_ITEMS))
+            names, weights, fallback = ACTIVE_TRAPS, self.options.trap_weights.value, "Wumpa Drain Trap"
+        else:
+            names, weights, fallback = list(FILLER_ITEMS), self.options.extra_weights.value, "Wumpa Bundle"
+        w = [max(0, int(weights.get(n, 0))) for n in names]
+        if not any(w):
+            return fallback
+        return self.random.choices(names, weights=w)[0]
 
     def _level_rule(self, lv: Level):
         """What playing this level needs, on top of reaching its node: its own items + its random lock."""
@@ -538,15 +553,7 @@ class Crash4World(World):
         victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
         self.level_regions[FINAL_LEVEL].locations.append(victory)
 
-        # N. Verted opens once N. Brio is beaten (Trouble Brewing). An EVENT models that: a location without an id
-        # in Trouble Brewing, holding the item "N. Verted Unlocked" (Archipelago collects it as soon as the level can
-        # be played). N. Verted checks need that item. (Until 2026-11-28 they asked "can Trouble Brewing be
-        # reached?", which meant the same here, but an event is Archipelago's usual, faster way.)
-        if self.options.include_nverted:
-            nv_region = self.level_regions[NVERTED_UNLOCK_LEVEL]
-            nv_event = Crash4Location(player, NVERTED_EVENT, None, nv_region)
-            nv_event.place_locked_item(Crash4Item(NVERTED_EVENT, ItemClassification.progression, None, player))
-            nv_region.locations.append(nv_event)
+        # (N. Verted: no event any more. Since 2026-11-30 the item N. Verted Pass opens it; see set_rules.)
 
     def set_rules(self) -> None:
         player = self.player
@@ -554,17 +561,17 @@ class Crash4World(World):
             for loc_name in self._level_locations(lv):
                 if "(N. Verted)" in loc_name:
                     add_rule(self.multiworld.get_location(loc_name, player),
-                             lambda state: state.has(NVERTED_EVENT, player))
+                             lambda state: state.has(NVERTED_PASS, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
         self._keep_key_items_off_start()
 
     def _keep_key_items_off_start(self) -> None:
         """The two starting levels may only hold the key items the early plan put there (passes, masks, characters,
-        Final Boss Pass). Every other key item has to be found further out, so the start doesn't hand out half the
+        Final Boss Pass, N. Verted Pass). Every other key item has to be found further out, so the start doesn't hand out half the
         game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
         player = self.player
         key = {dimension_pass_name(d) for d in DIMENSIONS} | {mask_item_name(m) for m in MASKS} \
-            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS}
+            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS, NVERTED_PASS}
         allowed = set(getattr(self, "early_plan", []))
         start_levels = {KEY_TO_LEVEL[self.node_to_level[n]].name for n in START_NODES}
         for lv_name in start_levels:
@@ -588,6 +595,9 @@ class Crash4World(World):
             pool += [self.create_item(character_item_name(c)) for c in CHARACTERS
                      if character_item_name(c) not in precollected]
         pool += [self.create_item(n) for n in self.seed_collectibles]
+        pool.append(self.create_item(TRIPLE_SPIN))            # an item you keep (Branch 1, owner 2026-11-30)
+        if opts.include_nverted:
+            pool.append(self.create_item(NVERTED_PASS))     # opens N. Verted; every N. Verted check needs it
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
@@ -606,6 +616,12 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),
+            # N. Verted opens with the item N. Verted Pass, not by beating N. Brio (seeds from 2026-11-30 on; the
+            # mod keeps the old way for older seeds, which do not have this key)
+            "nverted_item": True,
+            # the triple spin is an item too (seeds from 2026-11-30 on): the mod keeps the save's triple spin in step
+            # with it (older seeds leave the game's own triple spin alone)
+            "triple_spin_item": True,
             "include_tapes": bool(o.include_tapes),
             "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer

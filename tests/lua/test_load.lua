@@ -30,7 +30,14 @@ RegisterKeyBind = function(...) keys[#keys + 1] = { ... } end
 FindFirstOf = function() return nil end
 FindAllOf = function() return nil end
 FindObject = function() return nil end
-StaticFindObject = function() return nil end
+-- objects found by name (StaticFindObject): stand-ins put themselves here with test_object(path, obj)
+test_objects = {}
+StaticFindObject = function(path) return test_objects[path] end
+function test_object(path, o)
+  o.GetFullName = function() return "TestClass " .. path end
+  test_objects[path] = o
+  return o
+end
 StaticConstructObject = function() return nil end
 ForEachUObject = function() end
 FName = function(s) return s end
@@ -410,6 +417,312 @@ do
   Diag.flushing, Diag.effect_waits = false, 0
 end
 
+-- issue #1 (Branch 1, 2026-11-30): the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
+do
+  local function obj(full) return { GetFullName = function() return full end } end
+  local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
+  check(Diag.level_path(pawn) == "/L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel", "the level path from Crash's name")
+  local leftover = obj("ObjectRules_SPPlayerLives_C /Engine/Transient.ObjectRules_SPPlayerLives_C_1")
+  local template = obj("ObjectRules_PlayerLives /Script/Lava.Default__ObjectRules_PlayerLives")
+  local twin = obj("ObjectRules_BonusPathLives /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_BonusPathLives_2")
+  local real = obj("ObjectRules_SPPlayerLives_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_SPPlayerLives_C_3")
+  local old_level = obj("ObjectRules_SPPlayerLives_C /L062/Maps/L062_MASTER.L062_MASTER:PersistentLevel.BP_GameState_Crash_C_9.ObjectRules_SPPlayerLives_C_4")
+  local all = function() return { template, leftover, old_level, twin, real } end
+  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives", all) == real,
+    "lives: the level's own SPPlayerLives rules, not a leftover, the template or another level's")
+  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", nil, function() return { leftover, twin } end) == twin,
+    "...and with no preference, the first one in this level")
+  check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
+end
+
+-- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
+do
+  local found = 0
+  local thing = test_object("/Test/Thing.Thing_1", { IsValid = function() return true end })
+  local o_gen = Diag.ui_level_gen
+  Diag.ui_level_gen = 41
+  Diag.level_cache = { gen = -1 }
+  local function find() found = found + 1; return thing end
+  Diag.cached("x", find); Diag.cached("x", find); Diag.cached("x", find)
+  check(found == 1, "level cache: three uses, one search")
+  Diag.ui_level_gen = 42
+  Diag.cached("x", find)
+  check(found == 2, "...a new level (game flow): searched again")
+  thing.IsValid = function() return false end
+  local fresh = test_object("/Test/Thing.Thing_2", { IsValid = function() return true end })
+  check(Diag.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
+    "...an object that is no longer valid is searched again")
+  check(type(Diag.level_cache.x) == "string", "...only its name is kept, never the object (crash reports 2026-12-01)")
+  test_objects["/Test/Thing.Thing_2"] = nil -- the game deleted it: the name finds nothing
+  check(Diag.cached("x", function() found = found + 1; return nil end) == nil and found == 4,
+    "...a deleted object is simply not found (nothing of it is read)")
+  Diag.ui_level_gen = o_gen
+  Diag.level_cache = { gen = -1 }
+end
+
+-- Branch 1 step 3: the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
+do
+  local logs = {}
+  local ap = { log = function(t) logs[#logs + 1] = t end }
+  local function fake_pawn(addr)
+    local p = { scale = { X = 1, Y = 1, Z = 1 } }
+    p.CharacterMovement = { MaxWalkSpeed = 250, GravityScale = 1, IsValid = function() return true end }
+    p.IsValid = function() return true end
+    p.GetAddress = function() return addr end
+    p.GetActorScale3D = function(self) return { X = self.scale.X, Y = self.scale.Y, Z = self.scale.Z } end
+    p.SetActorScale3D = function(self, v) self.scale = { X = v.X, Y = v.Y, Z = v.Z } end
+    return p
+  end
+  local pawn = fake_pawn(1)
+  local pc = { IsValid = function() return true end }
+  local later = {}
+  local o_pp, o_delay, o_game, o_lib, o_lives = Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules
+  Diag.player_pawn = function() return pawn, pc end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.timed = {}
+  Diag.run_effect(ap, "Shrink")
+  check(math.abs(pawn.scale.X - 0.6) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 287.5) < 1e-6,
+    "Shrink: smaller (0.6) and a little faster (287.5)")
+  Diag.run_effect(ap, "Grow Trap")
+  check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
+    "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
+  later[1]()
+  check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
+  later[2]()
+  check(pawn.scale.X == 1 and pawn.CharacterMovement.MaxWalkSpeed == 250, "...the last timer ends: Crash is normal again")
+  later = {}
+  Diag.run_effect(ap, "Low Gravity Trap")
+  check(math.abs(pawn.CharacterMovement.GravityScale - Diag.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Diag.LOW_GRAVITY)
+  pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
+  later[1]()
+  check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
+  -- masks
+  local level = 0
+  Diag.mask_lib = function() return {
+    GetAkuMaskPowerLevel = function() return level end,
+    GrantAkuAkuMask = function(_, _, l) level = l end,
+    RemoveAllAkuMasks = function() level = 0 end } end
+  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  check(level == 2, "Aku Aku twice: two masks (one level each, like a mask crate)")
+  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  check(level == 3, "...never above 3 (invincible)")
+  Diag.run_effect(ap, "Lose Aku Aku Trap")
+  check(level == 0, "Lose Aku Aku: all masks gone")
+  Diag.run_effect(ap, "Invincibility")
+  check(level == 3, "Invincibility: straight to the third mask")
+  -- lives
+  local lives = 1
+  local rules = { IsValid = function() return true end, GetPlayerLives = function() return lives end,
+    UpdatePlayerLives = function(_, _, n) lives = lives + n end, UpdateUI = function() end }
+  Diag.lives_rules = function() return rules end
+  Diag.run_effect(ap, "Lose a Life Trap")
+  check(lives == 1, "Lose a Life with 1 life left: skipped (never a game over)")
+  lives = 3
+  Diag.run_effect(ap, "Lose a Life Trap")
+  check(lives == 2, "Lose a Life with 3: 2")
+  check(Diag.effect_ready("Shrink") and Diag.effect_ready("Aku Aku") and Diag.effect_ready("Lose a Life Trap"),
+    "the new effects are ready when Crash, the masks and the lives are there")
+  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
+  Diag.timed = {}
+end
+
+-- Branch 1 step 4: the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
+do
+  local ap = { log = function() end }
+  local pawn = { IsValid = function() return true end, GetAddress = function() return 7 end }
+  local pc = { IsValid = function() return true end }
+  local scored, total = 5, 100
+  local gs = { IsValid = function() return true end, GetScoredCrateCount = function() return scored end,
+    GetTotalCrateCount = function() return total end }
+  local later, kills = {}, 0
+  local o = { Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen }
+  Diag.player_pawn = function() return pawn, pc end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.kill_player = function() kills = kills + 1; return true end
+  Diag.ap_say = function() end
+  Diag.ui_level_gen, Diag.feed_level_over, Diag.nitro = 300, false, nil
+  test_object("/Test/Level.GameState_1", gs)
+  local function fresh() Diag.level_cache = { gen = 300, gamestate = "/Test/Level.GameState_1" } end
+  local function tick() local fn = table.remove(later, 1); if fn then fn() end end
+  fresh()
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro and Diag.nitro.need == 10 and Diag.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  scored = 9; tick()
+  check(Diag.nitro and Diag.nitro.broken == 4 and Diag.nitro.left == 29, "...4 crates broken, 29 s left")
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 20 and Diag.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
+  scored = 25; tick()
+  check(Diag.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  -- code review 2026-11-30 (#2): a second one never asks for more crates than the level still has
+  scored, total = 85, 100; later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 15, "a second one with 15 crates left: 15 in all, not 20")
+  later = {}; ap.pending_effects = nil; Diag.nitro = nil
+  scored, total = 90, 100
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.nitro.left = 12
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro.need == 10 and Diag.nitro.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
+    "...none to spare: the running one carries on as it was, the new one waits for the next level")
+  ap.pending_effects, Diag.nitro_defer_gen, Diag.nitro = nil, nil, nil
+  scored, total = 25, 100; later = {}
+  -- readiness (code review 2026-11-30): Nitro waits for the crate count, Low Gravity for the movement part
+  do
+    local o_cache = Diag.level_cache
+    Diag.level_cache = { gen = 300 }
+    local o_ffo = FindFirstOf
+    FindFirstOf = function(c) if c == "LavaGameState" then return nil end return o_ffo(c) end
+    check(not Diag.effect_ready("Nitro Countdown Trap"), "Nitro Countdown waits while there is no crate count (not skipped)")
+    FindFirstOf = o_ffo
+    Diag.level_cache = o_cache
+    local mv = pawn.CharacterMovement
+    pawn.CharacterMovement = nil
+    check(not Diag.effect_ready("Low Gravity Trap"), "Low Gravity waits while Crash has no movement part")
+    pawn.CharacterMovement = mv
+  end
+  -- time runs out
+  later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  for _ = 1, 30 do tick() end
+  check(Diag.nitro == nil and kills == 1, "time is up: boom (Nitro)")
+  -- the level changes while it runs
+  later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.ui_level_gen = 301; fresh(); Diag.level_cache.gen = 301
+  tick()
+  check(Diag.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
+  -- Crash dies anyway (the game's death hook): stopped at once, and the feed says so
+  Diag.ui_level_gen = 300; fresh(); later = {}
+  local said = {}
+  Diag.ap_say = function(text) said[#said + 1] = text end
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.tt_active = true
+  local death = hooks["/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied"]
+  if death then death({}) end
+  check(death ~= nil and Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped at once")
+  check(said[#said] == "Nitro stopped: Crash died", "...the feed says it was stopped")
+  check(Diag.tt_active == false, "dying cancels a time trial: the next Nitro Countdown uses the timer again")
+  Diag.ap_say = function() end
+  -- (the backup: a death the hook missed is still seen on the next second)
+  later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Diag.death_count = (Diag.death_count or 0) + 1
+  tick()
+  check(Diag.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
+  -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
+  do
+    local says, timer_calls = {}, 0
+    local o_tt, o_sfo, o_rules = Diag.in_time_trial, StaticFindObject, Diag.level_rules
+    Diag.in_time_trial = function() return true end
+    -- the time trial rules: their frozen time grows as crates are broken
+    local frozen, rule_lookups = 0, 0
+    local ta = test_object("/Test/Level.TimeAttack_1",
+      { IsValid = function() return true end, GetTotalTimeTrialPauseTime = function() return frozen end })
+    Diag.level_rules = function(_, class)
+      if class == "ObjectRules_TimeAttack" then rule_lookups = rule_lookups + 1; return ta end
+      return o_rules(_, class)
+    end
+    StaticFindObject = function(path)
+      if path:find("LavaUIFunctionLibrary", 1, true) then
+        timer_calls = timer_calls + 1
+        return { IsValid = function() return true end }
+      end
+      return o_sfo(path)
+    end
+    Diag.ap_say = function(text) says[#says + 1] = text end
+    later = {}; Diag.nitro = nil
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro and Diag.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
+    for _ = 1, 5 do tick() end
+    check(timer_calls == 0, "...the game's timer (the time trial clock) is never touched")
+    check(says[#says] == "Nitro! 25 s, 10 s of freeze to go", "...every 5 s a feed line says the time and freeze left")
+    for _ = 1, 25 do tick() end
+    check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
+    check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
+    -- code review 2026-11-30 (CR4-002): the time trial rules not found when it starts, 7 s already frozen: the
+    -- first read is the start, so those 7 s do not count
+    do
+      local o_lr = Diag.level_rules
+      Diag.level_rules = function() return nil end
+      later = {}; frozen = 7
+      Diag.run_effect(ap, "Nitro Countdown Trap")
+      check(Diag.nitro.freeze_start == nil, "time trial rules not found yet: no start value")
+      Diag.level_rules = o_lr
+      for _ = 1, 5 do tick() end
+      check(Diag.nitro and Diag.nitro.freeze_start == 7 and Diag.nitro.frozen == 0,
+        "...the first read (7 s) is the start, the time frozen before the trap does not count")
+      Diag.nitro = nil; later = {}; frozen = 0
+    end
+    -- crates freeze the clock: 10 s of freeze defuses it
+    later = {}; says = {}
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    frozen = 3; tick()
+    check(Diag.nitro and Diag.nitro.frozen == 3, "time trial: 3 s frozen by crates counts")
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
+      "...a second one: 10 s more freeze needed")
+    frozen = 23; tick()
+    check(Diag.nitro == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
+    -- the clock picked up while a countdown runs on the timer: it moves to the feed at once
+    Diag.in_time_trial = o_tt
+    Diag.tt_active = false; later = {}; says = {}
+    Diag.run_effect(ap, "Nitro Countdown Trap")
+    check(Diag.nitro and not Diag.nitro.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
+    tick()
+    local calls_before = timer_calls
+    Diag.tt_active = true
+    tick()
+    check(Diag.nitro.time_trial == true and timer_calls == calls_before,
+      "...the time trial clock picked up: it moves to the feed and stops touching the timer")
+    check(says[#says] == "Nitro! 29 s, 10 s of freeze to go", "...and the feed says the time left at once")
+    for _ = 1, 30 do tick() end
+    check(Diag.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
+    Diag.tt_active = false
+    StaticFindObject, Diag.level_rules = o_sfo, o_rules
+    Diag.ap_say = function() end
+  end
+  -- no crates left
+  scored, total = 100, 100; later = {}
+  Diag.run_effect(ap, "Nitro Countdown Trap")
+  check(Diag.nitro == nil and #later == 0, "no crates left in the level: no countdown here")
+  check(ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap" and Diag.effect_deferred("Nitro Countdown Trap"),
+    "...it goes back on the list and waits for another level (polish: not wasted)")
+  -- the list runs the effects behind it now and keeps the Nitro for the next level
+  do
+    local ran = {}
+    local o_in, o_ready, o_run = Diag.in_level, Diag.effect_ready, Diag.run_effect
+    Diag.in_level = function() return true end
+    Diag.effect_ready = function() return true end
+    Diag.run_effect = function(_, name) ran[#ran + 1] = name end
+    ap.pending_effects = { "Nitro Countdown Trap", "Wumpa Bundle" }
+    later = {}; Diag.flushing = false
+    Diag.flush_effects(ap)
+    while #later > 0 do tick() end
+    check(ran[1] == "Wumpa Bundle" and #ran == 1 and ap.pending_effects[1] == "Nitro Countdown Trap",
+      "...the effects behind it still run in this level; the Nitro stays on the list")
+    Diag.ui_level_gen = 302
+    check(not Diag.effect_deferred("Nitro Countdown Trap"), "...and runs again at the next level")
+    Diag.ui_level_gen = 300
+    Diag.in_level, Diag.effect_ready, Diag.run_effect = o_in, o_ready, o_run
+    ap.pending_effects, Diag.nitro_defer_gen, Diag.flushing = nil, nil, false
+  end
+  -- polish: feed lines when an effect does nothing, ends, or waits
+  do
+    local said = {}
+    Diag.ap_say = function(text) said[#said + 1] = text end
+    check(Diag.effect_label("Low Gravity Trap") == "Low Gravity" and Diag.effect_label("Shrink") == "Shrink",
+      "feed names drop ' Trap'")
+    Diag.effect_say("Low Gravity wore off")
+    check(said[#said] == "Low Gravity wore off", "effect_say writes to the feed")
+    Diag.ap_say = function() end
+  end
+  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
+  Diag.level_cache, Diag.nitro = { gen = -1 }, nil
+end
+
 -- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
 do
   local ap = Diag.AP
@@ -423,6 +736,145 @@ do
   ap.received.counts.nsane = 2
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
+end
+-- Branch 1 step 5: N. Verted and the triple spin follow their items
+do
+  local ap = Diag.AP
+  local o_slot, o_rec = ap.slot, ap.received
+  ap.slot = nil
+  check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
+  ap.slot = { include_nverted = false, nverted_item = true, triple_spin_item = true }
+  ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+  Diag.nverted_enabled = false
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
+  Diag.nverted_enabled = true
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Pass yet: still blocked")
+  ap.received.nvunlock = true
+  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Pass item opens it")
+  ap.slot.nverted_item = nil
+  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Pass item): the game's own unlock")
+  check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
+  ap.received.triplespin = true
+  check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
+  ap.slot.triple_spin_item = nil
+  check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
+  -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
+  do
+    local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
+    local row = Diag.items_unlock_row(slot, { triplespin = true })
+    check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
+      and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
+    check(row[4][2] == "N. Verted Pass" and row[4].owned == false and row[4].pic == "unlock:N. Verted Pass",
+      "...and the N. Verted Pass (Wumpa Berry picture; owner moved it back from the passes)")
+    check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
+    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
+      "...the N. Verted Pass only with N. Verted checks on")
+    ap.slot = { nverted_item = true }
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+    Diag.nverted_enabled = true
+    check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
+    ap.received.nvunlock = true
+    check(Diag.nverted_needs_unlock() == false, "...and not once received")
+    local o_state = Diag.check_state
+    Diag.check_state = function(_, ck) return ck[1] == "n3" and "todo" or "done" end
+    check(Diag.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
+    Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
+    check(not Diag.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
+    Diag.check_state = o_state
+    -- (owner's test 2026-11-30: N. Verted closed = its checks show "off", so the requirement must look past that)
+    local o_unl = Diag.nverted_unlocked
+    Diag.nverted_unlocked = function() return false end
+    check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
+      "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
+    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
+    Diag.nverted_unlocked = o_unl
+  end
+  -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
+  do
+    local status, fail_next = false, true
+    local sm = { IsValid = function() return true end,
+      GetTripleSpinUnlockStatus = function() return status end,
+      SetTripleSpinUnlockStatus = function(_, v) if fail_next then fail_next = false; error("busy") end status = v end }
+    -- (in the game the value reads back unchanged right after a change that worked: the check must not depend on it)
+    local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
+    Diag.ui_level_gen = 900
+    test_object("/Test/SaveManager_1", sm)
+    Diag.level_cache = { gen = 900, savemanager = "/Test/SaveManager_1" }
+    ap.log = function() end
+    ap.slot = { triple_spin_item = true }
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
+    Diag.triple_spin_done = nil
+    Diag.apply_triple_spin(ap)
+    check(status == false and Diag.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
+    Diag.apply_triple_spin(ap)
+    check(status == true and Diag.triple_spin_done ~= nil, "...the next check tries again and it works")
+    Diag.level_cache, Diag.ui_level_gen, ap.log, Diag.triple_spin_done = o_cache, o_gen, o_log, nil
+  end
+  -- code review 2026-11-30 (#9): the level panel's "Items:" line names the unlock items
+  do
+    local o_server, o_state = ap.server, Diag.check_state
+    Diag.check_state = function() return "todo" end
+    local idx = Diag.level_index_by_norm[require("util").norm_name(Diag.key_to_name["1-1"])]
+    local base = require("generated_data").location_base
+    ap.server = { scouts = { [base + idx * 100 + 0] = { own = true, item = 4940061 },
+                             [base + idx * 100 + 30] = { own = true, item = 4940060 } } }
+    local txt = Diag.items_summary("1-1") or ""
+    check(txt:find('<img id="BERRY"/>', 1, true) and txt:find("Triple Spin", 1, true) and not txt:find("Item", 1, true),
+      "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")
+    ap.server, Diag.check_state = o_server, o_state
+  end
+  -- polish: a feed line when the item arrives while playing, not at every game start
+  local said = {}
+  local o_say = Diag.ap_say
+  Diag.ap_say = function(text) said[#said + 1] = text end
+  Diag.items_seen = nil
+  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
+  Diag.items_seen = nil
+  Diag.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
+  check(Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
+    "...received while playing: 'Triple Spin unlocked!'")
+  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
+  Diag.ap_say, Diag.items_seen = o_say, nil
+  ap.slot, ap.received = o_slot, o_rec
+end
+-- crash reports 2026-12-01: the finish line is kept by name; once the game deletes it, nothing of it is read
+do
+  local lap = { log = function() end }
+  test_object("/Test/Level.LevelEnd_1", { IsValid = function() return true end, LevelEnded = false })
+  Diag.level_end_path, Diag.level_end_reported = "/Test/Level.LevelEnd_1", false
+  check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path ~= nil, "finish line: read by its name while it exists")
+  test_objects["/Test/Level.LevelEnd_1"] = nil -- Quit to Map: the game deletes it
+  check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path == nil, "...deleted: not found, nothing read, forgotten")
+  Diag.level_end_path = "/Test/Level.LevelEnd_1"
+  Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
+  check(Diag.level_end_path == nil, "...and the map forgets the old level's finish line")
+end
+-- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
+do
+  local logs, later2 = {}, {}
+  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow
+  ExecuteWithDelay = function(ms, fn) later2[#later2 + 1] = fn end
+  ExecuteInGameThread = function(fn) fn() end
+  Diag.gameflow = { IsValid = function() return true end }
+  local ap2 = { log = function(t) logs[#logs + 1] = t end }
+  check(Diag.on_map(), "leaving the map: on the map before Enter")
+  Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
+  Diag.leaving_map_start(ap2)
+  check(not Diag.on_map() and logs[#logs]:find("leaves the map alone", 1, true), "...after Enter: not on the map any more")
+  Diag.feed_on = true
+  Diag.feed_msgs = Diag.feed_msgs or {}
+  pcall(Diag.feed_tick, ap2)
+  check(Diag.feed_host == nil, "...the feed lets go of the map screen without touching it")
+  Diag.map_ready(ap2)
+  check(logs[#logs]:find("map set-up skipped", 1, true), "...the map set-up is skipped")
+  local o_now = Diag.now_ms
+  local t = Diag.leaving_map
+  Diag.now_ms = function() return t + Diag.LEAVING_MAP_MS end
+  later2[1]()
+  check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
+  Diag.now_ms = o_now
+  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow = o_delay, o_gt, o_gf
+  Diag.feed_host, Diag.feed_on, Diag.leaving_map = nil, nil, nil
 end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
@@ -507,6 +959,8 @@ do
   os.remove(root .. "dev_mode.txt")
   Diag.dev_mode_load(root)
 end
+-- Branch 1 research keys (extras_probe.lua) were removed before the merge (code review 2026-11-30)
+check(Diag.extras_probe == nil, "the Branch 1 research keys are gone")
 -- the made-up test locks only show in developer mode; without a seed a player sees the plain game
 do
   local slot = Diag.AP.slot

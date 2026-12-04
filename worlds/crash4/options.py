@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from Options import Choice, DeathLink, DefaultOnToggle, PerGameCommonOptions, Range, Toggle
+from Options import Choice, DeathLink, DefaultOnToggle, OptionCounter, PerGameCommonOptions, Range, Toggle
 
 
 class IncludeGems(DefaultOnToggle):
@@ -17,7 +17,8 @@ class IncludeWumpaGems(DefaultOnToggle):
 
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem
-    checks if Gem Checks is on. N. Verted unlocks after beating N. Brio (Trouble Brewing)."""
+    checks if Gem Checks is on. N. Verted opens when you receive the N. Verted Pass item (added to the item pool
+    with this option; not by beating N. Brio as in the normal game)."""
     display_name = "N. Verted Checks"
 
 
@@ -88,7 +89,7 @@ class FinalBossRelics(Range):
     Lowered automatically if the seed has fewer relic items."""
     display_name = "Final Boss Relics"
     range_start = 0
-    range_end = 140
+    range_end = 152  # 38 normal levels x 4 tiers (code review 2026-11-30: was 140)
     default = 10
 
 
@@ -170,11 +171,36 @@ class ShowLevelItems(DefaultOnToggle):
 
 
 class TrapPercentage(Range):
-    """Percentage of filler items that are traps (Wumpa Drain, Nitro)."""
+    """Percentage of filler items that are traps (the rest are extras). Which trap and which extra: Trap Weights and
+    Extra Weights."""
     display_name = "Trap Percentage"
     range_start = 0
     range_end = 100
     default = 10
+
+
+class ExtraWeights(OptionCounter):
+    """How often each extra is picked, compared with the others (0 = never). Extras are the helpful filler items.
+    Aku Aku: one more mask (like a mask crate). Invincibility: the game's third-mask invincibility. Shrink:
+    your character smaller and a little faster for 10 seconds (any character). A name left out counts as 0."""
+    display_name = "Extra Weights"
+    valid_keys = ["Extra Life", "Wumpa Bundle", "Aku Aku", "Invincibility", "Shrink"]
+    min = 0
+    max = 100
+    default = {"Extra Life": 25, "Wumpa Bundle": 35, "Aku Aku": 25, "Invincibility": 5, "Shrink": 10}
+
+
+class TrapWeights(OptionCounter):
+    """How often each trap is picked, compared with the others (0 = never). Lose Aku Aku: your masks are gone. Nitro
+    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10 seconds). Lose a Life: one life (never your last). Low
+    Gravity and Grow (your character bigger and a little slower) last 10 seconds. A name left out counts as 0."""
+    display_name = "Trap Weights"
+    valid_keys = ["Wumpa Drain Trap", "Lose Aku Aku Trap", "Nitro Countdown Trap", "Lose a Life Trap",
+                  "Low Gravity Trap", "Grow Trap"]
+    min = 0
+    max = 100
+    default = {"Wumpa Drain Trap": 25, "Lose Aku Aku Trap": 20, "Nitro Countdown Trap": 15, "Lose a Life Trap": 15,
+               "Low Gravity Trap": 15, "Grow Trap": 10}
 
 
 @dataclass
@@ -200,4 +226,6 @@ class Crash4Options(PerGameCommonOptions):
     difficulty_curve: DifficultyCurve
     show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage
+    extra_weights: ExtraWeights
+    trap_weights: TrapWeights
     death_link: DeathLink

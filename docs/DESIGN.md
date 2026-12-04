@@ -31,10 +31,11 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 | Skin unlocks: each skin the game unlocks (e.g. for collecting gems) | game-wide | off | **stretch** (not in the first build) |
 
 * With everything on there are 748 locations (until 2026-11-27 the B levels had no relics: 698).
-* N. Verted checks only count (and only show in game) once N. Verted is unlocked.
-  The game unlocks it after the N. Brio boss (Trouble Brewing, save key 4-BOSS). The mod asks the
-  game directly (`IsAnyBZModeUnlocked`). In the apworld, N. Verted checks need the event item
-  "N. Verted Unlocked", collected once Trouble Brewing can be played.
+* N. Verted checks only count (and only show in game) once N. Verted is unlocked. Since Branch 1 (2026-11-30)
+  the **N. Verted Pass** item opens it (in the pool only with N. Verted checks on; every N. Verted check needs it),
+  not beating N. Brio: the mod points the game's unlock setting (`BZUnlockLevel`, normally 4-BOSS) at a level that
+  does not exist until the pass arrives, then at Rude Awakening (always done in a seed). Older seeds (no
+  `nverted_item` in the slot data) keep the game's own unlock.
 * **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
   flashback levels as their own levels.
 
@@ -49,8 +50,10 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 | **Relic items**, one per relic location, per level and tier (e.g. "Rude Awakening – Gold Relic"); N. Sane relics the same | matching the relic options | fills that relic in the game; counted by relic locks | [planned] |
 | **Flashback Tape items**, one per tape (e.g. "Flashback Tape 7") | 21 | unlocks that flashback level in the game; counted by tape locks | [planned] |
 | **Skins** (cosmetic) | one per unlockable skin | received skins become wearable | **stretch**, option default off |
-| Filler: Extra Life, Wumpa Bundle | rest of pool | | [built in apworld], effect in game [planned] |
-| Traps: Wumpa Drain, Nitro | Trap Percentage option (default 10%) | | [built in apworld], effect in game [planned] |
+| **N. Verted Pass** | 1, with N. Verted checks on | opens N. Verted (progression; kept off the starting levels) | [built, tested] |
+| **Triple Spin** | 1 | the faster spin you normally get from the final boss; the save's triple spin follows the item | [built, tested]; "Platinum / Developer relics need it" planned for Branch 2 |
+| Extras: Extra Life, Wumpa Bundle, Aku Aku (one mask level), Invincibility, Shrink | rest of pool, `extra_weights` | | [built, tested] |
+| Traps: Wumpa Drain, Lose Aku Aku, Nitro Countdown, Lose a Life, Low Gravity, Grow | Trap Percentage option (default 10%), `trap_weights` | | [built, tested] |
 
 * **Dimension passes.** A locked dimension locks its map nodes **by map position**
   (for example 6-1, 6-2, 6-3, 6-BOSS), whatever levels the shuffle has put on
@@ -78,6 +81,11 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
   specific skins (e.g. "needs the Tawna skin X") or a number of skins ("needs 3 skins").
   Only makes sense when skins are items.
 * DeathLink is an option [built in apworld]; the death effects are left for later.
+* **Extras and traps (built in Branch 1, 2026-11-30; how each one works: `docs/branches/traps-and-extras.md`).**
+  One-off; timed ones last 10 s; Shrink / Grow / Low Gravity work for every character. Nitro Countdown: break 10
+  crates in 30 s (in a time trial: freeze the clock for 10 s), never more than the level still has; a level with
+  no crates passes it on to the next level. Lose a Life never takes the last life. A feed line says when an effect
+  ends, does nothing or waits. The original idea list below is kept for later rounds.
 * **Fun traps and power-ups (stretch, requested 2026-11-26).** More interesting filler: traps that make a level
   harder for a while, and useful power-ups that make the game easier or more fun, ideally adding up over a run
   (the more you get, the easier it feels). Start with power-ups the game already has (e.g. the triple spin),

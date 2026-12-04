@@ -41,8 +41,10 @@ below, one branch per feature.
 
 ## Release plan (owner, 2026-11-30)
 
-Every branch follows the same steps:
-1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it down here.
+Every branch follows the same steps, and keeps its own working file `docs/branches/<branch name>.md` (owner,
+2026-11-30): the checklist of what was done, the decisions, the tries and the findings. This roadmap only lists the
+branch and links to that file; lasting facts about the game go into `docs/FINDING_HOOKS.md` when it is merged.
+1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it into the branch file.
 2. Build and test one piece at a time (anything in `mod/` tested in game by the owner, one risky change per round).
 3. **Code review** of the whole branch.
 4. Fix what the review finds.
@@ -50,15 +52,11 @@ Every branch follows the same steps:
 
 ### Release 1.0
 
-#### Branch 1: Traps and Extras
-- [ ] Design: the traps and extras we have, and which new ones to add (ideas in DESIGN.md, "Traps and power-ups");
-      build the basic ones. Each idea needs a quick test that the mod can trigger it.
-- [ ] Wumpa Drain Trap: test it in game (never tested).
-- [ ] On-screen counters (GitHub issue #1): Extra Life and Wumpa items change the real values at once, but the
-      lives / Wumpa counter only shows it at the next change. Three ideas to try are in the issue.
-- [ ] Triple Spin as an item.
-- [ ] "N. Verted Unlock" as an item, instead of beating Trouble Brewing. Feasible: the mod already blocks N. Verted
-      by pointing `ULavaGameSettings.BZUnlockLevel` at a missing row; restore it when the item arrives.
+#### Branch 1: Traps and Extras ([`docs/branches/traps-and-extras.md`](branches/traps-and-extras.md))
+- [x] Brainstorm and research round (2026-11-30).
+- [ ] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
+      N. Verted Unlock.
+- [ ] Code review, fixes, merge.
 
 #### Branch 2: Archipelago updates
 - [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
@@ -71,6 +69,15 @@ Every branch follows the same steps:
   - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
   - Lock ideas: a second lock per level (e.g. for its N. Verted or relic checks, like CTR's two-stage pads), locks
     that mix kinds.
+  - The early-progress plan counts a level's N. Verted checks as playable at the start (room for early items, the
+    "about 30 open checks" target), but they need the N. Verted Pass: leave them out of both counts unless the
+    pass is early (Branch 1 code review, #12; does not break generation).
+  - **Triple Spin rule** (owner, Branch 1 code review): Platinum / Developer relics need the Triple Spin; it is then
+    a progression item (an extra when those relics are off) and a key item kept off the starting levels. Tried
+    2026-11-30: real seeds with hard locks + Platinum / Developer relics never finished filling (Archipelago ran out
+    of reachable spots and kept swapping; medium locks were fine), so it waits for the hard-lock work above.
+  - Not planned: Universal Tracker on seeds made before 2026-11-30 (no N. Verted Pass / Triple Spin there); we are
+    still in development, older seeds are not supported (owner, Branch 1 code review).
 - [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
       bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
       the dimensions that open first).
@@ -125,6 +132,10 @@ Every branch follows the same steps:
 - [ ] Colour gems as checks.
 - [ ] Flashback levels as checks.
 - [ ] Shuffle bosses between the boss nodes.
+- [ ] Review the game's own triple spin unlock (`LavaOverlandMapGameFlow:TripleSpinUnlockLevel`): beating the final
+      boss still turns it on (the mod takes it out again at the next level visit without the Triple Spin item).
+      Accepted for 1.0 because that is the goal; look again if a harder win condition comes (Branch 1 code review,
+      #11).
 
 #### Branch 6: New Tokens (design and research first)
 - [ ] Progressive Speed Running: makes time-trial relics easier.

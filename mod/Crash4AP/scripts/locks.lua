@@ -322,11 +322,45 @@ function Diag.poll_bz(AP)
   end
 end
 -- TURN N. VERTED OFF when the seed does not use it. The game's settings object (ULavaGameSettings) names the
--- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 2-BOSS). Pointing it at a level that does
+-- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 4-BOSS). Pointing it at a level that does
 -- not exist should make the game treat N. Verted as never unlocked. Restored when the seed uses N. Verted.
 Diag.nverted_block_row = "AP_NVerted_Off"
+-- Which unlock level N. Verted should have (Branch 1 step 5, 2026-11-30). nil = the game's own (N. Brio).
+--   no seed: the game's own;  N. Verted checks off: blocked (a missing row: never unlocks)
+--   a seed with the N. Verted Pass ITEM (slot data nverted_item): open once the item arrived (unlock level =
+--     Rude Awakening, which a seed always marks done: research 2026-11-30, the game then says N. Verted is open),
+--     blocked until then;  older seeds: the game's own (N. Brio).
+Diag.nverted_open_row = "1-1"
+function Diag.nverted_wanted_row()
+  if not Diag.seed_mode() then return nil end
+  if not Diag.nverted_enabled then return Diag.nverted_block_row end
+  if Diag.AP.slot.nverted_item then
+    return (Diag.AP.received and Diag.AP.received.nvunlock) and Diag.nverted_open_row or Diag.nverted_block_row
+  end
+  return nil
+end
+-- Say it in the feed when Triple Spin / N. Verted Pass arrives while playing (polish 2026-11-30). The first look
+-- after the game starts only notes what is already there (no message every game start).
+function Diag.item_arrival_say(key, have, text)
+  Diag.items_seen = Diag.items_seen or {}
+  local before = Diag.items_seen[key]
+  Diag.items_seen[key] = have
+  if before == false and have then
+    if Diag.ap_say then pcall(Diag.ap_say, text, "green") end
+    return true
+  end
+  return false
+end
+-- N. Verted is still closed because the N. Verted Pass item has not arrived (the level panel says so)
+function Diag.nverted_needs_unlock()
+  return Diag.seed_mode() and Diag.AP.slot.nverted_item == true and Diag.nverted_enabled == true
+    and not (Diag.AP.received and Diag.AP.received.nvunlock)
+end
 function Diag.apply_nverted_block(AP)
-  local want_block = Diag.seed_mode() and not Diag.nverted_enabled
+  if Diag.seed_mode() and Diag.AP.slot.nverted_item and Diag.nverted_enabled then
+    Diag.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true, "N. Verted is now open!")
+  end
+  local wanted = Diag.nverted_wanted_row()
   local ok, err = pcall(function()
     local gs = Diag.game_settings
     if not (gs and gs:IsValid()) then
@@ -336,11 +370,14 @@ function Diag.apply_nverted_block(AP)
     end
     local cur = gs.BZUnlockLevel.RowName:ToString()
     if Diag.nverted_orig_row == nil and cur ~= Diag.nverted_block_row then Diag.nverted_orig_row = cur end
-    local target = want_block and Diag.nverted_block_row or Diag.nverted_orig_row
+    local target = wanted or Diag.nverted_orig_row
     if target and cur ~= target then
       gs.BZUnlockLevel.RowName = FName(target)
       local now = gs.BZUnlockLevel.RowName:ToString()
-      AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. (want_block and " (N. Verted OFF for this seed)" or " (restored)"))
+      local why = target == Diag.nverted_block_row
+        and ((Diag.nverted_enabled and " (N. Verted waits for the N. Verted Pass item)") or " (N. Verted OFF for this seed)")
+        or (target == Diag.nverted_open_row and " (N. Verted Pass received: N. Verted is open)" or " (restored)")
+      AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. why)
       Diag.bz_real = nil -- ask the game again
       pcall(Diag.poll_bz, AP)
     end
@@ -350,18 +387,50 @@ function Diag.apply_nverted_block(AP)
     AP.log("[nverted] could not change the unlock level: " .. tostring(err))
   end
 end
+-- TRIPLE SPIN (Branch 1 step 5): with a seed that has the Triple Spin item (slot data triple_spin_item), the save's
+-- triple spin follows the item: on once it arrived, OFF before (a save from normal play, or one where the final boss
+-- was beaten, has it). LavaSaveManager:Get / SetTripleSpinUnlockStatus (research 2026-11-30: works at once). Checked
+-- every 2 s but only touched once per level and value (no search or save call every 2 s).
+function Diag.triple_spin_wanted()
+  if not (Diag.seed_mode() and Diag.AP.slot.triple_spin_item) then return nil end
+  return (Diag.AP.received and Diag.AP.received.triplespin) == true
+end
+function Diag.apply_triple_spin(AP)
+  local want = Diag.triple_spin_wanted()
+  if want == nil then return end
+  Diag.item_arrival_say("triplespin", want, "Triple Spin unlocked!")
+  local key = tostring(Diag.ui_level_gen) .. ":" .. tostring(want)
+  if Diag.triple_spin_done == key then return end
+  local sm = Diag.cached and Diag.cached("savemanager", function() return FindFirstOf("LavaSaveManager") end)
+  if not (sm and sm:IsValid()) then return end
+  local have
+  pcall(function() have = sm:GetTripleSpinUnlockStatus() end)
+  if have ~= want then
+    local ok, err = pcall(function() sm:SetTripleSpinUnlockStatus(want, false) end)
+    AP.log("[triplespin] " .. tostring(have) .. " -> " .. tostring(want) ..
+      (want and " (Triple Spin received)" or " (not received yet: taken out of the save)") ..
+      (ok and "" or (" FAILED (" .. tostring(err) .. "), will try again")))
+    -- an error is tried again (code review 2026-11-30, CR4-003). (Reading the value back right after does NOT
+    -- work: the game still reads the old value while the change has worked, owner's test 2026-12-01.)
+    if not ok then return end
+  end
+  Diag.triple_spin_done = key
+end
 function Diag.nverted_unlocked()
   if Diag.nverted_force ~= nil then return Diag.nverted_force end
   if Diag.bz_real ~= nil then return Diag.bz_real end
   return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kind.clear) == "done"
 end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
-function Diag.check_state(key, ck)
+-- past_nv_lock: answer for N. Verted checks as if N. Verted were open (the level panel's "Requires: N. Verted
+-- Unlock" asks whether there is one still to do behind the lock; normally a closed N. Verted shows them "off")
+function Diag.check_state(key, ck, past_nv_lock)
   local p = Diag.panel_checks[key]
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not Diag.nverted_unlocked() then return "off" end
+  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_nv_lock
+    and not Diag.nverted_unlocked() then return "off" end
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
   local gn = tonumber(ck[1]:match("^[gn](%d)$"))

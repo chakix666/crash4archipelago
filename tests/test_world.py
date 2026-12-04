@@ -147,6 +147,8 @@ slot = w.fill_slot_data()
 check(slot["requirements"]["6-1B"] == {"masks": ["Kupuna-Wa"], "characters": ["Cortex"]},
       "slot data carries the masks and character of Ship Happens")
 check("1-1" not in slot["requirements"], "Rude Awakening needs nothing")
+check(slot.get("nverted_item") is True and slot.get("triple_spin_item") is True,
+      "slot data tells the mod that N. Verted Pass and Triple Spin are items (Branch 1)")
 
 # --------------------------------------------------- difficulty curve
 def avg_diff(nodes, w):
@@ -248,24 +250,59 @@ filler = next(i for i in mw.itempool if not i.advancement)
 w.collect(st, filler)
 check(not st.prog_items[1], "a filler item changes no count")
 
-# --------------------------------------------------- N. Verted opens when Trouble Brewing (N. Brio) can be beaten
+# --------------------------------------------------- N. Verted opens with the item N. Verted Pass (owner 2026-11-30)
 mw, w = build(seed=3, include_nverted=1, lock_strictness=0)
-tb_node = w.level_to_node[data.GAME_KEYS[data.NVERTED_UNLOCK_LEVEL]]
-tb_pass = item_mod.dimension_pass_name(data.DIMENSIONS[data.dimension_number(tb_node) - 1])
-others = [i for i in mw.itempool if i.advancement and i.name != tb_pass]
+names = [i.name for i in mw.itempool]
+check(names.count(item_mod.NVERTED_PASS) == 1, "N. Verted checks on: one N. Verted Pass in the item pool")
 probe = next(lv for lv in data.LEVELS if not lv.is_boss
-             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != data.dimension_number(tb_node)
-             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) != 1)
-st = ap_stubs.CollectionState(mw, others)
-reach = {l.name for l in st.reachable_locations(1)}
+             and data.dimension_number(w.level_to_node[data.GAME_KEYS[lv.name]]) == 1)
+without = [i for i in mw.itempool if i.advancement and i.name != item_mod.NVERTED_PASS]
+reach = {l.name for l in ap_stubs.CollectionState(mw, without).reachable_locations(1)}
 check(f"{probe.name} - Clear" in reach and f"{probe.name} (N. Verted) - Clear" not in reach,
-      f"without Trouble Brewing's pass ({tb_pass}): {probe.name} is in logic, its N. Verted clear is not")
-check(not st.has("N. Verted Unlocked", 1), "...and the 'N. Verted Unlocked' event is not collected")
-st = ap_stubs.CollectionState(mw, others + [i for i in mw.itempool if i.name == tb_pass])
-check(f"{probe.name} (N. Verted) - Clear" in {l.name for l in st.reachable_locations(1)},
-      "with it, Trouble Brewing can be beaten and N. Verted checks are in logic")
+      f"without N. Verted Pass: {probe.name} is in logic, its N. Verted clear is not")
+reach = {l.name for l in ap_stubs.CollectionState(mw, without + [i for i in mw.itempool
+                                                                  if i.name == item_mod.NVERTED_PASS]).reachable_locations(1)}
+check(f"{probe.name} (N. Verted) - Clear" in reach, "with it, the N. Verted checks are in logic")
+check(not any(l.name == "N. Verted Unlocked" for l in mw.get_locations(1)), "the old 'N. Verted Unlocked' event is gone")
+check(all(assumed_fill(build(seed=s, include_nverted=1)[0], s) for s in range(5)), "seeds with N. Verted Pass can be beaten")
 mw, w = build(seed=3, include_nverted=0)
-check("N. Verted Unlocked" not in {l.name for l in mw.get_locations(1)}, "no N. Verted event without N. Verted checks")
+check(item_mod.NVERTED_PASS not in [i.name for i in mw.itempool], "N. Verted checks off: no N. Verted Pass")
+
+# --------------------------------------------------- Triple Spin, extras and traps (Branch 1, owner 2026-11-30)
+check([i.name for i in mw.itempool].count(item_mod.TRIPLE_SPIN) == 1, "one Triple Spin in every seed")
+mw, w = build(seed=4, relic_checks=4)
+ts = [i for i in mw.itempool if i.name == item_mod.TRIPLE_SPIN]
+check(len(ts) == 1 and not ts[0].advancement, "the Triple Spin is a useful item, no logic rule yet (Branch 2)")
+check(item_mod.ITEM_GROUPS["Unlocks"] == {item_mod.TRIPLE_SPIN, item_mod.NVERTED_PASS}, "item group 'Unlocks' (for !hint)")
+# the unlock items are key items: never in the starting levels unless the early plan put them there
+for relics in (4, 2):
+    mw, w = build(seed=6, include_nverted=1, relic_checks=relics)
+    start_names = {next(lv.name for lv in data.LEVELS if data.GAME_KEYS[lv.name] == w.node_to_level[n])
+                   for n in data.START_NODES}
+    start_locs = [l for l in mw.get_locations(1) if l.address is not None and any(l.name.startswith(n + " ") for n in start_names)]
+    nv = next(i for i in mw.itempool if i.name == item_mod.NVERTED_PASS)
+    early = set(getattr(w, "early_plan", []))
+    check(start_locs and (item_mod.NVERTED_PASS in early or not any(l.item_rule(nv) for l in start_locs)),
+          f"relic_checks {relics}: the N. Verted Pass is kept off the starting levels")
+# final boss: 'gems and relics' with nothing to count falls back to the passes (code review 2026-11-30)
+mw, w = build(seed=3, include_gems=0, relic_checks=0, final_boss_requirement=1)
+check(w.final_needs_passes and item_mod.FINAL_BOSS_PASS in [i.name for i in mw.itempool],
+      "final boss 'gems and relics' with no gems or relics in the seed: needs the passes instead")
+from collections import Counter as _C  # noqa: E402
+mw, w = build(seed=5, trap_percentage=50)
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
+check("Nitro Trap" not in fill, f"the dropped Nitro Trap is never in a seed ({dict(fill)})")
+drawn = _C(w.get_filler_item_name() for _ in range(2000))
+check(set(drawn) == set(item_mod.FILLER_ITEMS) | set(item_mod.ACTIVE_TRAPS) and drawn["Wumpa Bundle"] > drawn["Invincibility"],
+      f"2000 draws: every extra and active trap appears, following the default weights ({dict(drawn)})")
+mw, w = build(seed=5, trap_percentage=100, trap_weights={"Grow Trap": 1})
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.TRAP_ITEMS)
+check(set(fill) == {"Grow Trap"}, "trap weights decide which trap (only Grow here)")
+mw, w = build(seed=5, trap_percentage=0, extra_weights={})
+fill = _C(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
+check(set(fill) == {"Wumpa Bundle"}, "every extra weight 0: plain Wumpa Bundles (the seed still generates)")
+check("Nitro Trap" in item_mod.ITEM_NAME_TO_ID and item_mod.ITEM_NAME_TO_ID["Nitro Trap"] == data.ITEM_ID_TRAP + 1,
+      "the Nitro Trap keeps its id (old seeds still read)")
 
 
 # --------------------------------------------------- generated_data.lua is up to date with data.py

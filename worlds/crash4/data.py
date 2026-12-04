@@ -61,9 +61,9 @@ LEVEL_BY_NAME: Dict[str, Level] = {lv.name: lv for lv in LEVELS}
 
 FINAL_LEVEL = "The Past Unmasked"
 
-# N. Verted mode unlocks after the N. Brio boss, "Trouble Brewing" (save key 4-BOSS). Confirmed in game:
-# the game's own setting (ULavaGameSettings.BZUnlockLevel) is 4-BOSS.
-NVERTED_UNLOCK_LEVEL = "Trouble Brewing"
+# (In the game N. Verted unlocks after the N. Brio boss, "Trouble Brewing", save key 4-BOSS: the game's setting
+#  ULavaGameSettings.BZUnlockLevel. Since 2026-11-30 the N. Verted Pass item opens it instead; the mod redirects
+#  that setting.)
 
 # 21 Flashback Tapes, by the level each is hidden in (tape number -> level).
 # A tape only counts if you reach it without dying.
@@ -259,8 +259,15 @@ ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 
 # Filler / trap names and their offsets from the bases above. Shared with the
 # Lua generator, which is why they live here and not in items.py.
-FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1}
-TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1}
+# Extras (filler) and traps (Branch 1 "Traps and Extras", owner 2026-11-30). The number after each name is its item
+# id offset: never reuse or renumber one (old seeds name items by id).
+FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Shrink": 4}
+TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
+              "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Grow Trap": 6}
+RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
+# Key items of their own (Branch 1)
+ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
+ITEM_ID_NVERTED_PASS = BASE_ID + 61     # opens N. Verted (only with N. Verted checks on)
 
 
 def location_id(level: Level, kind: int) -> int:

@@ -30,6 +30,12 @@ function Diag.death_hooks(AP)
       -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
+        Diag.death_count = (Diag.death_count or 0) + 1
+        -- dying cancels a time trial (ROADMAP "Time-trial relics"); owner 2026-11-30: a Nitro Countdown after that
+        -- went to the feed as if the time trial still ran
+        Diag.tt_active = false
+        -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)
+        if Diag.nitro_died then pcall(Diag.nitro_died, AP) end
         if AP.death_is_ours and AP.death_is_ours() then
           AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
         else
@@ -53,8 +59,39 @@ Diag.kill_damage_types = {
   nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
   fall = "/DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C",
 }
+-- REMEMBERED PER LEVEL (owner 2026-11-30: effects made the game stutter). Finding an object searches every object in
+-- the game (FindFirstOf / FindAllOf), which costs a frame inside a level (see the 2026-11-28 finding: "searches only
+-- on the map"). Each effect did several. Now each object is found once per level and remembered until the next
+-- game flow (level, restart, map, menu: Diag.ui_level_gen changes).
+-- Only the object's NAME is kept, never the object (crash reports 2026-11-30 / 12-01: reading an object the game
+-- had deleted crashed inside UE4SS). Each use looks the name up (StaticFindObject: a direct lookup, not a search),
+-- which simply finds nothing once the object is gone.
+Diag.level_cache = { gen = -1 }
+-- an object's path (its full name without the class in front), and the object for a path (nil when gone)
+function Diag.obj_path(o)
+  local full
+  pcall(function() full = o:GetFullName() end)
+  return full and full:match("^%S+%s+(.+)$") or nil
+end
+function Diag.by_path(path)
+  if not path then return nil end
+  local o
+  pcall(function() o = StaticFindObject(path) end)
+  return valid(o) and o or nil
+end
+function Diag.cached(key, find)
+  local c = Diag.level_cache
+  local gen = Diag.ui_level_gen or 0
+  if c.gen ~= gen then c = { gen = gen }; Diag.level_cache = c end
+  local o = Diag.by_path(c[key])
+  if o then return o end
+  o = find()
+  if not valid(o) then c[key] = nil; return nil end
+  c[key] = Diag.obj_path(o)
+  return o
+end
 function Diag.player_pawn()
-  local pc = FindFirstOf("LavaPlayerController")
+  local pc = Diag.cached("pc", function() return FindFirstOf("LavaPlayerController") end)
   if not valid(pc) then return nil, nil end
   local pawn
   pcall(function() pawn = pc:K2_GetPawn() end)
@@ -75,16 +112,406 @@ function Diag.kill_player(AP, kind)
 end
 
 -- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the 2026-11-28 tests:
---   Extra Life       lives rules UpdatePlayerLives(controller, 1, false): real; the counter on screen only catches up
---                    at the next life gained or lost (2026-11-28 game test), like the Wumpa counter (Retro mode;
---                    Modern mode has no lives, so nothing happens there)
---   Wumpa Bundle     player state AddWumpa(10): real; the counter on screen catches up at the next fruit picked up
---   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit (not tested yet)
---   Nitro Trap       kill with Nitro damage (a real death: it is sent out as a DeathLink like any other)
+--   Extra Life       the LEVEL'S OWN lives rules (Diag.lives_rules) UpdatePlayerLives(controller, 1, false) + UpdateUI:
+--                    the counter shows it at once (2026-11-30; before, a leftover copy was changed: issue #1). Retro
+--                    mode; Modern mode has no lives, so nothing happens there
+--   Wumpa Bundle     player state AddWumpa(10) + the Wumpa rules' UpdateUI: the counter shows it at once (2026-11-30)
+--   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit, same redraw (tested 2026-11-30)
+--   Nitro Trap       kill with Nitro damage (a real death: sent out as a DeathLink). Retired 2026-11-30 (old seeds)
+--   Aku Aku          one mask level more (GrantAkuAkuMask, max 3 = invincible); Invincibility: straight to 3
+--   Lose Aku Aku     RemoveAllAkuMasks
+--   Lose a Life      -1 on the level's own lives rules, never below 1
+--   Shrink / Grow Trap / Low Gravity Trap: 10 s (Diag.timed_change; size x0.6 / x1.5 with speed x1.15 /
+--                    x0.85, gravity x0.5)
+--   Nitro Countdown  30 s on the game's timer: break 10 crates or Nitro (Diag.nitro_start / Diag.nitro_tick)
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
 -- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)
 -- (the waiting list is AP.pending_effects: main.lua keeps it in lua_state.txt, so it survives a game restart)
 Diag.WUMPA_BUNDLE, Diag.WUMPA_DRAIN = 10, 25
+
+-- THE LEVEL'S OWN RULES (Branch 1 research, 2026-11-30; fixes GitHub issue #1): the lives counter on screen belongs
+-- to the level's own lives rules (ObjectRules_SPPlayerLives_C inside the level's game state). Leftover copies from
+-- earlier levels sit in /Engine/Transient and a "Default__" template exists too; FindFirstOf found those, so a life
+-- added or taken never reached the counter until the next change. So: the rules object whose full name holds the
+-- map path of the level Crash is in. Looked up fresh each time (never kept: a level change frees it).
+function Diag.level_path(pawn)
+  local full = ""
+  pcall(function() full = pawn:GetFullName() end)
+  return full:match("^%S+%s+(.-:PersistentLevel)") or ""
+end
+-- prefer: a class name containing this text first (e.g. "SPPlayerLives" over its twin "BonusPathLives")
+function Diag.level_rules(pawn, class, prefer, find_all)
+  local path = Diag.level_path(pawn)
+  if path == "" then return nil end
+  local first
+  for _, r in ipairs((find_all or FindAllOf)(class) or {}) do
+    local full = ""
+    pcall(function() full = r:GetFullName() end)
+    if full:find(path, 1, true) and not full:find("Default__", 1, true) then
+      if not prefer or full:find(prefer, 1, true) then return r end
+      first = first or r
+    end
+  end
+  return first
+end
+function Diag.lives_rules(pawn)
+  return Diag.cached("lives", function() return Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end)
+end
+function Diag.player_state()
+  return Diag.cached("ps", function() return FindFirstOf("LavaPlayerState") end)
+end
+-- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
+-- has no lives: Modern mode, or no level).
+function Diag.change_lives(pawn, pc, n)
+  local rules = Diag.lives_rules(pawn)
+  if not valid(rules) then return nil end
+  local before, after
+  pcall(function() before = tonumber(rules:GetPlayerLives(pc)) end)
+  pcall(function() rules:UpdatePlayerLives(pc, n, false) end)
+  pcall(function() rules:UpdateUI(pc, false) end)
+  pcall(function() after = tonumber(rules:GetPlayerLives(pc)) end)
+  return before, after
+end
+-- Redraw the Wumpa counter (the Wumpa rules' own UpdateUI; research 2026-11-30: shows the new count at once).
+function Diag.wumpa_redraw(pawn, pc)
+  -- only the level's own rules are kept for the level; the plain search is a fallback for this one call (it can
+  -- find a leftover copy, the lives lesson: code review 2026-11-30, #8)
+  local rules = Diag.cached("wumpa", function() return Diag.level_rules(pawn, "ObjectRules_Wumpa") end)
+  if not valid(rules) then
+    rules = FindFirstOf("ObjectRules_Wumpa")
+    if Diag.AP and Diag.AP.log then Diag.AP.log("[effect] Wumpa counter: the level's own rules not found, used a plain search") end
+  end
+  return valid(rules) and pcall(function() rules:UpdateUI(pc, pawn, pawn, 0) end)
+end
+-- A short line in the message feed about an effect (polish 2026-11-30: say when an effect ends, does nothing or
+-- waits, so it never looks broken). Plain white: the coloured lines are the received items themselves.
+function Diag.effect_say(text, colour)
+  if Diag.ap_say then pcall(Diag.ap_say, text, colour or "white") end
+end
+-- NEW EXTRAS AND TRAPS (Branch 1, step 3, 2026-11-30; how each one works was found in the research round, see
+-- docs/branches/traps-and-extras.md). Timed ones last Diag.EFFECT_SECONDS.
+Diag.EFFECT_SECONDS = 10
+Diag.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, speed = 0.85 } }
+Diag.LOW_GRAVITY = 0.35 -- owner 2026-11-30: 0.65 not strong enough, then 0.5, then "35%" (after polish round A)
+local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
+function Diag.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
+-- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)
+function Diag.same_object(a, b)
+  local ok, r = pcall(function() return a:GetAddress() == b:GetAddress() end)
+  if ok then return r == true end
+  local ok2, r2 = pcall(function() return a:GetFullName() == b:GetFullName() end)
+  return ok2 and r2 == true
+end
+-- One timed change of a kind ("size", "gravity") at a time. The first one notes Crash's normal values (base); a
+-- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
+-- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
+Diag.timed = {}
+-- the name shown in the feed: the item name without " Trap"
+function Diag.effect_label(name) return (tostring(name):gsub(" Trap$", "")) end
+function Diag.timed_change(AP, kind, label, pawn, read_base, apply, restore)
+  local st = Diag.timed[kind]
+  if not (st and Diag.same_object(st.pawn, pawn)) then
+    local ok, base = pcall(read_base)
+    if not ok then AP.log("[effect] " .. label .. ": could not read Crash's values: " .. tostring(base)); return false end
+    st = { pawn = pawn, base = base, gen = 0 }
+    Diag.timed[kind] = st
+  end
+  st.gen = st.gen + 1
+  local mine = st.gen
+  local ok, err = pcall(apply, st.base)
+  AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Diag.EFFECT_SECONDS .. " s") or ("failed " .. tostring(err))))
+  if not ok then return false end
+  ExecuteWithDelay(Diag.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(function()
+    local cur = Diag.timed[kind]
+    if not cur or cur.gen ~= mine then return end -- a newer one of this kind took over
+    Diag.timed[kind] = nil
+    local now = Diag.player_pawn()
+    if not (valid(now) and Diag.same_object(now, cur.pawn)) then return end -- another level: nothing to undo
+    local ok2, err2 = pcall(restore, cur.base)
+    AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
+    if ok2 then Diag.effect_say(Diag.effect_label(label) .. " wore off") end
+  end) end)
+  return true
+end
+local function movement(pawn)
+  local m
+  pcall(function() m = pawn.CharacterMovement end)
+  return valid(m) and m or nil
+end
+function Diag.resize_crash(AP, label, pawn, size)
+  local m = movement(pawn)
+  return Diag.timed_change(AP, "size", label, pawn, function()
+    local s = pawn:GetActorScale3D()
+    return { scale = { X = s.X, Y = s.Y, Z = s.Z }, speed = m and m.MaxWalkSpeed }
+  end, function(base)
+    local k = size.scale
+    pawn:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
+    if m and base.speed then m.MaxWalkSpeed = base.speed * size.speed end
+  end, function(base)
+    pawn:SetActorScale3D(base.scale)
+    if m and base.speed then m.MaxWalkSpeed = base.speed end
+  end)
+end
+function Diag.low_gravity(AP, pawn)
+  local m = movement(pawn)
+  if not m then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
+  return Diag.timed_change(AP, "gravity", "Low Gravity Trap", pawn, function() return m.GravityScale end,
+    function(base) m.GravityScale = base * Diag.LOW_GRAVITY end, function(base) m.GravityScale = base end)
+end
+-- Aku Aku: one level more (0 none, 1, 2 gold, 3 invincible), like a mask crate; Invincibility: straight to 3.
+function Diag.aku_level(pawn)
+  local l
+  pcall(function() l = tonumber(Diag.mask_lib():GetAkuMaskPowerLevel(pawn)) end)
+  return l
+end
+function Diag.grant_aku(AP, label, pawn, level)
+  local before = Diag.aku_level(pawn)
+  local ok, err = pcall(function() Diag.mask_lib():GrantAkuAkuMask(pawn, level, true) end)
+  AP.log("[effect] " .. label .. ": masks " .. tostring(before) .. " -> " .. tostring(Diag.aku_level(pawn)) ..
+    (ok and "" or (" failed " .. tostring(err))))
+end
+
+-- Invincibility is ended by the game itself (the mask level drops from 3): check once a second, for up to a minute,
+-- and say when it is over (polish 2026-11-30). A newer Invincibility takes over the watch.
+function Diag.watch_invincibility(AP, pawn)
+  Diag.invinc_id = (Diag.invinc_id or 0) + 1
+  local id, gen, tries = Diag.invinc_id, Diag.ui_level_gen, 0
+  local function check()
+    if Diag.invinc_id ~= id or Diag.ui_level_gen ~= gen or Diag.feed_level_over then return end
+    tries = tries + 1
+    local now = Diag.player_pawn()
+    if not (valid(now) and Diag.same_object(now, pawn)) then return end
+    local l = Diag.aku_level(pawn)
+    if l and l < 3 then
+      AP.log("[effect] Invincibility: over (masks " .. l .. ")")
+      Diag.effect_say("Invincibility wore off")
+      return
+    end
+    if tries < 60 then ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end) end
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end)
+end
+-- NITRO COUNTDOWN TRAP (Branch 1 step 4; owner: "Nitro in 30 s unless you break 10 crates"). The game's own HUD timer
+-- shows the time (style: Diag.NITRO.timer_format; it does not count by itself, so it is updated every second, and set to 30 before
+-- it appears so it never shows an old value). Crates broken: LavaGameState:GetScoredCrateCount().
+--   * defused: 10 crates broken in time (fewer if the level has fewer left; none left = nothing to defuse, skipped)
+--   * boom: time is up -> Crash is killed with Nitro (a real death, sent out as a DeathLink like any other)
+--   * stopped: Crash died anyway, a new level / restart / map (Diag.ui_level_gen), or the level was finished
+--     (Diag.feed_level_over): never touch a screen the game is taking down, so the timer is only hidden while the
+--     level is still running
+--   * a second countdown while one runs: the time goes back to 30 and it needs 10 more crates
+--   * the game paused: the time stands still
+--   * a TIME TRIAL (owner 2026-11-30): the HUD timer is the time trial's own clock, so the countdown is not shown on
+--     it; a feed line says the time and crates left every NITRO_TEXT_EVERY seconds instead (the clock is untouched).
+--     The clock picked up while a countdown runs: it moves to the feed at once (Diag.nitro_to_text, called from the
+--     time trial start hook in level_results.lua, and checked every second as well); the timer is not hidden then
+--     (it is the time trial's now).
+--     The game does not count crates in a time trial (GetScoredCrateCount stays 0, research 2026-11-30); its crates
+--     freeze the clock for 1-3 s each instead, and the time trial rules add that up (GetTotalTimeTrialPauseTime:
+--     0 -> 2 -> 5 -> 7 ... while crates were broken). So in a time trial the goal is to freeze the clock for
+--     NITRO.freeze seconds (owner 2026-11-30, about 5 crates); a second countdown adds NITRO.freeze more.
+-- timer_format: the HUD timer's style (research round 4: 1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS). Owner
+-- 2026-11-30: 4 (the 3rd option of the Ctrl+H test) "works well".
+Diag.NITRO_TEXT_EVERY = 5
+Diag.NITRO = { seconds = 30, crates = 10, freeze = 10, timer_format = 4 }
+Diag.nitro = nil
+local TIMER_LIB = "/Script/Lava.Default__LavaUIFunctionLibrary"
+local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then pcall(fn, ui) end end
+local function crates_now()
+  local gs = Diag.cached("gamestate", function() return FindFirstOf("LavaGameState") end)
+  local scored, total
+  pcall(function() scored = tonumber(gs:GetScoredCrateCount()) end)
+  pcall(function() total = tonumber(gs:GetTotalCrateCount()) end)
+  return scored, total
+end
+local function game_paused(pawn)
+  local paused = false
+  pcall(function() paused = StaticFindObject("/Script/Engine.Default__GameplayStatics"):IsGamePaused(pawn) == true end)
+  return paused
+end
+-- Is a time trial running? Diag.tt_active: set by the game's own time trial start (SetTimeTrialStartTime hook,
+-- level_results.lua) and cleared at every new level visit (diagnostics.lua). No object search: free every second.
+function Diag.in_time_trial()
+  return Diag.tt_active == true
+end
+-- the time trial's frozen time so far (nil when unknown). The time trial rules are found once per countdown (retried
+-- at most every 5 s if missing), so no object search runs every second (the research version did and lagged).
+local function frozen_now(n)
+  -- (the rules' name is kept, not the object: looked up for each read; see Diag.cached)
+  local ta = Diag.by_path(n.ta_path)
+  if not ta then
+    if n.ta_retry and n.ta_retry > 0 then n.ta_retry = n.ta_retry - 1; return nil end
+    ta = Diag.level_rules(n.pawn, "ObjectRules_TimeAttack")
+    if not ta then n.ta_retry = 4; return nil end
+    n.ta_path = Diag.obj_path(ta)
+  end
+  local t
+  pcall(function() t = tonumber(ta:GetTotalTimeTrialPauseTime()) end)
+  return t
+end
+-- the countdown becomes a time trial one: the goal is frozen time from now on
+local function nitro_freeze_goal(n)
+  n.time_trial = true
+  -- the frozen time when the goal starts; nil until it can be read (code review 2026-11-30, CR4-002: 0 here
+  -- counted the time frozen before the trap, and it could defuse at once)
+  n.freeze_start = frozen_now(n)
+  n.frozen = 0
+  n.freeze_need = Diag.NITRO.freeze
+end
+local function freeze_left(n) return math.max(0, math.ceil((n.freeze_need or 0) - (n.frozen or 0))) end
+local function nitro_text(n)
+  if Diag.ap_say then
+    if n.time_trial then
+      Diag.ap_say("Nitro! " .. math.max(0, n.left) .. " s, " .. freeze_left(n) .. " s of freeze to go", "salmon")
+    else
+      Diag.ap_say("Nitro! " .. math.max(0, n.left) .. " s, " .. (n.need - n.broken) .. " crates left", "salmon")
+    end
+  end
+end
+-- a time trial started while a countdown runs on the timer: from now on the countdown is text in the feed
+function Diag.nitro_to_text(AP)
+  local n = Diag.nitro
+  if not n or n.time_trial or n.gen ~= Diag.ui_level_gen then return end
+  nitro_freeze_goal(n)
+  AP.log("[effect] Nitro Countdown Trap: a time trial started: the countdown moves to the feed (" .. n.left .. " s left)")
+  nitro_text(n)
+end
+-- No crates here (a boss level, or all broken): the countdown is not wasted, it waits for the next level with crates
+-- (polish 2026-11-30). It goes back on the effects list (kept in lua_state.txt like any waiting effect); the list
+-- skips it for the rest of this level visit (Diag.effect_deferred) and runs it at the next one.
+function Diag.nitro_defer(AP, why, say)
+  Diag.nitro_defer_gen = Diag.ui_level_gen
+  AP.pending_effects = AP.pending_effects or {}
+  table.insert(AP.pending_effects, 1, "Nitro Countdown Trap")
+  if AP.save_state then pcall(AP.save_state) end
+  AP.log("[effect] Nitro Countdown Trap: " .. why .. ": waits for the next level with crates")
+  Diag.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
+end
+function Diag.effect_deferred(name)
+  return name == "Nitro Countdown Trap" and Diag.nitro_defer_gen ~= nil and Diag.nitro_defer_gen == Diag.ui_level_gen
+end
+function Diag.nitro_start(AP, pawn)
+  local scored, total = crates_now()
+  if not scored then return Diag.nitro_defer(AP, "no crate count in this level") end
+  local n = Diag.nitro
+  if n and n.gen == Diag.ui_level_gen and Diag.same_object(n.pawn, pawn) then
+    if n.time_trial then
+      n.left = Diag.NITRO.seconds
+      n.freeze_need = n.freeze_need + Diag.NITRO.freeze
+      AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.freeze_need .. " s of freeze")
+      if Diag.ap_say then Diag.ap_say("Another Nitro! " .. freeze_left(n) .. " s of freeze to go, " .. n.left .. " seconds", "salmon") end
+      return
+    end
+    -- never ask for more crates than the level still has (code review 2026-11-30: 90 of 100 broken, two traps
+    -- = 20 needed, 10 left: a death you could not avoid). None to spare: this one waits for the next level, and
+    -- the running countdown carries on as it was.
+    local unbroken = math.max(0, (total or scored) - scored)
+    local spare = unbroken - (n.need - n.broken)
+    if spare <= 0 then
+      return Diag.nitro_defer(AP, "another one, but no crates to spare here",
+        "Another Nitro: no crates to spare here, waits for the next level")
+    end
+    n.left = Diag.NITRO.seconds
+    n.need = n.need + math.min(Diag.NITRO.crates, spare)
+    AP.log("[effect] Nitro Countdown Trap: another one: back to " .. n.left .. " s, now " .. n.need .. " crates" ..
+      (spare < Diag.NITRO.crates and (" (only " .. spare .. " more in the level)") or ""))
+    if Diag.ap_say then Diag.ap_say("Another Nitro! " .. (n.need - n.broken) .. " crates to go, " .. n.left .. " seconds", "salmon") end
+    if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, n.left + 0.0) end) end
+    return
+  end
+  local need = math.min(Diag.NITRO.crates, math.max(0, (total or scored) - scored))
+  if need == 0 then return Diag.nitro_defer(AP, "no crates left in this level") end
+  n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Diag.NITRO.seconds,
+    deaths = Diag.death_count or 0, id = (Diag.nitro_id or 0) + 1 }
+  Diag.nitro_id = n.id
+  Diag.nitro = n
+  if Diag.in_time_trial() then nitro_freeze_goal(n) end
+  if not n.time_trial then
+    hud_timer(function(ui)
+      ui:HudTimerUpdateTime(pawn, n.left + 0.0)
+      ui:HudTimerShow(pawn, n.left + 0.0, Diag.NITRO.timer_format)
+    end)
+  end
+  AP.log("[effect] Nitro Countdown Trap: break " .. need .. " crates in " .. n.left .. " s (" .. scored .. " of " ..
+    tostring(total) .. " broken so far)" .. (n.time_trial and "; time trial: shown as text, the clock is left alone" or ""))
+  if Diag.ap_say then
+    if n.time_trial then
+      Diag.ap_say("Nitro! Break crates to freeze the clock for " .. n.freeze_need .. " s within " .. n.left .. " seconds", "salmon")
+    else
+      Diag.ap_say("Nitro! Break " .. need .. " crates in " .. n.left .. " seconds", "salmon")
+    end
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() pcall(Diag.nitro_tick, AP, n.id) end) end)
+end
+-- the end of a countdown: hide the timer only while the level still runs (never on a screen being taken down)
+local function nitro_end(n, hide)
+  if Diag.nitro == n then Diag.nitro = nil end
+  if hide and not n.time_trial and not Diag.feed_level_over and n.gen == Diag.ui_level_gen then
+    hud_timer(function(ui) ui:HudTimerHide(n.pawn) end)
+  end
+end
+-- Crash died of something else while a countdown runs (death hook above): stop it and say so in the feed
+function Diag.nitro_died(AP)
+  local n = Diag.nitro
+  if not n then return end
+  AP.log("[effect] Nitro Countdown Trap: Crash died anyway: stopped")
+  if Diag.ap_say then Diag.ap_say("Nitro stopped: Crash died", "white") end
+  nitro_end(n, not n.time_trial)
+end
+function Diag.nitro_tick(AP, id)
+  local n = Diag.nitro
+  if not n or n.id ~= id then return end
+  local pawn = Diag.player_pawn()
+  if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not (valid(pawn) and Diag.same_object(pawn, n.pawn)) then
+    -- still in a level and not at the finish line: a new screen in the same level? Say so (code review #10)
+    local odd = not Diag.feed_level_over and Diag.in_level and Diag.in_level()
+    AP.log("[effect] Nitro Countdown Trap: " .. (odd and "stopped (new screen in the same level?)" or "the level ended or changed: stopped"))
+    if odd then Diag.effect_say("Nitro stopped") end
+    return nitro_end(n, false)
+  end
+  if (Diag.death_count or 0) ~= n.deaths then return Diag.nitro_died(AP) end -- (in case the death hook missed it)
+  if not n.time_trial and Diag.in_time_trial() then Diag.nitro_to_text(AP) end -- (in case the hook missed it)
+  if n.time_trial then
+    local f = frozen_now(n)
+    if f then
+      if n.freeze_start == nil or f < n.freeze_start then n.freeze_start = f end -- first read, or a restart
+      n.frozen = f - n.freeze_start
+      if n.frozen >= n.freeze_need then
+        AP.log("[effect] Nitro Countdown Trap: defused in a time trial (" .. n.frozen .. " s frozen, " .. n.left .. " s left)")
+        if Diag.ap_say then Diag.ap_say("Nitro defused!", "green") end
+        return nitro_end(n, false)
+      end
+    end
+  end
+  local scored = (not n.time_trial) and crates_now() or nil
+  if scored then
+    if scored < n.start then n.start = scored end -- crates came back (a checkpoint): count from there
+    local broken = scored - n.start
+    if broken > n.broken then
+      n.broken = broken
+      if n.broken >= n.need then
+        AP.log("[effect] Nitro Countdown Trap: defused (" .. n.broken .. " crates, " .. n.left .. " s left)")
+        if Diag.ap_say then Diag.ap_say("Nitro defused!", "green") end
+        return nitro_end(n, true)
+      end
+    end
+  end
+  if not game_paused(pawn) then
+    n.left = n.left - 1
+    if n.left > 0 and n.left <= 3 then Diag.effect_say("Nitro! " .. n.left .. "...", "salmon") -- last-seconds warning
+    elseif n.time_trial and n.left > 0 and n.left % Diag.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
+  end
+  if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
+  if n.left <= 0 then
+    AP.log("[effect] Nitro Countdown Trap: time is up (" .. (n.time_trial and (tostring(n.frozen) .. " of " ..
+      n.freeze_need .. " s frozen") or (n.broken .. " of " .. n.need .. " crates")) .. "): boom")
+    nitro_end(n, true)
+    Diag.kill_player(AP, "nitro")
+    return
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() pcall(Diag.nitro_tick, AP, id) end) end)
+end
+
 function Diag.in_level()
   if Diag.on_map() then return false end
   local pawn = Diag.player_pawn()
@@ -93,23 +520,61 @@ end
 function Diag.run_effect(AP, name)
   local pawn, pc = Diag.player_pawn()
   if name == "Extra Life" then
-    local rules = FindFirstOf("ObjectRules_PlayerLives")
-    local ok, err = pcall(function() rules:UpdatePlayerLives(pc, 1, false) end)
-    AP.log("[effect] Extra Life: " .. (ok and "+1 life" or ("failed " .. tostring(err))))
+    local before, after = Diag.change_lives(pawn, pc, 1)
+    AP.log("[effect] Extra Life: " .. (before and ("lives " .. tostring(before) .. " -> " .. tostring(after))
+      or "no lives in this level (Modern mode?)"))
+    if not before then Diag.effect_say("Extra Life: no lives to add in this mode") end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
-    local ps = FindFirstOf("LavaPlayerState")
+    local ps = Diag.player_state()
     local have = 0
     pcall(function() have = tonumber(ps.CollectedWumpa) or 0 end)
     local n = name == "Wumpa Bundle" and Diag.WUMPA_BUNDLE or -math.min(Diag.WUMPA_DRAIN, have)
+    if n == 0 then Diag.effect_say("Wumpa Drain: no Wumpa to take") end
     local ok, err = true, nil
     if n ~= 0 then ok, err = pcall(function() ps:AddWumpa(n) end) end
+    local redrawn = Diag.wumpa_redraw(pawn, pc) -- the counter shows it at once (issue #1)
     local now = "?"
     pcall(function() now = val(ps.CollectedWumpa) end)
-    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s)", name, n, ok and "" or ("failed " .. tostring(err)),
-      have, now))
-  elseif name == "Nitro Trap" then
+    AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s, counter redrawn: %s)", name, n,
+      ok and "" or ("failed " .. tostring(err)), have, now, tostring(redrawn)))
+  elseif name == "Nitro Trap" then -- (retired 2026-11-30; still works for older seeds)
     local ok = Diag.kill_player(AP, "nitro")
     AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
+  elseif name == "Aku Aku" then
+    local have = Diag.aku_level(pawn) or 0
+    if have >= 3 then Diag.effect_say("Aku Aku: already at full power") end
+    Diag.grant_aku(AP, name, pawn, math.min(have + 1, 3))
+  elseif name == "Invincibility" then
+    Diag.grant_aku(AP, name, pawn, 3)
+    Diag.watch_invincibility(AP, pawn)
+  elseif name == "Lose Aku Aku Trap" then
+    local before = Diag.aku_level(pawn)
+    if before == 0 then Diag.effect_say("Lose Aku Aku: no Aku Aku to lose") end
+    local ok, err = pcall(function() Diag.mask_lib():RemoveAllAkuMasks(pawn) end)
+    AP.log("[effect] " .. name .. ": masks " .. tostring(before) .. " -> " .. tostring(Diag.aku_level(pawn)) ..
+      (ok and "" or (" failed " .. tostring(err))))
+  elseif name == "Lose a Life Trap" then
+    local rules = Diag.lives_rules(pawn)
+    local have
+    pcall(function() have = tonumber(rules:GetPlayerLives(pc)) end)
+    if not have then
+      AP.log("[effect] " .. name .. ": no lives in this level (Modern mode?)")
+      Diag.effect_say("Lose a Life: no lives to lose in this mode")
+    elseif have <= 1 then
+      AP.log("[effect] " .. name .. ": only 1 life left, skipped (never a game over)")
+      Diag.effect_say("Lose a Life: spared (last life)")
+    else
+      local before, after = Diag.change_lives(pawn, pc, -1)
+      AP.log("[effect] " .. name .. ": lives " .. tostring(before) .. " -> " .. tostring(after))
+    end
+  elseif name == "Shrink" then
+    Diag.resize_crash(AP, name, pawn, Diag.SIZE.small)
+  elseif name == "Grow Trap" then
+    Diag.resize_crash(AP, name, pawn, Diag.SIZE.big)
+  elseif name == "Low Gravity Trap" then
+    Diag.low_gravity(AP, pawn)
+  elseif name == "Nitro Countdown Trap" then
+    Diag.nitro_start(AP, pawn)
   else
     AP.log("[effect] " .. tostring(name) .. ": no effect for this item")
   end
@@ -122,11 +587,23 @@ Diag.effect_max_waits = 5  -- tries 2 s apart while in a level; then it runs any
 function Diag.effect_ready(name)
   local pawn, pc = Diag.player_pawn()
   if name == "Extra Life" then
-    if not (valid(FindFirstOf("ObjectRules_PlayerLives")) and valid(pc)) then return false, "lives not loaded yet" end
+    if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
-    if not valid(FindFirstOf("LavaPlayerState")) then return false, "Wumpa counter not loaded yet" end
+    if not valid(Diag.player_state()) then return false, "Wumpa counter not loaded yet" end
   elseif name == "Nitro Trap" then
     if not (valid(pawn) and valid(pc)) then return false, "no Crash to hit yet" end
+  elseif name == "Aku Aku" or name == "Invincibility" or name == "Lose Aku Aku Trap" then
+    if not (valid(pawn) and Diag.mask_lib()) then return false, "no Crash / masks yet" end
+  elseif name == "Lose a Life Trap" then
+    if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
+  elseif name == "Shrink" or name == "Grow Trap" then
+    if not valid(pawn) then return false, "no Crash yet" end
+  elseif name == "Low Gravity Trap" then -- (code review 2026-11-30, CR4-005: the gravity lives in the movement part)
+    if not (valid(pawn) and movement(pawn)) then return false, "no Crash movement yet" end
+  elseif name == "Nitro Countdown Trap" then
+    if not (valid(pawn) and valid(pc)) then return false, "no Crash yet" end
+    -- (code review 2026-11-30, #7: no crate count yet is "wait", not "no crates here")
+    if not crates_now() then return false, "no crate count yet" end
   end
   return true
 end
@@ -137,6 +614,7 @@ function Diag.apply_effect(AP, name)
   if AP.save_state then pcall(AP.save_state) end
   if Diag.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
+  Diag.effect_say(Diag.effect_label(name) .. " waits for the next level")
 end
 -- LIVES at the start of a seed (asked for 2026-11-28): a save from normal play brought its lives (e.g. 15) into the
 -- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
@@ -144,8 +622,8 @@ end
 -- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).
 function Diag.reset_lives_once(AP)
   if not AP.slot or AP.lives_reset then return end
-  local rules = FindFirstOf("ObjectRules_PlayerLives") -- normal levels only (Time Trial / flashback lives are other classes)
-  local pc = FindFirstOf("LavaPlayerController")
+  local pawn, pc = Diag.player_pawn()
+  local rules = Diag.lives_rules(pawn) -- the level's own lives rules (see Diag.level_rules: a search found leftovers)
   if not (valid(rules) and valid(pc)) then return end
   -- (SetPlayerLivesToDefault changed the value but not the counter on screen, 2026-11-28; UpdatePlayerLives redraws
   --  it, so the difference to the default is added with that instead)
@@ -157,6 +635,7 @@ function Diag.reset_lives_once(AP)
   if before and before ~= default then
     ok, err = pcall(function() rules:UpdatePlayerLives(pc, default - before, false) end)
   end
+  pcall(function() rules:UpdateUI(pc, false) end)
   pcall(function() after = rules:GetPlayerLives(pc) end)
   AP.log("[lives] first level of this seed: lives " .. tostring(before) .. " -> " .. tostring(after) ..
     (ok and "" or (" (failed: " .. tostring(err) .. ")")))
@@ -174,6 +653,12 @@ function Diag.flush_effects(AP)
   local function step()
     local q2 = AP.pending_effects or {}
     if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; Diag.effect_waits = 0; return end
+    -- an effect waiting for another level (a Nitro Countdown with no crates here) stays on the list; the ones
+    -- behind it still run now
+    local at = 1
+    while q2[at] and Diag.effect_deferred(q2[at]) do at = at + 1 end
+    if not q2[at] then Diag.flushing = false; Diag.effect_waits = 0; return end
+    if at > 1 then table.insert(q2, 1, table.remove(q2, at)) end
     local ready, why = Diag.effect_ready(q2[1])
     if not ready then
       Diag.effect_waits = (Diag.effect_waits or 0) + 1
@@ -185,9 +670,14 @@ function Diag.flush_effects(AP)
       AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Diag.effect_max_waits .. " tries: trying anyway")
     end
     Diag.effect_waits = 0
+    local t0 = Diag.now_ms and Diag.now_ms()
     local name = table.remove(q2, 1)
     if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
     pcall(Diag.run_effect, AP, name)
+    if t0 then
+      local ms = Diag.now_ms() - t0
+      if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] effect %s took %.0f ms", tostring(name), ms)) end
+    end
     ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
   end
   step()

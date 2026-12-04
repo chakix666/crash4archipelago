@@ -90,6 +90,7 @@ function Diag.install(AP)
   if AP.slot then pcall(Diag.apply_slot, AP.slot) end
   -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
   local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
+    Diag.leaving_map = nil -- a new map: we are on it again
     Diag.gameflow = obj
     local map_t = Diag.now_ms()
     -- Back on the map (2026-11-28 bug: after a Time Trial the panel still listed the relics just earned until you
@@ -123,6 +124,7 @@ function Diag.install(AP)
     local map_gen = (Diag.map_gen or 0) + 1
     Diag.map_gen = map_gen
     local function repeat_pass(ms, tries)
+      if Diag.leaving_map then AP.log("[mapready] pass at " .. ms .. " ms skipped: entering a level"); return end
       if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
       local now = Diag.now_ms()
       local walking = Diag.t_left ~= nil and (Diag.t_arrive == nil or Diag.t_left > Diag.t_arrive)
@@ -160,7 +162,7 @@ function Diag.install(AP)
   -- (registered on the game's own C++ class: the Blueprint class is not loaded yet when the mod starts, and a
   --  notification on it never fired)
   local okle = pcall(NotifyOnNewObject, "/Script/Lava.LavaLevelEnd", function(obj)
-    Diag.level_end_actor = obj
+    Diag.level_end_path = Diag.obj_path(obj) -- its name only, looked up for each read (level_results.lua)
     Diag.level_end_reported = false
   end)
   AP.log("[diag] level-end notification: " .. tostring(okle))
@@ -198,6 +200,7 @@ function Diag.install(AP)
         Diag.level_watch = nil
       end
       if name:find("LavaSPGameFlow", 1, true) then
+        Diag.leaving_map = nil -- the level has loaded
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
         Diag.level_gen = (Diag.level_gen or 0) + 1
@@ -352,6 +355,7 @@ function Diag.install(AP)
         if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
+      pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 

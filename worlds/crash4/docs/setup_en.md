@@ -17,6 +17,10 @@ HookInitGameState = 0
 HookLoadMap = 0
 ```
 
+If `EnableHotReloadSystem = 1` is set there, **Ctrl+R reloads every UE4SS mod**, this one included: handy for
+testing, but don't press it by accident while playing (the mod picks up where it was, but a running trap effect is
+lost).
+
 ## Playing
 
 1. Generate a seed and host it (or join a room someone else hosts).

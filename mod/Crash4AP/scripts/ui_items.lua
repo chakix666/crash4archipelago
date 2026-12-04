@@ -93,8 +93,27 @@ function Diag.items_current_rows(AP)
   end
   local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end
   local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Final Boss"]
-  return Diag.items_rows(has, shuffled, rec.finalpass == true,
+  local rows = Diag.items_rows(has, shuffled, rec.finalpass == true,
     pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
+  local unlock = Diag.items_unlock_row(slot, rec)
+  if unlock then rows[#rows + 1] = unlock end
+  return rows
+end
+-- Polish 2026-11-30: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
+-- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture; slot data triple_spin_item) and the
+-- N. Verted Pass (the Wumpa Berry, like the N. Verted Clear check; only with N. Verted checks on). The owner tried
+-- the N. Verted Pass at the end of the passes and moved it back here (2026-11-30).
+function Diag.items_unlock_row(slot, rec)
+  local names = {}
+  if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
+  if slot.nverted_item and slot.include_nverted then names[#names + 1] = { "N. Verted Pass", rec.nvunlock == true } end
+  if #names == 0 then return nil end
+  local row = { { "orange", "Unlocks: " } }
+  for i, n in ipairs(names) do
+    row[#row + 1] = { n[2] and "white" or "grey", n[1], pic = "unlock:" .. n[1], owned = n[2] }
+    if i < #names then row[#row + 1] = { "grey", "  " } end
+  end
+  return row
 end
 
 -- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
@@ -126,6 +145,10 @@ local PASS_TEX = {
   ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
   ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
 }
+-- the Branch 1 unlocks: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); the
+-- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks 2026-11-30.
+local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
+  ["N. Verted Pass"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
 Diag.items_pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
@@ -149,7 +172,7 @@ function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
   local tex, report = {}, {}
   local t0 = Diag.now_ms()
-  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX }) do
+  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX }) do
     for name, path in pairs(set) do
       local t, how = get_texture(path)
       if t then tex[name] = t end

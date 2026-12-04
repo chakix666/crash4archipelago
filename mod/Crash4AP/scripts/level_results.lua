@@ -93,7 +93,7 @@ end
 function Diag.tt_level_key(AP)
   local key
   pcall(function()
-    local a = Diag.level_end_actor
+    local a = Diag.by_path(Diag.level_end_path)
     if a and a:IsValid() then key = a.CurrentLevel:ToString() end
   end)
   if not key or key == "" or key == "None" then key = Diag.entered_level end
@@ -153,6 +153,7 @@ function Diag.relic_hooks(AP)
     Diag.tt_reported = false
     Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
+    if Diag.nitro_to_text then pcall(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
@@ -392,12 +393,14 @@ function Diag.level_tape(AP, name)
   end
 end
 
+-- (crash reports 2026-11-30 11:57 / 17:35, 2026-12-01 16:28: all crashed inside UE4SS reading a deleted game
+--  object while going between a level and the map. The finish-line object used to be KEPT and read every 2 s, also
+--  after Quit to Map, on the loading screen and on the map. Now only its name is kept, looked up for each read.)
 function Diag.poll_level_end(AP)
-  local a = Diag.level_end_actor
-  if not a or Diag.level_end_reported then return end
-  local ok, ended, key = false, false, nil
-  pcall(function() ok = a:IsValid() end)
-  if not ok then Diag.level_end_actor = nil; return end
+  if not Diag.level_end_path or Diag.level_end_reported then return end
+  local a = Diag.by_path(Diag.level_end_path)
+  local ended, key = false, nil
+  if not a then Diag.level_end_path = nil; return end
   pcall(function() ended = a.LevelEnded == true end)
   if not ended then return end
   Diag.level_end_reported = true
