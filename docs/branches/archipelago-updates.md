@@ -60,9 +60,26 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
           - GitHub checks and local checks on Archipelago **0.6.8** (latest release, 2026-10-04): real generation
             6 option sets x 3 seeds ok; `test/general` 220 passed (its new `test_bounce.py` needs the `websockets`
             package, which the GitHub job installs but this workspace cannot).
-   2. [ ] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
+   2. [~] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
           accepted world must have (tests, docs, file layout, rules). Archipelago-style tests inside the world's
           folder are planned in step 9 unless the research says otherwise.
+          Research (2026-12-04, Archipelago 0.6.8's `docs/`: contributing, adding games, apworld specification,
+          tests, style, world maintainer):
+          - **Met:** world folder with `__init__.py`; game page `en_Crash Bandicoot 4.md` and a setup guide, both in
+            the WebWorld's tutorials; unique game name; item / location ids; `create_item`; an origin region;
+            locations = items; a goal (`completion_condition`); `get_filler_item_name`; an options dataclass; item
+            name groups; nothing placed by hand from the item pool (only the Victory event); no `eval`, no PyYAML;
+            `itempool +=`; lower-case `crash4.apworld` with a valid manifest (step 1); Python 3.11, the oldest
+            supported: all our test scripts pass with 3.11. Client: ws / wss and reconnects (CommonContext), the
+            port can change (connect box), the goal is sent, checks made offline are sent later (save scan), any
+            item any number of times (fixed for the unlock items in Branch 1), items without a sender (`/send`).
+          - **Missing / to do:** Archipelago-style tests in `worlds/crash4/test` (WorldTestBase; "strongly
+            recommended"; step 9); a bug report page in the WebWorld; option groups, presets and location groups
+            ("encouraged"; step 8); 8 lines over 120 characters; a Python 3.11 run in the GitHub checks.
+          - **Optional:** a client icon in the Launcher; `supports_uri` / `game_name` so the website's slot links
+            open our client.
+          - **For Branch 4 (paperwork):** merging into the main repository makes us world maintainer (Discord,
+            reviewing pull requests, testing release candidates); the other way is an unofficial apworld.
    3. [ ] **Early-progress plan and N. Verted:** leave N. Verted checks out of the plan's counts unless the N. Verted
           Pass is early (small, done before the dry runs so they measure the fixed plan).
    4. [ ] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
