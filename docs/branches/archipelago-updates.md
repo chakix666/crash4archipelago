@@ -41,7 +41,30 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
      - The early-progress plan and N. Verted: in. The Triple Spin rule: in.
      - Difficulty ratings and curve: judged from the dry runs.
      - Item names: last, after the brainstorm.
-2. [ ] Build and test.
-3. [ ] Code review.
-4. [ ] Fix.
-5. [ ] Merge.
+     - Added (owner agreed all): hints that say where a level is on the map; a better spoiler log; location groups;
+       option presets and option groups; a dry-run tool; Archipelago-style tests; Universal Tracker on new seeds.
+     - A **Polish** step before the code review (owner).
+   - [x] Scope agreed (2026-12-04).
+2. [ ] **Build and test**, in this order (one piece at a time; mod changes tested in game):
+   1. [ ] **Archipelago 0.6.8 and the manifest:** move the local checks and the GitHub checks from 0.6.7 to 0.6.8;
+          find out what the manifest warning wants and fill `archipelago.json` in; the apworld version number.
+   2. [ ] **Submission requirements, technical side** (research first, then a list of fixes to agree): what an
+          accepted world must have (tests, docs, file layout, rules). Archipelago-style tests inside the world's
+          folder are planned in step 9 unless the research says otherwise.
+   3. [ ] **Early-progress plan and N. Verted:** leave N. Verted checks out of the plan's counts unless the N. Verted
+          Pass is early (small, done before the dry runs so they measure the fixed plan).
+   4. [ ] **Dry-run tool:** makes many seeds and measures them: open checks at each stage, lock sizes per kind,
+          how often the fill struggles, and a rough completion-time estimate (first formula).
+   5. [ ] **Dry runs and lock tuning:** all lock weights (N. Sane relic share included), strict vs lax, hard locks;
+          findings and proposals to the owner, then the changes, then the dry runs again.
+   6. [ ] **Triple Spin rule:** Platinum / Developer relics need it (progression; an extra without those relics; kept
+          off the start); checked with the dry runs and real generation, hard locks included.
+   7. [ ] **Difficulty ratings and curve:** judged from the dry runs; easier levels in the dimensions that open first.
+   8. [ ] **Player-facing Archipelago features:** hints that say where a level is on the map; spoiler log (map and
+          locks); location groups; option groups and presets (Easy / Normal / Hard, from the tuning).
+   9. [ ] **Archipelago-style tests** in the world's folder, and Universal Tracker checked on new seeds.
+   10. [ ] **Consistent item names** (the owner's naming item; questions in the notes above).
+3. [ ] **Polish** (owner, 2026-12-04): anything that came up on the way.
+4. [ ] Code review.
+5. [ ] Fix.
+6. [ ] Merge.
