@@ -483,3 +483,26 @@ kinds); everything else as T3 / T5. 200 seeds each.
 - 1>2>3 is the only pattern with failures (3-4 in 200): its big last wave asks the most of a dimension's first
   levels. 1>1>2 and "by size" place every seed.
 - Locks still don't pay with 30 relics (the rusher about 20-25 min faster); with all four kinds it's still a tie.
+
+### Round 2: final boss keys (2026-12-05)
+
+Owner: "waves by size" stays. Goal = N Final Boss Keys; the seed holds TOTAL keys, placed fully at random like any
+other item (owner chose "anywhere"). The level panel shows keys. Tokens now only matter for locks. Everything else
+as before. 200 seeds each.
+
+| Test | Failed | Chaser h (8 in 10) | In 3-5 h | Thorough h | Payoff | Rusher - chaser | Locks opened / worked towards | Passes at goal | Last key | Overlap |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 of 4 | 1 | 7.1 (4.5-9.5) | 14% | 14.8 | 2.0 | -15 min | 32 / 22 | 9 | 100 min | 50% |
+| 6 of 6 | 0 | 7.9 (5.6-9.8) | 4% | 16.5 | 2.0 | -10 min | 36 / 24 | 9 | 80 min | 58% |
+| 8 of 8 | 2 | 8.3 (6.3-10.1) | 1% | 17.3 | 2.0 | -12 min | 37 / 24 | 9 | 55 min | 61% |
+| 4 of 8 | 2 | 4.0 (1.8-5.8) | 48% | 7.4 | 1.9 | -4 min | 19 / 13 | 6 | 41 min | 27% |
+| 6 of 8 | 2 | 6.2 (3.9-7.9) | 22% | 11.9 | 1.9 | -9 min | 28 / 19 | 8 | 51 min | 43% |
+
+- Locks finally matter: the chaser works towards 13-24 locks per run (about 10 before) and opens most of them; the
+  rusher, with no tokens in its goal, has to go through locks too, so the two play almost alike (4-15 min apart).
+- Strategy pays the most of any goal so far: the thorough player takes about twice as long (payoff 1.9-2.0).
+- Needing every key (4/4, 6/6, 8/8) means the whole map: all 9 passes, 7-8 h for the chaser, 15-17 h thorough.
+  A key can sit in the last dimension, behind every pass.
+- Spare keys work: 4 of 8 is 4.0 h with only 6 passes needed, but the spread is wide (1.8-5.8 h; 48% inside 3-5 h):
+  where the keys land decides the run.
+- Variety drops when the goal needs most of the map (overlap 50-61%); 4 of 8 keeps it (27%).

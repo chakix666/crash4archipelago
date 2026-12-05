@@ -91,6 +91,15 @@ for _pat in ("123", "112", "size"):
     CASES[f"W-{_pat}-all"] = dict(_SHARED, lock_style="dims", waves=_pat, label=True, goal="all4")
 
 
+# owner, 2026-12-05: final boss keys. "waves by size" stays from now on. The goal is N Final Boss Keys; the seed holds
+# TOTAL of them, placed fully at random like any other item. Tokens then only matter for locks.
+KEY = "Final Boss Key"
+W.COUNTER.setdefault("keys", KEY)   # the goal / final boss rule counts the key items themselves
+for _total, _need in ((4, 4), (6, 6), (8, 8), (8, 4), (8, 6)):
+    CASES[f"K-{_need}of{_total}"] = dict(_SHARED, lock_style="dims", waves="size", label=True,
+                                         keys=_total, goal={"keys": _need})
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -201,6 +210,14 @@ class ResearchWorld(W.Crash4World):
 
     def create_items(self):
         super().create_items()
+        if self.case.get("keys"):
+            pool, n = self.multiworld.itempool, 0
+            for i, item in enumerate(pool):
+                if n == self.case["keys"]:
+                    break
+                if item.player == self.player and not item.advancement and item.name in W.FILLER_ITEMS:
+                    pool[i] = W.Crash4Item(KEY, W.ItemClassification.progression, 4949001, self.player)
+                    n += 1
         if self.case.get("label"):
             self._label_fix()
         if not self.dim_rank:
@@ -384,6 +401,8 @@ class Seed(S.Seed):
 def kind_of(item):
     if item is not None and item.name == PROG:
         return "pass"
+    if item is not None and item.name == KEY:
+        return "keys"
     return S.item_kind(item)
 
 
@@ -404,11 +423,13 @@ class Player(S.Player):
                 self.owned.append(l.item)
         if self.first_pass is None and any(kind_of(l.item) == "pass" for l in got):
             self.first_pass = self.minutes
-        if self.last5_from is None:
-            have = Counter(k for it in self.owned for k in token_kinds(it))
-            progress = sum(min(have[k], n) for k, n in self.s.goal.items())
-            if progress >= sum(self.s.goal.values()) - 5:
-                self.last5_from = self.minutes
+        have = Counter(k for it in self.owned for k in (token_kinds(it) or [kind_of(it)]))
+        progress = sum(min(have[k], n) for k, n in self.s.goal.items())
+        total = sum(self.s.goal.values())
+        if self.last5_from is None and progress >= total - 5:
+            self.last5_from = self.minutes
+        if self.last1_from is None and progress >= total - 1:
+            self.last1_from = self.minutes
         return got
 
     def values(self, st, target=None):
@@ -435,12 +456,12 @@ class Player(S.Player):
 
     def _values(self, st, target=None):
         gaps = self.goal_gaps(st)
-        v = {k: 0.0 for k in TOKENS + ("filler", "pass", "gate", "nvpass", "other", "nsane")}
+        v = {k: 0.0 for k in TOKENS + ("filler", "pass", "gate", "nvpass", "other", "nsane", "keys")}
         v["pass"] = 4.0   # opens a dimension (passes are not part of the goal)
         caps = {}
         for k, g in gaps.items():
             if g > 0:
-                v[k] = 1.2
+                v[k] = 36.0 / self.s.goal[k] if k == "keys" else 1.2
             caps[k] = g
         if target:
             key, gap, worth = target
@@ -504,6 +525,7 @@ def one(args):
         p.chased = set()
         p.first_pass = None
         p.last5_from = None
+        p.last1_from = None
         mins = p.play()
         if mins is None:
             out[style] = None
@@ -527,6 +549,9 @@ def one(args):
             "decisions": p.decisions, "choices": p.choices, "stuck": p.stuck,
             "first_pass": None if p.first_pass is None else p.first_pass / 60,
             "last5": None if p.last5_from is None else (mins - p.last5_from) / 60,
+            "last1": None if p.last1_from is None else (mins - p.last1_from) / 60,
+            "keys_at_start": sum(l.item is not None and l.item.name == KEY for n in D.START_NODES
+                                 for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name]),
             "passes_at_goal": sum(it.name == PROG for it in p.owned),
             "start_passes": sum(kind_of(l.item) == "pass" for n in D.START_NODES
                                 for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name])}
@@ -584,6 +609,12 @@ def report(name, rows, seeds):
         if l5:
             print(f"    last 5    the last 5 goal tokens took {statistics.median(l5):.0f} min (8 in 10 seeds "
                   f"{q(l5, .1):.0f}-{q(l5, .9):.0f} min)")
+        if case.get("keys"):
+            l1 = [y["last1"] * 60 for y in x if y.get("last1") is not None]
+            ks = Counter(y["keys_at_start"] for y in x)
+            print(f"    keys      the last key took {statistics.median(l1):.0f} min (8 in 10 seeds {q(l1, .1):.0f}-"
+                  f"{q(l1, .9):.0f} min); keys in the 2 open starting levels: "
+                  + ", ".join(f"{k}: {c * 100 // len(x)}%" for k, c in sorted(ks.items())))
         if case.get("progressive"):
             pg = [y["passes_at_goal"] for y in x]
             print(f"    passes    progressive passes owned at the goal {statistics.median(pg):.0f} of 9 "
