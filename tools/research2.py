@@ -387,6 +387,20 @@ class Player(S.Player):
             self.chased.add(target[0])
         return self._values(st, target)
 
+    see_locked = False   # the real game's panel shows only "Locked" and "Requires: ..." on a locked node
+
+    def behind_value(self, name, base_v):
+        """A locked level's worth as the player can judge it: its number of checks x what an average check still
+        to do is worth (the player knows its item pool, not where the items are). With see_locked: its panel."""
+        if self.see_locked:
+            return super().behind_value(name, base_v)
+        left = [l for l in self.s.locs if id(l) not in self.done]
+        kinds = Counter()
+        for l in left:
+            kinds.update(token_kinds(l.item) or [kind_of(l.item)])
+        per_check = sum(n * base_v.get(k, 0) for k, n in kinds.items()) / max(1, len(left))
+        return per_check * len(self.todo(name))
+
     def goal_gaps(self, st):
         return {k: max(0, n - st.count(W.COUNTER[k], 1)) for k, n in self.s.goal.items()}
 

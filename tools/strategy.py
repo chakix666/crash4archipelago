@@ -269,6 +269,11 @@ class Player:
         travel = EXPERIENCED["map"] + (SWITCH if self.s.dim_of[name] != self.where else 0)
         return sum(c for c, _ in self.s.check_costs(name, todo)) + travel
 
+    def behind_value(self, name, base_v):
+        """What the player thinks a locked level holds. Here: what its level panel shows (the original dry runs).
+        tools/research2.py's player can't see inside locked levels, like the real game (see there)."""
+        return sum(n * base_v.get(k, 0) for k, n in self.panel(name).items())
+
     def lock_targets(self, st, open_levels):
         """Locked levels that could otherwise be played: (key, gap per kind, what's behind it)."""
         out = []
@@ -282,7 +287,7 @@ class Player:
             gap = {k: g for k, g in gap.items() if g > 0}
             if not gap:
                 continue
-            behind = sum(n * base_v.get(k, 0) for k, n in self.panel(name).items()) + 0.3 * len(self.todo(name))
+            behind = self.behind_value(name, base_v) + 0.3 * len(self.todo(name))
             # how much work to fill the gap with what is in sight
             work = 0.0
             for k, g in gap.items():

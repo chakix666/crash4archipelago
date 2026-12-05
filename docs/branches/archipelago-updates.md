@@ -441,3 +441,21 @@ around them, final boss opens at the goal, 200 seeds. Each test changes one thin
 - Do locks pay? Only C comes close: with every kind in the goal, chasing a lock is also chasing the goal, so the
   chaser and the rusher tie (44% / 45% of seeds each). Everywhere else the rusher is still about 20 minutes faster.
 - C has the smoothest ending (last 5 tokens 26 min); D the roughest (65 min, up to 2 h): hunting the heavy kind.
+
+### Round 2: T1-T6 again with the fixed chaser (2026-12-05)
+
+The chaser used to see what a LOCKED level holds (its level panel); the real game shows only "Locked: <name>" and
+"Requires: x/y ..." on a locked node. Fixed (tools/research2.py, see_locked = False): the chaser now values a locked
+level as its number of checks x what an average remaining check is worth. Re-run, 200 seeds each:
+
+| Test | Chaser h (8 in 10) | In 3-5 h | Rusher - chaser | Chaser faster in |
+|---|---|---|---|---|
+| T1 old | 4.3 (3.4-5.2) | 84% | -18 min | 26% |
+| T2 by dimension | 4.2 (3.4-5.1) | 86% | -20 min | 21% |
+| T3 (A) label fix | 4.4 (3.5-5.2) | 82% | -19 min | 21% |
+| T4 (B) two kinds | 5.0 (3.3-6.1) | 48% | -14 min | 24% |
+| T5 (C) all four | 5.2 (4.7-5.8) | 29% | -2 min | 44% |
+| T6 (D) skewed | 4.5 (3.2-6.1) | 58% | -20 min | 25% |
+
+Within a few minutes of the first run in every test: knowing what was behind a lock made no difference to the
+chaser. The conclusions stand.
