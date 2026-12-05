@@ -67,6 +67,46 @@ CASES = {
     "8-prog-30": {"curve": True, "locks": True, "progressive": True, "goal": {"relics": 30}},
     "9-prog-15-15": {"curve": True, "locks": True, "progressive": True, "goal": {"gold": 15, "sapphire": 15}},
 }
+# owner, 2026-12-05: six tests on a shared setup (progressive passes in a random order, balanced curve, bosses on
+# their own nodes and locked like the levels around them, final boss opens at the goal). Each changes one thing:
+#   T1 old locks (groups of 3), no label fix, 30 relics      T2 locks by dimension, no label fix, 30 relics
+#   T3 (A) by dimension + label fix, 30 relics               T4 (B) + goal: 2 random kinds at about 85% each
+#   T5 (C) + goal: gems, Gold, Sapphire, tapes at ~75%      T6 (D) + goal: the same 4 kinds, one heavy (~90%), 3 light
+_SHARED = {"curve": True, "locks": True, "progressive": True, "bosses_fixed": True}
+CASES.update({
+    "T1-old": dict(_SHARED, lock_style="groups", label=False, goal={"relics": 30}),
+    "T2-dims": dict(_SHARED, lock_style="dims", label=False, goal={"relics": 30}),
+    "T3-A-label": dict(_SHARED, lock_style="dims", label=True, goal={"relics": 30}),
+    "T4-B-two": dict(_SHARED, lock_style="dims", label=True, goal="two"),
+    "T5-C-all": dict(_SHARED, lock_style="dims", label=True, goal="all4"),
+    "T6-D-skewed": dict(_SHARED, lock_style="dims", label=True, goal="skewed"),
+})
+# Goal amounts that should take about as long as 30 relics: a kind's share of all items decides how many checks it
+# takes to find N of them (gems 62%, relics 21%, Gold / Sapphire 10% each, tapes 6%). Kinds are collected at the
+# same time, so a goal with several kinds sets each a bit lower.
+SOLO = {"gems": 90, "relics": 30, "gold": 15, "sapphire": 15, "tapes": 8}
+TWO = {"gems": 77, "relics": 26, "gold": 13, "sapphire": 13, "tapes": 7}            # about 85%
+ALL4 = {"gems": 68, "gold": 11, "sapphire": 11, "tapes": 6}                         # about 75%
+HEAVY = {"gems": 81, "gold": 14, "sapphire": 14, "tapes": 7}                        # about 90%
+LIGHT = {"gems": 32, "gold": 5, "sapphire": 5, "tapes": 3}                          # about 35%
+LABEL_MARGIN = 1.10
+
+
+def pick_goal(spec, rnd):
+    """(goal dict, label for the report)."""
+    if isinstance(spec, dict):
+        return dict(spec), "+".join(spec)
+    if spec == "two":
+        pairs = [(a, b) for i, a in enumerate(TOKENS) for b in TOKENS[i + 1:]
+                 if not ("relics" in (a, b) and ({"gold", "sapphire"} & {a, b}))]
+        a, b = rnd.choice(pairs)
+        return {a: TWO[a], b: TWO[b]}, f"{a}+{b}"
+    if spec == "all4":
+        return dict(ALL4), "all4"
+    heavy = rnd.choice(list(HEAVY))
+    return {k: (HEAVY[k] if k == heavy else LIGHT[k]) for k in HEAVY}, f"{heavy}-heavy"
+
+
 PROG = "Progressive Dimension Pass"
 
 
@@ -96,20 +136,30 @@ class ResearchWorld(W.Crash4World):
     switched = 0  # locks that had to pick another kind (the "at least 2" rule), this world
 
     def collect(self, state, item):
+        """Every gem / relic / tape counts, whether it is marked progression or not (the label fix only tells the
+        generator which copies it must place with care; the game and the tracker count them all)."""
         changed = super().collect(state, item)
-        if changed:
+        if item.name in W.COLLECTIBLES:
+            counts = state.prog_items[self.player]
+            kind = W.GROUP_TO_KIND.get(W.COLLECTIBLES[item.name].group)
+            if not changed and kind:
+                counts[W.COUNTER[kind]] += 1
             for t in tiers(item.name):
-                state.prog_items[self.player][W.COUNTER[t]] += 1
+                counts[W.COUNTER[t]] += 1
+            return True
         return changed
 
     def remove(self, state, item):
         changed = super().remove(state, item)
-        if changed:
+        if item.name in W.COLLECTIBLES:
             counts = state.prog_items[self.player]
-            for t in tiers(item.name):
-                counts[W.COUNTER[t]] -= 1
-                if counts[W.COUNTER[t]] < 1:
-                    del counts[W.COUNTER[t]]
+            kind = W.GROUP_TO_KIND.get(W.COLLECTIBLES[item.name].group)
+            names = ([W.COUNTER[kind]] if (kind and not changed) else []) + [W.COUNTER[t] for t in tiers(item.name)]
+            for c in names:
+                counts[c] -= 1
+                if counts[c] < 1:
+                    del counts[c]
+            return True
         return changed
 
     def create_regions(self):
@@ -128,6 +178,8 @@ class ResearchWorld(W.Crash4World):
 
     def create_items(self):
         super().create_items()
+        if self.case.get("label"):
+            self._label_fix()
         if not self.dim_rank:
             return
         pool = self.multiworld.itempool
@@ -138,6 +190,33 @@ class ResearchWorld(W.Crash4World):
             if item.player == self.player and not item.advancement and item.name in W.FILLER_ITEMS:
                 pool[i] = W.Crash4Item(PROG, W.ItemClassification.progression, 4949000, self.player)
                 swapped += 1
+
+    def _label_fix(self):
+        """Only as many copies of each kind stay progression as the biggest lock or the goal asks for, +10%; the rest
+        become ordinary ("useful") items. Gold and Sapphire relics also count as "any relic"."""
+        def biggest(k):
+            return max([lock[k] for lock in self.locks.values() if k in lock] + [self.goal.get(k, 0)])
+
+        keep = {k: math.ceil(biggest(k) * LABEL_MARGIN) for k in TOKENS}
+        pool = [i for i in self.multiworld.itempool if i.player == self.player and i.name in W.COLLECTIBLES]
+        self.random.shuffle(pool)
+        by = {"gems": [i for i in pool if W.COLLECTIBLES[i.name].group == "gem"],
+              "tapes": [i for i in pool if W.COLLECTIBLES[i.name].group == "tape"],
+              "gold": [i for i in pool if i.name.startswith("Gold Relic (")],
+              "sapphire": [i for i in pool if i.name.startswith("Sapphire Relic (")]}
+        marked = set()
+        for k in ("gems", "tapes", "gold", "sapphire"):
+            marked |= {id(i) for i in by[k][:keep[k]]}
+        relics = by["gold"] + by["sapphire"]
+        rest = [i for i in relics if id(i) not in marked]
+        have = sum(id(i) in marked for i in relics)
+        while have < keep["relics"] and rest:
+            marked.add(id(rest.pop()))
+            have += 1
+        for i in pool:
+            if id(i) not in marked:
+                i.classification = W.ItemClassification.useful
+        self.progression_count = sum(i.advancement for i in self.multiworld.itempool if i.player == self.player)
 
     def generate_early(self):
         rnd = self.random
@@ -153,32 +232,66 @@ class ResearchWorld(W.Crash4World):
             nodes = list(D.START_NODES) + sorted((n for n in story if n not in D.START_NODES),
                                                  key=lambda n: (self.dim_rank.get(D.dimension_number(n), 0),
                                                                 story.index(n)))
-        levels = list(story)
+        fixed = set()
+        if case.get("bosses_fixed"):
+            fixed = {W.GAME_KEYS[lv.name] for lv in D.LEVELS if lv.is_boss and lv.name != W.FINAL_LEVEL}
+        levels = [k for k in story if k not in fixed]
         if case["curve"]:
             levels.sort(key=lambda k: W.level_difficulty(W.KEY_TO_LEVEL[k].name) + rnd.uniform(0, BALANCED_SPREAD))
         else:
             rnd.shuffle(levels)
-        self.node_to_level = dict(zip(nodes, levels))
+        self.node_to_level = dict(zip([n for n in nodes if n not in fixed], levels))
+        for b in fixed:
+            self.node_to_level[b] = b
         final = W.GAME_KEYS[W.FINAL_LEVEL]
         self.node_to_level[final] = final
         self.level_to_node = {v: k for k, v in self.node_to_level.items()}
         self.locks = {}
         self.early_dims, self.early_open_levels, self.early_plan = [], set(), []
         self.map_order = nodes
+        self.goal, self.goal_label = pick_goal(case["goal"], rnd)
         if case["locks"]:
-            self._group_locks(nodes, rnd.getrandbits(64))
+            if case.get("lock_style") == "dims":
+                self._dim_locks(nodes, rnd.getrandbits(64))
+            else:
+                self._group_locks(nodes, rnd.getrandbits(64))
         self.final_needs_passes = False
         self.final_gems = 0
-        g = case["goal"]
-        self.final_relics = g.get("relics", 0) or (g.get("gold", 0) + g.get("sapphire", 0))
+        self.final_relics = 0   # the final boss rule is the goal (see _level_rule)
 
-    def _group_locks(self, nodes, seed):
+    def _level_rule(self, lv):
+        rule = super()._level_rule(lv)
+        if lv.name != W.FINAL_LEVEL:
+            return rule
+        goal, player = self.goal, self.player
+        return lambda state: rule(state) and all(state.has(W.COUNTER[k], player, n) for k, n in goal.items())
+
+    def _token_pool(self):
         names = list(self.seed_collectibles)
-        pool = {"gems": sum(W.COLLECTIBLES[n].group == "gem" for n in names),
+        return {"gems": sum(W.COLLECTIBLES[n].group == "gem" for n in names),
                 "relics": sum(W.COLLECTIBLES[n].group == "relic" for n in names),
                 "gold": sum(n.startswith("Gold Relic (") for n in names),
                 "sapphire": sum(n.startswith("Sapphire Relic (") for n in names),
                 "tapes": sum(W.COLLECTIBLES[n].group == "tape" for n in names)}
+
+    def _lock_for(self, key, earlier, density, seed):
+        """One lock: a random kind at 65% of what `earlier` checks are expected to hold, at least 2 (another kind
+        if this one can't reach 2)."""
+        expected = {k: earlier * density[k] for k in TOKENS}
+        need = {k: math.ceil(LOCK_SHARE * expected[k]) for k in TOKENS}
+        rnd = random.Random(f"{seed}-{key}")
+        kind = rnd.choice(TOKENS)
+        if need[kind] < LOCK_MIN:
+            self.switched += 1
+            ok = [k for k in TOKENS if need[k] >= LOCK_MIN]
+            kind = rnd.choice(ok) if ok else max(TOKENS, key=lambda k: expected[k])
+        self.locks[key] = {kind: max(LOCK_MIN, need[kind])}
+
+    def _dim_locks(self, nodes, seed):
+        """Locks by dimension (owner, 2026-12-05): every level of a dimension is sized on the starting levels plus
+        all dimensions before it in this seed's pass order. Bosses are locked like the rest; the final boss has
+        the goal instead."""
+        pool = self._token_pool()
         total = sum(len(self._level_locations(lv)) for lv in D.LEVELS)
         density = {k: pool[k] / total for k in TOKENS}
 
@@ -186,23 +299,35 @@ class ResearchWorld(W.Crash4World):
             return len(self._level_locations(W.KEY_TO_LEVEL[self.node_to_level[node]]))
 
         earlier = sum(checks(n) for n in D.START_NODES)
-        rest = nodes[len(D.START_NODES):]
+        final = W.GAME_KEYS[W.FINAL_LEVEL]
+        self.lock_group = {}
+        for d, rank in sorted(self.dim_rank.items(), key=lambda x: x[1]):
+            here = [n for n in nodes if D.dimension_number(n) == d and n != final]
+            for node in here:
+                key = self.node_to_level[node]
+                self._lock_for(key, earlier, density, seed)
+                self.lock_group[key] = rank
+            earlier += sum(checks(n) for n in here)
+
+    def _group_locks(self, nodes, seed):
+        pool = self._token_pool()
+        total = sum(len(self._level_locations(lv)) for lv in D.LEVELS)
+        density = {k: pool[k] / total for k in TOKENS}
+
+        def checks(node):
+            return len(self._level_locations(W.KEY_TO_LEVEL[self.node_to_level[node]]))
+
+        earlier = sum(checks(n) for n in D.START_NODES)
+        final = W.GAME_KEYS[W.FINAL_LEVEL]
+        rest = [n for n in nodes[len(D.START_NODES):] if n != final]
         groups = [rest[i:i + GROUP] for i in range(0, len(rest), GROUP)]
         if len(groups) > 1 and len(groups[-1]) < GROUP:
             groups[-2] += groups.pop()
         self.lock_group = {}
         for gi, group in enumerate(groups, start=1):
-            expected = {k: earlier * density[k] for k in TOKENS}
-            need = {k: math.ceil(LOCK_SHARE * expected[k]) for k in TOKENS}
             for node in group:
                 key = self.node_to_level[node]
-                rnd = random.Random(f"{seed}-{key}")
-                kind = rnd.choice(TOKENS)
-                if need[kind] < LOCK_MIN:
-                    self.switched += 1
-                    ok = [k for k in TOKENS if need[k] >= LOCK_MIN]
-                    kind = rnd.choice(ok) if ok else max(TOKENS, key=lambda k: expected[k])
-                self.locks[key] = {kind: max(LOCK_MIN, need[kind])}
+                self._lock_for(key, earlier, density, seed)
                 self.lock_group[key] = gi
             earlier += sum(checks(n) for n in group)
 
@@ -245,6 +370,9 @@ class Player(S.Player):
 
     def do_action(self, action):
         got = super().do_action(action)
+        for l in got:   # every token counts in the game, marked progression or not
+            if l.item is not None and not l.item.advancement and l.item.name in W.COLLECTIBLES:
+                self.owned.append(l.item)
         if self.first_pass is None and any(kind_of(l.item) == "pass" for l in got):
             self.first_pass = self.minutes
         if self.last5_from is None:
@@ -288,7 +416,7 @@ def build(seed, case):
     w.switched = 0
     opts = {"shuffle_dimensions": bool(case.get("passes")), "shuffle_masks": False, "shuffle_characters": False,
             "final_boss_requirement": 1, "final_boss_gems": 0,
-            "final_boss_relics": case["goal"].get("relics", 0) or 20, "difficulty_curve": 0, "lock_strictness": 0}
+            "final_boss_relics": 0, "difficulty_curve": 0, "lock_strictness": 0}
     for k, val in opts.items():
         getattr(w.options, k).value = val
     w.generate_early()
@@ -321,10 +449,12 @@ def one(args):
         signal.alarm(0)
     if not placed:
         return {"failed": True}
-    s = Seed(mw, w, case["goal"])
-    out = {"switched": w.switched, "locks": {k: dict(x) for k, x in w.locks.items()},
+    s = Seed(mw, w, w.goal)
+    out = {"goal_label": w.goal_label,
+           "progression": sum(i.advancement for i in mw.itempool if i.player == 1),
+           "switched": w.switched, "locks": {k: dict(x) for k, x in w.locks.items()},
            "lock_group": dict(getattr(w, "lock_group", {}))}
-    needed = dr.needed_checks(mw, s.model, s.gem_counts, case["goal"])
+    needed = dr.needed_checks(mw, s.model, s.gem_counts, w.goal)
     styles = ("thorough", "chaser") + (("rusher",) if case["locks"] else ())
     for style in styles:
         p = Player(s, style, random.Random(f"{seed}-{style}"))
@@ -369,8 +499,11 @@ def report(name, rows, seeds):
     ok = [r for r in rows if not r.get("failed")]
     n = len(ok)
     case = CASES[name]
+    style = "by dimension" if case.get("lock_style") == "dims" else "groups of 3"
+    lock_text = f"{style} at 65%" if case["locks"] else "none"
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
-          f"locks {'groups of 3 at 65%' if case['locks'] else 'none'}; passes "
+          f"locks {('by dimension' if case.get('lock_style') == 'dims' else 'groups of 3') + ' at 65%' if case['locks'] else 'none'}"
+          f"{'; label fix' if case.get('label') else ''}; passes "
           f"{'progressive' if case.get('progressive') else 'on' if case.get('passes') else 'off'}")
     print(f"  generation failed in {seeds - n} of {seeds} seeds")
     styles = [s for s in ("thorough", "chaser", "rusher") if any(r.get(s) for r in ok)]
@@ -418,6 +551,19 @@ def report(name, rows, seeds):
                               sorted(Counter(y["start_passes"] for y in x).items())))
         print(f"    choices   decisions {statistics.mean(y['decisions'] for y in x):.1f} of "
               f"{statistics.mean(y['choices'] for y in x):.1f}; stuck {statistics.mean(y['stuck'] for y in x):.2f}")
+    print(f"  items     progression items {statistics.median(r['progression'] for r in ok):.0f} of 368 (median)")
+    labels = sorted({r["goal_label"] for r in ok})
+    if len(labels) > 1:
+        for lab in labels:
+            rs = [r for r in ok if r["goal_label"] == lab]
+            parts = []
+            for style in ("chaser", "rusher", "thorough"):
+                hs = [r[style]["h"] for r in rs if r.get(style)]
+                if hs:
+                    parts.append(f"{style} {statistics.median(hs):.1f} h")
+            gap = [r["rusher"]["h"] - r["chaser"]["h"] for r in rs if r.get("rusher") and r.get("chaser")]
+            print(f"  goal {lab:18} {len(rs):3} seeds: " + ", ".join(parts)
+                  + (f"; chaser faster in {sum(g > 0.05 for g in gap) * 100 // len(gap)}%" if gap else ""))
     pay = [r["thorough"]["h"] / r["chaser"]["h"] for r in ok if r.get("thorough") and r.get("chaser")]
     line = f"  payoff    thorough / chaser {statistics.median(pay):.2f}"
     gap = [r["rusher"]["h"] - r["chaser"]["h"] for r in ok if r.get("rusher") and r.get("chaser")]

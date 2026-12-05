@@ -416,3 +416,28 @@ the last 5 goal tokens take. 200 seeds each.
   few find every reachable spot already taken and swapping can't free one.
 - Most of those progression items are never needed: the biggest locks in seed 108 ask for gems 71 (of 228),
   relics 46 (of 76), tapes 13 (of 21).
+
+### Round 2: tests T1-T6 (2026-12-05)
+
+Shared: progressive passes (random order), balanced curve, bosses on their own nodes and locked like the levels
+around them, final boss opens at the goal, 200 seeds. Each test changes one thing from the one before it.
+
+| Test | Failed | Progression items | Chaser h (8 in 10) | In 3-5 h | Rusher - chaser | Chaser faster in | Thorough h | Last 5 tokens (chaser) |
+|---|---|---|---|---|---|---|---|---|
+| T1 old locks (groups of 3), 30 relics | 3 | 334 | 4.3 (3.5-5.4) | 82% | -21 min | 23% | 6.2 | 45 min |
+| T2 locks by dimension | 0 | 334 | 4.3 (3.4-5.2) | 83% | -22 min | 24% | 6.2 | 47 min |
+| T3 (A) + label fix | 0 | 215 | 4.4 (3.5-5.3) | 80% | -20 min | 22% | 6.5 | 43 min |
+| T4 (B) 2 random kinds | 0 | 215 | 5.0 (3.3-6.1) | 48% | -16 min | 25% | 6.1 | 36 min |
+| T5 (C) all 4 kinds | 1 | 215 | 5.2 (4.7-5.8) | 28% | -1 min | 44% | 5.7 | 26 min |
+| T6 (D) skewed | 0 | 215 | 4.6 (3.2-6.0) | 58% | -19 min | 20% | 6.0 | 65 min |
+
+- Variety is the same in all six (chaser overlap 27-31%, first 5 11-13%; a very hard level in the first 5 in 1-4%).
+- Locks by dimension: no failures (T1 had 3) and otherwise plays the same as groups of 3.
+- The label fix: progression items 334 -> 215, no failures, and play doesn't change (as intended).
+- Varied goals by kind (chaser hours): B gems+gold 5.6, gems+relics 5.8, gems+sapphire 5.9, gems+tapes 5.6,
+  gold+sapphire 3.9, gold+tapes 3.9, relics+tapes 4.2, sapphire+tapes 3.9. D gems-heavy 5.8, gold-heavy 4.4,
+  sapphire-heavy 4.3, tapes-heavy 3.7. Gem goals run about 1.5 h long: the gem amounts (from gems' share of items)
+  are too high; tape goals run short. The amounts need calibrating per kind.
+- Do locks pay? Only C comes close: with every kind in the goal, chasing a lock is also chasing the goal, so the
+  chaser and the rusher tie (44% / 45% of seeds each). Everywhere else the rusher is still about 20 minutes faster.
+- C has the smoothest ending (last 5 tokens 26 min); D the roughest (65 min, up to 2 h): hunting the heavy kind.
