@@ -355,3 +355,28 @@ Players read the level panel. Chaser = goal + locks, rusher = goal only, thoroug
   per seed). Group 1 asks for gems 8 / gold 2 / sapphire 2 / relics 3; group 13 for gems 137 / gold 23 / relics 46 /
   tapes 13. The "at least 2" rule switched kind about once per seed.
 - "Decisions" saturates on an open map (almost every pick has a close second): a weak measure here.
+
+### Round 2, cases 5-7 (2026-12-05)
+
+Owner: the balanced curve stays on from now on. Passes = dimension passes only, placed fully at random (no early
+plan, the "key items off the start" rule off too), not part of the goal; locks sized along the map order (a late
+dimension opened early keeps its big locks). Masks and characters stay off. 200 seeds each.
+
+| Case | Failed | Chaser h (8 in 10) | In 3-5 h | Rusher - chaser | Thorough h | Overlap (first 5) | Hard level in first 5 |
+|---|---|---|---|---|---|---|---|
+| 5 locks, 15 Gold + 15 Sapphire | 0 | 3.8 (3.1-4.7) | 86% | -32 min | 6.7 | 34% (13%) | 5% |
+| 6 locks + passes, 30 relics | 80 | 4.1 (2.7-5.5) | 62% | -5 min | 5.6 | 21% (10%) | 20% |
+| 7 locks + passes, 15 + 15 | 80 | 4.7 (3.1-6.4) | 53% | -7 min | 6.7 | 24% (10%) | 20% |
+
+- Passes + locks: 2 seeds in 5 cannot be generated (stand-in fill; a seed that hadn't placed its items after 10 s
+  counts as failed: seeds that fit take about 1 s, failing ones 15-120 s). The start is 2 levels (11-19 checks)
+  that must hold a pass AND the tokens for that dimension's locks; with map-order sizing a late dimension's locks
+  are big. The numbers for cases 6 and 7 are for the 3 seeds in 5 that worked.
+- Passes come fast in the seeds that work: the placement has to put one in the start (1 pass 64%, 2 passes 30%,
+  3 passes 5%), so the first dimension opens after about 6 minutes.
+- With passes the chaser and the rusher are almost level (5-7 minutes apart, the chaser faster in a third of the
+  seeds): locks are worth chasing a little more when passes limit what is open. Fewer opened levels get skipped
+  (5-7, was 15) and more stay closed (20-24).
+- Passes bring the most variety (whole-run overlap 21-24%) but undo the curve's protection: a very hard level in the
+  first 5 in 20% of seeds, because the first dimension opened is random.
+- Case 5 (no passes, 15 + 15) fits the 3-5 h aim best: 86% of seeds inside.

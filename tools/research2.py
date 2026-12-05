@@ -28,6 +28,7 @@ Measures: see the report (and docs/branches/archipelago-updates.md, research rou
 import math
 import os
 import random
+import signal
 import statistics
 import sys
 from collections import Counter
@@ -55,6 +56,11 @@ CASES = {
     "2-length": {"curve": False, "locks": False, "goal": {"gold": 10, "sapphire": 10}},
     "3-strategy": {"curve": False, "locks": True, "goal": {"relics": 30}},
     "4-together": {"curve": True, "locks": True, "goal": {"gold": 10, "sapphire": 10}},
+    # owner, 2026-12-05: the balanced curve stays on from now on. Passes = dimension passes only (no masks or
+    # characters), placed fully at random (no early plan), not part of the goal; locks sized along the map order.
+    "5-locks-15-15": {"curve": True, "locks": True, "goal": {"gold": 15, "sapphire": 15}},
+    "6-passes-30": {"curve": True, "locks": True, "passes": True, "goal": {"relics": 30}},
+    "7-passes-15-15": {"curve": True, "locks": True, "passes": True, "goal": {"gold": 15, "sapphire": 15}},
 }
 
 
@@ -77,6 +83,10 @@ def token_kinds(item):
 
 class ResearchWorld(W.Crash4World):
     case = CASES["baseline"]
+
+    def _keep_key_items_off_start(self):
+        """Fully random items: passes may sit on the starting levels too (the real generator keeps key items off
+        them unless its early plan put them there; there is no early plan here)."""
     switched = 0  # locks that had to pick another kind (the "at least 2" rule), this world
 
     def collect(self, state, item):
@@ -173,9 +183,14 @@ class Player(S.Player):
         todo = self.todo(name) if todo is None else todo
         out = Counter()
         for l in todo:
-            kinds = token_kinds(l.item)
-            out.update(kinds or ["filler"])
+            out.update(token_kinds(l.item) or [S.item_kind(l.item)])
         return out
+
+    def do_action(self, action):
+        got = super().do_action(action)
+        if self.first_pass is None and any(S.item_kind(l.item) == "pass" for l in got):
+            self.first_pass = self.minutes
+        return got
 
     def values(self, st, target=None):
         if target:
@@ -188,6 +203,7 @@ class Player(S.Player):
     def _values(self, st, target=None):
         gaps = self.goal_gaps(st)
         v = {k: 0.0 for k in TOKENS + ("filler", "pass", "gate", "nvpass", "other", "nsane")}
+        v["pass"] = 4.0   # opens a dimension (passes are not part of the goal)
         caps = {}
         for k, g in gaps.items():
             if g > 0:
@@ -208,7 +224,7 @@ def build(seed, case):
     w = ResearchWorld(mw, 1)
     w.random = random.Random(seed)
     w.switched = 0
-    opts = {"shuffle_dimensions": False, "shuffle_masks": False, "shuffle_characters": False,
+    opts = {"shuffle_dimensions": bool(case.get("passes")), "shuffle_masks": False, "shuffle_characters": False,
             "final_boss_requirement": 1, "final_boss_gems": 0,
             "final_boss_relics": case["goal"].get("relics", 0) or 20, "difficulty_curve": 0, "lock_strictness": 0}
     for k, val in opts.items():
@@ -220,11 +236,28 @@ def build(seed, case):
     return mw, w
 
 
+FILL_LIMIT = 10
+
+
+def _give_up(*_):
+    raise TimeoutError
+
+
 def one(args):
     name, seed = args
     case = CASES[name]
     mw, w = build(seed, case)
-    if not assumed_fill(mw, seed):
+    # A seed that fits places its items in about a second; one that doesn't can grind through swaps for minutes
+    # (seen 15-120 s) before the stand-in fill gives up. Give up after FILL_LIMIT seconds and count it as failed.
+    signal.signal(signal.SIGALRM, _give_up)
+    signal.alarm(FILL_LIMIT)
+    try:
+        placed = assumed_fill(mw, seed)
+    except TimeoutError:
+        placed = False
+    finally:
+        signal.alarm(0)
+    if not placed:
         return {"failed": True}
     s = S.Seed(mw, w, case["goal"])
     out = {"switched": w.switched, "locks": {k: dict(x) for k, x in w.locks.items()},
@@ -234,6 +267,7 @@ def one(args):
     for style in styles:
         p = Player(s, style, random.Random(f"{seed}-{style}"))
         p.chased = set()
+        p.first_pass = None
         mins = p.play()
         if mins is None:
             out[style] = None
@@ -254,7 +288,10 @@ def one(args):
             "chased": len(p.chased),
             "skipped": len((open_left & all_levels) - visited),
             "never_opened": len(all_levels - visited - open_left),
-            "decisions": p.decisions, "choices": p.choices, "stuck": p.stuck}
+            "decisions": p.decisions, "choices": p.choices, "stuck": p.stuck,
+            "first_pass": None if p.first_pass is None else p.first_pass / 60,
+            "start_passes": sum(S.item_kind(l.item) == "pass" for n in D.START_NODES
+                                for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name])}
     return out
 
 
@@ -268,7 +305,7 @@ def report(name, rows, seeds):
     n = len(ok)
     case = CASES[name]
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
-          f"locks {'groups of 3 at 65%' if case['locks'] else 'none'}")
+          f"locks {'groups of 3 at 65%' if case['locks'] else 'none'}; passes {'on' if case.get('passes') else 'off'}")
     print(f"  generation failed in {seeds - n} of {seeds} seeds")
     styles = [s for s in ("thorough", "chaser", "rusher") if any(r.get(s) for r in ok)]
     for style in styles:
@@ -299,6 +336,12 @@ def report(name, rows, seeds):
                   + f"); worked towards {statistics.mean(y['chased'] for y in x):.1f}; opened but skipped "
                   f"{statistics.mean(y['skipped'] for y in x):.1f}; never opened "
                   f"{statistics.mean(y['never_opened'] for y in x):.1f}")
+        if case.get("passes"):
+            fp = [y["first_pass"] * 60 for y in x if y["first_pass"] is not None]
+            print(f"    passes    first dimension opened after {statistics.median(fp):.0f} min (8 in 10 seeds "
+                  f"{q(fp, .1):.0f}-{q(fp, .9):.0f} min); passes in the 2 starting levels: "
+                  + ", ".join(f"{k}: {c * 100 // len(x)}%" for k, c in
+                              sorted(Counter(y["start_passes"] for y in x).items())))
         print(f"    choices   decisions {statistics.mean(y['decisions'] for y in x):.1f} of "
               f"{statistics.mean(y['choices'] for y in x):.1f}; stuck {statistics.mean(y['stuck'] for y in x):.2f}")
     pay = [r["thorough"]["h"] / r["chaser"]["h"] for r in ok if r.get("thorough") and r.get("chaser")]
@@ -328,7 +371,7 @@ def report(name, rows, seeds):
 
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 200
-    names = sys.argv[2:] or list(CASES)
+    names = sys.argv[2:] or list(CASES)[:5]
     with Pool(2) as pool:
         for name in names:
             rows = pool.map(one, [(name, s) for s in range(seeds)])
