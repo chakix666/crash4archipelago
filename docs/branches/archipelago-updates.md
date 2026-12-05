@@ -401,3 +401,18 @@ the last 5 goal tokens take. 200 seeds each.
 - 15 + 15 vs 30: same decisions (about 8 close picks of 16-17), about 20 min longer, and its last 5 tokens take
   longer (58 vs 45 min for the chaser; 95 vs 60 for the thorough player): the end is a slower hunt, not more choice.
 - Chasing locks still doesn't pay: the rusher is 22-29 minutes faster, faster in about 7 seeds of 10.
+
+### Round 2: why progressive seeds fail (case 8, 7 of 200; 2026-12-05)
+
+- All 7 were the 10-second limit, not a quick "no". Two of the three with a normal start were run without the limit:
+  both still failed (after 26 s). So the limit hides no successes here.
+- 4 seeds (0, 98, 116, 189): both starting nodes got a boss (Stage Dive with 4th Time's a Charm or Trouble Brewing;
+  the balanced curve rates them easy and bosses are in the shuffle now). A boss has one check, so the start is 2
+  checks, but it needs at least 3 items: a pass and 2 tokens for the smallest lock in the first dimension.
+  Impossible.
+- 3 seeds (18, 96, 108; start 10-19 checks): placement runs out of room at the very end. With locks counting gems,
+  relics and tapes, 334 of the 368 items are progression (baseline: 76): every gem, relic and tape plus the passes.
+  The stand-in fill (like Archipelago's) places progression items one by one where they can be reached; the last
+  few find every reachable spot already taken and swapping can't free one.
+- Most of those progression items are never needed: the biggest locks in seed 108 ask for gems 71 (of 228),
+  relics 46 (of 76), tapes 13 (of 21).
