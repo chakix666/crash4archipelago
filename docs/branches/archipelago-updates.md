@@ -529,3 +529,6 @@ tools/research2.py only: the real generator, client and mod are unchanged.
 
 Bosses (owner, 2026-12-05): keep them as they are (on their own nodes, locked like any level in the last wave).
 Other boss locks moved to Branch 5, to look at again when more checks / items come (docs/ROADMAP.md).
+
+Label fix and "progression, skip balancing" (owner, 2026-12-05): parked until the multiworld tests (check both with
+the real generator on a multiworld then). The goal from now on: 4 of 8 Final Boss Keys.
