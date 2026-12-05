@@ -100,6 +100,14 @@ for _total, _need in ((4, 4), (6, 6), (8, 8), (8, 4), (8, 6)):
                                          keys=_total, goal={"keys": _need})
 
 
+# owner, 2026-12-05: masks and characters back (a / b / c), goal 4 of 8 keys. The 2 starting levels together may need
+# at most ONE mask or character (a starting level is swapped with the next fitting level in the map order otherwise);
+# that item is given at the start. Mask / character items are otherwise placed fully at random.
+for _name, _m, _c in (("G-chars", False, True), ("G-masks", True, False), ("G-both", True, True)):
+    CASES[_name] = dict(_SHARED, lock_style="dims", waves="size", label=True, keys=8, goal={"keys": 4},
+                        masks=_m, characters=_c)
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -283,6 +291,9 @@ class ResearchWorld(W.Crash4World):
         self.node_to_level = dict(zip([n for n in nodes if n not in fixed], levels))
         for b in fixed:
             self.node_to_level[b] = b
+        self.start_swaps = 0
+        if case.get("masks") or case.get("characters"):
+            self._start_needs_at_most_one(nodes, fixed)
         final = W.GAME_KEYS[W.FINAL_LEVEL]
         self.node_to_level[final] = final
         self.level_to_node = {v: k for k, v in self.node_to_level.items()}
@@ -298,6 +309,25 @@ class ResearchWorld(W.Crash4World):
         self.final_needs_passes = False
         self.final_gems = 0
         self.final_relics = 0   # the final boss rule is the goal (see _level_rule)
+
+    def _start_needs_at_most_one(self, nodes, fixed):
+        """The 2 starting levels together need at most one mask / character; give it at the start."""
+        def needs(node):
+            return set(self._items_needed_for(W.KEY_TO_LEVEL[self.node_to_level[node]].name))
+
+        a, b = D.START_NODES
+        final = W.GAME_KEYS[W.FINAL_LEVEL]
+        later = [n for n in nodes if n not in D.START_NODES and n not in fixed and n != final]
+        for here, other in ((b, a), (a, b)):
+            if len(needs(here) | needs(other)) <= 1:
+                break
+            for n in later:
+                if len(needs(n) | needs(other)) <= 1:
+                    self.node_to_level[here], self.node_to_level[n] = self.node_to_level[n], self.node_to_level[here]
+                    self.start_swaps += 1
+                    break
+        for name in sorted(needs(a) | needs(b)):
+            self.multiworld.push_precollected(self.create_item(name))
 
     def _level_rule(self, lv):
         rule = super()._level_rule(lv)
@@ -458,6 +488,9 @@ class Player(S.Player):
         gaps = self.goal_gaps(st)
         v = {k: 0.0 for k in TOKENS + ("filler", "pass", "gate", "nvpass", "other", "nsane", "keys")}
         v["pass"] = 4.0   # opens a dimension (passes are not part of the goal)
+        # a mask / character some level with checks left still needs (as in tools/strategy.py)
+        v["gate"] = 3.0 if any(not st.has(g, 1) for n in self.s.by_level if self.todo(n)
+                               for g in self.s.gate_of[n]) else 0.5
         caps = {}
         for k, g in gaps.items():
             if g > 0:
@@ -478,7 +511,8 @@ def build(seed, case):
     w = ResearchWorld(mw, 1)
     w.random = random.Random(seed)
     w.switched = 0
-    opts = {"shuffle_dimensions": bool(case.get("passes")), "shuffle_masks": False, "shuffle_characters": False,
+    opts = {"shuffle_dimensions": bool(case.get("passes")), "shuffle_masks": bool(case.get("masks")),
+            "shuffle_characters": bool(case.get("characters")),
             "final_boss_requirement": 1, "final_boss_gems": 0,
             "final_boss_relics": 0, "difficulty_curve": 0, "lock_strictness": 0}
     for k, val in opts.items():
@@ -553,6 +587,9 @@ def one(args):
             "keys_at_start": sum(l.item is not None and l.item.name == KEY for n in D.START_NODES
                                  for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name]),
             "passes_at_goal": sum(it.name == PROG for it in p.owned),
+            "gates_at_goal": sum(S.item_kind(it) == "gate" for it in p.owned),
+            "gates_total": sum(S.item_kind(i) == "gate" for i in mw.itempool) + len(mw.precollected_items.get(1, [])),
+            "start_gift": len(mw.precollected_items.get(1, [])), "start_swaps": w.start_swaps,
             "start_passes": sum(kind_of(l.item) == "pass" for n in D.START_NODES
                                 for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name])}
     return out
@@ -609,6 +646,14 @@ def report(name, rows, seeds):
         if l5:
             print(f"    last 5    the last 5 goal tokens took {statistics.median(l5):.0f} min (8 in 10 seeds "
                   f"{q(l5, .1):.0f}-{q(l5, .9):.0f} min)")
+        if case.get("masks") or case.get("characters"):
+            owned = statistics.median(y["gates_at_goal"] + y["start_gift"] for y in x)
+            gifts = Counter(y["start_gift"] for y in x)
+            swaps = sum(y["start_swaps"] > 0 for y in x) * 100 // len(x)
+            print(f"    gates     masks / characters owned at the goal {owned:.0f} of "
+                  f"{statistics.median(y['gates_total'] for y in x):.0f}; given at the start: "
+                  + ", ".join(f"{k}: {c * 100 // len(x)}%" for k, c in sorted(gifts.items()))
+                  + f"; a starting level swapped in {swaps}% of seeds")
         if case.get("keys"):
             l1 = [y["last1"] * 60 for y in x if y.get("last1") is not None]
             ks = Counter(y["keys_at_start"] for y in x)

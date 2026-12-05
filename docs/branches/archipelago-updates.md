@@ -532,3 +532,23 @@ Other boss locks moved to Branch 5, to look at again when more checks / items co
 
 Label fix and "progression, skip balancing" (owner, 2026-12-05): parked until the multiworld tests (check both with
 the real generator on a multiworld then). The goal from now on: 4 of 8 Final Boss Keys.
+
+### Round 2: masks and characters back (2026-12-05)
+
+Goal 4 of 8 keys; otherwise as K 4 of 8. Mask / character items placed fully at random; the 2 starting levels
+together may need at most one of them (a starting level is swapped with the next fitting level otherwise), and that
+one is given at the start (owner). 200 seeds each.
+
+| Test | Failed | Chaser h (8 in 10) | In 3-5 h | Thorough h | Payoff | Rusher - chaser | Overlap (first 5) | Given at the start |
+|---|---|---|---|---|---|---|---|---|
+| K 4 of 8 (none) | 2 | 4.0 (1.8-5.8) | 48% | 7.4 | 1.9 | -4 min | 27% (11%) | - |
+| a) characters | 8 | 4.2 (2.2-6.3) | 46% | 7.5 | 1.7 | -5 min | 26% (12%) | one item in 64% |
+| b) masks | 22 | 4.4 (2.3-6.8) | 44% | 7.2 | 1.5 | -2 min | 30% (13%) | one item in 68% |
+| c) both | 70 | 4.9 (2.4-7.5) | 33% | 7.6 | 1.6 | -2 min | 29% (13%) | one item in 96% |
+
+- Masks and characters add a little time (up to 0.9 h with both) and cut the payoff of planning a little; variety
+  stays the same.
+- Failures are the problem, worst with both (35%). They are real: 6 failed seeds re-run without the 10 s limit all
+  failed (8-53 s). In 16 of 19 failed seeds every level of the first dimension needs a mask or character (24 of 41 in
+  seeds that worked): the start (about 19 checks) must then hold a pass, that mask / character AND the tokens for the
+  first locks. The same narrow-start problem as random passes.
