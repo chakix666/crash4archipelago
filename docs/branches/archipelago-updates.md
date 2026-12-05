@@ -506,3 +506,23 @@ as before. 200 seeds each.
 - Spare keys work: 4 of 8 is 4.0 h with only 6 passes needed, but the spread is wide (1.8-5.8 h; 48% inside 3-5 h):
   where the keys land decides the run.
 - Variety drops when the goal needs most of the map (overlap 50-61%); 4 of 8 keeps it (27%).
+
+### Round 2 outcome (owner, 2026-12-05)
+
+Chosen goal: **4 of 8 Final Boss Keys** (a few lucky short seeds are fine). The design the research arrived at:
+- Map: 9 progressive dimension passes, dimension order random per seed; N. Sanity Island's 2 starting levels open.
+- Levels: balanced difficulty curve along that order; bosses on their own nodes; final boss on its node.
+- Locks: every level but the 2 starting ones and the final boss, bosses included. Sized by dimension (everything
+  before it in the pass order), in waves by dimension size (3-4 levels 1>1>2, 5 levels 1>2>2, 6 levels 1>2>3). Each
+  lock: a random kind (gems, Gold, Sapphire, any relic, tapes, all equally likely), 65% of what the earlier levels
+  are expected to hold, at least 2 (another kind if it can't reach 2).
+- Items: fully random (no early plan); masks and characters off for now; label fix (only the copies locks and the
+  goal can use are progression, +10%; every copy counts in the game and the tracker).
+- Goal: 8 keys placed anywhere; the final boss opens with 4.
+- Its numbers (K 4 of 8): chaser 4.0 h (1.8-5.8), thorough 7.4 h, payoff 1.9, 13 locks worked towards, 6 passes
+  needed, overlap 27% (first 5: 11%), a very hard level in the first 5 in 3%, 2 seeds of 200 failed.
+
+Parked: what boss locks should look like; masks and characters; lock share fine tuning (50 / 80%) and steering the
+slack; "progression, skip balancing" and a real-generator multiworld check of the label fix; goals that count time
+trials beaten; locks that use up tokens; hints as a reward; showing what's behind a lock. All of this lives in
+tools/research2.py only: the real generator, client and mod are unchanged.
