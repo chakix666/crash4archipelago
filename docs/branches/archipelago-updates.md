@@ -380,3 +380,24 @@ dimension opened early keeps its big locks). Masks and characters stay off. 200 
 - Passes bring the most variety (whole-run overlap 21-24%) but undo the curve's protection: a very hard level in the
   first 5 in 20% of seeds, because the first dimension opened is random.
 - Case 5 (no passes, 15 + 15) fits the 3-5 h aim best: 86% of seeds inside.
+
+### Round 2, cases 8-9: progressive passes (2026-12-05)
+
+Owner's idea: one item, "Progressive Dimension Pass" x 9; the k-th opens the k-th dimension of an order picked at
+random per seed (owner: random order). N. Sanity Island always open. The curve and the lock groups follow that
+order. The final boss opens when the token goal is met, whatever is open (owner: for now). New measure: how long
+the last 5 goal tokens take. 200 seeds each.
+
+| Case | Failed | Chaser h (8 in 10) | In 3-5 h | Rusher - chaser | Thorough h | Overlap (first 5) | Hard level in first 5 | Last 5 tokens (chaser / thorough) |
+|---|---|---|---|---|---|---|---|---|
+| 8 progressive, 30 relics | 7 | 4.4 (3.5-5.3) | 74% | -22 min | 6.4 | 30% (11%) | 3% | 45 / 60 min |
+| 9 progressive, 15 + 15 | 7 | 4.7 (3.6-5.7) | 64% | -29 min | 7.0 | 33% (11%) | 3% | 58 / 95 min |
+
+- Generation failures drop from 80 to 7 in 200 (random passes, cases 6-7) and the curve's protection is back (a very
+  hard level in the first 5: 20% -> 3%).
+- Passes matter: about 6 of 9 are owned at the goal; the first dimension opens after about 7 minutes (one pass in
+  the start in 83% of seeds).
+- Variety sits between "everything open" (34%) and random passes (21-24%): 30-33% whole run, 11% for the first 5.
+- 15 + 15 vs 30: same decisions (about 8 close picks of 16-17), about 20 min longer, and its last 5 tokens take
+  longer (58 vs 45 min for the chaser; 95 vs 60 for the thorough player): the end is a slower hunt, not more choice.
+- Chasing locks still doesn't pay: the rusher is 22-29 minutes faster, faster in about 7 seeds of 10.

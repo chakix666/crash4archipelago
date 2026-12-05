@@ -61,7 +61,13 @@ CASES = {
     "5-locks-15-15": {"curve": True, "locks": True, "goal": {"gold": 15, "sapphire": 15}},
     "6-passes-30": {"curve": True, "locks": True, "passes": True, "goal": {"relics": 30}},
     "7-passes-15-15": {"curve": True, "locks": True, "passes": True, "goal": {"gold": 15, "sapphire": 15}},
+    # owner, 2026-12-05: progressive passes. 9 copies of one item; the k-th opens the k-th dimension of an order
+    # picked at random per seed (N. Sanity Island is always open). The curve and the lock groups follow that order.
+    # The final boss opens when the token goal is met, whatever dimensions are open.
+    "8-prog-30": {"curve": True, "locks": True, "progressive": True, "goal": {"relics": 30}},
+    "9-prog-15-15": {"curve": True, "locks": True, "progressive": True, "goal": {"gold": 15, "sapphire": 15}},
 }
+PROG = "Progressive Dimension Pass"
 
 
 def tiers(name):
@@ -106,12 +112,46 @@ class ResearchWorld(W.Crash4World):
                     del counts[W.COUNTER[t]]
         return changed
 
+    def create_regions(self):
+        super().create_regions()
+        if not self.dim_rank:
+            return
+        player = self.player
+        menu = next(r for r in self.multiworld.regions if r.name == "Menu")
+        for ent in menu.exits:
+            d = D.DIMENSIONS.index(ent.connected_region.name) + 1 if ent.connected_region.name in D.DIMENSIONS else 0
+            if self.dim_rank.get(d):
+                ent.access_rule = lambda state, n=self.dim_rank[d]: state.has(PROG, player, n)
+        final = W.FINAL_LEVEL
+        menu.connect(self.level_regions[final], "Menu -> final boss (goal met)", self._level_rule(W.LEVEL_BY_NAME[final]))
+
+    def create_items(self):
+        super().create_items()
+        if not self.dim_rank:
+            return
+        pool = self.multiworld.itempool
+        swapped = 0
+        for i, item in enumerate(pool):
+            if swapped == len(self.dim_rank):
+                break
+            if item.player == self.player and not item.advancement and item.name in W.FILLER_ITEMS:
+                pool[i] = W.Crash4Item(PROG, W.ItemClassification.progression, 4949000, self.player)
+                swapped += 1
+
     def generate_early(self):
         rnd = self.random
         case = self.case
         self.seed_collectibles = self._collectible_items_in_seed()
         story = [W.GAME_KEYS[lv.name] for lv in D.LEVELS if lv.name != W.FINAL_LEVEL]
         nodes = list(D.START_NODES) + [n for n in story if n not in D.START_NODES]   # the map order
+        self.dim_rank = {}   # dimension number -> progressive passes it needs (0 = open)
+        if case.get("progressive"):
+            order = [d for d in range(1, len(D.DIMENSIONS) + 1) if D.DIMENSIONS[d - 1] != D.STARTING_DIMENSION]
+            rnd.shuffle(order)
+            self.dim_rank = {d: i for i, d in enumerate(order, start=1)}
+            nodes = list(D.START_NODES) + sorted((n for n in story if n not in D.START_NODES),
+                                                 key=lambda n: (self.dim_rank.get(D.dimension_number(n), 0),
+                                                                story.index(n)))
         levels = list(story)
         if case["curve"]:
             levels.sort(key=lambda k: W.level_difficulty(W.KEY_TO_LEVEL[k].name) + rnd.uniform(0, BALANCED_SPREAD))
@@ -176,6 +216,22 @@ def goal_reached(st, goal=None):
 dr.goal_reached = goal_reached
 
 
+class Seed(S.Seed):
+    def otherwise_open(self, name, st):
+        rank = getattr(self.w, "dim_rank", {})
+        node = self.w.level_to_node[self.key[name]]
+        need = rank.get(D.dimension_number(node), 0)
+        if name == W.FINAL_LEVEL:
+            need = 0
+        return (need == 0 or st.has(PROG, 1, need)) and super().otherwise_open(name, st)
+
+
+def kind_of(item):
+    if item is not None and item.name == PROG:
+        return "pass"
+    return S.item_kind(item)
+
+
 class Player(S.Player):
     """tools/strategy.py's player, reading the research tokens (a Gold relic counts for "gold" and "relics")."""
 
@@ -183,13 +239,18 @@ class Player(S.Player):
         todo = self.todo(name) if todo is None else todo
         out = Counter()
         for l in todo:
-            out.update(token_kinds(l.item) or [S.item_kind(l.item)])
+            out.update(token_kinds(l.item) or [kind_of(l.item)])
         return out
 
     def do_action(self, action):
         got = super().do_action(action)
-        if self.first_pass is None and any(S.item_kind(l.item) == "pass" for l in got):
+        if self.first_pass is None and any(kind_of(l.item) == "pass" for l in got):
             self.first_pass = self.minutes
+        if self.last5_from is None:
+            have = Counter(k for it in self.owned for k in token_kinds(it))
+            progress = sum(min(have[k], n) for k, n in self.s.goal.items())
+            if progress >= sum(self.s.goal.values()) - 5:
+                self.last5_from = self.minutes
         return got
 
     def values(self, st, target=None):
@@ -259,7 +320,7 @@ def one(args):
         signal.alarm(0)
     if not placed:
         return {"failed": True}
-    s = S.Seed(mw, w, case["goal"])
+    s = Seed(mw, w, case["goal"])
     out = {"switched": w.switched, "locks": {k: dict(x) for k, x in w.locks.items()},
            "lock_group": dict(getattr(w, "lock_group", {}))}
     needed = dr.needed_checks(mw, s.model, s.gem_counts, case["goal"])
@@ -268,6 +329,7 @@ def one(args):
         p = Player(s, style, random.Random(f"{seed}-{style}"))
         p.chased = set()
         p.first_pass = None
+        p.last5_from = None
         mins = p.play()
         if mins is None:
             out[style] = None
@@ -290,7 +352,9 @@ def one(args):
             "never_opened": len(all_levels - visited - open_left),
             "decisions": p.decisions, "choices": p.choices, "stuck": p.stuck,
             "first_pass": None if p.first_pass is None else p.first_pass / 60,
-            "start_passes": sum(S.item_kind(l.item) == "pass" for n in D.START_NODES
+            "last5": None if p.last5_from is None else (mins - p.last5_from) / 60,
+            "passes_at_goal": sum(it.name == PROG for it in p.owned),
+            "start_passes": sum(kind_of(l.item) == "pass" for n in D.START_NODES
                                 for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name])}
     return out
 
@@ -305,7 +369,8 @@ def report(name, rows, seeds):
     n = len(ok)
     case = CASES[name]
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
-          f"locks {'groups of 3 at 65%' if case['locks'] else 'none'}; passes {'on' if case.get('passes') else 'off'}")
+          f"locks {'groups of 3 at 65%' if case['locks'] else 'none'}; passes "
+          f"{'progressive' if case.get('progressive') else 'on' if case.get('passes') else 'off'}")
     print(f"  generation failed in {seeds - n} of {seeds} seeds")
     styles = [s for s in ("thorough", "chaser", "rusher") if any(r.get(s) for r in ok)]
     for style in styles:
@@ -336,7 +401,15 @@ def report(name, rows, seeds):
                   + f"); worked towards {statistics.mean(y['chased'] for y in x):.1f}; opened but skipped "
                   f"{statistics.mean(y['skipped'] for y in x):.1f}; never opened "
                   f"{statistics.mean(y['never_opened'] for y in x):.1f}")
-        if case.get("passes"):
+        l5 = [y["last5"] * 60 for y in x if y.get("last5") is not None]
+        if l5:
+            print(f"    last 5    the last 5 goal tokens took {statistics.median(l5):.0f} min (8 in 10 seeds "
+                  f"{q(l5, .1):.0f}-{q(l5, .9):.0f} min)")
+        if case.get("progressive"):
+            pg = [y["passes_at_goal"] for y in x]
+            print(f"    passes    progressive passes owned at the goal {statistics.median(pg):.0f} of 9 "
+                  f"(8 in 10 seeds {q(pg, .1)}-{q(pg, .9)})")
+        if case.get("passes") or case.get("progressive"):
             fp = [y["first_pass"] * 60 for y in x if y["first_pass"] is not None]
             print(f"    passes    first dimension opened after {statistics.median(fp):.0f} min (8 in 10 seeds "
                   f"{q(fp, .1):.0f}-{q(fp, .9):.0f} min); passes in the 2 starting levels: "
