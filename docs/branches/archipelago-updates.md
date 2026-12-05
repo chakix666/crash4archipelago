@@ -290,3 +290,38 @@ facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `mai
 4. [ ] Code review.
 5. [ ] Fix.
 6. [ ] Merge.
+
+## Research round 2: reset to a fully random baseline (owner, 2026-12-05)
+
+Step back from tuning today's rules: start from a generator with no help at all, then add one thing per case. The
+cases are all built first and run together. Measured with the players from tools/strategy.py (thorough, rusher,
+chaser, blind).
+
+**Baseline**
+- Levels placed at random on the map (bosses too; the final boss stays). No difficulty curve, no start rules.
+- Every level open from the start: no passes, masks or characters gate anything; those items are taken out of the
+  pool (filler instead). Dimension passes are ignored completely for now.
+- No locks, no early plan, items placed fully at random.
+- Goal: 30 relic tokens (relic items received), then the final boss.
+
+**Case 1, variety:** baseline + the balanced difficulty curve (owner picked balanced over "easy levels mixed").
+
+**Case 2, length:** baseline with the goal 10 Gold Relic tokens + 10 Sapphire Relic tokens (items received, not time
+trials beaten), against the 30-relic reference.
+
+**Case 3, strategy (locks that matter):**
+- Order the levels by the curve: the 2 starting levels have no lock, then every other level is locked, in groups of
+  3 (13 groups; the leftover level joins the last group).
+- Each lock picks one token kind at random, all equally likely: gems, Gold relics, Sapphire relics, any relic,
+  tapes.
+- Size: 65% of the tokens of that kind the earlier levels (the start + earlier groups) are expected to hold,
+  estimated from their checks (items are random, so a seed can come out tighter or looser: that variance is
+  wanted). At least 2; the bigger the better.
+- Not decided yet: if a kind can't reach 2 from the earlier levels, pick another kind (proposal).
+- Later fine tuning, not this round: other shares (50 / 80%), guaranteeing the slack by steering placement.
+
+**Case 4, together:** cases 1 + 2 + 3 at once, to see whether they interact in odd ways.
+
+**Measures:** hours (median and spread, smart and thorough player), levels played and overlap between seeds (whole
+run, first 5), difficulty of the first 5 levels, blocking / decorative locks, levels and checks skipped, decisions,
+stuck, strategy payoff, generation failures.
