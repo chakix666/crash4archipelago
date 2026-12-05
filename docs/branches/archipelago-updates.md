@@ -459,3 +459,27 @@ level as its number of checks x what an average remaining check is worth. Re-run
 
 Within a few minutes of the first run in every test: knowing what was behind a lock made no difference to the
 chaser. The conclusions stand.
+
+### Round 2: cascading locks inside each dimension (2026-12-05)
+
+Owner's idea: inside a dimension the levels are cut into waves; wave 1 is sized on everything before the dimension,
+each later wave also counts the earlier waves of the same dimension. Patterns (leftover levels join the last wave):
+1>2>3; 1>1>2; by size (3-4 levels 1>1>2, 5 levels 1>2>2, 6 levels 1>2>3). Each on T3 (30 relics) and T5 (all four
+kinds); everything else as T3 / T5. 200 seeds each.
+
+| Test | Failed | Chaser h (8 in 10) | In 3-5 h | Rusher - chaser | Chaser faster in | Gem / relic lock median |
+|---|---|---|---|---|---|---|
+| T3 (flat) | 0 | 4.4 (3.5-5.2) | 82% | -19 min | 21% | 70 / 23 |
+| 1>2>3, 30 relics | 3 | 4.4 (3.5-5.3) | 76% | -25 min | 20% | 77 / 25 |
+| 1>1>2, 30 relics | 0 | 4.4 (3.6-5.3) | 80% | -19 min | 21% | 75 / 25 |
+| by size, 30 relics | 0 | 4.4 (3.5-5.2) | 80% | -24 min | 21% | 77 / 25 |
+| T5 (flat) | 1 | 5.2 (4.7-5.8) | 29% | -2 min | 44% | 70 / 23 |
+| 1>2>3, all four | 4 | 5.3 (4.8-6.0) | 22% | -3 min | 42% | 77 / 25 |
+| 1>1>2, all four | 0 | 5.3 (4.7-6.0) | 27% | -3 min | 39% | 75 / 25 |
+| by size, all four | 0 | 5.3 (4.7-5.9) | 27% | +1 min | 45% | 77 / 25 |
+
+- Waves make locks about 10% bigger on average and step them up inside a dimension, but play doesn't change: same
+  hours, same variety (overlap 30%, first 5 12%), same locks opened (about 22 of 40) and skipped (about 9).
+- 1>2>3 is the only pattern with failures (3-4 in 200): its big last wave asks the most of a dimension's first
+  levels. 1>1>2 and "by size" place every seed.
+- Locks still don't pay with 30 relics (the rusher about 20-25 min faster); with all four kinds it's still a tie.

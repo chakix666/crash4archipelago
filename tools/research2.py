@@ -81,6 +81,29 @@ CASES.update({
     "T5-C-all": dict(_SHARED, lock_style="dims", label=True, goal="all4"),
     "T6-D-skewed": dict(_SHARED, lock_style="dims", label=True, goal="skewed"),
 })
+# owner, 2026-12-05: cascading locks inside each dimension. The dimension's levels (map order) are cut into waves;
+# wave 1 is sized on everything before the dimension, each later wave also counts the waves before it in the same
+# dimension. Leftover levels join the last wave.
+WAVES = {"123": [1, 2, 3], "112": [1, 1, 2]}
+WAVES_BY_SIZE = {3: [1, 1, 2], 4: [1, 1, 2], 5: [1, 2, 2], 6: [1, 2, 3]}   # small / medium / large
+for _pat in ("123", "112", "size"):
+    CASES[f"W-{_pat}-30"] = dict(_SHARED, lock_style="dims", waves=_pat, label=True, goal={"relics": 30})
+    CASES[f"W-{_pat}-all"] = dict(_SHARED, lock_style="dims", waves=_pat, label=True, goal="all4")
+
+
+def wave_sizes(pattern, n):
+    sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
+    out, left = [], n
+    for k in sizes:
+        if left <= 0:
+            break
+        out.append(min(k, left))
+        left -= out[-1]
+    if left > 0:
+        out[-1] += left
+    return out
+
+
 # Goal amounts that should take about as long as 30 relics: a kind's share of all items decides how many checks it
 # takes to find N of them (gems 62%, relics 21%, Gold / Sapphire 10% each, tapes 6%). Kinds are collected at the
 # same time, so a goal with several kinds sets each a bit lower.
@@ -303,11 +326,17 @@ class ResearchWorld(W.Crash4World):
         self.lock_group = {}
         for d, rank in sorted(self.dim_rank.items(), key=lambda x: x[1]):
             here = [n for n in nodes if D.dimension_number(n) == d and n != final]
-            for node in here:
-                key = self.node_to_level[node]
-                self._lock_for(key, earlier, density, seed)
-                self.lock_group[key] = rank
-            earlier += sum(checks(n) for n in here)
+            pattern = self.case.get("waves")
+            waves = [len(here)] if not pattern else wave_sizes(pattern, len(here))
+            start = 0
+            for size in waves:
+                wave = here[start:start + size]
+                for node in wave:
+                    key = self.node_to_level[node]
+                    self._lock_for(key, earlier, density, seed)
+                    self.lock_group[key] = rank
+                earlier += sum(checks(n) for n in wave)
+                start += size
 
     def _group_locks(self, nodes, seed):
         pool = self._token_pool()
@@ -514,6 +543,8 @@ def report(name, rows, seeds):
     n = len(ok)
     case = CASES[name]
     style = "by dimension" if case.get("lock_style") == "dims" else "groups of 3"
+    if case.get("waves"):
+        style += f", waves {case['waves']}"
     lock_text = f"{style} at 65%" if case["locks"] else "none"
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
           f"locks {lock_text}"
