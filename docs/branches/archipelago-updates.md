@@ -552,3 +552,6 @@ one is given at the start (owner). 200 seeds each.
   failed (8-53 s). In 16 of 19 failed seeds every level of the first dimension needs a mask or character (24 of 41 in
   seeds that worked): the start (about 19 checks) must then hold a pass, that mask / character AND the tokens for the
   first locks. The same narrow-start problem as random passes.
+
+Masks and characters (owner, 2026-12-05): out of the new design, moved to Branch 5. Keep every bit of code for
+them; when the design is built, switch them off and keep them out of the tracker UI (docs/ROADMAP.md, Branch 5).

@@ -137,6 +137,13 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
+- [ ] Masks and characters back (from Branch 2, owner 2026-12-05): taken out of the new design because they made too
+      many seeds fail (Branch 2 research: 8 / 22 / 70 of 200 with characters / masks / both; the start has to hold a
+      pass, the first tokens and the mask or character the first dimension needs). Keep all the code that exists for
+      them (options Shuffle Masks / Shuffle Characters, the rules, the Tab tracker rows, the level panel's
+      "Requires"); when Branch 2 builds the new design, only switch them off and keep them out of the tracker UI (the
+      tracker already hides those rows when the seed doesn't shuffle them). To bring them back: try "the first
+      dimension always has a level that needs nothing new" (docs/branches/archipelago-updates.md, round 2).
 - [ ] Boss locks (from Branch 2, owner 2026-12-05): bosses stay on their own nodes and are locked like any level
       in their dimension's last wave. Look again once more checks / items are added (a boss holds one check today,
       so a special lock is rarely worth it). Options from the Branch 2 research: "clear the dimension first" (sized
