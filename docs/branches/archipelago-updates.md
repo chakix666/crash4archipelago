@@ -325,3 +325,33 @@ trials beaten), against the 30-relic reference.
 **Measures:** hours (median and spread, smart and thorough player), levels played and overlap between seeds (whole
 run, first 5), difficulty of the first 5 levels, blocking / decorative locks, levels and checks skipped, decisions,
 stuck, strategy payoff, generation failures.
+
+### Round 2 results (tools/research2.py, 200 seeds per case, 2026-12-05)
+
+Players read the level panel. Chaser = goal + locks, rusher = goal only, thorough = everything. Generation failed in
+0 seeds of 200 in every case (stand-in fill). Nobody was ever stuck.
+
+| Case | Chaser h (8 in 10 seeds) | In 3-5 h | Thorough h | Payoff | Rusher h | Overlap chaser (first 5) | Hardest of first 5 above 7 |
+|---|---|---|---|---|---|---|---|
+| Baseline (open, 30 relics) | 2.5 (2.1-3.1) | 16% | 5.2 | 2.0 | - | 33% (22%) | 3% |
+| 1 variety (balanced curve) | 2.5 (2.1-3.1) | 16% | 5.3 | 2.1 | - | 33% (22%) | 3% |
+| 2 length (10 Gold + 10 Sapphire) | 1.6 (1.2-2.0) | 0% | 3.5 | 2.2 | - | 29% (23%) | 3% |
+| 3 strategy (locks) | 3.7 (2.9-4.6) | 82% | 6.2 | 1.7 | 3.4 | 27% (10%) | 22% |
+| 4 together | 2.5 (1.8-3.2) | 18% | 4.4 | 1.7 | 2.1 | 23% (13%) | 5% |
+
+- Case 1 = baseline: with every level open, where a level sits on the map changes nothing (the players pick by the
+  panel). The curve only matters once locks decide what opens when: with locks, a very hard level in the first 5
+  went from 22% of seeds (case 3, no curve) to 5% (case 4, curve).
+- With everything open the thorough player plays the same efficient levels every seed (overlap 86%); the panel
+  players spread out (33%).
+- 10 Gold + 10 Sapphire is much shorter than 30 relics (20 tokens): 1.6 h for the chaser.
+- Locks (case 3) are the first thing that moved the smart player's time into the 3-5 h window (2.5 -> 3.7 h, 82% of
+  seeds inside) and cut the start overlap to 10%. Before the goal the chaser opens 23 of 37 locks, works towards 12,
+  skips 14.5 opened levels and never opens 14.
+- Locks matter but chasing them doesn't pay: the rusher (goal only) is 21 minutes faster in 3 seeds of 4. The relic
+  tokens it collects for the goal open the gold / sapphire / relic locks (3 of 5 kinds) by themselves; the chaser
+  spends time on gem and tape locks it didn't need.
+- Lock sizes: gems are huge (median 63, up to 143) because most items are gems; they open least often (3.5 of 7.7
+  per seed). Group 1 asks for gems 8 / gold 2 / sapphire 2 / relics 3; group 13 for gems 137 / gold 23 / relics 46 /
+  tapes 13. The "at least 2" rule switched kind about once per seed.
+- "Decisions" saturates on an open map (almost every pick has a close second): a weak measure here.
