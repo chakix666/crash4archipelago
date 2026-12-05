@@ -137,6 +137,12 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
+- [ ] Boss locks (from Branch 2, owner 2026-12-05): bosses stay on their own nodes and are locked like any level
+      in their dimension's last wave. Look again once more checks / items are added (a boss holds one check today,
+      so a special lock is rarely worth it). Options from the Branch 2 research: "clear the dimension first" (sized
+      on everything before plus its own dimension, a final step after the waves), a two-kind lock, or the boss
+      holding the next progressive pass. If bosses leave the waves, still count them when picking the "by size"
+      pattern, or almost every dimension drops to 1>1>2 (docs/branches/archipelago-updates.md, round 2).
 - [ ] Review the game's own triple spin unlock (`LavaOverlandMapGameFlow:TripleSpinUnlockLevel`): beating the final
       boss still turns it on (the mod takes it out again at the next level visit without the Triple Spin item).
       Accepted for 1.0 because that is the goal; look again if a harder win condition comes (Branch 1 code review,

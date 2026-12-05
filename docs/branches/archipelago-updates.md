@@ -526,3 +526,6 @@ Parked: what boss locks should look like; masks and characters; lock share fine 
 slack; "progression, skip balancing" and a real-generator multiworld check of the label fix; goals that count time
 trials beaten; locks that use up tokens; hints as a reward; showing what's behind a lock. All of this lives in
 tools/research2.py only: the real generator, client and mod are unchanged.
+
+Bosses (owner, 2026-12-05): keep them as they are (on their own nodes, locked like any level in the last wave).
+Other boss locks moved to Branch 5, to look at again when more checks / items come (docs/ROADMAP.md).
