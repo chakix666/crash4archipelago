@@ -502,7 +502,7 @@ def report(name, rows, seeds):
     style = "by dimension" if case.get("lock_style") == "dims" else "groups of 3"
     lock_text = f"{style} at 65%" if case["locks"] else "none"
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
-          f"locks {('by dimension' if case.get('lock_style') == 'dims' else 'groups of 3') + ' at 65%' if case['locks'] else 'none'}"
+          f"locks {lock_text}"
           f"{'; label fix' if case.get('label') else ''}; passes "
           f"{'progressive' if case.get('progressive') else 'on' if case.get('passes') else 'off'}")
     print(f"  generation failed in {seeds - n} of {seeds} seeds")
