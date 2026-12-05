@@ -123,7 +123,8 @@ class ResearchWorld(W.Crash4World):
             if self.dim_rank.get(d):
                 ent.access_rule = lambda state, n=self.dim_rank[d]: state.has(PROG, player, n)
         final = W.FINAL_LEVEL
-        menu.connect(self.level_regions[final], "Menu -> final boss (goal met)", self._level_rule(W.LEVEL_BY_NAME[final]))
+        menu.connect(self.level_regions[final], "Menu -> final boss (goal met)",
+                     self._level_rule(W.LEVEL_BY_NAME[final]))
 
     def create_items(self):
         super().create_items()
