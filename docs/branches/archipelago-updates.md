@@ -555,3 +555,22 @@ one is given at the start (owner). 200 seeds each.
 
 Masks and characters (owner, 2026-12-05): out of the new design, moved to Branch 5. Keep every bit of code for
 them; when the design is built, switch them off and keep them out of the tracker UI (docs/ROADMAP.md, Branch 5).
+
+### Round 2: lock share sweep (2026-12-05)
+
+4 of 8 keys setup; only the lock share changes. 200 seeds each.
+
+| Share | Failed | Chaser h (8 in 10) | In 3-5 h | Thorough h | Payoff | Locks worked towards | Opened but skipped | Last key | Gem / relic lock median (max) |
+|---|---|---|---|---|---|---|---|---|---|
+| 40% | 0 | 2.4 (1.2-3.6) | 27% | 6.6 | 2.8 | 8.8 | 9.9 | 31 min | 46 (89) / 15 (30) |
+| 50% | 0 | 2.8 (1.4-4.2) | 36% | 6.9 | 2.4 | 10.0 | 8.2 | 35 min | 57 (111) / 18 (37) |
+| 65% | 2 | 4.0 (1.8-5.8) | 48% | 7.4 | 1.9 | 12.7 | 6.1 | 41 min | 77 (145) / 25 (49) |
+| 80% | 9 | 4.6 (2.8-7.4) | 46% | 7.6 | 1.6 | 13.5 | 3.9 | 65 min | 95 (178) / 31 (60) |
+| 95% | 18 | 5.8 (2.6-10.5) | 28% | 7.6 | 1.3 | 14.2 | 2.3 | 70 min | 113 (211) / 38 (71) |
+
+- The share moves the smart player a lot (2.4 -> 5.8 h) and the thorough player hardly (6.6 -> 7.6 h): small locks let
+  the smart player go straight for keys, big locks make it do nearly everything too (payoff 2.8 -> 1.3).
+- Room to skip shrinks as the share grows (10 opened-but-skipped levels at 40%, 2 at 95%); locks worked towards grow
+  (9 -> 14). Failures grow from 80% (9, then 18 of 200).
+- 65% has the most seeds in 3-5 h, few failures, and still leaves room to skip. 80% is about as often in the window
+  but fails more and skips little.

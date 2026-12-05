@@ -108,6 +108,12 @@ for _name, _m, _c in (("G-chars", False, True), ("G-masks", True, False), ("G-bo
                         masks=_m, characters=_c)
 
 
+# owner, 2026-12-05: fine tuning the lock share on the 4 of 8 keys setup.
+for _share in (40, 50, 65, 80, 95):
+    CASES[f"S-{_share}"] = dict(_SHARED, lock_style="dims", waves="size", label=True, keys=8, goal={"keys": 4},
+                                share=_share / 100)
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -348,7 +354,8 @@ class ResearchWorld(W.Crash4World):
         """One lock: a random kind at 65% of what `earlier` checks are expected to hold, at least 2 (another kind
         if this one can't reach 2)."""
         expected = {k: earlier * density[k] for k in TOKENS}
-        need = {k: math.ceil(LOCK_SHARE * expected[k]) for k in TOKENS}
+        share = self.case.get("share", LOCK_SHARE)
+        need = {k: math.ceil(share * expected[k]) for k in TOKENS}
         rnd = random.Random(f"{seed}-{key}")
         kind = rnd.choice(TOKENS)
         if need[kind] < LOCK_MIN:
@@ -607,7 +614,7 @@ def report(name, rows, seeds):
     style = "by dimension" if case.get("lock_style") == "dims" else "groups of 3"
     if case.get("waves"):
         style += f", waves {case['waves']}"
-    lock_text = f"{style} at 65%" if case["locks"] else "none"
+    lock_text = f"{style} at {round(case.get('share', LOCK_SHARE) * 100)}%" if case["locks"] else "none"
     print(f"\n== {name}: goal {case['goal']}; curve {'balanced' if case['curve'] else 'none'}; "
           f"locks {lock_text}"
           f"{'; label fix' if case.get('label') else ''}; passes "
