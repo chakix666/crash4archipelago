@@ -574,3 +574,8 @@ them; when the design is built, switch them off and keep them out of the tracker
   (9 -> 14). Failures grow from 80% (9, then 18 of 200).
 - 65% has the most seeds in 3-5 h, few failures, and still leaves room to skip. 80% is about as often in the window
   but fails more and skips little.
+
+Lock share (owner, 2026-12-08): 65% stays. Its 2 failed seeds of 200 (70, 179) are the end-of-placement crunch (the
+last 2 / 9 important items find every reachable spot taken; 214-231 items still important). Check them with the
+real generator in the multiworld tests, with the label fix / skip balancing (sizing the label fix on what reaching
+the keys needs, or placing keys and passes first, if they still fail).
