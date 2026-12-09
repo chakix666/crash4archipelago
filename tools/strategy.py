@@ -365,8 +365,12 @@ class Player:
             if stop_when_done():
                 break
             if self.style in ("blind", "thorough"):
-                acts = [a for a in acts if not any(e in a[2] for e in ("Platinum", "Developer", "nsane"))]
-                if not acts:
+                cheap = [a for a in acts if not any(e in a[2] for e in ("Platinum", "Developer", "nsane"))]
+                # the expensive relics last: only when a level has nothing else left (the thorough player would
+                # otherwise never touch them, and could wait forever for a key sitting in one)
+                if cheap:
+                    acts = cheap
+                elif self.style == "blind":
                     break
             self.do_action(acts[0])
             st = state_for(self.s.mw, self.owned)

@@ -579,3 +579,29 @@ Lock share (owner, 2026-12-08): 65% stays. Its 2 failed seeds of 200 (70, 179) a
 last 2 / 9 important items find every reachable spot taken; 214-231 items still important). Check them with the
 real generator in the multiworld tests, with the label fix / skip balancing (sizing the label fix on what reaching
 the keys needs, or placing keys and passes first, if they still fail).
+
+### Round 2: other option settings and a multiworld (2026-12-09)
+
+The 4-of-8 keys design (65%) with: N. Verted on; every relic tier + N. Sane relics on; tapes off; and Crash 4 in a
+two-game multiworld (a stand-in second game: 250 locations in 6 areas behind 20 "Other Key"s, its player doing a
+reachable check every 1.5 min; both games' items placed together by a two-player version of the stand-in fill, no
+swaps or balancing). 200 seeds each. Tool fixes on the way: the thorough player now does Platinum / Developer / N.
+Sane trials last instead of never (it could wait forever for a key in one).
+
+| Test | Failed | Chaser h (8 in 10) | In 3-5 h | Thorough h | Payoff | Locks worked towards | Last key | Gem / relic lock median |
+|---|---|---|---|---|---|---|---|---|
+| Default (K 4 of 8) | 2 | 4.0 (1.8-5.8) | 48% | 7.4 | 1.9 | 12.7 | 41 min | 77 / 25 |
+| Tapes off | 2 | 3.2 (1.7-5.0) | 47% | 5.6 | 1.7 | 11.8 | 38 min | 75 / 25 |
+| Multiworld | 0 | 3.8 (1.9-7.0) | 40% | 5.7 | 1.4 | 6.9 | 42 min | 77 / 25 |
+| N. Verted on | 38 | 6.6 (3.3-9.9) | 25% | 11.6 | 1.7 | 14.8 | 53 min | 148 / 26 |
+| All relic tiers + N. Sane | 1 | 7.1 (4.0-10.9) | 19% | 16.1 | 2.2 | 12.3 | 101 min | 77 / 50 |
+
+- Tapes off: works; no tape locks are ever made (the "at least 2" rule picks another kind).
+- Multiworld: works, no failures. 2-4 of the 8 keys usually sit in the other game; about 70 items arrive from it;
+  the waiting is short (median 0, up to about 50 min in 1 seed of 10) but the slow end is longer (7.0 h). Locks
+  matter less (6.9 worked towards, rusher = chaser): tokens also arrive from the other game.
+- N. Verted on: 19% of seeds fail and runs are long. N. Verted almost doubles the checks (gem locks double to a median
+  of 148), so 8 keys hide among many more checks.
+- All relic tiers: long (7.1 h) and the last key can take hours: a key in a Platinum / Developer / N. Sane trial.
+- So the design holds for tapes off and in a multiworld; options that add many checks need the key count (or where
+  keys may go) to follow the number of checks, and N. Verted's failures need a look.

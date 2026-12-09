@@ -114,6 +114,19 @@ for _share in (40, 50, 65, 80, 95):
                                 share=_share / 100)
 
 
+# owner, 2026-12-09: does the 4-of-8-keys design (65% locks) hold with other option settings, and in a multiworld?
+_KEYS = dict(_SHARED, lock_style="dims", waves="size", label=True, keys=8, goal={"keys": 4})
+CASES["O-nverted"] = dict(_KEYS, opts={"include_nverted": 1})
+CASES["O-relics"] = dict(_KEYS, opts={"relic_checks": 4, "include_nsane": 1})     # all 4 tiers + N. Sane relics
+CASES["O-notapes"] = dict(_KEYS, opts={"include_tapes": 0})
+CASES["M-other"] = dict(_KEYS, other=True)
+# The second game ("Other Game", player 2), a stand-in for a typical Archipelago game on default settings:
+# 250 locations in 6 areas (area 1 open, area k needs 3 x (k-1) "Other Key"s; 20 keys in the pool, 230 filler).
+# Its player does one check every OTHER_PACE minutes (a reachable one at random) and waits when nothing is open.
+OTHER_AREAS, OTHER_PER_AREA, OTHER_KEYS, OTHER_PACE = 6, [40, 42, 42, 42, 42, 42], 20, 1.5
+OTHER_KEY = "Other Key"
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -167,7 +180,7 @@ def tiers(name):
 
 def token_kinds(item):
     """Every lock / goal kind this item counts for (a Gold relic counts as "gold" and as "relics")."""
-    if item is None or item.name not in W.COLLECTIBLES:
+    if item is None or item.player != 1 or item.name not in W.COLLECTIBLES:
         return []
     kind = W.GROUP_TO_KIND.get(W.COLLECTIBLES[item.name].group)
     return ([kind] if kind else []) + tiers(item.name)
@@ -415,6 +428,122 @@ class ResearchWorld(W.Crash4World):
             earlier += sum(checks(n) for n in group)
 
 
+class OtherWorld:
+    """Player 2: just enough for the stand-in CollectionState (progression items count)."""
+
+    def __init__(self, mw):
+        self.multiworld, self.player = mw, 2
+        mw.worlds[2] = self
+
+    def collect(self, state, item):
+        return item.advancement
+
+    def remove(self, state, item):
+        return item.advancement
+
+
+def add_other_game(mw):
+    OtherWorld(mw)
+    menu = harness.ap_stubs.Region("Menu", 2, mw)
+    mw.regions.append(menu)
+    addr = 9_000_000
+    for k in range(1, OTHER_AREAS + 1):
+        area = harness.ap_stubs.Region(f"Other Area {k}", 2, mw)
+        mw.regions.append(area)
+        need = 3 * (k - 1)
+        menu.connect(area, f"Other -> Area {k}", (lambda st, n=need: st.has(OTHER_KEY, 2, n)) if need else None)
+        for j in range(OTHER_PER_AREA[k - 1]):
+            addr += 1
+            area.locations.append(harness.ap_stubs.Location(2, f"Other {k}-{j + 1}", addr, area))
+    total = sum(OTHER_PER_AREA)
+    mw.itempool += [harness.ap_stubs.Item(OTHER_KEY, W.ItemClassification.progression, None, 2)
+                    for _ in range(OTHER_KEYS)]
+    mw.itempool += [harness.ap_stubs.Item("Other Filler", W.ItemClassification.filler, None, 2)
+                    for _ in range(total - OTHER_KEYS)]
+
+
+def multi_fill(mw, seed):
+    """tests/harness.py's stand-in fill for two players: progression items of both games, placed one by one where
+    they can be reached (both games' locations), assuming every item not placed yet is held. No swaps and no
+    progression balancing (the real generator has both)."""
+    rnd = random.Random(seed)
+    prog = [i for i in mw.itempool if i.advancement]
+    rest = [i for i in mw.itempool if not i.advancement]
+    rnd.shuffle(prog)
+    rnd.shuffle(rest)
+    precol = [i for items in mw.precollected_items.values() for i in items]
+    empty = [l for p in (1, 2) for l in mw.get_locations(p) if l.address is not None]
+
+    def sweep(base):
+        owned, got = list(base), set()
+        while True:
+            st = harness.ap_stubs.CollectionState(mw, owned)
+            new = [l for p in (1, 2) for l in st.reachable_locations(p)
+                   if l.item is not None and l.address is not None and id(l) not in got]
+            if not new:
+                return st
+            for l in new:
+                got.add(id(l))
+                owned.append(l.item)
+
+    while prog:
+        item = prog.pop()
+        st = sweep(prog)
+        reach = {id(l) for p in (1, 2) for l in st.reachable_locations(p)}
+        spots = [l for l in empty if id(l) in reach and l.item_rule(item)]
+        if not spots:
+            return False
+        spot = rnd.choice(spots)
+        spot.item = item
+        empty.remove(spot)
+    for l in empty:
+        l.item = rest.pop()
+    return True
+
+
+class OtherSim:
+    """The other game's player, moving through time alongside the Crash 4 player."""
+
+    def __init__(self, mw, rnd):
+        self.mw, self.rnd = mw, rnd
+        self.t = 0.0
+        self.owned = []
+        self.done = set()
+        self.out = []          # (minute, item) found for the Crash 4 player, not delivered yet
+        self.idle = 0.0
+        self.locs = [l for l in mw.get_locations(2) if l.address is not None]
+        self.finished = None
+
+    def receive(self, item):
+        if item.advancement:
+            self.owned.append(item)
+
+    def advance_to(self, t):
+        while self.t < t:
+            st = harness.ap_stubs.CollectionState(self.mw, self.owned)
+            reach = [l for l in st.reachable_locations(2) if l.address is not None and id(l) not in self.done]
+            if not reach:
+                if len(self.done) == len(self.locs) and self.finished is None:
+                    self.finished = self.t
+                self.idle += t - self.t
+                self.t = t
+                return
+            l = self.rnd.choice(reach)
+            self.t += OTHER_PACE
+            self.done.add(id(l))
+            if l.item.player == 1:
+                self.out.append((self.t, l.item))
+            else:
+                self.receive(l.item)
+
+    def deliver(self, t):
+        """Items for the Crash 4 player found up to minute t."""
+        self.advance_to(t)
+        now = [it for (when, it) in self.out if when <= t]
+        self.out = [(when, it) for (when, it) in self.out if when > t]
+        return now
+
+
 def goal_reached(st, goal=None):
     """Research goals: {"relics": 30} or {"gold": 10, "sapphire": 10} (token counts)."""
     if goal is None:
@@ -440,6 +569,8 @@ def kind_of(item):
         return "pass"
     if item is not None and item.name == KEY:
         return "keys"
+    if item is not None and item.player != 1:
+        return "other"
     return S.item_kind(item)
 
 
@@ -453,8 +584,44 @@ class Player(S.Player):
             out.update(token_kinds(l.item) or [kind_of(l.item)])
         return out
 
+    other = None        # OtherSim in a multiworld test
+    waited = 0.0
+
+    def sync(self):
+        if self.other is not None:
+            for it in self.other.deliver(self.minutes):
+                if it.advancement or it.name in W.COLLECTIBLES:
+                    self.owned.append(it)
+                self.from_other += 1
+
+    def play(self):
+        while True:
+            mins = super().play()
+            if mins is not None or self.other is None:
+                return mins
+            # nothing to do in Crash 4: wait for the other game to send something
+            got = False
+            while self.minutes < 60 * 60 and not got:
+                before = len(self.owned)
+                self.minutes += 5
+                self.waited += 5
+                self.sync()
+                got = len(self.owned) > before
+                if self.other.finished is not None and not self.other.out and not got:
+                    return None
+            if not got:
+                return None
+
     def do_action(self, action):
+        self.sync()
         got = super().do_action(action)
+        if self.other is not None:
+            for l in got:
+                if l.item is not None and l.item.player != 1:
+                    if l.item in self.owned:
+                        self.owned.remove(l.item)
+                    self.other.receive(l.item)
+            self.sync()
         for l in got:   # every token counts in the game, marked progression or not
             if l.item is not None and not l.item.advancement and l.item.name in W.COLLECTIBLES:
                 self.owned.append(l.item)
@@ -495,6 +662,7 @@ class Player(S.Player):
         gaps = self.goal_gaps(st)
         v = {k: 0.0 for k in TOKENS + ("filler", "pass", "gate", "nvpass", "other", "nsane", "keys")}
         v["pass"] = 4.0   # opens a dimension (passes are not part of the goal)
+        v["nvpass"] = 2.0 if any("(N. Verted)" in l.name for l in self.s.locs if id(l) not in self.done) else 0.0
         # a mask / character some level with checks left still needs (as in tools/strategy.py)
         v["gate"] = 3.0 if any(not st.has(g, 1) for n in self.s.by_level if self.todo(n)
                                for g in self.s.gate_of[n]) else 0.5
@@ -522,12 +690,15 @@ def build(seed, case):
             "shuffle_characters": bool(case.get("characters")),
             "final_boss_requirement": 1, "final_boss_gems": 0,
             "final_boss_relics": 0, "difficulty_curve": 0, "lock_strictness": 0}
+    opts.update(case.get("opts", {}))
     for k, val in opts.items():
         getattr(w.options, k).value = val
     w.generate_early()
     w.create_regions()
     w.set_rules()
     w.create_items()
+    if case.get("other"):
+        add_other_game(mw)
     return mw, w
 
 
@@ -547,7 +718,7 @@ def one(args):
     signal.signal(signal.SIGALRM, _give_up)
     signal.alarm(FILL_LIMIT)
     try:
-        placed = assumed_fill(mw, seed)
+        placed = multi_fill(mw, seed) if case.get("other") else assumed_fill(mw, seed)
     except TimeoutError:
         placed = False
     finally:
@@ -556,10 +727,11 @@ def one(args):
         return {"failed": True}
     s = Seed(mw, w, w.goal)
     out = {"goal_label": w.goal_label,
+           "keys_in_other": sum(l.item is not None and l.item.name == KEY for l in mw.get_locations(2)),
            "progression": sum(i.advancement for i in mw.itempool if i.player == 1),
            "switched": w.switched, "locks": {k: dict(x) for k, x in w.locks.items()},
            "lock_group": dict(getattr(w, "lock_group", {}))}
-    needed = dr.needed_checks(mw, s.model, s.gem_counts, w.goal)
+    needed = set() if case.get("other") else dr.needed_checks(mw, s.model, s.gem_counts, w.goal)
     styles = ("thorough", "chaser") + (("rusher",) if case["locks"] else ())
     for style in styles:
         p = Player(s, style, random.Random(f"{seed}-{style}"))
@@ -567,6 +739,9 @@ def one(args):
         p.first_pass = None
         p.last5_from = None
         p.last1_from = None
+        p.from_other = 0
+        if case.get("other"):
+            p.other = OtherSim(mw, random.Random(f"{seed}-other-{style}"))
         mins = p.play()
         if mins is None:
             out[style] = None
@@ -578,7 +753,7 @@ def one(args):
         all_levels = {lv.name for lv in D.LEVELS if lv.name != W.FINAL_LEVEL}
         levels = list(dict.fromkeys(t[0] for t in p.trace))
         out[style] = {
-            "h": mins / 60, "checks": len(p.done), "wasted": len(p.done - needed),
+            "h": mins / 60, "checks": len(p.done), "wasted": None if case.get("other") else len(p.done - needed),
             "levels": levels,
             "first5_diff": statistics.mean(D.LEVEL_DIFFICULTY.get(l, 5) for l in levels[:5]) if levels else 0,
             "first5_max": max((D.LEVEL_DIFFICULTY.get(l, 5) for l in levels[:5]), default=0),
@@ -590,6 +765,9 @@ def one(args):
             "decisions": p.decisions, "choices": p.choices, "stuck": p.stuck,
             "first_pass": None if p.first_pass is None else p.first_pass / 60,
             "last5": None if p.last5_from is None else (mins - p.last5_from) / 60,
+            "waited": p.waited / 60, "from_other": p.from_other,
+            "other_idle": p.other.idle / 60 if p.other else None,
+            "other_done": len(p.other.done) if p.other else None,
             "last1": None if p.last1_from is None else (mins - p.last1_from) / 60,
             "keys_at_start": sum(l.item is not None and l.item.name == KEY for n in D.START_NODES
                                  for l in s.by_level[W.KEY_TO_LEVEL[w.node_to_level[n]].name]),
@@ -630,7 +808,7 @@ def report(name, rows, seeds):
         print(f"  {style}")
         print(f"    length    goal {statistics.median(h):.1f} h (8 in 10 seeds {q(h, .1):.1f}-{q(h, .9):.1f}); "
               f"{inside:.0f}% of seeds within 3-5 h; checks {statistics.median(y['checks'] for y in x):.0f}, "
-              f"wasted {statistics.median(y['wasted'] for y in x):.0f}")
+              f"wasted {statistics.median(y['wasted'] for y in x) if x[0]['wasted'] is not None else float('nan'):.0f}")
         top = Counter(l for s_ in sets for l in s_).most_common(4)
         print(f"    variety   levels played {statistics.median(len(s_) for s_ in sets):.0f}; overlap "
               f"{V.overlap(sets) * 100:.0f}% (first 5: {V.overlap(f5) * 100:.0f}%); first 5 difficulty "
@@ -661,6 +839,15 @@ def report(name, rows, seeds):
                   f"{statistics.median(y['gates_total'] for y in x):.0f}; given at the start: "
                   + ", ".join(f"{k}: {c * 100 // len(x)}%" for k, c in sorted(gifts.items()))
                   + f"; a starting level swapped in {swaps}% of seeds")
+        if case.get("other"):
+            wait = [y["waited"] * 60 for y in x]
+            keys_there = Counter(r["keys_in_other"] for r in ok)
+            print(f"    other     waited for the other game {statistics.median(wait):.0f} min (8 in 10 seeds "
+                  f"{q(wait, .1):.0f}-{q(wait, .9):.0f}); keys placed in the other game: "
+                  + ", ".join(f"{k}: {c * 100 // len(ok)}%" for k, c in sorted(keys_there.items()))
+                  + f"; items received from it {statistics.median(y['from_other'] for y in x):.0f}; the other player "
+                  f"had done {statistics.median(y['other_done'] for y in x):.0f} of 250 checks and sat idle "
+                  f"{statistics.median(y['other_idle'] for y in x) * 60:.0f} min by then")
         if case.get("keys"):
             l1 = [y["last1"] * 60 for y in x if y.get("last1") is not None]
             ks = Counter(y["keys_at_start"] for y in x)
