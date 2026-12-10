@@ -679,3 +679,8 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
   (Triple Spin, N. Brio's Potion, Progressive Dimension Pass, Progressive Final Boss Key; was "Unlocks"), Extras,
   Traps; Masks, Characters and Dimension Passes (the nine named passes) stay, hidden with their code. No per-level
   item groups (a token's level name isn't where it is).
+
+### 3. Triple Spin (owner, 2026-12-10)
+- With Platinum / Developer relic checks on: those checks need Triple Spin; it is progression and, like N. Brio's
+  Potion, an early item (placed in the starting levels) so seeds don't fail.
+- With those tiers off: Triple Spin is an extra (not progression), still in the pool.
