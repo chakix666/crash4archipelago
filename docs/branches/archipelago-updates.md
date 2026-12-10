@@ -634,3 +634,6 @@ Fixes tried (200 seeds, 60 s limit):
   start.
 
 N. Verted (owner, 2026-12-10): the N. Verted Pass is an early item (placed in the starting levels) in the design.
+
+Longer runs with N. Verted / extra relic tiers on (owner, 2026-12-10): by design, no fix (no key scaling, keys may sit in any
+check). The early N. Verted Pass stays for now; progressive N. Verted power-ups noted for Branch 5 (docs/ROADMAP.md).

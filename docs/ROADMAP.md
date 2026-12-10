@@ -137,6 +137,12 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
+- [ ] Progressive N. Verted power-ups (from Branch 2, owner 2026-12-10): replace the single N. Verted Pass with
+      progressive N. Verted items. The first one opens the N. Verted levels; later ones make them easier (ideas
+      to find: e.g. fewer mirror / visual effects, extra checkpoints or lives in N. Verted). Branch 2 keeps the
+      N. Verted Pass as an early item (placed in the starting levels) for now: one item gating half the map made
+      34 of 200 research seeds fail to generate (2 with the early pass); the owner doesn't like the early pass long
+      term (docs/branches/archipelago-updates.md, round 2: failures).
 - [ ] Masks and characters back (from Branch 2, owner 2026-12-05): taken out of the new design because they made too
       many seeds fail (Branch 2 research: 8 / 22 / 70 of 200 with characters / masks / both; the start has to hold a
       pass, the first tokens and the mask or character the first dimension needs). Keep all the code that exists for
