@@ -632,3 +632,5 @@ Fixes tried (200 seeds, 60 s limit):
 - What's left is about 1 seed in 100-200 in every setup: the same squeeze, in the stand-in fill, which swaps far less
   than Archipelago's. To check with the real generator; ideas if it stays: place passes and keys first, or a bigger
   start.
+
+N. Verted (owner, 2026-12-10): the N. Verted Pass is an early item (placed in the starting levels) in the design.
