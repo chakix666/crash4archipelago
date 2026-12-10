@@ -660,3 +660,11 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
   Branch 5).
 - Show Level Items (on), Trap Percentage, Extra Weights, Trap Weights, Death Link: kept.
 - Impossible combinations (too few checks for the keys, passes and locks): a clear error that says what to change.
+
+### 2. Item names (in progress)
+- N. Verted gems are their own token kind ("N. Verted Gem"). Lock kinds become: gems, N. Verted gems, any gem (both),
+  Gold, Sapphire, any relic, tapes, N. Sane relics; a kind is only used when the seed has it (owner, 2026-12-10).
+- New items: Progressive Dimension Pass, Progressive Final Boss Key.
+- Fix the mod's log text "N. Sanely Perfect Relic" (the item is "N. Sane Relic"). Characters keep their bare names
+  (Tawna); masks lose "Mask" (Akano, not Akano Mask).
+- Item groups: after the renames.
