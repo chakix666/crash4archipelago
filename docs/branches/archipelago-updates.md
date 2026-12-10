@@ -637,3 +637,24 @@ N. Verted (owner, 2026-12-10): the N. Verted Pass is an early item (placed in th
 
 Longer runs with N. Verted / extra relic tiers on (owner, 2026-12-10): by design, no fix (no key scaling, keys may sit in any
 check). The early N. Verted Pass stays for now; progressive N. Verted power-ups noted for Branch 5 (docs/ROADMAP.md).
+
+## Pre-A: decisions before building (owner, 2026-12-10)
+
+Pre-A settles everything that touches the generator, so Stage A builds it in one go: 1 options, 2 item names, 3 the
+Triple Spin rule, 4 difficulty ratings, 5 player features (hints, spoiler log, location groups, option groups and
+presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (icon / slot links, polish, review, merge).
+
+### 1. Options
+- Checks: Gem Checks + Wumpa Gem Checks (on), N. Verted Checks (off), Flashback Tape Checks (on), Time Trial Relic
+  Checks (Sapphire + Gold), N. Sane Relic Checks (off): all kept.
+- Dimensions: a choice of "progressive, random order" (default) or "all open".
+- Difficulty Curve: kept, default balanced; whether "gentle" goes is decided on data (below).
+- Masks / characters: hidden from players, forced off, code kept.
+- Locks: an on/off option. No lock share setting (fixed 65%; a setting to look at again in Branch 5). No setting for
+  which kinds locks use (1:1, kinds missing from the seed skipped). N. Sane relics become a lock kind when they are on.
+  Lock Strictness, Lock Scaling and the four Lock Weights are removed.
+- Goal: Keys in the Seed (default 8) and Keys Needed (default 4, never more than the keys in the seed), both
+  settable. Final Boss Requirement, Final Boss Gems / Relics and the Final Boss Pass are removed (other goal modes:
+  Branch 5).
+- Show Level Items (on), Trap Percentage, Extra Weights, Trap Weights, Death Link: kept.
+- Impossible combinations (too few checks for the keys, passes and locks): a clear error that says what to change.

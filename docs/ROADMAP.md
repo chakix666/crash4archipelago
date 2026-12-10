@@ -137,6 +137,10 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
+- [ ] Lock share as a player setting (from Branch 2, owner 2026-12-10): Branch 2 fixes it at 65% (research: 65% had
+      the most seeds in 3-5 h and still left room to skip; 40-95% sweep in docs/branches/archipelago-updates.md).
+- [ ] Other goal modes (from Branch 2, owner 2026-12-10): Branch 2's goal is Final Boss Keys (4 of 8 by default);
+      the old goals (gems / relics / passes, the Final Boss Pass) are removed. Look into other modes later.
 - [ ] Progressive N. Verted power-ups (from Branch 2, owner 2026-12-10): replace the single N. Verted Pass with
       progressive N. Verted items. The first one opens the N. Verted levels; later ones make them easier (ideas
       to find: e.g. fewer mirror / visual effects, extra checkpoints or lives in N. Verted). Branch 2 keeps the
