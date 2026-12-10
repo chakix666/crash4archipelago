@@ -1,7 +1,7 @@
 """Run with: python -I tests/test_world.py   (no Archipelago needed, uses ap_stubs.py)
 
 Tests the Branch 2 design (docs/branches/archipelago-updates.md): progressive dimension passes in a random order,
-locks by dimension in waves, Progressive Final Boss Keys, the label fix, early N. Brio's Potion / Triple Spin."""
+locks by dimension in waves, Progressive Final Boss Keys, early N. Brio's Potion / Triple Spin."""
 
 import importlib
 import importlib.util
@@ -317,21 +317,18 @@ check(
 mw, w = build(final_boss_keys=5, final_boss_keys_needed=9)
 check(w.keys_needed == 5, "keys needed above keys in the seed: lowered to the keys in the seed")
 
-# --------------------------------------------------- tokens: label fix and running counts
+# --------------------------------------------------- tokens: classification and running counts
 mw, w = build(seed=3)
 toks = [i for i in mw.itempool if i.name in item_mod.COLLECTIBLES]
-for k in world_mod.LOCK_KINDS:
-    biggest = max([l[k] for l in w.locks.values() if k in l], default=0)
-    prog = sum(1 for i in toks if i.advancement and k in world_mod.token_kinds(i.name))
-    if biggest:
-        check(prog >= biggest, f"label fix: {prog} progression tokens count as {k} (biggest lock {biggest})")
+counted = w._counted_kinds()
+want = {i.name: bool(set(world_mod.token_kinds(i.name)) & counted) for i in toks}
 check(
-    0 < sum(i.advancement for i in toks) < len(toks),
-    f"label fix: some tokens are progression, the spares not " f"({sum(i.advancement for i in toks)} of {len(toks)})",
+    all(i.advancement == want[i.name] for i in toks),
+    f"every token of a kind some lock counts is progression, the rest useful (kinds counted: {sorted(counted)})",
 )
 check(
-    all(i.classification == ap_stubs.ItemClassification.useful for i in toks if not i.advancement),
-    "spare tokens are useful items",
+    all(i.classification == ap_stubs.ItemClassification.progression for i in toks if i.advancement),
+    "progression tokens take part in progression balancing (no skip-balancing; multiworld check, A7)",
 )
 mw, w = build(level_locks=0)
 check(
@@ -346,31 +343,24 @@ class _State:
 
 mw, w = build(seed=3)
 st = _State()
-gem = next(i for i in mw.itempool if i.name.startswith("Gem (") and i.advancement)
-spare = next(i for i in mw.itempool if i.name.startswith("Gem (") and not i.advancement)
-gold = next(i for i in mw.itempool if i.name.startswith("Gold Relic (") and i.advancement)
-for it in (gem, spare, gold):
+gem = next(i for i in mw.itempool if i.name.startswith("Gem ("))
+gold = next(i for i in mw.itempool if i.name.startswith("Gold Relic ("))
+for it in (gem, gem, gold):
     w.collect(st, it)
 c = st.prog_items[1]
-check(
-    c[world_mod.COUNTER["gems"]] == 1 and c[world_mod.COUNTER["anygems"]] == 1,
-    "while generating a progression gem counts as gems and any gem; a spare (useful) copy counts for nothing "
-    "(Archipelago: only progression items may change the logic)",
-)
+check(c[world_mod.COUNTER["gems"]] == 2 and c[world_mod.COUNTER["anygems"]] == 2, "a gem counts as gems and any gem")
 check(
     c[world_mod.COUNTER["gold"]] == 1 and c[world_mod.COUNTER["relics"]] == 1, "a Gold relic counts as gold and relics"
 )
-for it in (gold, gem, spare):
+for it in (gold, gem, gem):
     w.remove(st, it)
 check(not st.prog_items[1], "remove takes the counts off again (gone at 0)")
 filler = next(i for i in mw.itempool if i.name in item_mod.FILLER_ITEMS)
 w.collect(st, filler)
 check(not st.prog_items[1], "a filler item changes no count")
-w.count_all_tokens = True  # as in the Universal Tracker (set from the slot data)
-w.collect(st, spare)
-check(st.prog_items[1][world_mod.COUNTER["gems"]] == 1, "in the tracker a spare copy counts too, like in the game")
-w.remove(st, spare)
-w.count_all_tokens = False
+mw2, w2 = build(seed=3, level_locks=0)
+w2.collect(st, next(i for i in mw2.itempool if i.name.startswith("Gem (")))
+check(not st.prog_items[1], "a useful (not progression) token changes no count: Archipelago's rule")
 
 # --------------------------------------------------- N. Brio's Potion and Triple Spin
 mw, w = build(seed=3, include_nverted=1)
@@ -500,9 +490,6 @@ for ov in (
     prog = [i for i in mw.itempool if i.advancement]
     prog = prog[: len(prog) // 2]
     r1, r2 = reach(mw, prog), reach(mw2, [w2.create_item(i.name) for i in prog] + pre)
-    check(r1 == r2, f"UT {ov}: same checks in logic with the same progression items ({len(r1)} vs {len(r2)})")
-    spares = [i for i in mw.itempool if i.name in item_mod.COLLECTIBLES and not i.advancement]
-    r3 = reach(mw2, [w2.create_item(i.name) for i in prog + spares] + pre)
-    check(r3 >= r2, f"UT {ov}: spare tokens can only open more in the tracker ({len(r2)} -> {len(r3)})")
+    check(r1 == r2, f"UT {ov}: same checks in logic with the same items ({len(r1)} vs {len(r2)})")
 
 print("\nall good")

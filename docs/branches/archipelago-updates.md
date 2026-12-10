@@ -773,4 +773,12 @@ Findings:
   fix.
 - **Tokens balanced:** slightly more to do early for Crash (game's view about +1–5 points), no cost in time.
 
-Decision pending (owner): drop the label fix? Balance tokens?
+**Decision (owner, 2026-12-10): drop the label fix, let tokens be balanced.** Every token of a kind some lock asks
+for is now a plain progression item (kinds no lock asks for stay useful); only progression items change the logic, so
+the tracker's every-copy counting mode is gone too.
+
+After the change: our tests pass; Archipelago's `test/general` 220 passed; `real_generate.py` 180/180 seeds;
+`multiworld_check.py` 90/90 seeds. Generation for 2 Crash players now takes about 3.5 s, up from 0.1 s, because
+balancing handles more items. Balanced tokens against skipping balancing, 15 seeds each: Crash has slightly more to do
+early (+0.5 to +2.4 points). APQuest has a bit less in two setups (40.0 vs 42.2%, 48.9 vs 56.7%), and the goal
+spheres are within half a sphere. A small trade either way; we're keeping the owner's choice.

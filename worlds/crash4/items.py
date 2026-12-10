@@ -123,11 +123,12 @@ for _i, _ch in enumerate(CHARACTERS):
     ITEM_TABLE[character_item_name(_ch)] = ItemData(
         ITEM_ID_CHARACTER + _i, ItemClassification.useful)
 
-# Tokens: locks count them. Skip progression balancing: there are hundreds and only their COUNT matters. Only as
-# many as the locks can use stay progression in a seed (the "label fix", see the world's create_items).
+# Tokens: locks count them, so they are progression (a kind no lock asks for is made useful in the world's
+# create_item). They take part in progression balancing: the multiworld check (Branch 2, A7) showed a little more to
+# do early for Crash, at no cost. (The "label fix", keeping only some copies progression, was dropped there too.)
 for _name, _c in COLLECTIBLES.items():
     ITEM_TABLE[_name] = ItemData(collectible_item_id(_c.level, _c.kind),
-                                 ItemClassification.progression_skip_balancing)
+                                 ItemClassification.progression)
 
 FILLER_ITEMS = {n: ItemData(ITEM_ID_FILLER + off, ItemClassification.filler)
                 for n, off in FILLER_NAMES.items()}

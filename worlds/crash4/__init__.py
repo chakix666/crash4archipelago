@@ -63,9 +63,6 @@ LOCK_KINDS = ("gems", "nvgems", "anygems", "sapphire", "gold", "relics", "tapes"
 # Running counts kept in the CollectionState (see collect / remove): a lock asking for 30 gems used to add up
 # hundreds of item counts every time Archipelago checked it (code review 2026-11-29, M5).
 COUNTER = {kind: f"_crash4_count_{kind}" for kind in LOCK_KINDS}
-# Only as many tokens of a kind as the biggest lock asks for, plus this margin, stay progression (the "label fix"):
-# with every token progression, the last items to place could find every reachable spot full.
-LABEL_MARGIN = 1.10
 # Difficulty curve: random spread added to each level's rating (1.0..10.0) before sorting (2 easy, 3 balanced).
 CURVE_SPREAD = {2: 2.0, 3: 20.0}
 # How often a character level may stay on a starting node (only when characters are shuffled: hidden for now).
@@ -232,10 +229,9 @@ class Crash4World(World):
         return lambda state: state.has(name, player, need)
 
     def _counts(self, item) -> List[str]:
-        """The lock kinds this item adds to. While generating, only progression copies count: Archipelago's rule is
-        that other items never change the logic (its fill only uses progression items anyway, and the label fix
-        keeps enough of them for every lock). In the Universal Tracker every copy counts, like in the game."""
-        if item.player != self.player or not (item.advancement or getattr(self, "count_all_tokens", False)):
+        """The lock kinds this item adds to. Only progression items count: Archipelago's rule is that other items
+        never change the logic (a token kind no lock asks for is useful, and counting it would change nothing)."""
+        if item.player != self.player or not item.advancement:
             return []
         return token_kinds(item.name)
 
@@ -264,7 +260,6 @@ class Crash4World(World):
     # -------------------------------------------------------- generate_early
     def _use_slot_data(self, slot: Dict[str, Any]) -> None:
         """Rebuild this world exactly as the seed was generated (Universal Tracker), from its slot data."""
-        self.count_all_tokens = True   # the tracker counts every token the player has, like the game
         for name in self.SLOT_OPTIONS:
             if name in slot:
                 getattr(self.options, name).value = int(slot[name])
@@ -399,7 +394,7 @@ class Crash4World(World):
         if name == TRIPLE_SPIN and self._triple_spin_logic():
             classification = ItemClassification.progression
         # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code review
-        # 2026-11-29, M6). Which copies of a counted kind stay progression: create_items (the label fix).
+        # 2026-11-29, M6).
         if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
             classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)
@@ -499,31 +494,6 @@ class Crash4World(World):
                              lambda state: state.has(TRIPLE_SPIN, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
 
-    def _progression_tokens(self) -> Set[int]:
-        """The label fix: which token copies (by index into seed_collectibles) stay progression. Per kind, as many
-        as the biggest lock asks for, plus LABEL_MARGIN (never more than there are), picked at random; a token counts
-        for every kind it belongs to (a Gold relic helps "gold" and "relics")."""
-        names = list(self.seed_collectibles)
-        keep = {}
-        for k in LOCK_KINDS:
-            biggest = max([lock[k] for lock in self.locks.values() if k in lock], default=0)
-            keep[k] = math.ceil(biggest * LABEL_MARGIN)
-        order = list(range(len(names)))
-        self.random.shuffle(order)
-        marked: Set[int] = set()
-        have = {k: 0 for k in LOCK_KINDS}
-        # the narrow kinds first (a Gold relic counts for "gold" and "relics"; a gem for "gems" and "anygems")
-        for k in ("sapphire", "gold", "gems", "nvgems", "tapes", "nsane", "relics", "anygems"):
-            for i in order:
-                if have[k] >= keep[k]:
-                    break
-                if i in marked or k not in token_kinds(names[i]):
-                    continue
-                marked.add(i)
-                for kk in token_kinds(names[i]):
-                    have[kk] += 1
-        return marked
-
     def create_items(self) -> None:
         opts = self.options
         pool: List[Crash4Item] = []
@@ -537,12 +507,7 @@ class Crash4World(World):
         if opts.shuffle_characters:
             pool += [self.create_item(character_item_name(c)) for c in CHARACTERS
                      if character_item_name(c) not in precollected]
-        marked = self._progression_tokens()
-        for i, name in enumerate(self.seed_collectibles):
-            item = self.create_item(name)
-            if item.advancement and i not in marked:
-                item.classification = ItemClassification.useful
-            pool.append(item)
+        pool += [self.create_item(name) for name in self.seed_collectibles]
         pool.append(self.create_item(TRIPLE_SPIN))
         if opts.include_nverted:
             pool.append(self.create_item(NVERTED_PASS))

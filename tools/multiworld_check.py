@@ -1,5 +1,6 @@
-"""Multiworld check with the real Archipelago generator: does the label fix help, and should tokens skip progression
-balancing? (Branch 2, Stage A7; the questions parked in round 2.)
+"""Multiworld check with the real Archipelago generator (Branch 2, Stage A7). First used to compare the "label fix"
+(dropped) and tokens skipping progression balancing (dropped): see docs/branches/archipelago-updates.md. Kept to
+compare future changes: add a variant below and patch the world in child().
 
     python tools/multiworld_check.py <archipelago folder> [seeds per setup, default 15] [variant name filter]
 
@@ -18,10 +19,8 @@ import tempfile
 import time
 
 VARIANTS = {
-    "design (label fix, skip balancing)": {},
-    "no label fix": {"label_fix": False},
-    "tokens balanced": {"skip_balancing": False},
-    "no label fix, tokens balanced": {"label_fix": False, "skip_balancing": False},
+    "design (tokens balanced)": {},
+    "tokens skip balancing": {"skip_balancing": True},
 }
 CRASH_DEFAULT = {}
 CRASH_EXTREME = {"difficulty_curve": "off", "final_boss_keys_needed": 6, "relic_checks": "all", "include_nsane": True,
@@ -45,13 +44,10 @@ def child(ap: str, variant: dict, setup: list, seed: int) -> dict:
     import Main
     import worlds  # noqa: F401  (loads every world, crash4 included)
     from BaseClasses import ItemClassification
-    c4 = sys.modules["worlds.crash4"]
-    if variant.get("label_fix") is False:
-        c4.LABEL_MARGIN = 1e9                       # every token stays progression
-    if variant.get("skip_balancing") is False:
+    if variant.get("skip_balancing"):
         table = sys.modules["worlds.crash4.items"].ITEM_TABLE
         for name in sys.modules["worlds.crash4.items"].COLLECTIBLES:
-            table[name] = table[name]._replace(classification=ItemClassification.progression)
+            table[name] = table[name]._replace(classification=ItemClassification.progression_skip_balancing)
     with tempfile.TemporaryDirectory() as tmp:
         for i, (game, over) in enumerate(setup, start=1):
             if game == "Crash":
@@ -68,10 +64,7 @@ def child(ap: str, variant: dict, setup: list, seed: int) -> dict:
             return {"ok": False, "error": f"{type(e).__name__}: {str(e)[:200]}", "time": time.time() - start}
         took = time.time() - start
     logic = measure(mw)
-    for p in mw.player_ids:                       # the game's view: every token counts (as in the mod / tracker)
-        if mw.game[p] == "Crash Bandicoot 4":
-            mw.worlds[p].count_all_tokens = True
-    game = measure(mw)
+    game = logic   # every token copy is progression now, so the two views are the same (kept for the table)
     players = {p: {"game": mw.game[p], "checks": logic[p]["checks"], "early": logic[p]["early"],
                    "goal": logic[p]["goal"], "early_g": game[p]["early"], "goal_g": game[p]["goal"],
                    "keys_early": keys_early(mw, p)} for p in mw.player_ids}
