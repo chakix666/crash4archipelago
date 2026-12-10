@@ -67,9 +67,13 @@ for i, m in enumerate(data.MASKS):
     lines.append(f"  [{data.ITEM_ID_MASK + i}] = {{ kind = \"mask\", name = {q(m)} }},")
 for i, c in enumerate(data.CHARACTERS):
     lines.append(f"  [{data.ITEM_ID_CHARACTER + i}] = {{ kind = \"character\", name = {q(c)} }},")
-lines.append(f"  [{data.ITEM_ID_FINAL_BOSS_PASS}] = {{ kind = \"finalpass\", name = \"Final Boss Pass\" }},")
+# (the Final Boss Pass, id ITEM_ID_FINAL_BOSS_PASS, was retired in Branch 2)
 lines.append(f"  [{data.ITEM_ID_TRIPLE_SPIN}] = {{ kind = \"triplespin\", name = \"Triple Spin\" }},")
-lines.append(f"  [{data.ITEM_ID_NVERTED_PASS}] = {{ kind = \"nvunlock\", name = \"N. Verted Pass\" }},")
+lines.append(f"  [{data.ITEM_ID_NVERTED_PASS}] = {{ kind = \"nvunlock\", name = \"N. Brio's Potion\" }},")
+# Branch 2: the n-th Progressive Dimension Pass opens the n-th dimension of the seed (slot data "dimension_order");
+# the goal counts Progressive Final Boss Keys
+lines.append(f"  [{data.ITEM_ID_PROGRESSIVE_PASS}] = {{ kind = \"progpass\", name = \"Progressive Dimension Pass\" }},")
+lines.append(f"  [{data.ITEM_ID_FINAL_BOSS_KEY}] = {{ kind = \"bosskey\", name = \"Progressive Final Boss Key\" }},")
 # collectible items: one per gem / relic / N. Sane / tape location (kind numbers as for locations)
 for lv in data.LEVELS:
     if lv.is_boss:

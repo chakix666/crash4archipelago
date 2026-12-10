@@ -3,10 +3,10 @@ from typing import Dict, List, NamedTuple, Optional
 from BaseClasses import Item, ItemClassification
 
 from .data import (CHARACTERS, DIMENSIONS, FILLER_NAMES, GEM_OBJECTIVES, ITEM_ID_CHARACTER,
-                   ITEM_ID_DIMENSION_PASS, ITEM_ID_FILLER, ITEM_ID_FINAL_BOSS_PASS, ITEM_ID_MASK,
-                   ITEM_ID_NVERTED_PASS, ITEM_ID_TRAP, ITEM_ID_TRIPLE_SPIN, LEVELS, MASKS, RELIC_KIND_BASE,
-                   RELIC_TIERS, RETIRED_TRAPS, STARTING_DIMENSION, TRAP_NAMES, Level, collectible_item_id, has_relic,
-                   tape_for_level)
+                   ITEM_ID_DIMENSION_PASS, ITEM_ID_FILLER, ITEM_ID_FINAL_BOSS_KEY, ITEM_ID_MASK,
+                   ITEM_ID_NVERTED_PASS, ITEM_ID_PROGRESSIVE_PASS, ITEM_ID_TRAP, ITEM_ID_TRIPLE_SPIN, LEVELS, MASKS,
+                   RELIC_KIND_BASE, RELIC_TIERS, RETIRED_TRAPS, STARTING_DIMENSION, TRAP_NAMES, Level,
+                   collectible_item_id, has_relic, tape_for_level)
 
 
 class Crash4Item(Item):
@@ -19,37 +19,42 @@ class ItemData(NamedTuple):
 
 
 def dimension_pass_name(dimension: str) -> str:
+    """The nine named passes (one per dimension) of the old design. Kept with their code but not used by new seeds
+    (owner, 2026-12-10: Progressive Dimension Pass instead)."""
     return f"{dimension} Pass"
 
 
 def mask_item_name(mask: str) -> str:
-    return f"{mask} Mask"
+    return mask  # "Akano" (owner, 2026-12-10: no "Mask" after it)
 
 
 def character_item_name(character: str) -> str:
     return character  # "Tawna", "Dingodile", "Cortex"
 
 
-FINAL_BOSS_PASS = "Final Boss Pass"
+PROGRESSIVE_PASS = "Progressive Dimension Pass"
+FINAL_BOSS_KEY = "Progressive Final Boss Key"
 TRIPLE_SPIN = "Triple Spin"
-NVERTED_PASS = "N. Verted Pass"
+NVERTED_PASS = "N. Brio's Potion"    # opens N. Verted (was "N. Verted Pass"; the constant keeps its old name)
 
 
-# ------------------------------------------------------------- collectibles
-# Every gem / relic / N. Sane relic / tape LOCATION has its own ITEM, tied to the same level:
-#   location "Rude Awakening - Hidden Gem"  <->  item "Hidden Gem (Rude Awakening)"
-# Receiving the item is what makes the gem / relic / tape appear in the game.
-def _gem_label(objective: str) -> str:
-    return objective if objective.endswith("Gem") else f"{objective} Gem"
+# ------------------------------------------------------------- tokens (collectibles)
+# Every gem / relic / N. Sane relic / tape LOCATION has its own ITEM ("token"), tied to the same level, so the mod
+# can tick that exact gem / relic / tape in the game's save when it arrives. The name starts with the kind of token
+# (owner, 2026-12-10: "Token (Location - type of check, if any)"):
+#   location "Rude Awakening - Hidden Gem"     <->  item "Gem (Rude Awakening - Hidden)"
+#   location "Rude Awakening - Sapphire Relic" <->  item "Sapphire Relic (Rude Awakening)"
+def _gem_type(objective: str) -> str:
+    return objective[:-len(" Gem")] if objective.endswith(" Gem") else objective   # "Hidden Gem" -> "Hidden"
 
 
 def collectible_item_name(level: Level, kind: int) -> str:
     if 1 <= kind <= 6:
-        return f"{_gem_label(GEM_OBJECTIVES[kind - 1])} ({level.name})"
+        return f"Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[kind - 1])})"
     if 12 <= kind <= 17:
-        return f"N. Verted {_gem_label(GEM_OBJECTIVES[kind - 12])} ({level.name})"
+        return f"N. Verted Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[kind - 12])})"
     if kind == 30:
-        return f"Flashback Tape {tape_for_level(level.name)} ({level.name})"
+        return f"Flashback Tape ({level.name})"
     if kind == 31:
         return f"N. Sane Relic ({level.name})"
     if RELIC_KIND_BASE <= kind < RELIC_KIND_BASE + len(RELIC_TIERS):
@@ -60,15 +65,17 @@ def collectible_item_name(level: Level, kind: int) -> str:
 class CollectibleData(NamedTuple):
     level: Level
     kind: int
-    group: str   # "gem", "relic", "nsane", "tape" (what a lock counts)
+    group: str   # "gem", "nvgem", "relic", "nsane", "tape"
 
 
 COLLECTIBLES: Dict[str, CollectibleData] = {}
 for _lv in LEVELS:
     if _lv.is_boss:
         continue
-    for _k in list(range(1, 7)) + list(range(12, 18)):
+    for _k in range(1, 7):
         COLLECTIBLES[collectible_item_name(_lv, _k)] = CollectibleData(_lv, _k, "gem")
+    for _k in range(12, 18):
+        COLLECTIBLES[collectible_item_name(_lv, _k)] = CollectibleData(_lv, _k, "nvgem")
     if tape_for_level(_lv.name) is not None:
         COLLECTIBLES[collectible_item_name(_lv, 30)] = CollectibleData(_lv, 30, "tape")
     if has_relic(_lv):
@@ -77,27 +84,35 @@ for _lv in LEVELS:
             COLLECTIBLES[collectible_item_name(_lv, RELIC_KIND_BASE + _t)] = CollectibleData(
                 _lv, RELIC_KIND_BASE + _t, "relic")
 
+
+def relic_tier(name: str) -> Optional[str]:
+    """'Gold Relic (Stay Frosty)' -> 'Gold'; None for anything that is not a time-trial relic token."""
+    c = COLLECTIBLES.get(name)
+    if c is None or c.group != "relic":
+        return None
+    return RELIC_TIERS[c.kind - RELIC_KIND_BASE]
+
+
 # location name -> the item that belongs to it
 def collectible_for_location(level: Level, kind: int) -> str:
     return collectible_item_name(level, kind)
 
 
-# Progression: passes, masks/characters (when a level needs them), collectibles (locks count them).
-# Collectibles skip progression balancing: there are hundreds and only their COUNT matters.
 ITEM_TABLE: Dict[str, ItemData] = {}
 
+# The nine named dimension passes: hidden with their code (not put in new seeds).
 for _i, _dim in enumerate(DIMENSIONS):
     if _dim == STARTING_DIMENSION:
         continue
     ITEM_TABLE[dimension_pass_name(_dim)] = ItemData(
         ITEM_ID_DIMENSION_PASS + _i, ItemClassification.progression)
 
-ITEM_TABLE[FINAL_BOSS_PASS] = ItemData(ITEM_ID_FINAL_BOSS_PASS, ItemClassification.progression)
-# Triple Spin: useful for now. The rule "Platinum / Developer relics need it" (then progression; an extra without
-# those checks) is planned for Branch 2: tried in the code review fixes (2026-11-30), real seeds with hard locks +
-# Platinum / Developer relics never finished filling.
+ITEM_TABLE[PROGRESSIVE_PASS] = ItemData(ITEM_ID_PROGRESSIVE_PASS, ItemClassification.progression)
+ITEM_TABLE[FINAL_BOSS_KEY] = ItemData(ITEM_ID_FINAL_BOSS_KEY, ItemClassification.progression)
+# Triple Spin: progression when Platinum / Developer relic checks are on (they need it in logic), an extra (useful)
+# otherwise; the world decides per seed (create_item).
 ITEM_TABLE[TRIPLE_SPIN] = ItemData(ITEM_ID_TRIPLE_SPIN, ItemClassification.useful)
-# N. Verted Pass: every N. Verted check needs it (only in a seed with N. Verted checks).
+# N. Brio's Potion: every N. Verted check needs it (only in a seed with N. Verted checks).
 ITEM_TABLE[NVERTED_PASS] = ItemData(ITEM_ID_NVERTED_PASS, ItemClassification.progression)
 
 for _i, _mask in enumerate(MASKS):
@@ -108,6 +123,8 @@ for _i, _ch in enumerate(CHARACTERS):
     ITEM_TABLE[character_item_name(_ch)] = ItemData(
         ITEM_ID_CHARACTER + _i, ItemClassification.useful)
 
+# Tokens: locks count them. Skip progression balancing: there are hundreds and only their COUNT matters. Only as
+# many as the locks can use stay progression in a seed (the "label fix", see the world's create_items).
 for _name, _c in COLLECTIBLES.items():
     ITEM_TABLE[_name] = ItemData(collectible_item_id(_c.level, _c.kind),
                                  ItemClassification.progression_skip_balancing)
@@ -123,16 +140,26 @@ ITEM_TABLE.update(TRAP_ITEMS)
 
 ITEM_NAME_TO_ID: Dict[str, int] = {n: d.code for n, d in ITEM_TABLE.items()}
 
-# Groups (also useful for players: "!hint Gems" etc.)
+
+def _tokens(*groups: str) -> set:
+    return {n for n, c in COLLECTIBLES.items() if c.group in groups}
+
+
+# Item groups (owner, 2026-12-10): a player can use these names in place of item names in their options and hints.
 ITEM_GROUPS: Dict[str, set] = {
-    "Gems": {n for n, c in COLLECTIBLES.items() if c.group == "gem"},
-    "Relics": {n for n, c in COLLECTIBLES.items() if c.group == "relic"},
-    "N. Sane Relics": {n for n, c in COLLECTIBLES.items() if c.group == "nsane"},
-    "Flashback Tapes": {n for n, c in COLLECTIBLES.items() if c.group == "tape"},
-    "Dimension Passes": {dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION},
-    "Masks": {mask_item_name(m) for m in MASKS},
-    "Characters": set(CHARACTERS),
+    "Tokens": _tokens("gem", "nvgem", "relic", "tape", "nsane"),
+    "Gems": _tokens("gem"),
+    "N. Verted Gems": _tokens("nvgem"),
+    "All Gems": _tokens("gem", "nvgem"),
+    "Relics": _tokens("relic"),
+    **{f"{tier} Relics": {n for n in _tokens("relic") if relic_tier(n) == tier} for tier in RELIC_TIERS},
+    "N. Sane Relics": _tokens("nsane"),
+    "Flashback Tapes": _tokens("tape"),
+    "Progression": {TRIPLE_SPIN, NVERTED_PASS, PROGRESSIVE_PASS, FINAL_BOSS_KEY},
     "Extras": set(FILLER_ITEMS),
     "Traps": set(ACTIVE_TRAPS),
-    "Unlocks": {TRIPLE_SPIN, NVERTED_PASS},
+    # hidden with their code (not in new seeds):
+    "Masks": {mask_item_name(m) for m in MASKS},
+    "Characters": set(CHARACTERS),
+    "Dimension Passes": {dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION},
 }

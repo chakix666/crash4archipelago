@@ -4,15 +4,18 @@ Generation side only: decides which items sit in which locations and what is
 required to reach each location. The part that talks to the running game is the
 UE4SS Lua mod (mod/) plus the client in client.py.
 
-How the world is modelled (see docs/DESIGN.md):
-  * The map has fixed NODES ("2-1", "3-1B", "4-BOSS" ...). Each node's dimension needs that dimension's
-    Dimension Pass (N. Sanity Island is open from the start).
-  * The seed SHUFFLES the 38 non-boss levels over the 38 non-boss nodes (bosses and flashback nodes stay).
-  * Every level can get a random LOCK (gem / relic / tape items received), plus its own mask / character.
-  * Gems, relics, N. Sane relics and tapes are ITEMS, one per location, tied to their level.
-  * Goal: beat the final boss (The Past Unmasked), which has its own requirement (YAML option).
+How the world is modelled (Branch 2 design, docs/branches/archipelago-updates.md; see also docs/DESIGN.md):
+  * The map has fixed NODES ("2-1", "3-1B", "4-BOSS" ...). N. Sanity Island (2 nodes) is open from the start.
+    With Dimension Passes "progressive", the other nine dimensions open one by one in an order picked per seed:
+    the n-th Progressive Dimension Pass opens the n-th of them. With "open", every dimension is open.
+  * The seed SHUFFLES the 38 non-boss levels over the 38 non-boss nodes; bosses stay on their own nodes. With a
+    difficulty curve, easier levels go to the nodes that open first.
+  * Every level except the two starting ones and the final boss gets a LOCK: a number of tokens of one kind
+    (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes, N. Sane relics), sized on what the levels
+    opened before it could give (65%), dimension by dimension, in waves inside a dimension.
+  * Tokens (gems, relics, N. Sane relics, tapes) are ITEMS, one per location, tied to their level.
+  * Goal: beat the final boss (The Past Unmasked), which opens with enough Progressive Final Boss Keys.
 """
-import logging
 import math
 import random
 from typing import Any, Dict, List, Optional, Set
@@ -20,18 +23,17 @@ from typing import Any, Dict, List, Optional, Set
 from BaseClasses import ItemClassification, Region, Tutorial
 from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
-from worlds.generic.Rules import add_item_rule, add_rule, set_rule
+from worlds.generic.Rules import add_rule
 
-from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_BY_NAME,
-                   LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS,
-                   RELIC_KIND_BASE, level_difficulty, START_NODES, STARTING_DIMENSION, Level,
-                   dimension_number)
-from .items import (ACTIVE_TRAPS, NVERTED_PASS, TRIPLE_SPIN, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_PASS,
-                    ITEM_GROUPS, ITEM_NAME_TO_ID, ITEM_TABLE, TRAP_ITEMS, Crash4Item, character_item_name,
-                    collectible_item_name, dimension_pass_name, mask_item_name)
+from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, GEM_OBJECTIVES, LEVEL_BY_NAME,
+                   LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS, RELIC_TIERS,
+                   level_difficulty, START_NODES, STARTING_DIMENSION, Level, dimension_number)
+from .items import (ACTIVE_TRAPS, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_KEY, ITEM_GROUPS, ITEM_NAME_TO_ID,
+                    ITEM_TABLE, NVERTED_PASS, PROGRESSIVE_PASS, TRIPLE_SPIN, Crash4Item, character_item_name,
+                    collectible_item_name, mask_item_name, relic_tier)
 from .locations import (ALL_LOCATIONS, LOCATION_NAME_TO_ID, Crash4Location,
                         locations_for_level)
-from .options import Crash4Options
+from .options import OPTION_GROUPS, OPTION_PRESETS, Crash4Options
 
 try:  # Launcher integration; harmless if the launcher API changes.
     from worlds.LauncherComponents import Component, Type, components, launch_subprocess
@@ -46,38 +48,55 @@ except Exception:  # pragma: no cover
     pass
 
 
-# (Until 2026-11-30 an event item "N. Verted Unlocked" sat in Trouble Brewing; now N. Verted opens with the item
-#  N. Verted Pass, owner's choice: see create_items and set_rules.)
-# Lock strictness: (chance a level gets a lock, largest share of a kind's items one lock may ask for)
-STRICTNESS = {0: (0.0, 0.0), 1: (0.30, 0.06), 2: (0.50, 0.12), 3: (0.75, 0.20)}
-# Progressive lock scaling (idea from the Crash Team Racing world): the generator walks through the game in the
-# order it is likely played and sizes each lock from what could have been collected by then.
-#   LOCK_PROGRESS_SHARE: share of the reachable gems / relics / tapes a lock asks for (easy / medium / hard)
-#   LOCK_SOFTEN_CHANCE / LOCK_SOFTEN_TO: this often, a lock is cut further to 60% (so not every lock is a stretch)
-#   LOCK_STAGES: the walk is split into 4 stages; stage n may ask for at most n/4 of the strictness maximum
-LOCK_PROGRESS_SHARE = {1: 0.4, 2: 0.6, 3: 0.8}
-LOCK_SOFTEN_CHANCE = 0.66
-LOCK_SOFTEN_TO = 0.6
-LOCK_STAGES = 4
-LOCK_KINDS = ("gems", "relics", "tapes", "nsane")
-GROUP_TO_KIND = {"gem": "gems", "relic": "relics", "tape": "tapes", "nsane": "nsane"}
+# --------------------------------------------------------------------------------------------- the design's numbers
+# (Branch 2 research, docs/branches/archipelago-updates.md, round 2)
+# A lock asks for this share of the tokens of its kind that the levels before it are expected to hold (65% had the
+# most seeds in 3-5 h and still left room to skip levels), and never fewer than LOCK_MIN.
+LOCK_SHARE = 0.65
+LOCK_MIN = 2
+# Inside a dimension the levels are cut into waves (map order); wave 1 is sized on everything before the dimension,
+# each later wave also counts the waves before it. By the dimension's number of lockable levels (bosses counted).
+WAVES_BY_SIZE = {1: [1], 2: [1, 1], 3: [1, 1, 2], 4: [1, 1, 2], 5: [1, 2, 2], 6: [1, 2, 3]}
+# The kinds a lock can ask for, all equally likely (a kind the seed doesn't have is skipped; "any gem" only when the
+# seed has both gem kinds, "any relic" only with two or more relic tiers, so no kind is the same as another).
+LOCK_KINDS = ("gems", "nvgems", "anygems", "sapphire", "gold", "relics", "tapes", "nsane")
 # Running counts kept in the CollectionState (see collect / remove): a lock asking for 30 gems used to add up
 # hundreds of item counts every time Archipelago checked it (code review 2026-11-29, M5).
 COUNTER = {kind: f"_crash4_count_{kind}" for kind in LOCK_KINDS}
-# How often a character level may stay on a starting node (its character must then come early).
+# Only as many tokens of a kind as the biggest lock asks for, plus this margin, stay progression (the "label fix"):
+# with every token progression, the last items to place could find every reachable spot full.
+LABEL_MARGIN = 1.10
+# Difficulty curve: random spread added to each level's rating (1.0..10.0) before sorting (2 easy, 3 balanced).
+CURVE_SPREAD = {2: 2.0, 3: 20.0}
+# How often a character level may stay on a starting node (only when characters are shuffled: hidden for now).
 B_LEVEL_ON_START_CHANCE = 0.2
-# Difficulty curve: random spread added to each level's difficulty rating (1.0..10.0) before sorting.
-# Measured over 200 seeds (average rating of the first 8 map nodes): off 4.27, balanced 3.17, gentle 2.29,
-# strict 1.85. A hard level (rated 7+) on one of those nodes: off 76% of seeds, balanced 19%, gentle/strict never.
-CURVE_SPREAD = {1: 5.0, 2: 2.0, 3: 20.0}  # 1 gentle, 2 strict, 3 balanced
-# Early progress: keep opening dimensions early until about this many checks can be played (30: almost always
-# exactly 2 passes early; 40 gave 3 passes in 2 seeds out of 3).
-EARLY_OPEN_CHECKS = 30
-EARLY_OPEN_CHECKS_HARD_LOCKS = 40
-# ...and never fewer than this many, even when the start checks are full (extra items are then given at the start).
-EARLY_MIN_CHECKS = 6
 
 KEY_TO_LEVEL: Dict[str, Level] = {GAME_KEYS[lv.name]: lv for lv in LEVELS}
+FINAL_KEY = GAME_KEYS[FINAL_LEVEL]
+
+
+def token_kinds(name: str) -> List[str]:
+    """Every lock kind one token counts for: a gem counts as "gems" and "anygems", a Gold relic as "gold" and
+    "relics", and so on. Empty for anything that is not a token."""
+    c = COLLECTIBLES.get(name)
+    if c is None:
+        return []
+    if c.group == "gem":
+        return ["gems", "anygems"]
+    if c.group == "nvgem":
+        return ["nvgems", "anygems"]
+    if c.group == "relic":
+        tier = relic_tier(name)
+        return ["relics"] + (["sapphire"] if tier == "Sapphire" else ["gold"] if tier == "Gold" else [])
+    if c.group == "tape":
+        return ["tapes"]
+    if c.group == "nsane":
+        return ["nsane"]
+    return []
+
+
+def wave_sizes(n: int) -> List[int]:
+    return list(WAVES_BY_SIZE.get(n, [1, 2, n - 3]))
 
 
 class Crash4WebWorld(WebWorld):
@@ -87,6 +106,31 @@ class Crash4WebWorld(WebWorld):
         "Multiworld Setup Guide",
         "How to install the Crash 4 UE4SS mod and connect it to an Archipelago multiworld.",
         "English", "setup_en.md", "setup/en", ["Marcin"])]
+    option_groups = OPTION_GROUPS
+    options_presets = OPTION_PRESETS
+
+
+def _location_groups() -> Dict[str, Set[str]]:
+    """Location groups (owner, 2026-12-10): one per level, one per kind of check, and the bosses."""
+    groups: Dict[str, Set[str]] = {}
+    for name, data in ALL_LOCATIONS.items():
+        groups.setdefault(data.level, set()).add(name)
+        check = name.split(" - ", 1)[1]
+        nverted = " (N. Verted) - " in name
+        if check == "Clear":
+            groups.setdefault("N. Verted Clears" if nverted else "Clears", set()).add(name)
+        elif data.kind in ("gem", "nv_gem"):
+            groups.setdefault("N. Verted Gems" if nverted else "Gems", set()).add(name)
+            label = check if check.endswith("Gem") else f"{check} Gem"
+            groups.setdefault(f"{label}s", set()).add(name)
+        elif data.kind == "tape":
+            groups.setdefault("Flashback Tapes", set()).add(name)
+        elif data.kind == "nsane":
+            groups.setdefault("N. Sane Relics", set()).add(name)
+        elif data.kind == "relic":
+            groups.setdefault(f"{check}s", set()).add(name)
+    groups["Bosses"] = {f"{lv.name} - Clear" for lv in LEVELS if lv.is_boss}
+    return groups
 
 
 class Crash4World(World):
@@ -101,14 +145,15 @@ class Crash4World(World):
     item_name_to_id = ITEM_NAME_TO_ID
     location_name_to_id = LOCATION_NAME_TO_ID
     item_name_groups = ITEM_GROUPS
+    location_name_groups = _location_groups()
 
     # Universal Tracker: it rebuilds this world from the seed's slot data (see generate_early), so it needs no YAML.
     ut_can_gen_without_yaml = True
 
     # Options that are stored in slot data, so a regenerated world (Universal Tracker) uses the seed's values.
     SLOT_OPTIONS = ("include_gems", "include_wumpa_gems", "include_nverted", "include_tapes", "include_nsane",
-                    "relic_checks", "shuffle_dimensions", "shuffle_masks", "shuffle_characters", "death_link",
-                    "show_level_items")
+                    "relic_checks", "dimension_passes", "difficulty_curve", "level_locks", "shuffle_masks",
+                    "shuffle_characters", "death_link", "show_level_items")
 
     @staticmethod
     def interpret_slot_data(slot_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -124,8 +169,14 @@ class Crash4World(World):
 
     # ------------------------------------------------------------ helpers
     def _relic_tiers(self):
-        from .data import RELIC_TIERS
         return tuple(RELIC_TIERS[:int(self.options.relic_checks.value)])
+
+    def _triple_spin_logic(self) -> bool:
+        """Platinum / Developer relic checks are in the seed: the generator counts on them only after Triple Spin."""
+        return int(self.options.relic_checks.value) >= 3
+
+    def _progressive(self) -> bool:
+        return int(self.options.dimension_passes.value) == 1
 
     def _level_locations(self, lv: Level) -> List[str]:
         o = self.options
@@ -134,7 +185,8 @@ class Crash4World(World):
                                    bool(o.include_nsane), bool(o.include_wumpa_gems))
 
     def _items_needed_for(self, level_name: str) -> List[str]:
-        """Items a level itself always needs: its masks and its character(s)."""
+        """Items a level itself always needs: its masks and its character(s) (only when those are shuffled: hidden
+        options, off for now)."""
         names: List[str] = []
         if self.options.shuffle_masks:
             names += [mask_item_name(m) for m in self._mask_reqs().get(level_name, [])]
@@ -143,63 +195,63 @@ class Crash4World(World):
         return names
 
     def _level_collectibles(self, lv: Level) -> List[str]:
-        """The gem / relic / N. Sane / tape items that belong to one level's locations."""
+        """The token items that belong to one level's locations."""
         out = []
+        clear = ALL_LOCATIONS[f"{lv.name} - Clear"].code
         for loc in self._level_locations(lv):
-            kind = ALL_LOCATIONS[loc].code - ALL_LOCATIONS[f"{lv.name} - Clear"].code
+            kind = ALL_LOCATIONS[loc].code - clear
             if kind != 0 and kind != 11:   # clears are locations only
                 out.append(collectible_item_name(lv, kind))
         return out
 
     def _collectible_items_in_seed(self) -> List[str]:
-        """The gem / relic / N. Sane / tape items of this seed: one per collectible location."""
+        """The token items of this seed: one per gem / relic / N. Sane / tape location."""
         return [n for lv in LEVELS for n in self._level_collectibles(lv)]
 
-    def _level_lock_supply(self, lv: Level) -> Dict[str, int]:
-        """How many gems / relics / tapes this level's checks hold (what playing it adds towards locks)."""
-        out = {k: 0 for k in LOCK_KINDS}
-        for n in self._level_collectibles(lv):
-            kind = GROUP_TO_KIND.get(COLLECTIBLES[n].group)
-            if kind:
-                out[kind] += 1
-        return out
+    def _token_pool(self) -> Dict[str, int]:
+        """How many tokens of each lock kind this seed holds."""
+        pool = {k: 0 for k in LOCK_KINDS}
+        for n in self.seed_collectibles:
+            for k in token_kinds(n):
+                pool[k] += 1
+        return pool
 
-    def _pick_lock_kind(self, candidates: List[str], rnd: Optional[random.Random] = None) -> Optional[str]:
-        """Weighted pick (Lock Weight options) among the lock kinds that are possible here."""
-        o = self.options
-        weights = {"gems": int(o.lock_weight_gems.value), "relics": int(o.lock_weight_relics.value),
-                   "tapes": int(o.lock_weight_tapes.value), "nsane": int(o.lock_weight_nsane.value)}
-        kinds = [k for k in candidates if weights[k] > 0]
-        if not kinds:
-            return None
-        return (rnd or self.random).choices(kinds, weights=[weights[k] for k in kinds])[0]
-
-    def _group_names(self, group: str) -> List[str]:
-        return [n for n in self.seed_collectibles if COLLECTIBLES[n].group == group]
+    def _lock_kinds(self, pool: Dict[str, int]) -> List[str]:
+        """The lock kinds this seed can use: no kind missing from the seed, none that is the same as another."""
+        kinds = [k for k in LOCK_KINDS if pool[k] > 0]
+        if not (pool["gems"] and pool["nvgems"]):
+            kinds = [k for k in kinds if k != "anygems"]
+        if len(self._relic_tiers()) < 2:
+            kinds = [k for k in kinds if k != "relics"]
+        return kinds
 
     @staticmethod
     def _count_rule(kind: str, need: int, player: int):
-        """At least `need` gem / relic / tape / N. Sane items: one look at the running count (see collect)."""
+        """At least `need` tokens of a kind: one look at the running count (see collect)."""
         name = COUNTER[kind]
         return lambda state: state.has(name, player, need)
 
     def collect(self, state, item) -> bool:
+        """Every token counts towards its kinds, whether this copy is progression or not: in the game every gem
+        counts, the label only tells the generator which copies it must place with care."""
         changed = super().collect(state, item)
-        if changed and item.name in COLLECTIBLES:
-            kind = GROUP_TO_KIND.get(COLLECTIBLES[item.name].group)
-            if kind:
-                state.prog_items[self.player][COUNTER[kind]] += 1
+        kinds = token_kinds(item.name) if item.player == self.player else []
+        if kinds:
+            for k in kinds:
+                state.prog_items[self.player][COUNTER[k]] += 1
+            return True
         return changed
 
     def remove(self, state, item) -> bool:
         changed = super().remove(state, item)
-        if changed and item.name in COLLECTIBLES:
-            kind = GROUP_TO_KIND.get(COLLECTIBLES[item.name].group)
-            if kind:
-                counts = state.prog_items[self.player]
-                counts[COUNTER[kind]] -= 1
-                if counts[COUNTER[kind]] < 1:
-                    del counts[COUNTER[kind]]
+        kinds = token_kinds(item.name) if item.player == self.player else []
+        if kinds:
+            counts = state.prog_items[self.player]
+            for k in kinds:
+                counts[COUNTER[k]] -= 1
+                if counts[COUNTER[k]] < 1:
+                    del counts[COUNTER[k]]
+            return True
         return changed
 
     # -------------------------------------------------------- generate_early
@@ -209,20 +261,18 @@ class Crash4World(World):
             if name in slot:
                 getattr(self.options, name).value = int(slot[name])
         self.seed_collectibles = self._collectible_items_in_seed()
-        if "requirements" in slot:  # older seeds don't have it: then the tables in data.py are used
+        if "requirements" in slot:
             self.mask_reqs = {KEY_TO_LEVEL[k].name: list(v.get("masks", [])) for k, v in slot["requirements"].items()}
             self.char_reqs = {KEY_TO_LEVEL[k].name: list(v.get("characters", []))
                               for k, v in slot["requirements"].items()}
         self.node_to_level = dict(slot["shuffle"])
         self.level_to_node = {v: k for k, v in self.node_to_level.items()}
         self.locks = {k: {kind: int(n) for kind, n in v.items()} for k, v in slot.get("locks", {}).items()}
-        fb = slot.get("final_boss", {})
-        self.final_needs_passes = bool(fb.get("passes", True))
-        self.final_gems = int(fb.get("gems", 0))
-        self.final_relics = int(fb.get("relics", 0))
-        # Items handed out at the start of the real seed come from the server as received items, so nothing is
-        # given or placed early here.
-        self.early_plan = []
+        self.dim_order = [DIMENSIONS.index(d) + 1 for d in slot.get("dimension_order", [])]
+        self.dim_rank = {d: i for i, d in enumerate(self.dim_order, start=1)}
+        keys = slot.get("final_boss_keys", {})
+        self.keys_total = int(keys.get("in_seed", self.options.final_boss_keys.value))
+        self.keys_needed = int(keys.get("needed", self.options.final_boss_keys_needed.value))
 
     def generate_early(self) -> None:
         rnd = self.random
@@ -231,271 +281,137 @@ class Crash4World(World):
             self._use_slot_data(slot)
             return
         self.seed_collectibles = self._collectible_items_in_seed()
+        pool = self._token_pool()
+        if self.options.level_locks and not self._lock_kinds(pool):
+            raise OptionError(f"Crash 4 (player {self.player}): Level Locks need tokens to count, but this seed has "
+                              f"none. Turn on Gem Checks, Flashback Tape Checks, Time Trial Relic Checks or N. Sane "
+                              f"Relic Checks, or turn Level Locks off.")
 
-        # 1. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes (always on). Bosses stay.
-        non_boss_keys = [GAME_KEYS[lv.name] for lv in LEVELS if not lv.is_boss]
-        #    Nodes are listed in story order, so with a difficulty curve the levels are sorted by
-        #    difficulty (plus a random spread) and laid over the nodes from first to last.
+        # 1. DIMENSION ORDER: the nine dimensions after N. Sanity Island, in an order picked for this seed. With
+        #    progressive passes the n-th pass opens the n-th; with open dimensions the order still decides where
+        #    the difficulty curve puts the easier levels and how big the locks are.
+        self.dim_order: List[int] = [i for i, d in enumerate(DIMENSIONS, start=1) if d != STARTING_DIMENSION]
+        rnd.shuffle(self.dim_order)
+        self.dim_rank: Dict[int, int] = {d: i for i, d in enumerate(self.dim_order, start=1)}
+        story = [GAME_KEYS[lv.name] for lv in LEVELS]      # node keys are level keys in story order
+        self.map_order: List[str] = list(START_NODES) + sorted(
+            (n for n in story if n not in START_NODES),
+            key=lambda n: (self.dim_rank.get(dimension_number(n), 0), story.index(n)))
+
+        # 2. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes; bosses stay on their own nodes. With a
+        #    difficulty curve the levels are sorted by rating (plus a random spread) and laid over the nodes in map
+        #    order.
+        bosses = {GAME_KEYS[lv.name] for lv in LEVELS if lv.is_boss}
+        movable = [n for n in self.map_order if n not in bosses]
         spread = CURVE_SPREAD.get(int(self.options.difficulty_curve.value))
-        levels = list(non_boss_keys)
+        levels = list(movable)
         for _ in range(50):
             if spread is None:
                 rnd.shuffle(levels)
             else:
-                levels = sorted(non_boss_keys, key=lambda k: level_difficulty(KEY_TO_LEVEL[k].name)
+                levels = sorted(movable, key=lambda k: level_difficulty(KEY_TO_LEVEL[k].name)
                                 + rnd.uniform(0, spread))
-            on_start = [levels[non_boss_keys.index(k)] for k in START_NODES]
-            # Character levels need a character item; allow them on a starting node only rarely
+            if not self.options.shuffle_characters:
+                break
+            # (characters shuffled, hidden for now) character levels may stay on a starting node only rarely
+            on_start = levels[:len(START_NODES)]
             if all(not LEVEL_CHARACTER_REQUIREMENTS.get(KEY_TO_LEVEL[k].name)
                    or rnd.random() < B_LEVEL_ON_START_CHANCE for k in on_start):
                 break
-        self.node_to_level: Dict[str, str] = dict(zip(non_boss_keys, levels))
-        for lv in LEVELS:
-            if lv.is_boss:
-                self.node_to_level[GAME_KEYS[lv.name]] = GAME_KEYS[lv.name]
+        self.node_to_level: Dict[str, str] = dict(zip(movable, levels))
+        for b in bosses:
+            self.node_to_level[b] = b
         self.level_to_node: Dict[str, str] = {v: k for k, v in self.node_to_level.items()}
 
-        # A level on a starting node that needs items (mask / character): give them at the start.
+        # A level on a starting node that needs items (mask / character, hidden options): give them at the start.
         for node in START_NODES:
             lv = KEY_TO_LEVEL[self.node_to_level[node]]
             for name in self._items_needed_for(lv.name):
                 self.multiworld.push_precollected(self.create_item(name))
 
-        # 2. LOCKS: random gem / relic / tape requirements per level (not on the starting nodes,
-        #    not on the final boss, which has its own requirement). Then the EARLY PASSES: N. Sanity Island has
-        #    only two levels (~20 checks), too few for Archipelago to place everything reliably, so two random
-        #    Dimension Passes are placed in checks reachable from the start.
-        #    Progressive locks need to know which dimensions open first, so there the early plan comes first.
-        pools = {"gems": len(self._group_names("gem")), "relics": len(self._group_names("relic")),
-                 "tapes": len(self._group_names("tape")), "nsane": len(self._group_names("nsane"))}
+        # 3. LOCKS
         self.locks: Dict[str, Dict[str, int]] = {}
-        if int(self.options.lock_scaling.value) == 1:
-            # a first plan (no locks yet) says which dimensions open first; the locks are sized along that order;
-            # then the real plan runs with the locks in place, keeping those dimensions first (and adding one
-            # more if the locks left the start too tight). If it does add one, the locks are sized again along the
-            # final order (each level has its own random numbers, so levels that kept their place keep their lock).
-            lock_seed = self.random.getrandbits(64)
-            self._plan_early_progress(dry=True)
-            first_dims, keep = list(self.early_dims), set(self.early_open_levels)
-            self._make_locks_progressive(pools, lock_seed, keep)
-            self._plan_early_progress(prefer_dims=first_dims)
-            if self.early_dims != first_dims:
-                self.locks = {}
-                self._make_locks_progressive(pools, lock_seed, keep | self.early_open_levels)
-        else:
-            self._make_locks_classic(pools)
-            self._plan_early_progress()
+        self.lock_switched = 0
+        if self.options.level_locks:
+            self._make_locks(pool, rnd.getrandbits(64))
 
-        # 3. FINAL BOSS requirement
-        mode = int(self.options.final_boss_requirement.value)
-        self.final_needs_passes = mode in (0, 2)
-        self.final_gems = min(int(self.options.final_boss_gems.value), pools["gems"]) if mode in (1, 2) else 0
-        self.final_relics = min(int(self.options.final_boss_relics.value), pools["relics"]) if mode in (1, 2) else 0
-        if mode == 1 and not self.final_gems and not self.final_relics:
-            # "gems and relics" with nothing to count (gem / relic checks off, or both numbers 0): the final boss
-            # would need only its node's pass, so the goal could come very early. Fall back to the passes
-            # (code review 2026-11-30; owner agreed).
-            logging.warning(f"Crash 4 (player {self.player}): the final boss requirement counts no gems or relics "
-                            f"in this seed, so it needs every dimension pass instead.")
-            self.final_needs_passes = True
+        # 4. GOAL: keys
+        self.keys_total = int(self.options.final_boss_keys.value)
+        self.keys_needed = min(int(self.options.final_boss_keys_needed.value), self.keys_total)
 
-    def _make_locks_classic(self, pools: Dict[str, int]) -> None:
-        """Classic locks: each level may get a lock of any size up to the strictness maximum, wherever it is."""
-        rnd = self.random
-        chance, share = STRICTNESS[int(self.options.lock_strictness.value)]
-        for lv in LEVELS:
-            key = GAME_KEYS[lv.name]
-            if lv.name == FINAL_LEVEL or self.level_to_node[key] in START_NODES:
-                continue
-            if rnd.random() >= chance:
-                continue
-            kind = self._pick_lock_kind([k for k in LOCK_KINDS if pools[k] > 0 and int(pools[k] * share) >= 1])
-            if kind:
-                self.locks[key] = {kind: rnd.randint(1, max(1, int(pools[kind] * share)))}
+        # 5. EARLY ITEMS (owner, 2026-12-10): one item gating many checks made seeds fail to generate, so N. Brio's
+        #    Potion (all N. Verted checks) and, when Platinum / Developer relics are on, the Triple Spin go in the
+        #    starting levels (Archipelago's "early items").
+        early = self.multiworld.early_items.setdefault(self.player, {})
+        if self.options.include_nverted:
+            early[NVERTED_PASS] = 1
+        if self._triple_spin_logic():
+            early[TRIPLE_SPIN] = 1
 
-    def _walk_order(self) -> List[str]:
-        """Map nodes (not the starting ones) in the order they are likely opened: the dimensions the early plan
-        opens first, then the rest in story order; inside a dimension, story order."""
-        story = [GAME_KEYS[lv.name] for lv in LEVELS]      # node keys are level keys in story order
-        first_dims = list(getattr(self, "early_dims", []))
-        def rank(node: str):
-            d = dimension_number(node)
-            return (first_dims.index(d) if d in first_dims else len(first_dims) + d, story.index(node))
-        return sorted((n for n in self.node_to_level if n not in START_NODES), key=rank)
+    def _make_locks(self, pool: Dict[str, int], seed: int) -> None:
+        """Locks by dimension (Branch 2 design). Every level except the starting ones and the final boss is locked.
+        Dimensions are taken in the seed's order; inside a dimension the levels (map order) are cut into waves by
+        the dimension's size. A level's lock asks for LOCK_SHARE of the tokens of one kind (picked at random) that
+        the levels before its wave are expected to hold, worked out from their number of checks and how common the
+        kind is in the seed (items are placed at random, so a seed can come out tighter or looser). At least LOCK_MIN;
+        a kind that can't reach that here gives way to another. Each level draws from its own random generator."""
+        total = sum(len(self._level_locations(lv)) for lv in LEVELS)
+        density = {k: pool[k] / total for k in LOCK_KINDS}
+        kinds = self._lock_kinds(pool)
 
-    def _make_locks_progressive(self, pools: Dict[str, int], seed: int, keep_open: Set[str]) -> None:
-        """Progressive locks (idea from the Crash Team Racing world). Walk the map in the likely play order and
-        keep a running count of the gems / relics / tapes whose checks could have been done so far. A level that
-        gets a lock asks for part of that count (LOCK_PROGRESS_SHARE, sometimes cut to 60%), never more than the
-        stage cap. Then its own checks join the count. So a lock never asks for more than the levels before it
-        could give, and locks grow as the game goes on. The levels in keep_open (the early plan relies on them)
-        stay unlocked. Each level draws from its own random generator (from seed), so its lock only changes when
-        its place in the walk does."""
-        strictness = int(self.options.lock_strictness.value)
-        chance, share = STRICTNESS[strictness]
-        if chance <= 0:
-            return
-        progress_share = LOCK_PROGRESS_SHARE[strictness]
-        have = {k: 0 for k in LOCK_KINDS}
-        for node in START_NODES:
-            for k, n in self._level_lock_supply(KEY_TO_LEVEL[self.node_to_level[node]]).items():
-                have[k] += n
-        order = self._walk_order()
-        for pos, node in enumerate(order):
-            key = self.node_to_level[node]
-            lv = KEY_TO_LEVEL[key]
-            rnd = random.Random(f"{seed}-{key}")
-            if lv.name != FINAL_LEVEL and key not in keep_open and rnd.random() < chance:
-                stage = 1 + pos * LOCK_STAGES // len(order)
-                caps = {k: math.ceil(pools[k] * share * stage / LOCK_STAGES) for k in LOCK_KINDS}
-                kind = self._pick_lock_kind([k for k in LOCK_KINDS if have[k] > 0 and caps[k] >= 1], rnd)
-                if kind:
-                    need = have[kind] * progress_share
-                    if rnd.random() < LOCK_SOFTEN_CHANCE:
-                        need *= LOCK_SOFTEN_TO
-                    self.locks[key] = {kind: max(1, min(math.ceil(need), caps[kind], have[kind]))}
-            for k, n in self._level_lock_supply(lv).items():
-                have[k] += n
+        def checks(node: str) -> int:
+            return len(self._level_locations(KEY_TO_LEVEL[self.node_to_level[node]]))
 
-    def _plan_early_progress(self, dry: bool = False, prefer_dims: Optional[List[int]] = None) -> None:
-        """Make sure the game can get going. At the start only the two N. Sanity Island nodes are playable
-        (~20 checks, or just 2 with gems/tapes/relics off). Two dimensions are opened early (their passes go in
-        those first checks), and each must contain a level that can really be played: one with no lock whose
-        masks/characters are owned. If a dimension has none, the cheapest level's missing items go early too.
-        Anything that doesn't fit in the first checks is given at the start instead.
-        dry: only work out the plan (early_dims / early_open_levels), hand nothing out.
-        prefer_dims: open these dimensions first, in this order (the progressive locks were sized for it)."""
-        rnd = self.random
-        owned = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
-        early: List[str] = []
-
-        def playable(lv: Level, have: Set[str]) -> int:
-            """How many of a level's checks can be played with these items: its N. Verted checks need the N. Verted
-            Pass (Branch 2, from the Branch 1 code review #12: they were counted as playable from the start)."""
-            locs = self._level_locations(lv)
-            if NVERTED_PASS not in have:
-                locs = [n for n in locs if "(N. Verted)" not in n]
-            return len(locs)
-
-        capacity = sum(playable(KEY_TO_LEVEL[self.node_to_level[n]], owned) for n in START_NODES)
-        # dimensions opened early, in order (progressive locks walk these first)
-        self.early_dims: List[int] = []
-        self.early_open_levels: Set[str] = set()  # the playable level the plan found in each (kept unlocked)
-
-        def missing_for(lv: Level) -> List[str]:
-            return [n for n in self._items_needed_for(lv.name) if n not in owned and n not in early]
-
-        def cheapest(nodes: List[str]):
-            """(missing items, level) for the easiest unlocked level on these nodes, or None."""
-            best = None
-            for node in nodes:
-                lv = KEY_TO_LEVEL[self.node_to_level[node]]
-                if lv.name == FINAL_LEVEL or GAME_KEYS[lv.name] in self.locks:
-                    continue
-                miss = missing_for(lv)
-                if best is None or len(miss) < len(best[0]):
-                    best = (miss, lv)
-            return best
-
-        nodes_by_dim: Dict[int, List[str]] = {}
-        for node in self.node_to_level:
-            nodes_by_dim.setdefault(dimension_number(node), []).append(node)
-
-        if self.options.shuffle_dimensions:
-            dims = [i for i, d in enumerate(DIMENSIONS, start=1) if d != STARTING_DIMENSION]
-            rnd.shuffle(dims)
-            def free_checks(i: int) -> int:
-                """Checks in dimension i playable right away (unlocked levels whose items are owned)."""
-                total = 0
-                for node in nodes_by_dim[i]:
-                    lv = KEY_TO_LEVEL[self.node_to_level[node]]
-                    if lv.name != FINAL_LEVEL and GAME_KEYS[lv.name] not in self.locks and not missing_for(lv):
-                        total += playable(lv, owned | set(early))
-                return total
-            # dimensions that already have a playable level first, then the cheapest ones; among equals the one
-            # that opens the most checks (more room early, without needing more passes). Ties stay random.
-            dims.sort(key=lambda i: (len((cheapest(nodes_by_dim[i]) or ([0] * 99, None))[0]), -free_checks(i)))
-            if prefer_dims:
-                dims = list(prefer_dims) + [i for i in dims if i not in prefer_dims]
-            def open_checks() -> int:
-                """Checks playable with the start items + the early plan (counting only unlocked levels)."""
-                have = owned | set(early)
-                total = 0
-                for node, key in self.node_to_level.items():
-                    d = dimension_number(node)
-                    if d != 1 and dimension_pass_name(DIMENSIONS[d - 1]) not in have:
-                        continue
-                    lv = KEY_TO_LEVEL[key]
-                    if lv.name == FINAL_LEVEL or key in self.locks:
-                        continue
-                    if all(n in have for n in self._items_needed_for(lv.name)):
-                        total += playable(lv, have)
-                return total
-
-            # at least two dimensions, more while fewer than the target number of checks are playable. Hard locks
-            # lock most levels, so the start needs more room there (else ~1 seed in 40 could not be filled).
-            target = EARLY_OPEN_CHECKS_HARD_LOCKS if int(self.options.lock_strictness.value) >= 3 else EARLY_OPEN_CHECKS
-            for n, i in enumerate(dims):
-                have_open = open_checks()
-                if n >= 2 and (have_open >= target
-                               or (len(early) >= capacity and have_open >= EARLY_MIN_CHECKS)):
-                    break
-                early.append(dimension_pass_name(DIMENSIONS[i - 1]))
-                self.early_dims.append(i)
-                found = cheapest(nodes_by_dim[i])
-                if found:
-                    early += found[0]
-                    self.early_open_levels.add(GAME_KEYS[found[1].name])
-        else:
-            # every dimension is open: just make sure some level beyond the start can be played
-            others = [n for n in self.node_to_level if n not in START_NODES]
-            found = cheapest(others)
-            if found:
-                early += found[0]
-                self.early_open_levels.add(GAME_KEYS[found[1].name])
-
-        early = list(dict.fromkeys(early))  # keep order, drop repeats
-        if dry:
-            return
-        room = capacity
-        placed = self.multiworld.early_items.setdefault(self.player, {})
-        for name in early[:room]:
-            placed[name] = 1
-        for name in early[room:]:            # no room left: hand it over at the start
-            self.multiworld.push_precollected(self.create_item(name))
-        self.early_plan = early
+        earlier = sum(checks(n) for n in START_NODES)
+        for d in self.dim_order:
+            here = [n for n in self.map_order if dimension_number(n) == d and n != FINAL_KEY]
+            start = 0
+            for size in wave_sizes(len(here)):
+                wave = here[start:start + size]
+                need = {k: math.ceil(LOCK_SHARE * earlier * density[k]) for k in kinds}
+                for node in wave:
+                    key = self.node_to_level[node]
+                    rnd = random.Random(f"{seed}-{key}")
+                    kind = rnd.choice(kinds)
+                    if need[kind] < LOCK_MIN:
+                        self.lock_switched += 1
+                        ok = [k for k in kinds if need[k] >= LOCK_MIN]
+                        kind = rnd.choice(ok) if ok else max(kinds, key=lambda k: need[k])
+                    self.locks[key] = {kind: min(max(LOCK_MIN, need[kind]), pool[kind])}
+                earlier += sum(checks(n) for n in wave)
+                start += size
 
     # -------------------------------------------------------- generation
     def create_item(self, name: str) -> Crash4Item:
         data = ITEM_TABLE[name]
         classification = data.classification
-        # A mask / character only matters to logic once some level requires it.
+        # A mask / character only matters to logic once some level requires it (hidden options).
         if name in self._needed_mask_and_char_items():
             classification = ItemClassification.progression
-        # A gem / relic / tape / N. Sane item only matters when this seed COUNTS its kind (a lock, or the final
-        # boss). Otherwise it is filler: not shown as important to other players or in hints, and Archipelago
-        # can put it anywhere, excluded locations too (code review 2026-11-29, M6; owner agreed).
-        if name in COLLECTIBLES and not self._kind_counted(GROUP_TO_KIND.get(COLLECTIBLES[name].group)):
-            classification = ItemClassification.filler
+        if name == TRIPLE_SPIN and self._triple_spin_logic():
+            classification = ItemClassification.progression
+        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code review
+        # 2026-11-29, M6). Which copies of a counted kind stay progression: create_items (the label fix).
+        if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
+            classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)
 
-    def _kind_counted(self, kind: Optional[str]) -> bool:
-        """Does any lock or the final boss count this kind in this seed? (Before the locks exist: yes, to be safe.)"""
+    def _counted_kinds(self) -> Set[str]:
         locks = getattr(self, "locks", None)
-        if kind is None or locks is None:
-            return True
-        if any(kind in lock for lock in locks.values()):
-            return True
-        return (kind == "gems" and bool(getattr(self, "final_gems", 0))) or \
-            (kind == "relics" and bool(getattr(self, "final_relics", 0)))
+        if locks is None:
+            return set(LOCK_KINDS)   # before the locks exist: everything, to be safe
+        return {k for lock in locks.values() for k in lock}
 
     def _needed_mask_and_char_items(self) -> Set[str]:
-        """Masks and characters some level requires. Worked out once, the first time an item is made (it used to be
-        rebuilt for each of the ~700 items, code review 2026-11-29); the requirements are fixed by then."""
+        """Masks and characters some level requires, when they are shuffled. Worked out once (the requirements are
+        fixed by then)."""
         cached = getattr(self, "_needed_items_cache", None)
         if cached is None:
-            cached = {mask_item_name(m) for ms in self._mask_reqs().values() for m in ms}
-            cached |= {character_item_name(c) for cs in self._char_reqs().values() for c in cs}
+            cached = set()
+            if self.options.shuffle_masks:
+                cached |= {mask_item_name(m) for ms in self._mask_reqs().values() for m in ms}
+            if self.options.shuffle_characters:
+                cached |= {character_item_name(c) for cs in self._char_reqs().values() for c in cs}
             self._needed_items_cache = cached
         return cached
 
@@ -512,7 +428,8 @@ class Crash4World(World):
         return self.random.choices(names, weights=w)[0]
 
     def _level_rule(self, lv: Level):
-        """What playing this level needs, on top of reaching its node: its own items + its random lock."""
+        """What playing this level needs, on top of reaching its node: its own items + its lock; the final boss:
+        the keys."""
         player = self.player
         items = self._items_needed_for(lv.name)
         lock = self.locks.get(GAME_KEYS[lv.name], {})
@@ -520,15 +437,7 @@ class Crash4World(World):
         for kind, need in lock.items():
             parts.append(self._count_rule(kind, need, player))
         if lv.name == FINAL_LEVEL:
-            if self.final_needs_passes:
-                names = [FINAL_BOSS_PASS]
-                if self.options.shuffle_dimensions:
-                    names += [dimension_pass_name(d) for d in DIMENSIONS if d != STARTING_DIMENSION]
-                parts += [lambda state, n=n: state.has(n, player) for n in names]
-            if self.final_gems:
-                parts.append(self._count_rule("gems", self.final_gems, player))
-            if self.final_relics:
-                parts.append(self._count_rule("relics", self.final_relics, player))
+            parts.append(lambda state: state.has(FINAL_BOSS_KEY, player, self.keys_needed))
         return lambda state: all(p(state) for p in parts)
 
     def create_regions(self) -> None:
@@ -544,11 +453,11 @@ class Crash4World(World):
             region = Region(dim, player, mw)
             mw.regions.append(region)
             dim_regions[i] = region
-            if dim == STARTING_DIMENSION or not self.options.shuffle_dimensions:
+            rank = self.dim_rank.get(i, 0)
+            if dim == STARTING_DIMENSION or not self._progressive() or not rank:
                 menu.connect(region, f"Menu -> {dim}")
             else:
-                pass_name = dimension_pass_name(dim)
-                menu.connect(region, f"Menu -> {dim}", lambda state, n=pass_name: state.has(n, player))
+                menu.connect(region, f"Menu -> {dim}", lambda state, n=rank: state.has(PROGRESSIVE_PASS, player, n))
 
         self.level_regions: Dict[str, Region] = {}
         for lv in LEVELS:
@@ -557,64 +466,85 @@ class Crash4World(World):
                 region.locations.append(Crash4Location(player, loc_name, ALL_LOCATIONS[loc_name].code, region))
             mw.regions.append(region)
             self.level_regions[lv.name] = region
-            node = self.level_to_node[GAME_KEYS[lv.name]]
-            dim_regions[dimension_number(node)].connect(region, f"{node} -> {lv.name}", self._level_rule(lv))
+            if lv.name == FINAL_LEVEL:
+                # the final boss opens with the keys, whichever dimensions are open (owner, 2026-12-05)
+                menu.connect(region, f"Menu -> {lv.name}", self._level_rule(lv))
+            else:
+                node = self.level_to_node[GAME_KEYS[lv.name]]
+                dim_regions[dimension_number(node)].connect(region, f"{node} -> {lv.name}", self._level_rule(lv))
 
         victory = Crash4Location(player, "Beat the Game", None, self.level_regions[FINAL_LEVEL])
         victory.place_locked_item(Crash4Item("Victory", ItemClassification.progression, None, player))
         self.level_regions[FINAL_LEVEL].locations.append(victory)
 
-        # (N. Verted: no event any more. Since 2026-11-30 the item N. Verted Pass opens it; see set_rules.)
-
     def set_rules(self) -> None:
         player = self.player
+        tough = {"Platinum Relic", "Developer Relic"}
         for lv in LEVELS:
             for loc_name in self._level_locations(lv):
                 if "(N. Verted)" in loc_name:
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.has(NVERTED_PASS, player))
+                if self._triple_spin_logic() and loc_name.split(" - ", 1)[1] in tough:
+                    # logic only: the game never blocks the trial (owner, 2026-12-10)
+                    add_rule(self.multiworld.get_location(loc_name, player),
+                             lambda state: state.has(TRIPLE_SPIN, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
-        self._keep_key_items_off_start()
 
-    def _keep_key_items_off_start(self) -> None:
-        """The two starting levels may only hold the key items the early plan put there (passes, masks, characters,
-        Final Boss Pass, N. Verted Pass). Every other key item has to be found further out, so the start doesn't hand
-        out half the game (decided 2026-11-27). Items for other games, collectibles and filler can still go there."""
-        player = self.player
-        key = {dimension_pass_name(d) for d in DIMENSIONS} | {mask_item_name(m) for m in MASKS} \
-            | {character_item_name(c) for c in CHARACTERS} | {FINAL_BOSS_PASS, NVERTED_PASS}
-        allowed = set(getattr(self, "early_plan", []))
-        start_levels = {KEY_TO_LEVEL[self.node_to_level[n]].name for n in START_NODES}
-        for lv_name in start_levels:
-            for loc_name in self._level_locations(LEVEL_BY_NAME[lv_name]):
-                add_item_rule(self.multiworld.get_location(loc_name, player),
-                              lambda item: item.player != player or item.name not in key or item.name in allowed)
+    def _progression_tokens(self) -> Set[int]:
+        """The label fix: which token copies (by index into seed_collectibles) stay progression. Per kind, as many
+        as the biggest lock asks for, plus LABEL_MARGIN (never more than there are), picked at random; a token counts
+        for every kind it belongs to (a Gold relic helps "gold" and "relics")."""
+        names = list(self.seed_collectibles)
+        keep = {}
+        for k in LOCK_KINDS:
+            biggest = max([lock[k] for lock in self.locks.values() if k in lock], default=0)
+            keep[k] = math.ceil(biggest * LABEL_MARGIN)
+        order = list(range(len(names)))
+        self.random.shuffle(order)
+        marked: Set[int] = set()
+        have = {k: 0 for k in LOCK_KINDS}
+        # the narrow kinds first (a Gold relic counts for "gold" and "relics"; a gem for "gems" and "anygems")
+        for k in ("sapphire", "gold", "gems", "nvgems", "tapes", "nsane", "relics", "anygems"):
+            for i in order:
+                if have[k] >= keep[k]:
+                    break
+                if i in marked or k not in token_kinds(names[i]):
+                    continue
+                marked.add(i)
+                for kk in token_kinds(names[i]):
+                    have[kk] += 1
+        return marked
 
     def create_items(self) -> None:
         opts = self.options
         pool: List[Crash4Item] = []
         precollected = {i.name for i in self.multiworld.precollected_items.get(self.player, [])} \
             if hasattr(self.multiworld, "precollected_items") else set()
-        if opts.shuffle_dimensions:
-            pool += [self.create_item(dimension_pass_name(d)) for d in DIMENSIONS
-                     if d != STARTING_DIMENSION and dimension_pass_name(d) not in precollected]
-        if self.final_needs_passes:
-            pool.append(self.create_item(FINAL_BOSS_PASS))
+        if self._progressive():
+            pool += [self.create_item(PROGRESSIVE_PASS) for _ in self.dim_order]
+        pool += [self.create_item(FINAL_BOSS_KEY) for _ in range(self.keys_total)]
         if opts.shuffle_masks:
             pool += [self.create_item(mask_item_name(m)) for m in MASKS if mask_item_name(m) not in precollected]
         if opts.shuffle_characters:
             pool += [self.create_item(character_item_name(c)) for c in CHARACTERS
                      if character_item_name(c) not in precollected]
-        pool += [self.create_item(n) for n in self.seed_collectibles]
-        pool.append(self.create_item(TRIPLE_SPIN))            # an item you keep (Branch 1, owner 2026-11-30)
+        marked = self._progression_tokens()
+        for i, name in enumerate(self.seed_collectibles):
+            item = self.create_item(name)
+            if item.advancement and i not in marked:
+                item.classification = ItemClassification.useful
+            pool.append(item)
+        pool.append(self.create_item(TRIPLE_SPIN))
         if opts.include_nverted:
-            pool.append(self.create_item(NVERTED_PASS))     # opens N. Verted; every N. Verted check needs it
+            pool.append(self.create_item(NVERTED_PASS))
 
         total_locations = sum(1 for loc in self.multiworld.get_locations(self.player)
                               if loc.address is not None)
         if len(pool) > total_locations:
             raise OptionError(f"Crash 4 (player {self.player}): {len(pool)} items but only {total_locations} "
-                              f"locations. Turn on more checks (gems, tapes, relics) or shuffle fewer items.")
+                              f"locations. Turn on more checks (gems, tapes, relics) or lower Final Boss Keys in "
+                              f"the Seed.")
         while len(pool) < total_locations:
             pool.append(self.create_item(self.get_filler_item_name()))
         self.multiworld.itempool += pool
@@ -627,27 +557,52 @@ class Crash4World(World):
             "include_gems": bool(o.include_gems),
             "include_wumpa_gems": bool(o.include_wumpa_gems),
             "include_nverted": bool(o.include_nverted),
-            # N. Verted opens with the item N. Verted Pass, not by beating N. Brio (seeds from 2026-11-30 on; the
-            # mod keeps the old way for older seeds, which do not have this key)
-            "nverted_item": True,
-            # the triple spin is an item too (seeds from 2026-11-30 on): the mod keeps the save's triple spin in step
-            # with it (older seeds leave the game's own triple spin alone)
-            "triple_spin_item": True,
+            "nverted_item": True,       # N. Verted opens with an item (N. Brio's Potion), not by beating N. Brio
+            "triple_spin_item": True,   # the mod keeps the save's triple spin in step with the item
+            "triple_spin_logic": self._triple_spin_logic(),
             "include_tapes": bool(o.include_tapes),
             "include_nsane": bool(o.include_nsane),
             "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
-            "shuffle_dimensions": bool(o.shuffle_dimensions),
+            "dimension_passes": int(o.dimension_passes.value),  # 0 open, 1 progressive
+            "difficulty_curve": int(o.difficulty_curve.value),
+            "level_locks": bool(o.level_locks),
             "shuffle_masks": bool(o.shuffle_masks),
             "shuffle_characters": bool(o.shuffle_characters),
+            # the dimensions after N. Sanity Island, in the order they open (the n-th pass opens the n-th)
+            "dimension_order": [DIMENSIONS[d - 1] for d in self.dim_order],
             # map node -> level shown there (game keys, e.g. "3-1" -> "7-2")
             "shuffle": dict(self.node_to_level),
-            # level -> lock, e.g. "7-2" -> {"gems": 5}
+            # level -> lock, e.g. "7-2" -> {"gold": 5}
             "locks": {k: dict(v) for k, v in self.locks.items()},
-            # level -> masks / characters it needs, e.g. "6-1B" -> {"masks": [...], "characters": ["Cortex"]}
+            # level -> masks / characters it needs (only when shuffled; hidden options)
             "requirements": {GAME_KEYS[lv.name]: {"masks": list(self._mask_reqs().get(lv.name, [])),
                                                    "characters": list(self._char_reqs().get(lv.name, []))}
                              for lv in LEVELS
                              if self._mask_reqs().get(lv.name) or self._char_reqs().get(lv.name)},
-            "final_boss": {"passes": self.final_needs_passes, "gems": self.final_gems,
-                           "relics": self.final_relics},
+            "final_boss_keys": {"in_seed": self.keys_total, "needed": self.keys_needed},
         }
+
+    # -------------------------------------------------------- spoiler log
+    def write_spoiler(self, spoiler_handle) -> None:
+        """Our own spoiler sections (owner, 2026-12-10): the pass order, the map, every lock, the early items."""
+        name = self.multiworld.get_player_name(self.player) if hasattr(self.multiworld, "get_player_name") \
+            else str(self.player)
+        w = spoiler_handle.write
+        w(f"\n\nCrash Bandicoot 4 ({name})\n")
+        if self._progressive():
+            w("\nDimension order (the n-th Progressive Dimension Pass opens the n-th):\n")
+        else:
+            w("\nDimension order (every dimension is open; the order sizes the locks and the difficulty curve):\n")
+        w(f"  start: {STARTING_DIMENSION}\n")
+        for i, d in enumerate(self.dim_order, start=1):
+            w(f"  {i}: {DIMENSIONS[d - 1]}\n")
+        w("\nMap (node: level, lock):\n")
+        for node in self.map_order:
+            lv = KEY_TO_LEVEL[self.node_to_level[node]]
+            lock = self.locks.get(GAME_KEYS[lv.name])
+            lock_text = ", ".join(f"{n} {k}" for k, n in lock.items()) if lock else (
+                f"{self.keys_needed} Progressive Final Boss Keys" if lv.name == FINAL_LEVEL else "no lock")
+            w(f"  {node:7} {DIMENSIONS[dimension_number(node) - 1]:22} {lv.name:24} {lock_text}\n")
+        early = sorted(self.multiworld.early_items.get(self.player, {}))
+        w(f"\nEarly items (placed in the starting levels): {', '.join(early) if early else 'none'}\n")
+        w(f"Goal: {self.keys_needed} of {self.keys_total} Progressive Final Boss Keys, then {FINAL_LEVEL}\n")

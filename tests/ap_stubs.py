@@ -201,6 +201,20 @@ class Choice(_Opt):
     pass
 
 
+class Visibility(enum.IntFlag):
+    none = 0b0000
+    template = 0b0001
+    simple_ui = 0b0010
+    complex_ui = 0b0100
+    spoiler = 0b1000
+    all = 0b1111
+
+
+class OptionGroup:
+    def __init__(self, name, options, start_collapsed=False):
+        self.name, self.options, self.start_collapsed = name, options, start_collapsed
+
+
 class DeathLink(Toggle):
     pass
 
@@ -270,7 +284,8 @@ def install():
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
     opts.OptionError = OptionError
-    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions", "OptionCounter"):
+    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions", "OptionCounter",
+              "Visibility", "OptionGroup"):
         setattr(opts, n, globals()[n])
 
     worlds = types.ModuleType("worlds")

@@ -62,8 +62,8 @@ LEVEL_BY_NAME: Dict[str, Level] = {lv.name: lv for lv in LEVELS}
 FINAL_LEVEL = "The Past Unmasked"
 
 # (In the game N. Verted unlocks after the N. Brio boss, "Trouble Brewing", save key 4-BOSS: the game's setting
-#  ULavaGameSettings.BZUnlockLevel. Since 2026-11-30 the N. Verted Pass item opens it instead; the mod redirects
-#  that setting.)
+#  ULavaGameSettings.BZUnlockLevel. Since 2026-11-30 an item opens it instead (the N. Verted Pass, renamed N. Brio's
+#  Potion in Branch 2); the mod redirects that setting.)
 
 # 21 Flashback Tapes, by the level each is hidden in (tape number -> level).
 # A tape only counts if you reach it without dying.
@@ -251,7 +251,7 @@ ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
 ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
-ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass
+ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass: retired in Branch 2 (never reuse this id)
 # Collectible items (gems, relics, N. Sane relics, tapes): one per location of that kind, using the SAME
 # level index * 100 + kind numbering as the locations, on their own base so item and location ids never meet.
 ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
@@ -267,7 +267,10 @@ TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "N
 RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
 # Key items of their own (Branch 1)
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
-ITEM_ID_NVERTED_PASS = BASE_ID + 61     # opens N. Verted (only with N. Verted checks on)
+ITEM_ID_NVERTED_PASS = BASE_ID + 61     # N. Brio's Potion (was "N. Verted Pass"): opens N. Verted
+# Branch 2 (owner, 2026-12-10): one progressive pass instead of nine named ones, and the goal's keys
+ITEM_ID_PROGRESSIVE_PASS = BASE_ID + 70   # Progressive Dimension Pass: the n-th opens the n-th dimension of the seed
+ITEM_ID_FINAL_BOSS_KEY = BASE_ID + 71     # Progressive Final Boss Key: the goal counts them
 
 
 def location_id(level: Level, kind: int) -> int:
