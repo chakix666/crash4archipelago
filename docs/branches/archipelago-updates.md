@@ -699,7 +699,7 @@ No changes (masks ingredient kept, numbers as they are).
 - Option groups: Checks (gems, N. Verted, tapes, relic tiers, N. Sane); Map and Locks (dimensions, difficulty curve,
   locks on / off); Goal (keys in the seed, keys needed); Extras and Traps (trap percentage, extra / trap weights);
   Display (Show Level Items). Death Link stays in Archipelago's common section.
-- Presets (anything not listed: default; trap percentage default 10, "fewer" 5, "more" 20 unless changed):
+- Presets (anything not listed: default):
 
 | | Easy | Normal | Hard | Extreme |
 |---|---|---|---|---|
@@ -708,4 +708,4 @@ No changes (masks ingredient kept, numbers as they are).
 | Relic checks | Sapphire | Sapphire + Gold | up to Platinum | all (up to Developer) |
 | N. Sane relics | off | off | on | on |
 | N. Verted | off | off | off | on |
-| Traps | fewer | default | more | more |
+| Trap percentage | 5% | 10% | 15% | 20% |
