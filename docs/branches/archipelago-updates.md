@@ -674,4 +674,8 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
 - "Tokens" is the shared word for gems, relics, tapes and N. Sane relics (docs, option descriptions, game page). The
   level panel's lock text stays specific ("Requires: 13 Gold Relics"). No token list on the tracker yet (Branch 5).
 - The N. Verted Pass becomes "N. Brio's Potion".
-- Item groups: after the renames.
+- Item groups (owner, 2026-12-10): Tokens (every token), Gems, N. Verted Gems, All Gems (both), Relics (every tier),
+  Sapphire Relics, Gold Relics, Platinum Relics, Developer Relics, N. Sane Relics, Flashback Tapes, Progression
+  (Triple Spin, N. Brio's Potion, Progressive Dimension Pass, Progressive Final Boss Key; was "Unlocks"), Extras,
+  Traps; Masks, Characters and Dimension Passes (the nine named passes) stay, hidden with their code. No per-level
+  item groups (a token's level name isn't where it is).
