@@ -648,7 +648,9 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
 - Checks: Gem Checks + Wumpa Gem Checks (on), N. Verted Checks (off), Flashback Tape Checks (on), Time Trial Relic
   Checks (Sapphire + Gold), N. Sane Relic Checks (off): all kept.
 - Dimensions: a choice of "progressive, random order" (default) or "all open".
-- Difficulty Curve: kept, default balanced; whether "gentle" goes is decided on data (below).
+- Difficulty Curve: three settings, Off / Balanced (default) / Easy. "Easy" is today's "strict"; "gentle" is dropped
+  (the earlier data: gentle and strict nearly the same, first 5 levels difficulty 2.0 / 2.2 and overlap 36% / 34%;
+  off 3.2 / 15%, balanced 2.4 / 22%; no curve changes the time).
 - Masks / characters: hidden from players, forced off, code kept.
 - Locks: an on/off option. No lock share setting (fixed 65%; a setting to look at again in Branch 5). No setting for
   which kinds locks use (1:1, kinds missing from the seed skipped). N. Sane relics become a lock kind when they are on.

@@ -136,6 +136,13 @@ CASES["O-nverted-nvearly"] = dict(CASES["O-nverted"], nv_early=True)
 CASES["O-nverted-cap35-nvstart"] = dict(CASES["O-nverted"], cap=0.35, nv_start=True)
 
 
+# owner, 2026-12-10 (Pre-A): the four difficulty curves on the final design (4 of 8 keys, early N. Verted Pass).
+CASES["C-off"] = dict(_KEYS, curve=False)
+CASES["C-gentle"] = dict(_KEYS, spread=W.CURVE_SPREAD[1])
+CASES["C-strict"] = dict(_KEYS, spread=W.CURVE_SPREAD[2])
+CASES["C-balanced"] = dict(_KEYS, spread=W.CURVE_SPREAD[3])
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -313,7 +320,8 @@ class ResearchWorld(W.Crash4World):
             fixed = {W.GAME_KEYS[lv.name] for lv in D.LEVELS if lv.is_boss and lv.name != W.FINAL_LEVEL}
         levels = [k for k in story if k not in fixed]
         if case["curve"]:
-            levels.sort(key=lambda k: W.level_difficulty(W.KEY_TO_LEVEL[k].name) + rnd.uniform(0, BALANCED_SPREAD))
+            spread = case.get("spread", BALANCED_SPREAD)
+            levels.sort(key=lambda k: W.level_difficulty(W.KEY_TO_LEVEL[k].name) + rnd.uniform(0, spread))
         else:
             rnd.shuffle(levels)
         self.node_to_level = dict(zip([n for n in nodes if n not in fixed], levels))
