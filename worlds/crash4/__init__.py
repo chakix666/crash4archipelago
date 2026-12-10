@@ -231,11 +231,18 @@ class Crash4World(World):
         name = COUNTER[kind]
         return lambda state: state.has(name, player, need)
 
+    def _counts(self, item) -> List[str]:
+        """The lock kinds this item adds to. While generating, only progression copies count: Archipelago's rule is
+        that other items never change the logic (its fill only uses progression items anyway, and the label fix
+        keeps enough of them for every lock). In the Universal Tracker every copy counts, like in the game."""
+        if item.player != self.player or not (item.advancement or getattr(self, "count_all_tokens", False)):
+            return []
+        return token_kinds(item.name)
+
     def collect(self, state, item) -> bool:
-        """Every token counts towards its kinds, whether this copy is progression or not: in the game every gem
-        counts, the label only tells the generator which copies it must place with care."""
+        """Keep the running token counts (see COUNTER) up to date."""
         changed = super().collect(state, item)
-        kinds = token_kinds(item.name) if item.player == self.player else []
+        kinds = self._counts(item)
         if kinds:
             for k in kinds:
                 state.prog_items[self.player][COUNTER[k]] += 1
@@ -244,7 +251,7 @@ class Crash4World(World):
 
     def remove(self, state, item) -> bool:
         changed = super().remove(state, item)
-        kinds = token_kinds(item.name) if item.player == self.player else []
+        kinds = self._counts(item)
         if kinds:
             counts = state.prog_items[self.player]
             for k in kinds:
@@ -257,6 +264,7 @@ class Crash4World(World):
     # -------------------------------------------------------- generate_early
     def _use_slot_data(self, slot: Dict[str, Any]) -> None:
         """Rebuild this world exactly as the seed was generated (Universal Tracker), from its slot data."""
+        self.count_all_tokens = True   # the tracker counts every token the player has, like the game
         for name in self.SLOT_OPTIONS:
             if name in slot:
                 getattr(self.options, name).value = int(slot[name])

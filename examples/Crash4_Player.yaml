@@ -17,29 +17,17 @@ Crash Bandicoot 4:
   include_nsane: false
   # Time-trial relics: none / sapphire / sapphire_gold / sapphire_gold_platinum / all
   relic_checks: sapphire_gold
-  # Dimension Passes as items
-  shuffle_dimensions: true
-  # Quantum Masks as items
-  shuffle_masks: true
-  # Tawna, Dingodile and Cortex as items
-  shuffle_characters: true
-  # What the final boss needs: dimension_passes (all passes + Final Boss Pass) / gems_and_relics / both
-  final_boss_requirement: dimension_passes
-  # Used when the final boss needs gems and relics
-  final_boss_gems: 60
-  final_boss_relics: 10
-  # How strict the random level locks are: none / easy / medium / hard
-  lock_strictness: medium
-  # How big locks are: progressive (grow as you progress; a lock never asks for more than the levels before it hold)
-  # or classic (any size, anywhere)
-  lock_scaling: progressive
-  # How often a lock asks for each kind, relative to each other (0-10, 0 = never)
-  lock_weight_gems: 4
-  lock_weight_relics: 2
-  lock_weight_tapes: 1
-  lock_weight_nsane: 1   # only counts when include_nsane is on
-  # Put easier levels (difficulty rating 1-10) on the early map nodes: off / balanced / gentle / strict
-  difficulty_curve: gentle
+  # How the dimensions open: progressive (one Progressive Dimension Pass at a time, in a random order per seed)
+  # or open (every dimension open from the start)
+  dimension_passes: progressive
+  # Put easier levels (difficulty rating 1-10) where the map opens first: off / balanced / easy
+  difficulty_curve: balanced
+  # Every level except the two starting ones and the final boss asks for some tokens (gems, relics, tapes ...)
+  level_locks: true
+  # The goal: this many Progressive Final Boss Keys are in the seed (1-20) ...
+  final_boss_keys: 8
+  # ... and this many open the final boss (never more than the keys in the seed)
+  final_boss_keys_needed: 4
   # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)
   show_level_items: true
   # Percentage of filler items that are traps (0-100)

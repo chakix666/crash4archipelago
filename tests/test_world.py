@@ -346,27 +346,31 @@ class _State:
 
 mw, w = build(seed=3)
 st = _State()
-gem = next(i for i in mw.itempool if i.name.startswith("Gem ("))
+gem = next(i for i in mw.itempool if i.name.startswith("Gem (") and i.advancement)
 spare = next(i for i in mw.itempool if i.name.startswith("Gem (") and not i.advancement)
-gold = next(i for i in mw.itempool if i.name.startswith("Gold Relic ("))
-w.collect(st, gem)
-w.collect(st, spare)
-w.collect(st, gold)
+gold = next(i for i in mw.itempool if i.name.startswith("Gold Relic (") and i.advancement)
+for it in (gem, spare, gold):
+    w.collect(st, it)
 c = st.prog_items[1]
 check(
-    c[world_mod.COUNTER["gems"]] == 2 and c[world_mod.COUNTER["anygems"]] == 2,
-    "a gem counts as gems and any gem, " "spare copies too",
+    c[world_mod.COUNTER["gems"]] == 1 and c[world_mod.COUNTER["anygems"]] == 1,
+    "while generating a progression gem counts as gems and any gem; a spare (useful) copy counts for nothing "
+    "(Archipelago: only progression items may change the logic)",
 )
 check(
     c[world_mod.COUNTER["gold"]] == 1 and c[world_mod.COUNTER["relics"]] == 1, "a Gold relic counts as gold and relics"
 )
-w.remove(st, gold)
-w.remove(st, gem)
-w.remove(st, spare)
+for it in (gold, gem, spare):
+    w.remove(st, it)
 check(not st.prog_items[1], "remove takes the counts off again (gone at 0)")
 filler = next(i for i in mw.itempool if i.name in item_mod.FILLER_ITEMS)
 w.collect(st, filler)
 check(not st.prog_items[1], "a filler item changes no count")
+w.count_all_tokens = True  # as in the Universal Tracker (set from the slot data)
+w.collect(st, spare)
+check(st.prog_items[1][world_mod.COUNTER["gems"]] == 1, "in the tracker a spare copy counts too, like in the game")
+w.remove(st, spare)
+w.count_all_tokens = False
 
 # --------------------------------------------------- N. Brio's Potion and Triple Spin
 mw, w = build(seed=3, include_nverted=1)
@@ -488,11 +492,17 @@ for ov in (
         sorted(l.name for l in mw2.get_locations(1)) == sorted(l.name for l in mw.get_locations(1)),
         f"UT {ov}: same locations",
     )
-    items = [i for i in mw.itempool if i.advancement or i.name in item_mod.COLLECTIBLES]
-    items = items[: len(items) // 2]
-    r1 = {l.name for l in ap_stubs.CollectionState(mw, items).reachable_locations(1)}
-    items2 = [w2.create_item(i.name) for i in items] + list(mw.precollected_items.get(1, []))
-    r2 = {l.name for l in ap_stubs.CollectionState(mw2, items2).reachable_locations(1)}
-    check(r1 == r2, f"UT {ov}: same checks in logic with the same items ({len(r1)} vs {len(r2)})")
+
+    def reach(world_mw, its):
+        return {l.name for l in ap_stubs.CollectionState(world_mw, its).reachable_locations(1)}
+
+    pre = list(mw.precollected_items.get(1, []))
+    prog = [i for i in mw.itempool if i.advancement]
+    prog = prog[: len(prog) // 2]
+    r1, r2 = reach(mw, prog), reach(mw2, [w2.create_item(i.name) for i in prog] + pre)
+    check(r1 == r2, f"UT {ov}: same checks in logic with the same progression items ({len(r1)} vs {len(r2)})")
+    spares = [i for i in mw.itempool if i.name in item_mod.COLLECTIBLES and not i.advancement]
+    r3 = reach(mw2, [w2.create_item(i.name) for i in prog + spares] + pre)
+    check(r3 >= r2, f"UT {ov}: spare tokens can only open more in the tracker ({len(r2)} -> {len(r3)})")
 
 print("\nall good")

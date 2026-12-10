@@ -709,3 +709,27 @@ No changes (masks ingredient kept, numbers as they are).
 | N. Sane relics | off | off | on | on |
 | N. Verted | off | off | off | on |
 | Trap percentage | 5% | 10% | 15% | 20% |
+
+## Stage A: generator built (2026-12-10)
+
+Steps A1–A6 are in `worlds/crash4/` (commit "Build the new generator"). Checks so far:
+
+- `tests/test_world.py` was rewritten for the new design and passes, along with every other `tests/test_*.py`.
+- Real Archipelago 0.6.8 (`tools/real_generate.py`, updated to the new options): **360 seeds, 0 failures**.
+  - 9 option sets × 20 seeds, each with two Crash 4 players: defaults, the Easy, Hard and Extreme presets, open
+    dimensions with tapes off, clears only with no locks, 20 of 20 keys with 100% traps.
+  - Two of the sets also add an APQuest player: defaults, and N. Verted on.
+  - The rare failures from the stand-in fill (about 1 in 100–200) did not show up with the real generator.
+- Archipelago's own `test/general`: 220 passed. `test_bounce` was skipped because it needs `websockets`, which this
+  copy of Archipelago lacks; that test is not about our world.
+- **Found by Archipelago's tests, and fixed:** Archipelago's rule is that items which aren't progression never change
+  the logic.
+  - Our token counts counted the spare (useful) copies too.
+  - Now, while generating, only progression copies count. That is safe: the fill only uses progression items, and
+    the label fix keeps enough of them for every lock.
+  - In the Universal Tracker (rebuilt from slot data) every copy counts, like in the game, so the tracker still
+    matches what the mod allows.
+- The example YAML now uses the new options.
+
+Still to do in Stage A (A7): check the label fix and skip balancing in multiworlds with the real generator (parked
+until now).
