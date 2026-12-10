@@ -219,7 +219,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
   -- polish 2026-11-30: N. Verted checks still to do here, but N. Verted is closed until its item arrives
   if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
-    parts[#parts + 1] = "Requires: N. Verted Pass"
+    parts[#parts + 1] = "Requires: N. Brio's Potion"
   end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
@@ -252,14 +252,16 @@ Diag.show_items = true -- from slot data (show_level_items); default on
 -- Display groups, in this order. icon = rich-text image id (nil = word). One entry per group, counted.
 local ITEM_GROUPS = {
   { id = "pass", word = { "Pass", "Passes" } },
+  -- Branch 2: Progressive Dimension Pass and Progressive Final Boss Key (no rich-text icons for them: words)
+  { id = "progpass", word = { "Pass", "Passes" } }, { id = "bosskey", word = { "Key", "Keys" } },
   { id = "finalpass", word = { "Boss Pass", "Boss Passes" } },
   { id = "mask", word = { "Mask", "Masks" } },
   { id = "char_Tawna", icon = "Tawna" }, { id = "char_Dingodile", icon = "Dingo" }, { id = "char_Cortex", icon = "Cortex" },
-  { id = "gem", icon = "Gem" },
+  { id = "gem", icon = "Gem" }, { id = "nvgem", icon = "GemNverted" }, -- (Branch 2: N. Verted gems told apart)
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
-  -- the Branch 1 unlocks (code review 2026-11-30, #9: they showed as "Item"): the N. Verted Pass with the N. Verted
+  -- the Branch 1 unlocks (code review 2026-11-30, #9: they showed as "Item"): N. Brio's Potion with the N. Verted
   -- Clear's Wumpa Berry, the Triple Spin as words (no rich-text icon for it)
   { id = "nvunlock", icon = "BERRY" }, { id = "triplespin", word = { "Triple Spin", "Triple Spins" } },
   { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type
@@ -271,6 +273,8 @@ local function item_group(it)
   local k = it.kind
   if k == "character" then return "char_" .. tostring(it.name) end
   if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
+  if k == "gem" and (it.loc_kind or 0) > D.nv_gem_offset then return "nvgem" end
+  if k == "progpass" or k == "bosskey" then return k end
   if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
      or k == "filler" or k == "nvunlock" or k == "triplespin" then
     return k

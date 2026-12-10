@@ -25,7 +25,8 @@ AP.root = local_appdata() .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} } -- what the player owns
+AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
+  counts = {} } -- what the player owns
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
 AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
@@ -101,7 +102,8 @@ local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
   AP.deaths_pending = 0
-  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
+  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
+  counts = {} }
   for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
@@ -310,6 +312,9 @@ end
 -- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
 -- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
 local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
+-- The lock kinds of Branch 2 seeds (worlds/crash4 LOCK_KINDS) that are not the old count names: a Sapphire relic also
+-- counts as "sapphire", a Gold relic as "gold" (the old relics_* names stay for older seeds and the debug panel).
+local TIER_LOCK_KIND = { "sapphire", "gold" }
 local function own_item(owned, code)
   local item = D.items[code]
   if not item then return end
@@ -319,53 +324,61 @@ local function own_item(owned, code)
   if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
   if item.kind == "finalpass" then owned.finalpass = true end
   if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
-  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted
+  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted (N. Brio's Potion)
+  -- Branch 2: how many Progressive Dimension Passes / Progressive Final Boss Keys arrived (every copy counts)
+  if item.kind == "progpass" then owned.progpass = (owned.progpass or 0) + 1 end
+  if item.kind == "bosskey" then owned.bosskeys = (owned.bosskeys or 0) + 1 end
   if item.loc_kind then
     -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
     owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
     local c = owned.counts
-    if item.kind == "gem" then c.gems = c.gems + 1
-    elseif item.kind == "tape" then c.tapes = c.tapes + 1
-    elseif item.kind == "nsane" then c.nsane = c.nsane + 1
+    local function add(k) c[k] = (c[k] or 0) + 1 end
+    if item.kind == "gem" then
+      -- Branch 2: normal and N. Verted gems are separate lock kinds; "anygems" counts both
+      add(item.loc_kind > D.nv_gem_offset and "nvgems" or "gems")
+      add("anygems")
+    elseif item.kind == "tape" then add("tapes")
+    elseif item.kind == "nsane" then add("nsane")
     elseif item.kind == "relic" then
-      c.relics = c.relics + 1
-      local t = RELIC_TIER_KEYS[item.loc_kind - 39]
-      if t then c[t] = c[t] + 1 end
+      add("relics")
+      local t = item.loc_kind - D.kind.relic_base + 1
+      if RELIC_TIER_KEYS[t] then add(RELIC_TIER_KEYS[t]) end
+      if TIER_LOCK_KIND[t] then add(TIER_LOCK_KIND[t]) end
     end
   end
 end
+AP.own_item = own_item -- (for the tests)
 local function empty_owned()
-  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false,
-           counts = { gems = 0, relics = 0, tapes = 0, nsane = 0, relics_sapphire = 0, relics_gold = 0,
-                      relics_platinum = 0, relics_developer = 0 } }
+  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
+           counts = { gems = 0, nvgems = 0, anygems = 0, relics = 0, sapphire = 0, gold = 0, tapes = 0, nsane = 0,
+                      relics_sapphire = 0, relics_gold = 0, relics_platinum = 0, relics_developer = 0 } }
 end
 
--- A readable item name for the log, e.g. "Gold Relic (Stay Frosty)", "Salty Wharf Pass", "Akano Mask".
+-- A readable item name for the log, the same as the generator's (worlds/crash4/items.py), e.g.
+-- "Gem (Rude Awakening - Hidden)", "N. Verted Gem (Rude Awakening - Hidden)", "Gold Relic (Stay Frosty)".
 local GEM_NAMES = {}
-for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = name end
+for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = (name:gsub(" Gem$", "")) end
 local RELIC_LABELS = { "Sapphire Relic", "Gold Relic", "Platinum Relic", "Developer Relic" }
 local function item_label(item)
   local k = item.loc_kind
   if k then
-    local what
-    if k == D.kind.tape then what = "Flashback Tape"
-    elseif k == D.kind.nsane then what = "N. Sanely Perfect Relic"
-    elseif k >= D.kind.relic_base then what = RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic"
-    elseif k > D.nv_gem_offset then what = "N. Verted " .. (GEM_NAMES[k - D.nv_gem_offset] or "") .. " Gem"
-    else what = (GEM_NAMES[k] or "") .. " Gem" end
-    return what .. " (" .. item.name .. ")"
+    if k == D.kind.tape then return "Flashback Tape (" .. item.name .. ")" end
+    if k == D.kind.nsane then return "N. Sane Relic (" .. item.name .. ")" end
+    if k >= D.kind.relic_base then return (RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic") .. " (" .. item.name .. ")" end
+    if k > D.nv_gem_offset then return "N. Verted Gem (" .. item.name .. " - " .. (GEM_NAMES[k - D.nv_gem_offset] or "?") .. ")" end
+    return "Gem (" .. item.name .. " - " .. (GEM_NAMES[k] or "?") .. ")"
   end
   if item.kind == "pass" then return item.name .. " Pass" end
-  if item.kind == "mask" then return item.name .. " Mask" end
   return item.name
 end
+AP.item_label = item_label -- (for the tests)
 
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item_label(item))
   -- Only extras (filler) and traps are effects. Every other kind (pass, mask, character, collectible, final boss
-  -- pass, Triple Spin, N. Verted Pass) is something you own: own_item handles it. (Code review 2026-11-30: this used
+  -- pass, Triple Spin, N. Brio's Potion, progressive pass, key) is something you own: own_item handles it. (Code review 2026-11-30: this used
   -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
   if item.kind == "filler" or item.kind == "trap" then
     -- touches live game state, so it runs on the game thread

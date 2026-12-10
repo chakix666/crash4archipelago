@@ -53,6 +53,26 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
+-- Branch 2 (round B1): progressive passes and keys are counted; gems are split into normal / N. Verted / any;
+-- the log names items like the generator does
+do
+  local D = require("generated_data")
+  local owned = { pass = {}, mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
+  for _, code in ipairs({ 4940070, 4940070, 4940071, 4950106, 4950117, 4950141, 4950140, 4950430 }) do
+    AP.own_item(owned, code)
+  end
+  local c = owned.counts
+  check(owned.progpass == 2 and owned.bosskeys == 1, "2 Progressive Dimension Passes and 1 key are counted")
+  check(c.gems == 1 and c.nvgems == 1 and c.anygems == 2, "a gem and an N. Verted gem: gems 1, nvgems 1, anygems 2")
+  check(c.relics == 2 and c.gold == 1 and c.sapphire == 1 and c.relics_gold == 1 and c.tapes == 1,
+    "a Gold and a Sapphire relic: relics 2, gold 1, sapphire 1 (old names too), a tape")
+  check(AP.item_label(D.items[4950106]) == "Gem (Rude Awakening - Hidden)"
+    and AP.item_label(D.items[4950117]) == "N. Verted Gem (Rude Awakening - Hidden)"
+    and AP.item_label(D.items[4950131]) == "N. Sane Relic (Rude Awakening)"
+    and AP.item_label(D.items[4950141]) == "Gold Relic (Rude Awakening)"
+    and AP.item_label(D.items[4940061]) == "N. Brio's Potion",
+    "item names in the log match the generator's: " .. AP.item_label(D.items[4950106]))
+end
 -- Branch 1 step 5: the Triple Spin and N. Verted Pass items are remembered as flags
 check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Pass at the start")
 do

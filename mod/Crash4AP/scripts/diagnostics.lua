@@ -356,6 +356,7 @@ function Diag.install(AP)
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
       pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
+      pcall(Diag.log_progress, AP)        -- Branch 2: logs passes / keys / open dimensions when they change
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 

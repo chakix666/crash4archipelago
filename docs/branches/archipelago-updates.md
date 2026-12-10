@@ -809,3 +809,25 @@ Our tests missed the spare-token mistake because the stand-in Archipelago counte
 - **Proof:** with the old bug put back for a moment, `test_ap_rules.py` fails on the same item real Archipelago named
   (`N. Verted Gem (Rude Awakening - 40% Fruit)`), and `test_real_ap.py` reports 267 failed. Without the bug,
   everything passes.
+
+## Stage B: client and mod
+
+The client passes the seed's slot data to the mod as-is (`slot_data.lua`), so Stage B is all in the mod. Two rounds,
+one risky change each:
+
+- **B1, locks and items:**
+  - progressive passes open dimensions in the seed's order (`dimension_order`); with "open" dimensions nothing is
+    locked;
+  - the final boss opens with Progressive Final Boss Keys alone, so its node never takes Cortex Island's dimension
+    lock;
+  - the new lock kinds: N. Verted gems, any gem, Sapphire, Gold (normal gems no longer include N. Verted ones; older
+    seeds keep the old counting);
+  - item names in the log match the generator's;
+  - the level panel shows N. Verted gems, passes and keys behind checks;
+  - "N. Brio's Potion" in the texts;
+  - named-pass rows are hidden for new seeds;
+  - log line `[progress] passes N (open: ...), keys x/y (final boss locked/OPEN)` whenever passes or keys change.
+- **B2, tracker panel:** the "Unlocks" row becomes "Progression": Triple Spin, N. Brio's Potion, Dimension Passes x/9,
+  Final Boss Keys x/y.
+
+B1 is built and passes the plain-Lua tests. In-game test: waiting for the owner.

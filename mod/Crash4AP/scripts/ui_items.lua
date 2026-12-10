@@ -89,6 +89,8 @@ function Diag.items_current_rows(AP)
   local function shuffled(kind)
     if kind == "mask" then return slot.shuffle_masks ~= false end
     if kind == "character" then return slot.shuffle_characters ~= false end
+    -- (Branch 2 seeds have no named passes: progressive passes are shown in the Progression row, round B2)
+    if slot.dimension_order then return false end
     return slot.shuffle_dimensions ~= false
   end
   local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end

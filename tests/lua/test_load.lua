@@ -737,6 +737,64 @@ do
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
 end
+-- Branch 2 (round B1): progressive passes open dimensions in the seed's order; the final boss opens with keys alone
+do
+  local ap = Diag.AP
+  local o_slot, o_rec, o_log = ap.slot, ap.received, ap.log
+  local names = Diag.dim_names
+  -- the seed's order: Cortex Island (10) first, then The Hazardous Wastes (2), then the rest
+  local order = { names[10], names[2] }
+  for d = 3, 9 do order[#order + 1] = names[d] end
+  ap.slot = { dimension_order = order, dimension_passes = 1, final_boss_keys = { in_seed = 8, needed = 4 },
+    locks = { ["2-1"] = { nvgems = 3 }, ["2-2"] = { anygems = 2 }, ["2-3"] = { sapphire = 1 }, ["2-3B"] = { gold = 2 } },
+    shuffle_masks = false, shuffle_characters = false }
+  ap.received = { pass = {}, mask = {}, character = {}, progpass = 0, bosskeys = 0, counts = {} }
+  check(not Diag.dim_locked(1) and Diag.dim_locked(10) and Diag.dim_locked(2), "0 passes: only N. Sanity Island is open")
+  Diag.lock_message("10-1", "10-1")
+  check(Diag.cur_lock_top == "Requires: 0/1 Dimension Passes", "...Cortex Island's node says 0/1 Dimension Passes")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top == "Requires: 0/2 Dimension Passes", "...The Hazardous Wastes' node says 0/2 (it is 2nd)")
+  ap.received.progpass = 1
+  check(not Diag.dim_locked(10) and Diag.dim_locked(2), "1 pass: the seed's 1st dimension opens (Cortex Island), not the 2nd")
+  ap.received.progpass = 2
+  check(not Diag.dim_locked(2) and Diag.dim_locked(3), "2 passes: the 2nd opens too, the 3rd stays locked")
+  ap.slot.dimension_passes = 0
+  check(not Diag.dim_locked(9), "dimensions 'open': no dimension is locked")
+  ap.slot.dimension_passes = 1
+  ap.received.progpass = 0
+  -- the final boss: never dimension locked, only keys
+  check(Diag.is_node_locked("10-BOSS", "10-BOSS"), "final boss with 0 keys: locked")
+  Diag.lock_message("10-BOSS", "10-BOSS")
+  check(Diag.cur_lock_top == "Requires: 0/4 Final Boss Keys",
+    "...says 0/4 Final Boss Keys (not the dimension pass: " .. tostring(Diag.cur_lock_top) .. ")")
+  ap.received.bosskeys = 4
+  check(not Diag.is_node_locked("10-BOSS", "10-BOSS") and Diag.dim_locked(10),
+    "4 keys: the final boss opens even with its dimension still locked")
+  local said
+  ap.log = function(t) said = t end
+  Diag.progress_logged = nil
+  Diag.log_progress(ap)
+  check(said and said:find("passes 0 (open: " .. names[1] .. ")", 1, true) and said:find("keys 4/4 (final boss OPEN)", 1, true),
+    "the [progress] log line says the passes, open dimensions and keys: " .. tostring(said))
+  said = nil
+  Diag.log_progress(ap)
+  check(said == nil, "...and is not repeated while nothing changed")
+  -- the new lock kinds count and show
+  ap.received.progpass = 9
+  ap.received.counts = { nvgems = 2, anygems = 1, sapphire = 0, gold = 2 }
+  check(Diag.is_node_locked("2-1", "2-1") and Diag.is_node_locked("2-2", "2-2") and Diag.is_node_locked("2-3", "2-3")
+    and not Diag.is_node_locked("2-3B", "2-3B"), "N. Verted gem / any gem / Sapphire / Gold locks count their own kind")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top:find('2/3 <img id="GemNverted"/>', 1, true) ~= nil, "...N. Verted gems: 2/3 with the N. Verted gem icon")
+  Diag.lock_message("2-2", "2-2")
+  check(Diag.cur_lock_top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
+  Diag.lock_message("2-3", "2-3")
+  check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
+  ap.slot.dimension_order = nil
+  ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
+  check(Diag.counts_now().gems == 3, "an older seed: its gem locks still count N. Verted gems too")
+  ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
+end
 -- Branch 1 step 5: N. Verted and the triple spin follow their items
 do
   local ap = Diag.AP

@@ -34,13 +34,50 @@ function Diag.has_char(c)
   return Diag.held_chars[c] == true
 end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
+-- Branch 2 seeds (slot data dimension_order): the n-th Progressive Dimension Pass opens the n-th dimension of the
+-- seed's order; dimension_passes = 0 means every dimension is open. Older seeds: one named pass per dimension.
+function Diag.dim_rank(d)
+  local order = Diag.AP and Diag.AP.slot and Diag.AP.slot.dimension_order
+  if type(order) ~= "table" then return nil end
+  local name = Diag.dim_names[d]
+  for i, n in ipairs(order) do if n == name then return i end end
+  return nil
+end
 function Diag.dim_locked(d)
   if d == nil then return false end
   if Diag.seed_mode() then
-    if d <= 1 or Diag.AP.slot.shuffle_dimensions == false then return false end
+    local slot = Diag.AP.slot
+    if d <= 1 then return false end
+    if slot.dimension_order then
+      if slot.dimension_passes == 0 then return false end
+      local rank = Diag.dim_rank(d)
+      if not rank then return false end
+      return (Diag.AP.received.progpass or 0) < rank
+    end
+    if slot.shuffle_dimensions == false then return false end
     return not Diag.AP.received.pass[Diag.dim_names[d] or ""]
   end
   return Diag.dev_mode and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
+end
+-- Branch 2 log line (round B1 proof): when the number of passes or keys changes, say what that opens, e.g.
+-- "[progress] passes 2 (open: N. Sanity Island, The Hazardous Wastes, Tranquility Falls), keys 1/4 (final boss locked)"
+function Diag.progress_text()
+  if not Diag.seed_mode() then return nil end
+  local slot, rec = Diag.AP.slot, Diag.AP.received
+  if not slot.dimension_order then return nil end
+  local open = {}
+  for d = 1, #Diag.dim_names do if not Diag.dim_locked(d) then open[#open + 1] = Diag.dim_names[d] end end
+  local keys = slot.final_boss_keys or {}
+  local missing = #Diag.final_boss_missing() > 0
+  return string.format("passes %d (open: %s), keys %d/%s (final boss %s)", rec.progpass or 0,
+    table.concat(open, ", "), rec.bosskeys or 0, tostring(keys.needed or "?"), missing and "locked" or "OPEN")
+end
+function Diag.log_progress(AP)
+  local text = Diag.progress_text()
+  if text and text ~= Diag.progress_logged then
+    Diag.progress_logged = text
+    AP.log("[progress] " .. text)
+  end
 end
 -- Masks / characters a level needs: from the seed (slot data "requirements"), else the test data.
 -- Returns two lists (masks, characters). Test data may use single values (mask = "...", character = "...").
@@ -68,14 +105,21 @@ function Diag.level_counts(shown_level)
   return Req.counts[shown_level] -- test data (requirements.lua / debug panel)
 end
 -- FINAL BOSS (The Past Unmasked, node 10-BOSS): its own requirement from the seed. Returns a list of
--- what is missing (empty = open). Parts: Dimension Passes, Final Boss Pass, gem and relic items.
+-- what is missing (empty = open). Branch 2 seeds: Progressive Final Boss Keys (slot data final_boss_keys). Older
+-- seeds: Dimension Passes, Final Boss Pass, gem and relic items.
 Diag.final_boss_key = "10-BOSS"
 function Diag.final_boss_missing()
   local out = {}
   if not Diag.seed_mode() then return out end
+  local rec = Diag.AP.received
+  local keys = Diag.AP.slot.final_boss_keys
+  if type(keys) == "table" then
+    local need, have = tonumber(keys.needed) or 0, rec.bosskeys or 0
+    if have < need then out[#out + 1] = have .. "/" .. need .. " Final Boss Keys" end
+    return out
+  end
   local fb = Diag.AP.slot.final_boss
   if not fb then return out end
-  local rec = Diag.AP.received
   if fb.passes then
     if Diag.AP.slot.shuffle_dimensions ~= false then
       local n = 0
@@ -93,12 +137,18 @@ function Diag.final_boss_missing()
   end
   return out
 end
+-- Branch 2: the final boss opens with the keys alone, whichever dimensions are open (the generator connects it
+-- straight from the start), so its node never takes Cortex Island's dimension lock.
+function Diag.node_dim_locked(node_key)
+  if Diag.seed_mode() and Diag.AP.slot.final_boss_keys and node_key == Diag.final_boss_key then return false end
+  local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
+  return Diag.dim_locked(d)
+end
 -- A node is locked if its dimension is locked (whatever level the shuffle put on it), or if the
 -- level shown on it is individually listed in lock_levels.
 function Diag.is_node_locked(node_key, shown_level)
   if Diag.locks_off then return false end -- F7 test switch
-  local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
-  if Diag.dim_locked(d) then return true end
+  if Diag.node_dim_locked(node_key) then return true end
   if shown_level and Diag.lock_levels and Diag.lock_levels[shown_level] then return true end
   -- Mask / character requirements of the level that is shown on this node.
   if shown_level then
@@ -126,13 +176,20 @@ for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] t
 -- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
 -- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
-Diag.text_icons = { gems = "Gem", relics = "RelicT1", tapes = "VHS", nsane = "Nsane" }
+Diag.text_icons = { gems = "Gem", nvgems = "GemNverted", relics = "RelicT1", sapphire = "RelicT1", gold = "RelicT2",
+  tapes = "VHS", nsane = "Nsane" }
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
-  if Diag.dim_locked(d) then
+  if Diag.node_dim_locked(node_key) then
     -- A locked dimension hides every other requirement: only the pass is shown.
-    Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
+    local rank = Diag.seed_mode() and Diag.AP.slot.dimension_order and Diag.dim_rank(d)
+    if rank then
+      -- Branch 2: e.g. "Requires: 1/3 Dimension Passes" (this dimension opens with the 3rd pass)
+      Diag.cur_lock_top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
+    else
+      Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
+    end
     Diag.cur_lock_name = "Dimension Locked"
     return Diag.cur_lock_name
   end
@@ -170,6 +227,9 @@ function Diag.lock_message(node_key, shown_level)
             end
           end
           label = #ics > 0 and table.concat(ics, "/") or "relics"
+        elseif kind == "anygems" then
+          -- Branch 2: any gem, normal or N. Verted:  0/5 [gem]/[N. Verted gem]
+          label = Diag.use_text_icons and '<img id="Gem"/>/<img id="GemNverted"/>' or "gems"
         elseif kind:match("^relics_") then
           local t
           for i = 1, 4 do if Diag.tier_kinds[i] == kind then t = i end end
@@ -192,13 +252,23 @@ end
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
 -- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed 2026-11-28.)
 -- (N. Sane relics since 2026-11-30: the owner's new lock kind, option "Lock Weight: N. Sane Relics")
-Diag.count_kinds = { "gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes",
-  "nsane" }
+-- (Branch 2 seeds' lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are
+-- the older seeds' and the debug panel's)
+Diag.count_kinds = { "gems", "nvgems", "anygems", "relics", "sapphire", "gold", "relics_sapphire", "relics_gold",
+  "relics_platinum", "relics_developer", "tapes", "nsane" }
 Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end
   -- With a seed: locks count the gem / relic / tape ITEMS received from Archipelago (not the save).
-  if Diag.seed_mode() then return (Diag.AP.received and Diag.AP.received.counts) or {} end
+  if Diag.seed_mode() then
+    local got = (Diag.AP.received and Diag.AP.received.counts) or {}
+    if Diag.AP.slot.dimension_order then return got end
+    -- seeds from before Branch 2: their "gems" locks counted N. Verted gems too
+    local out = {}
+    for k, v in pairs(got) do out[k] = v end
+    out.gems = got.anygems or got.gems
+    return out
+  end
   local c = (Diag.AP and Diag.AP.counts) or {}
   -- "any relic" = the relics of every tier that is a check in this seed, added up (a level with Sapphire and Gold counts 2)
   local out = {}
@@ -327,7 +397,7 @@ end
 Diag.nverted_block_row = "AP_NVerted_Off"
 -- Which unlock level N. Verted should have (Branch 1 step 5, 2026-11-30). nil = the game's own (N. Brio).
 --   no seed: the game's own;  N. Verted checks off: blocked (a missing row: never unlocks)
---   a seed with the N. Verted Pass ITEM (slot data nverted_item): open once the item arrived (unlock level =
+--   a seed with the N. Verted Pass ITEM (N. Brio's Potion since Branch 2; slot data nverted_item): open once the item arrived (unlock level =
 --     Rude Awakening, which a seed always marks done: research 2026-11-30, the game then says N. Verted is open),
 --     blocked until then;  older seeds: the game's own (N. Brio).
 Diag.nverted_open_row = "1-1"
@@ -339,7 +409,7 @@ function Diag.nverted_wanted_row()
   end
   return nil
 end
--- Say it in the feed when Triple Spin / N. Verted Pass arrives while playing (polish 2026-11-30). The first look
+-- Say it in the feed when Triple Spin / N. Brio's Potion arrives while playing (polish 2026-11-30). The first look
 -- after the game starts only notes what is already there (no message every game start).
 function Diag.item_arrival_say(key, have, text)
   Diag.items_seen = Diag.items_seen or {}
@@ -351,7 +421,7 @@ function Diag.item_arrival_say(key, have, text)
   end
   return false
 end
--- N. Verted is still closed because the N. Verted Pass item has not arrived (the level panel says so)
+-- N. Verted is still closed because N. Brio's Potion (the item) has not arrived (the level panel says so)
 function Diag.nverted_needs_unlock()
   return Diag.seed_mode() and Diag.AP.slot.nverted_item == true and Diag.nverted_enabled == true
     and not (Diag.AP.received and Diag.AP.received.nvunlock)
@@ -375,8 +445,8 @@ function Diag.apply_nverted_block(AP)
       gs.BZUnlockLevel.RowName = FName(target)
       local now = gs.BZUnlockLevel.RowName:ToString()
       local why = target == Diag.nverted_block_row
-        and ((Diag.nverted_enabled and " (N. Verted waits for the N. Verted Pass item)") or " (N. Verted OFF for this seed)")
-        or (target == Diag.nverted_open_row and " (N. Verted Pass received: N. Verted is open)" or " (restored)")
+        and ((Diag.nverted_enabled and " (N. Verted waits for N. Brio's Potion)") or " (N. Verted OFF for this seed)")
+        or (target == Diag.nverted_open_row and " (N. Brio's Potion received: N. Verted is open)" or " (restored)")
       AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. why)
       Diag.bz_real = nil -- ask the game again
       pcall(Diag.poll_bz, AP)
