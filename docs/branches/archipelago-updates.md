@@ -605,3 +605,30 @@ Sane trials last instead of never (it could wait forever for a key in one).
 - All relic tiers: long (7.1 h) and the last key can take hours: a key in a Platinum / Developer / N. Sane trial.
 - So the design holds for tapes off and in a multiworld; options that add many checks need the key count (or where
   keys may go) to follow the number of checks, and N. Verted's failures need a look.
+
+### Round 2: every failure, and the fixes (2026-12-10)
+
+`tools/failures.py` finds every failed seed and traces the stand-in fill without a time limit. All 43 failures of the
+last tests (default 2, tapes off 2, N. Verted 38, all relic tiers 1) are the same thing: the end-of-placement squeeze.
+Placement gets almost every important item in (229 of 231, 382 of 388 ...), then the last few find every reachable
+spot full (0 empty in every trace). 4 of the 38 N. Verted ones only needed more than 10 s (they placed in 20-53 s):
+34 real. N. Verted has far more important items (335-402: mirror gems count as gems, gem locks double) and one item,
+the N. Verted Pass, gates half the map; several traces stuck on the pass itself.
+
+Fixes tried (200 seeds, 60 s limit):
+
+| Setup | Failed |
+|---|---|
+| Default / + cap 35% / + cap 50% (no lock above that share of its kind) | 2 / 1 / 1 |
+| Tapes off + cap 35% | 1 |
+| All relic tiers + cap 35% | 0 |
+| N. Verted / + cap 35% | 34 / 25 |
+| N. Verted, Pass given at the start / + cap 35% | 1 / 3 |
+| N. Verted, Pass placed in the starting levels (an Archipelago "early item") | 2 |
+
+- The N. Verted Pass is the N. Verted problem: placing it in the starting levels (you still find it, early) takes
+  failures from 34 to 2, as good as giving it outright.
+- Capping lock sizes barely helps anywhere: not worth it.
+- What's left is about 1 seed in 100-200 in every setup: the same squeeze, in the stand-in fill, which swaps far less
+  than Archipelago's. To check with the real generator; ideas if it stays: place passes and keys first, or a bigger
+  start.

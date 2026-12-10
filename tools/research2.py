@@ -127,6 +127,15 @@ OTHER_AREAS, OTHER_PER_AREA, OTHER_KEYS, OTHER_PACE = 6, [40, 42, 42, 42, 42, 42
 OTHER_KEY = "Other Key"
 
 
+# owner, 2026-12-10: fixes for the failures (all are the end-of-placement squeeze: too many important items).
+for _base in ("S-65", "O-nverted", "O-relics", "O-notapes"):
+    for _cap in (35, 50):
+        CASES[f"{_base}-cap{_cap}"] = dict(CASES[_base], cap=_cap / 100)
+CASES["O-nverted-nvstart"] = dict(CASES["O-nverted"], nv_start=True)
+CASES["O-nverted-nvearly"] = dict(CASES["O-nverted"], nv_early=True)
+CASES["O-nverted-cap35-nvstart"] = dict(CASES["O-nverted"], cap=0.35, nv_start=True)
+
+
 def wave_sizes(pattern, n):
     sizes = WAVES_BY_SIZE.get(n, [1, 2, 3]) if pattern == "size" else WAVES[pattern]
     out, left = [], n
@@ -375,7 +384,17 @@ class ResearchWorld(W.Crash4World):
             self.switched += 1
             ok = [k for k in TOKENS if need[k] >= LOCK_MIN]
             kind = rnd.choice(ok) if ok else max(TOKENS, key=lambda k: expected[k])
-        self.locks[key] = {kind: max(LOCK_MIN, need[kind])}
+        need_n = max(LOCK_MIN, need[kind])
+        cap = self.case.get("cap")
+        if cap:   # owner, 2026-12-10 (failure fix): no lock asks for more than this share of all tokens of its kind
+            need_n = max(LOCK_MIN, min(need_n, math.ceil(cap * self._pool_cache[kind])))
+        self.locks[key] = {kind: need_n}
+
+    @property
+    def _pool_cache(self):
+        if not hasattr(self, "_pool"):
+            self._pool = self._token_pool()
+        return self._pool
 
     def _dim_locks(self, nodes, seed):
         """Locks by dimension (owner, 2026-12-05): every level of a dimension is sized on the starting levels plus
@@ -697,12 +716,19 @@ def build(seed, case):
     w.create_regions()
     w.set_rules()
     w.create_items()
+    if case.get("nv_start"):   # failure fix test: the N. Verted Pass given at the start
+        item = next(i for i in mw.itempool if i.name == W.NVERTED_PASS)
+        mw.itempool.remove(item)
+        mw.push_precollected(item)
+        mw.itempool.append(w.create_item(next(iter(W.FILLER_ITEMS))))
+    if case.get("nv_early"):   # failure fix test: the N. Verted Pass placed in the starting levels (an early item)
+        mw.early_items.setdefault(1, {})[W.NVERTED_PASS] = 1
     if case.get("other"):
         add_other_game(mw)
     return mw, w
 
 
-FILL_LIMIT = 10
+FILL_LIMIT = int(os.environ.get("FILL_LIMIT", 10))
 
 
 def _give_up(*_):
