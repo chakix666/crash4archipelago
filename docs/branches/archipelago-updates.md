@@ -687,3 +687,6 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
 - Logic only (owner): players may attempt Platinum / Developer trials without Triple Spin and a beaten time counts;
   the generator just never relies on those checks before Triple Spin. (The mod already works this way: it only
   switches the move on or off, it never blocks a time trial.)
+
+### 4. Difficulty ratings (owner, 2026-12-10)
+No changes (masks ingredient kept, numbers as they are).
