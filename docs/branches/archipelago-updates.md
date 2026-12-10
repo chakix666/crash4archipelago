@@ -667,4 +667,11 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
 - New items: Progressive Dimension Pass, Progressive Final Boss Key.
 - Fix the mod's log text "N. Sanely Perfect Relic" (the item is "N. Sane Relic"). Characters keep their bare names
   (Tawna); masks lose "Mask" (Akano, not Akano Mask).
+- Tokens keep one item per check (so the mod can still tick that exact gem / relic / tape in the game's save), but
+  the name starts with the token kind: "Gem (Rude Awakening - Hidden)", "Gem (Rude Awakening - 40% Fruit)",
+  "N. Verted Gem (Rude Awakening - Hidden)", "Sapphire Relic (Rude Awakening)", "Flashback Tape (Rude Awakening)",
+  "N. Sane Relic (Rude Awakening)" (owner: "Token (Location - type of check, if any)").
+- "Tokens" is the shared word for gems, relics, tapes and N. Sane relics (docs, option descriptions, game page). The
+  level panel's lock text stays specific ("Requires: 13 Gold Relics"). No token list on the tracker yet (Branch 5).
+- The N. Verted Pass becomes "N. Brio's Potion".
 - Item groups: after the renames.
