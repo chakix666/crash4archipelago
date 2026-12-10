@@ -782,3 +782,30 @@ After the change: our tests pass; Archipelago's `test/general` 220 passed; `real
 balancing handles more items. Balanced tokens against skipping balancing, 15 seeds each: Crash has slightly more to do
 early (+0.5 to +2.4 points). APQuest has a bit less in two setups (40.0 vs 42.2%, 48.9 vs 56.7%), and the goal
 spheres are within half a sphere. A small trade either way; we're keeping the owner's choice.
+
+### Tests follow Archipelago's rules (owner, 2026-12-10)
+
+Our tests missed the spare-token mistake because the stand-in Archipelago counted every item. Changes:
+
+- `tests/ap_stubs.py` now counts like Archipelago:
+  - everything a player has is in `prog_items`;
+  - the base `World.collect`/`remove` only add progression items;
+  - the state has `collect`, `remove` and `copy`;
+  - the stand-in `DeathLink` has the real one's description.
+- `tests/harness.py`: the test fill's sweep now only picks up progression items, like `sweep_for_advancements`.
+- `tests/test_ap_rules.py` (new): Archipelago's own world checks, copied from `test/general`. They run over 6 option
+  sets and cover:
+  - item create/collect/remove;
+  - item and location groups;
+  - name formats;
+  - ids;
+  - item count equal to locations;
+  - the datapackage;
+  - duplicate locations;
+  - option doc strings and defaults;
+  - duplicate options.
+- `tests/test_real_ap.py` (new): with an Archipelago folder, it runs the real `test/general` plus 2 real seeds per
+  option set. Without a folder it skips.
+- **Proof:** with the old bug put back for a moment, `test_ap_rules.py` fails on the same item real Archipelago named
+  (`N. Verted Gem (Rude Awakening - 40% Fruit)`), and `test_real_ap.py` reports 267 failed. Without the bug,
+  everything passes.
