@@ -690,3 +690,22 @@ presets). Then Stage A (generator), Stage B (client / mod, in game), Stage C (ic
 
 ### 4. Difficulty ratings (owner, 2026-12-10)
 No changes (masks ingredient kept, numbers as they are).
+
+### 5. Player features (owner, 2026-12-10)
+- Hints: no extra notes.
+- Spoiler log: the map (level on each node), the pass order, every lock (level, kind, amount), the early items.
+- Location groups: one per level (its checks), one per check type (Clears, Gems, N. Verted Gems, each gem type,
+  each relic tier, Flashback Tapes, N. Sane Relics), Bosses.
+- Option groups: Checks (gems, N. Verted, tapes, relic tiers, N. Sane); Map and Locks (dimensions, difficulty curve,
+  locks on / off); Goal (keys in the seed, keys needed); Extras and Traps (trap percentage, extra / trap weights);
+  Display (Show Level Items). Death Link stays in Archipelago's common section.
+- Presets (anything not listed: default; trap percentage default 10, "fewer" 5, "more" 20 unless changed):
+
+| | Easy | Normal | Hard | Extreme |
+|---|---|---|---|---|
+| Difficulty curve | Easy | Balanced | Off | Off |
+| Keys needed / in the seed | 3 of 8 | 4 of 8 | 5 of 8 | 6 of 8 |
+| Relic checks | Sapphire | Sapphire + Gold | up to Platinum | all (up to Developer) |
+| N. Sane relics | off | off | on | on |
+| N. Verted | off | off | off | on |
+| Traps | fewer | default | more | more |
