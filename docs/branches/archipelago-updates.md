@@ -523,9 +523,9 @@ Chosen goal: **4 of 8 Final Boss Keys** (a few lucky short seeds are fine). The 
   needed, overlap 27% (first 5: 11%), a very hard level in the first 5 in 3%, 2 seeds of 200 failed.
 
 Parked: what boss locks should look like; masks and characters; lock share fine tuning (50 / 80%) and steering the
-slack; "progression, skip balancing" and a real-generator multiworld check of the label fix; goals that count time
-trials beaten; locks that use up tokens; hints as a reward; showing what's behind a lock. All of this lives in
-tools/research2.py only: the real generator, client and mod are unchanged.
+slack; "progression, skip balancing" and a real-generator multiworld check of the label fix. (Untried ideas dropped by the
+owner, 2026-12-10: goals that count time trials beaten, locks that use up tokens, hints as a reward, showing what's
+behind a lock.) All of this lives in tools/research2.py only: the real generator, client and mod are unchanged.
 
 Bosses (owner, 2026-12-05): keep them as they are (on their own nodes, locked like any level in the last wave).
 Other boss locks moved to Branch 5, to look at again when more checks / items come (docs/ROADMAP.md).
