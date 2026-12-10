@@ -733,3 +733,44 @@ Steps A1–A6 are in `worlds/crash4/` (commit "Build the new generator"). Checks
 
 Still to do in Stage A (A7): check the label fix and skip balancing in multiworlds with the real generator (parked
 until now).
+
+### A7: multiworld check, label fix and skip balancing (2026-12-10)
+
+Tool: `tools/multiworld_check.py`, using real Archipelago 0.6.8.
+- **Four versions:**
+  - the design (label fix on, tokens skip balancing);
+  - no label fix (every token progression);
+  - tokens balanced;
+  - both changes together.
+- **Three multiworlds:**
+  - 2 Crash (defaults) + 2 APQuest;
+  - Crash Extreme + Crash + APQuest;
+  - 1 Crash + 4 APQuest.
+- **Two views of each seed, from Archipelago's logic spheres:**
+  - generator's view: only progression copies count;
+  - game's view: every token counts, as in the mod and the tracker.
+
+15 seeds per cell; generator's view / game's view:
+
+| 2 Crash + 2 APQuest | Crash early % (3 spheres) | Crash goal sphere | APQuest goal sphere | Crash keys in first 3 spheres |
+|---|---|---|---|---|
+| design | 12.5 / 16.2 | 10.5 / 6.6 | 19.2 / 9.9 | 2.7 |
+| no label fix | 15.4 / 15.4 | 7.5 / 7.5 | 10.1 / 10.1 | 0.8 |
+| tokens balanced | 20.5 / 21.4 | 9.1 / 6.8 | 15.7 / 9.2 | 2.6 |
+| both | 17.5 / 17.5 | 7.4 / 7.4 | 9.9 / 9.9 | 0.6 |
+
+The other two multiworlds show the same pattern. With Crash Extreme, APQuest's goal sphere is 24.7 / 10.9 with the
+label fix and 11.5 without it.
+
+Findings:
+- **Generation:** no failures in any version. Without the label fix, 600 more seeds (100 per multiworld, both
+  balancing choices) also had **no failures**. The failures the label fix was meant to prevent came from our stand-in
+  fill and don't happen with Archipelago's real fill.
+- **Game's view (what players feel):** the label fix changes little, within about one sphere.
+- **Generator's view:** with the label fix, Archipelago thinks the seed is about twice as deep as it really is (APQuest
+  goal at sphere 19–25 instead of about 10). That misleads progression balancing and the spoiler playthrough. Balancing
+  then sees Crash as "behind" and pulls Crash's keys early: 2.7 in the first 3 spheres, against 0.8 without the label
+  fix.
+- **Tokens balanced:** slightly more to do early for Crash (game's view about +1–5 points), no cost in time.
+
+Decision pending (owner): drop the label fix? Balance tokens?
