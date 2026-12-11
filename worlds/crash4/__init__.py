@@ -42,8 +42,10 @@ try:  # Launcher integration; harmless if the launcher API changes.
         from .client import launch
         launch_subprocess(launch, name="Crash4Client", args=args)
 
-    components.append(Component("Crash Bandicoot 4 Client", func=_launch_client,
-                                component_type=Type.CLIENT))
+    # supports_uri + game_name: the website's slot links (archipelago://...?game=Crash%20Bandicoot%204) open this
+    # client through the Launcher (Branch 2, Stage C).
+    components.append(Component("Crash Bandicoot 4 Client", func=_launch_client, component_type=Type.CLIENT,
+                                game_name="Crash Bandicoot 4", supports_uri=True))
 except Exception:  # pragma: no cover
     pass
 

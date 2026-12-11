@@ -65,10 +65,19 @@ _quiet_logger.propagate = False
 _quiet_logger.addHandler(logging.NullHandler())
 _quiet_logger.setLevel(logging.INFO)
 
+def _get_base_parser(description=None):
+    """Like CommonClient.get_base_parser (Archipelago 0.6.8): --connect and --password."""
+    import argparse
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("--connect", default=None)
+    parser.add_argument("--password", default=None)
+    return parser
+
+
 fake = {
     "Utils": types.SimpleNamespace(init_logging=lambda *a, **k: None),
     "CommonClient": types.SimpleNamespace(ClientCommandProcessor=object, CommonContext=_CommonContext,
-                                          get_base_parser=None, gui_enabled=False, server_loop=None,
+                                          get_base_parser=_get_base_parser, gui_enabled=False, server_loop=None,
                                           logger=_quiet_logger),
     "NetUtils": types.SimpleNamespace(ClientStatus=types.SimpleNamespace(CLIENT_GOAL=30)),
 }
@@ -457,5 +466,19 @@ with tempfile.TemporaryDirectory() as root:
     ctx3._open_bridge()
     check(os.path.dirname(os.path.realpath(ctx3.bridge_dir)) == os.path.realpath(root),
           "a seed name with '..' still gets a folder inside the bridge root: " + os.path.basename(ctx3.bridge_dir))
+
+# Stage C: a website slot link opens the client (the Launcher passes the link as the first argument)
+a = client.parse_launch_args(["archipelago://Chaki:se%20cret@archipelago.gg:38281?game=Crash%20Bandicoot%204"])
+check(a.connect == "archipelago.gg:38281" and a.slot == "Chaki" and a.password == "se cret",
+      "a slot link gives server host:port (no password in it), the slot name and the password")
+a = client.parse_launch_args(["archipelago://Chaki@localhost"])
+check(a.connect == "localhost" and a.slot == "Chaki" and a.password is None, "...a link without port or password")
+a = client.parse_launch_args(["--connect", "localhost:38281", "--from-game"])
+check(a.connect == "localhost:38281" and a.slot is None and a.from_game, "...and the usual arguments still work")
+try:
+    client.parse_launch_args(["http://example.com"])
+    check(False, "a link that is not archipelago:// is refused")
+except SystemExit:
+    check(True, "a link that is not archipelago:// is refused")
 
 print("\nall good")

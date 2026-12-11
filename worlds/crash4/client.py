@@ -678,11 +678,41 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         await asyncio.sleep(0.5)
 
 
+def parse_launch_args(launch_args) -> "argparse.Namespace":
+    """The client's command line. Besides --connect / --password it takes a connection link, as the Archipelago
+    website's slot links give it (archipelago://slot:password@host:port?game=Crash%20Bandicoot%204): the Launcher
+    passes that link to us because our Component says supports_uri and game_name (see __init__.py). The link is split
+    so the server address is only host:port (the game's status line never shows the password); the slot name goes in
+    args.slot."""
+    import urllib.parse
+    parser = get_base_parser(description="Crash Bandicoot 4 Archipelago client")
+    parser.add_argument("--bridge-dir", default=default_bridge_root(),
+                        help="Folder shared with the Crash4AP UE4SS mod")
+    parser.add_argument("--from-game", action="store_true",
+                        help="Started by the game mod: close when the game is closed")
+    parser.add_argument("url", nargs="?",
+                        help="Archipelago connection link, e.g. archipelago://Slot:password@archipelago.gg:38281")
+    args = parser.parse_args(list(launch_args))
+    args.slot = None
+    if args.url:
+        url = urllib.parse.urlparse(args.url)
+        if url.scheme != "archipelago" or not url.hostname:
+            parser.error(f"bad link {args.url!r}: expected archipelago://slot:password@host:port")
+        args.connect = url.hostname + (f":{url.port}" if url.port else "")
+        if url.username:
+            args.slot = urllib.parse.unquote(url.username)
+        if url.password:
+            args.password = urllib.parse.unquote(url.password)
+    return args
+
+
 def launch(*launch_args: str) -> None:
     Utils.init_logging("Crash4Client", exception_logger="Client")
 
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
+        if args.slot:
+            ctx.username = args.slot  # from a website slot link (Branch 2, Stage C)
         ctx.from_game = args.from_game
         started = " (started by the game)" if ctx.from_game else ""
         logger.info(f"Crash Bandicoot 4 client, build {build_name()}{started}")
@@ -707,12 +737,7 @@ def launch(*launch_args: str) -> None:
         await bridge_task
 
     import colorama
-    parser = get_base_parser(description="Crash Bandicoot 4 Archipelago client")
-    parser.add_argument("--bridge-dir", default=default_bridge_root(),
-                        help="Folder shared with the Crash4AP UE4SS mod")
-    parser.add_argument("--from-game", action="store_true",
-                        help="Started by the game mod: close when the game is closed")
-    args = parser.parse_args(launch_args)
+    args = parse_launch_args(launch_args)
     colorama.init()
     asyncio.run(main(args))
     colorama.deinit()
