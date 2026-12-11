@@ -77,7 +77,7 @@ do
   for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
   local list = " " .. table.concat(bound_keys, " ") .. " "
   local test_keys = false
-  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11" }) do
+  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O" }) do
     if list:find(" " .. k .. " ", 1, true) then test_keys = true end
   end
   check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
@@ -1297,6 +1297,23 @@ Diag.test_key("F7", function() fired = fired + 1 end)
 RegisterKeyBind = saved_rkb
 Diag.typing = true; bound(); Diag.typing = false; bound()
 check(fired == 1, "developer mode: test keys work, and do nothing while the player types in the connect box")
+-- Branch 3, item 4: the object scan moved from F11 (F11 also leaves fullscreen) to Ctrl+O: a key with a modifier
+do
+  local got = {}
+  local o_rkb = RegisterKeyBind
+  RegisterKeyBind = function(...) got = { ... } end
+  Diag.dev_mode = true
+  Diag.test_key("O", function() end, { "CONTROL" })
+  RegisterKeyBind = o_rkb
+  Diag.dev_mode = false
+  check(got[1] == "O" and type(got[2]) == "table" and got[2][1] == "CONTROL" and type(got[3]) == "function",
+    "developer mode: a test key with a modifier (Ctrl+O) is registered with it")
+  local src = io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "", "r")
+  if src then
+    local text = src:read("*a"); src:close()
+    check(not text:find("Key.F11", 1, true), "no test key on F11 any more (it also leaves fullscreen)")
+  end
+end
 do
   local root = Diag.AP.root
   check(Diag.dev_mode_load(root) == false, "no dev_mode.txt: developer mode off")

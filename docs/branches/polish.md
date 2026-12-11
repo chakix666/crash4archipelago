@@ -51,7 +51,7 @@ Safety:
    if they are not the ones it was made for.
 
 Clean-up (no change in play):
-10. **P10 + P15** Keep names, not objects (the crash rule): the level panel widget (`Diag.panel_cache`, found in
+10. **P10 + P15** Remove item 3's research hooks (`Diag.cinematic_hooks`, the `[where]` lines). Keep names, not objects (the crash rule): the level panel widget (`Diag.panel_cache`, found in
     item 2), the end-of-level rules (`Diag.eol_rules`, found in item 3), the chat / connect boxes' and items
     panel's own widgets (item 3's crash round).
     Remove finished experiments: about 12 always-off switches and their code (`probe_results`,
@@ -289,3 +289,14 @@ about 1 s after the map's game flow is made (while the map appears), so there is
 name 188 ms, call 0": the slow part moves around, so it is the game being busy at that moment of level start, not
 one slow call. (`[camfix] PreArrive on FBNode_01` at map load is the camera fix's first node, not where the player
 stands: the `[where]` lines showed node 1-1.)
+
+Owner (2026-12-11, 17:41): the tracker panel's lag is not an issue; keep 2 pictures per step (~1 s). Slowdowns and
+item 3 closed. Item 3 result: character levels' map cinematic renamed before the pick (no jump), first-arrival
+cinematics marked seen; the research hooks (`Diag.cinematic_hooks`, `[where]` lines) go in the clean-up item (10).
+
+### Item 4 (P3): the F11 test key (2026-12-11)
+
+F11 ran `Diag.obj_scan` (a finished research probe, developer mode only) and also toggles the game out of
+fullscreen. Moved to **Ctrl+O** (`Diag.test_key(Key.O, ..., { ModifierKey.CONTROL })`). Keys in use: UE4SS's Ctrl+J,
+Ctrl+H, Ctrl+Numpad 6-9; the mod's F1, F2, F3-F9 (developer mode), Ctrl+K/H/L/W (death probe, off). (Ctrl+H is also
+UE4SS's header dump: a clash only with the death probe on.) Lua tests: Ctrl+O registered with its modifier; no F11.

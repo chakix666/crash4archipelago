@@ -91,8 +91,9 @@ Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branc
 the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
 - [x] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
 - [x] 2. The hitch when coming back to the map after a level (106-172 ms in one step; now 41-49 ms).
-- [ ] 3. Skip the story cutscene when an alternate-character level is entered from the map.
-- [ ] 4. Move the F11 test key (F11 also leaves fullscreen).
+- [x] 3. Skip the story cutscene when an alternate-character level is entered from the map (and the first-arrival
+      cinematics of map nodes).
+- [x] 4. Move the F11 test key (F11 also leaves fullscreen): now Ctrl+O.
 - [ ] 5. A quieter log: timing traces only in developer mode, real warnings always.
 - [ ] 6. `/report`: a bug report zip for players (in-game chat and client window, optional note).
 - [ ] 7. Show the starting items to the player on the first map load.
@@ -275,7 +276,7 @@ the item pictures, a pause while F1 / F2 is open, a Disconnect button.
          client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
          fixed (see Findings).
    - [x] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
-         F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
+         F3 to F9 and Ctrl+O (was F11), the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
          dev_mode.txt` at game start. Tested in game 2026-11-29 (both modes).
    - [x] The fixes from the two code reviews of 2026-11-29 (eight rounds, see below), then merged (pull request #5,
          2026-11-30; GitHub checks green).
@@ -299,7 +300,7 @@ risky game change per round):
    heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
    password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
    the same AppData folder; a clear error when there are more items than locations; README test list complete.
-2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / F11, the debug panel file and the fake
+2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / Ctrl+O (was F11), the debug panel file and the fake
    test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
    contents as code deleted.
 3. [x] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch

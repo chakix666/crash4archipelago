@@ -439,9 +439,10 @@ function Diag.install(AP)
       Diag.dump(AP, "F9")
     end)
   end)
-  -- F11: object scan (was F1; F1 is the connect box, and F11 also leaves fullscreen, fine for a
-  -- research key)
-  pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
+  -- Ctrl+O: object scan (a finished research probe). Was F1 (now the connect box), then F11 (F11 also leaves
+  -- fullscreen; moved in Branch 3, owner). Developer mode only, like every test key.
+  pcall(Diag.test_key, Key.O, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end,
+    { ModifierKey.CONTROL })
   -- (the F2 intro-levels test was removed: F2 is the chat box, and the automatic intro skip it tested
   --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):
