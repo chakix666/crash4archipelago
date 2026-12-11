@@ -381,3 +381,26 @@ CrashBandicoot4.exe's size (73,440,520 bytes on the owner's Steam build; plain L
 game was updated since this mod was made. ...". Lua tests (all found; other size; one missing).
 Owner test 2026-12-11: works. Log: `[game] game check: 30 of 30 game functions found; CrashBandicoot4.exe 73440520
 bytes (the build the mod was made for)`, no feed warning. Item 9 done.
+
+### Item 10, Round A (P10a): the finished research code removed (2026-12-11)
+
+About 1,650 lines of code that no longer ran, or only logged, removed. Everything is in the git history and what it
+found is in docs/FINDING_HOOKS.md and these notes.
+- Cutscenes: the research hooks became ONE hook the skip needs: `BP_EndCinematic` -> `Diag.cinematic_ended` (logs
+  `[cinematic] ended: <name>`; a `Start_` one stops the skip tries). Removed: the round-5 skip at the start (it never
+  fired), the `[where]` lines.
+- Switches that were always off, and their code: probe_results, probe_timetrial, death_probe (+ its Ctrl+K/H/L/W keys),
+  poll_deaths, no_culling (DisableCulling), reload_after_arrival, unlock_node, arrive_node, cull_activate,
+  lock_controls_test, lock_active_test, level_end_hooks (the level-end Blueprint hooks: never set up),
+  log_signal_hook (the SignalEvent logger), items_centre_labels.
+- map_shuffle's test modes: the "lazy" shuffle (`Diag.map_load`, never called) and the block / redirect strategies
+  (strategy 0 = off).
+- Ctrl+M (the map-load experiment) is gone; developer mode keys are now F4-F9 and Ctrl+O.
+- debug_probes.lua: 1,290 -> 200 lines. Kept (they help find problems): F9 snapshot (`Diag.dump`, simplified), Ctrl+O
+  object scan, F5 replay of the arrival cutscenes, the debug panel file and its save-sync button (these now use
+  `Diag.save_manager()`, the crash rule). `island_probe` / `outline_probe` turned out to be finished, switched-off
+  probes (they returned at once), so they went too instead of being moved. debug_panel.py: the two probe buttons.
+- Kept on purpose: `AP.on_level_end` in hooks.lua (tested; no caller now that the level-end hooks are gone; for the
+  Round B review).
+- Tests: a check that the removed names stay gone and the developer tools stay; the cutscene end test.
+- Proof line (log, level start): `[cinematic] end hook: true` (was `[cinematic] research hooks: ...`).

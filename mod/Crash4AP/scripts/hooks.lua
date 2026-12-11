@@ -36,8 +36,8 @@ function Hooks.register(AP)
   Diag.dev_mode_load(AP.root)
   AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua, Branch 3 item 5)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
-    and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9, Ctrl+M and Ctrl+O, debug panel, test locks")
-    or "off: test keys F4-F9, Ctrl+M and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
+    and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9 and Ctrl+O, debug panel, test locks")
+    or "off: test keys F4-F9 and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
   local okd, diag = pcall(require, "diagnostics")
   if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
 

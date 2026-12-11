@@ -28,7 +28,6 @@ Diag.items_icon_size = 44 -- default picture size
 -- Per kind, if ever wanted (20:39 tried masks 60 / characters 48; 20:47 owner preferred all at 44).
 Diag.items_icon_sizes = {}
 Diag.items_pic_label_size = 22 -- label on a picture row (20:39 tried 30; owner preferred the normal 22)
-Diag.items_centre_labels = false -- centre labels next to pictures (tried 20:39; owner preferred the old look)
 Diag.items_pic_gap = " " -- space between two pictures (21:02 owner: a bit less than the two spaces between names)
 Diag.items_missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
@@ -350,7 +349,6 @@ local function draw_rows(host, rows, top, list)
           if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1]) end
           if w then pcall(function()
             local hs = box:AddChildToHorizontalBox(w)
-            if pics and Diag.items_centre_labels then hs:SetVerticalAlignment(2) end -- centre labels by pictures
           end) end
         end
       end

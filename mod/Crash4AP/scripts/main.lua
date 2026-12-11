@@ -58,8 +58,8 @@ local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "
 -- is. Every other line (items, checks, effects, levels, saves, sync, status, unlocks, start-up) is always written.
 AP.dev_log = false
 AP.slow_ms = 50
-local traces = { "[time]", "[mapready]", "[islands]", "[camfix]", "[selkey]", "[rules]", "[ui]", "[where]",
-  "[cinematic] BP_", "[cinematic] the player", "[cinematic] research", "[cinematic] StartCinematic",
+local traces = { "[time]", "[mapready]", "[islands]", "[camfix]", "[selkey]", "[rules]", "[ui]",
+  "[cinematic] ended", "[cinematic] end hook",
   "[map] LevelSelect finished", "[map] entering a level", "[newsave] map object", "[status] level marker",
   "[items] pictures", "[items] panel drawn" }
 local keep_words = { "FAILED", "error", "search", "MISSING" }

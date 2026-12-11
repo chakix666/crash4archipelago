@@ -14,7 +14,6 @@ local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_
 --     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
 --   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
 --     Ctrl+W = +10 Wumpa
-Diag.death_probe = false -- research done; true = [death] logging + the Ctrl test keys
 function Diag.death_hooks(AP)
   if Diag.death_hooked then return end
   Diag.death_hooked = true
@@ -25,7 +24,6 @@ function Diag.death_hooks(AP)
     local name = path:match("%.([%w_]+:[%w_]+)$")
     local is_death = name == "ObjectRules_PlayerDeaths:OnPlayerDied"
     local ok = pcall(RegisterHook, path, function(self)
-      if Diag.death_probe then AP.log("[death] game ran " .. name) end
       -- DEATHS: the death rule's OnPlayerDied runs once per death. Tell the client (it
       -- sends a DeathLink only when death_link is on). A death the mod caused itself (a received DeathLink) is
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).

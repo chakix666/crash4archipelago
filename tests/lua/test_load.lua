@@ -77,7 +77,7 @@ do
   for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
   local list = " " .. table.concat(bound_keys, " ") .. " "
   local test_keys = false
-  for _, k in ipairs({ "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O", "M" }) do
+  for _, k in ipairs({ "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O" }) do
     if list:find(" " .. k .. " ", 1, true) then test_keys = true end
   end
   check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
@@ -115,6 +115,23 @@ run_delayed(6)
 
 -- ---------------------------------------------------------------- level generation (code review D4)
 local Diag = require("diag")
+-- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
+do
+  local gone = {}
+  for _, name in ipairs({ "skip_at_start", "log_map_location", "hook_level_end", "map_load", "disable_culling",
+      "reload_islands_spread", "island_probe", "outline_probe", "panel_probe", "icon_probe", "tt_probe",
+      "results_probe", "death_setup", "try_kill", "try_load_map", "check_deaths" }) do
+    if Diag[name] ~= nil then gone[#gone + 1] = name end
+  end
+  for _, name in ipairs({ "probe_results", "probe_timetrial", "death_probe", "no_culling", "lazy", "strategy",
+      "level_end_hooks", "log_signal_hook", "unlock_node", "arrive_node", "items_centre_labels" }) do
+    if Diag[name] ~= nil then gone[#gone + 1] = name end
+  end
+  check(#gone == 0, "clean-up: no research probe or experiment switch is left (" .. table.concat(gone, ", ") .. ")")
+  check(type(Diag.dump) == "function" and type(Diag.obj_scan) == "function"
+    and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
+    "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
+end
 local ran = 0
 delayed = {}
 Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
@@ -250,17 +267,14 @@ do
     and lines[1]:find("renamed Start_9-3 -> Start_9-3_skip", 1, true),
     "map cinematic: the entered level's one is renamed so the game does not start it (logged)")
   FName = o_fname
-  -- round 5: skipped at its start, only the entered level's own one
-  skipped, lines = {}, {}
-  Diag.map_cinematic_skipped, Diag.entered_level = false, "9-3B"
-  local function withclass(c, cls) c.GetClass = function() return { GetFName = function() return
-    { ToString = function() return cls end } end } end; return c end
-  Diag.skip_at_start(ap, withclass(ctrl("Start_5-3B", true), "OLMap_BuddyStartCinematic_C"), true)
-  Diag.skip_at_start(ap, withclass(ctrl("Generic_LevelStart", true), "OLMap_LevelStartCinematic_C"), true)
-  check(#skipped == 0, "skip at start: another level's or a Crash level's cinematic is left alone")
-  Diag.skip_at_start(ap, withclass(ctrl("Start_9-3", true), "OLMap_BuddyStartCinematic_C"), true)
-  check(#skipped == 1 and lines[1]:find("skipped Start_9-3 at its start", 1, true),
-    "...the entered level's own map cinematic is skipped the moment it starts (logged)")
+  -- the game's "cinematic ended": only a map cinematic ("Start_...") stops the skip tries
+  lines = {}
+  Diag.map_cinematic_skipped = false
+  Diag.cinematic_ended(ap, "Generic_LevelStart")
+  check(Diag.map_cinematic_skipped == false and lines[1]:find("ended: Generic_LevelStart", 1, true),
+    "cinematic ended: another cinematic is logged and does not stop the skip tries")
+  Diag.cinematic_ended(ap, "Start_9-3_skip")
+  check(Diag.map_cinematic_skipped == true, "...the entered level's map cinematic ending stops them")
   FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
   Diag.map_cinematic_renamed = nil
 end

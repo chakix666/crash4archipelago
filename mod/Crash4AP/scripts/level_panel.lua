@@ -165,7 +165,6 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
       pcall(function() c.gems[6 + n] = p["Nverted_Gem_00" .. n] end)
     end
     Diag.ov_cache = c
-    if c.gems[1] then Diag.outline_probe(AP, c.gems[1]) end
   end
   local setv = 0
   for i = 1, 12 do

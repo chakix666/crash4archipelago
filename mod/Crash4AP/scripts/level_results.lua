@@ -24,72 +24,7 @@ function Diag.level_later(AP, ms, what, fn)
   end) end)
 end
 
--- Count calls of the level-end Blueprint's functions (cheap, no dumping).
-local counts = {}
-Diag.level_end_hooked = false
-local LEVEL_END_FUNCS = { "Calculate Values", "Force Level End", "Update_OLMap_Data",
-                          "OnLevelRestart", "UpdateCrateCounts", "Show All Crate Gem?" }
-
-local LEVEL_END_PATH = "/GP_LevelMechanics/Blueprints/LD_LevelEnd.LD_LevelEnd_C"
-local seen_keys = {}
-function Diag.hook_level_end(AP)
-  if Diag.level_end_hooked then return end
-  if Diag.level_end_hooks == false then return end -- OFF: suspect in the flashback-menu crash
-  local okc = 0
-  for _, fn in ipairs(LEVEL_END_FUNCS) do
-    local quiet = (fn == "UpdateCrateCounts" or fn == "Show All Crate Gem?")
-    local ok = pcall(RegisterHook, LEVEL_END_PATH .. ":" .. fn, function(self)
-      counts[fn] = (counts[fn] or 0) + 1
-      if counts[fn] == 1 or counts[fn] % 200 == 0 then
-        AP.log("[diag] level-end function " .. fn .. " calls so far: " .. counts[fn])
-      end
-      if quiet or fn == "Calculate Values" or fn == "OnLevelRestart" then return end
-      -- The fields are only filled in after the function has run, so read them later.
-      local obj
-      pcall(function() obj = self:get() end)
-      for _, delay in ipairs({ 300, 1500, 4000 }) do
-        ExecuteWithDelay(delay, function()
-          ExecuteInGameThread(function()
-            pcall(function()
-              if not (obj and obj:IsValid()) then return end
-              local key = text_of(obj.CurrentLevel)
-              local disp = try(function() return text_of(obj.DataTableRow.DisplayName) end)
-              AP.log("[diag] " .. fn .. " +" .. delay .. "ms: key=[" .. key .. "] display=[" .. disp ..
-                "] idx=" .. tostring(obj.LevelDataIndex) .. " clearGem=" .. tostring(obj.Int_ClearGem) ..
-                " vhs=" .. tostring(obj.Int_VHS) .. " world=" ..
-                try(function() return FindFirstOf("World"):GetFullName() end))
-              if delay == 300 and AP.on_level_end then AP.on_level_end() end
-            end)
-          end)
-        end)
-      end
-    end)
-    if ok then okc = okc + 1 end
-  end
-  -- Test_Current_OLMapData(inString) is called with candidate level keys: log each once.
-  local okt = pcall(RegisterHook, LEVEL_END_PATH .. ":Test_Current_OLMapData", function(self, inString)
-    local s = "?"
-    pcall(function() s = text_of(inString:get()) end)
-    if not seen_keys[s] then
-      seen_keys[s] = true
-      AP.log("[diag] OLMap candidate key: [" .. s .. "]")
-    end
-  end)
-  AP.log("[diag] Test_Current_OLMapData hook: " .. tostring(okt))
-  if okc == #LEVEL_END_FUNCS then
-    Diag.level_end_hooked = true
-    AP.log("[diag] level-end class hooked (" .. okc .. " functions)")
-  end
-end
-
--- TIME TRIAL PROBE (read-only, relic detection research). Logs lines starting with [tt]. It changes
--- nothing. What we want to learn:
---   1. how the save stores a relic: FLevelCompletionData.TimeTrialRelic / TimeTrialTime, before and after a run
---      (the game's tier enum ELavaMedalType is Sapphire 0, Gold 1, Platinum 2, Developer 3; is the save 0-based
---      with "none" = -1, or 1-based with "none" = 0?)
---   2. where the results screen keeps THIS run's time and relic (every entry of the UI blackboards is listed)
---   3. what the Time Trial rules object reports (GetTimeTrialSaveTime = the run's final time?)
---   4. which of the game's Time Trial functions run (hooks that only log)
+-- The level being finished: the level-end actor's own level key, else the level entered from the map.
 function Diag.tt_level_key(AP)
   local key
   pcall(function()
@@ -411,18 +346,6 @@ function Diag.poll_level_end(AP)
   pcall(function() ended = a.LevelEnded == true end)
   if not ended then return end
   Diag.level_end_reported = true
-  if Diag.probe_timetrial then
-    pcall(Diag.tt_probe, AP, "finish")
-    for _, ms in ipairs({ 3000, 8000 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.tt_probe, AP, "finish+" .. ms .. "ms") end) end)
-    end
-  end
-  if Diag.probe_results then
-    pcall(Diag.results_probe, AP, "at finish")
-    for _, ms in ipairs({ 3000, 8000 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.results_probe, AP, "+" .. ms .. "ms") end) end)
-    end
-  end
   pcall(function() key = a.CurrentLevel:ToString() end)
   -- CurrentLevel came back EMPTY in the test, so fall back to the level the player entered from the map
   -- (remembered when Enter was pressed on a node: that is the level actually loaded, also with the shuffle on).

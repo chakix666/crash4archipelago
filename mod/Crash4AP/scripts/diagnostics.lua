@@ -24,40 +24,24 @@ require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
--- SWITCHES. Code review asked to tell features from experiments. The names stay (other files use them).
--- IN USE by the randomiser (do not switch off):
---   cam_fix, cam_invert, uncull_target, uncull_all, open_all, paths_unlock_call, auto_skip_intro, unlock_levels,
---   camera_world_trick, keep_islands, lock_invalid_test + lock_text_test (despite the names: these ARE how a node
---   is locked and how its lock text is shown)
--- FINISHED EXPERIMENTS / RESEARCH (off; kept so the code paths stay documented): probe_results, probe_timetrial,
---   no_culling, reload_after_arrival, unlock_node, arrive_node, cull_activate, lock_controls_test,
---   lock_active_test, level_end_hooks, log_signal_hook
+-- SWITCHES, all IN USE by the randomiser (do not switch off). The always-off experiment switches were removed in the
+-- clean-up (Branch 3 item 10); they and their code are in the git history.
+--   lock_invalid_test + lock_text_test: despite the names, these ARE how a node is locked and its lock text shown
 -- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
-Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
-Diag.probe_timetrial = false -- RESEARCH (done, relic detection): log what the game knows during / after a Time Trial
-Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
+Diag.paths_unlock_call = true -- the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
-Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
-Diag.reload_after_arrival = false -- re-load islands after every arrival (made islands flash; off)
-Diag.unlock_node = false
-Diag.arrive_node = false
-Diag.cull_activate = false
-Diag.lock_controls_test = false
-Diag.lock_active_test = false
 Diag.lock_invalid_test = true
 Diag.lock_text_test = true
-Diag.timing_on = true -- TIMING LOG: set true to get '[time]' lines measuring each node move in milliseconds
+Diag.timing_on = true -- TIMING LOG: '[time]' lines measuring each node move in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
-Diag.level_end_hooks = false
-Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 
 -- Back at the main menu (found in the owner's test): from here ANOTHER save can be loaded, a new one or
 -- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
@@ -72,57 +56,22 @@ function Diag.save_may_change(AP)
   Diag.save_mgr_path = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 
--- POLISH ITEM 3, RESEARCH (log only): which cinematic plays when an alternate-character level is entered from the
--- map (owner: the game jumps to where it happens in the story and plays it). Every cinematic is run by a
--- LavaCinematicController (class dump: FriendlyName, bCanBeSkipped, bMovePlayerIntoPosition, BP_SkipCinematic).
--- Logs which one starts, skips or ends, where (map / level) and the level last entered. Nothing is changed.
+-- POLISH ITEM 3: the game's "a cinematic has ended" call. The map-cinematic skip below keeps trying until the
+-- entered level's one ("Start_...") has ended. (The research hooks that found how cinematics work were removed in the
+-- clean-up, Branch 3 item 10; they are in the git history.)
+function Diag.cinematic_ended(AP, name)
+  AP.log("[cinematic] ended: " .. tostring(name))
+  if tostring(name):find("^Start_") then Diag.map_cinematic_skipped = true end
+end
 function Diag.cinematic_hooks(AP)
   if Diag.cine_hooked then return end
   Diag.cine_hooked = true
-  local function describe(self)
-    local c, name, cls, skip, move = nil, "?", "?", "?", "?"
-    pcall(function() c = self:get() end)
-    pcall(function() name = c.FriendlyName:ToString() end)
-    pcall(function() cls = c:GetClass():GetFName():ToString() end)
-    pcall(function() skip = tostring(c.bCanBeSkipped) end)
-    pcall(function() move = tostring(c.bMovePlayerIntoPosition) end)
-    local where = "other"
-    if Diag.on_map and Diag.on_map() then where = "map"
-    elseif Diag.in_level and Diag.in_level() then where = "level" end
-    return string.format("%s (%s) skippable=%s move_player=%s | %s, flow=%s, entered=%s", name, cls, skip, move,
-      where, tostring(Diag.ui_flow_class), tostring(Diag.entered_level))
-  end
-  local res = {}
-  local fns = { "BP_OnCinematicStarted", "BP_OnCinematicSkipped", "BP_EndCinematic", "OnPlayerGotoCompleted" }
-  for _, fn in ipairs(fns) do
-    local ok = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:" .. fn, function(self)
-      local text = describe(self)
-      AP.log("[cinematic] " .. fn .. ": " .. text)
-      -- the entered level's map cinematic has ended: no more skip tries (Diag.skip_map_cinematic)
-      if fn == "BP_EndCinematic" and text:find("^Start_") then Diag.map_cinematic_skipped = true end
-    end)
-    res[#res + 1] = fn .. "=" .. tostring(ok)
-  end
-  -- round 5: the moment a cinematic is accepted to start (post hook: after the game handled the acceptance)
-  local oks = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:StartCinematicEventCallback",
-    function(self, accepted) end,
-    function(self, accepted)
-      local c, acc
-      pcall(function() c = self:get() end)
-      pcall(function() acc = accepted:get() end)
-      AP.log("[cinematic] StartCinematicEventCallback: " .. describe(self) .. " accepted=" .. tostring(acc))
-      if c and acc ~= false then pcall(Diag.skip_at_start, AP, c, acc) end
-    end)
-  res[#res + 1] = "StartCinematicEventCallback=" .. tostring(oks)
-  local okc = pcall(RegisterHook, "/Script/Lava.LavaCinematicFlowState:OnCutsceneSkipped", function(self)
-    AP.log("[cinematic] the player skipped a cutscene (" .. tostring(Diag.ui_flow_class) .. ")")
+  local ok = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:BP_EndCinematic", function(self)
+    local name = "?"
+    pcall(function() name = self:get().FriendlyName:ToString() end)
+    pcall(Diag.cinematic_ended, AP, name)
   end)
-  res[#res + 1] = "OnCutsceneSkipped=" .. tostring(okc)
-  local okg = pcall(RegisterHook, "/Script/Lava.LavaGameFlow:GameFlowCinematicStart", function(self)
-    AP.log("[cinematic] game flow: cinematic start (" .. tostring(Diag.ui_flow_class) .. ")")
-  end)
-  res[#res + 1] = "GameFlowCinematicStart=" .. tostring(okg)
-  AP.log("[cinematic] research hooks: " .. table.concat(res, " "))
+  AP.log("[cinematic] end hook: " .. tostring(ok))
 end
 
 -- POLISH ITEM 3: entering a Tawna / Dingodile / Cortex level from the map plays its map cinematic first: the game
@@ -172,13 +121,9 @@ end
 -- (the LevelSelect hook runs first), the entered level's controller gets another name, so the game should not find
 -- it and play nothing. The skip above stays as the fallback (it also looks for the new name). The map is made again
 -- when it next loads, so the rename does not last.
--- OFF (owner's test 2026-12-11, 17:08): no cinematic and no camera jump, but after The Crate Escape the player came
--- back on the cinematic's story spot (the 9-3 location), not node 3-2: a map cinematic moves the player from its
--- initial location to its final one (class dump: GetInitialLocation / GetFinalLocation), even when skipped; with no
--- cinematic at all that move never happened. Kept for reference; the skip at the start (round 5) replaces it.
-Diag.rename_map_cinematic_on = true -- back ON (owner, 17:19): round 5's skip at the start never fired (the camera
--- still jumped), and the player came back on the story spot after The Crate Escape with the skip too: so the wrong
--- spot is not the rename's doing. The return spot is researched separately (Diag.log_map_location).
+-- Owner's tests 2026-12-11: no cinematic and no camera jump; the player comes back on the right node (the one wrong
+-- return after The Crate Escape happened with the plain skip too, and not again since). The final choice.
+Diag.rename_map_cinematic_on = true
 function Diag.rename_map_cinematic(AP, key)
   Diag.map_cinematic_renamed = nil
   if not Diag.rename_map_cinematic_on then return end
@@ -198,34 +143,6 @@ function Diag.rename_map_cinematic(AP, key)
       return
     end
   end
-end
--- ROUND 5: skip the entered level's map cinematic the moment the game accepts it (the controller's
--- StartCinematicEventCallback), before its first frame (the camera cut) is drawn. The cinematic still runs its end,
--- so the player ends on the right node. The looks above stay as the fallback.
-function Diag.skip_at_start(AP, c, accepted)
-  if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
-  local name, cls
-  pcall(function() name = c.FriendlyName:ToString() end)
-  pcall(function() cls = c:GetClass():GetFName():ToString() end)
-  if cls ~= Diag.map_cinematic_class then return end
-  local wanted = false
-  for _, n in ipairs(Diag.map_cinematic_names(Diag.entered_level)) do if n == name then wanted = true end end
-  if not wanted then return end
-  local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
-  AP.log("[cinematic] skipped " .. tostring(name) .. " at its start (accepted=" .. tostring(accepted) .. ") " ..
-    (ok and "ok" or ("FAILED: " .. tostring(err))))
-end
--- RESEARCH (the wrong return spot after The Crate Escape): where the map's game flow says the player stands, by the
--- location actor's name and the level row it holds. Logged after a level is picked and before it loads.
-function Diag.log_map_location(AP, label, flow_path)
-  local U = require("util")
-  local gf = U.find(flow_path)
-  if not gf then AP.log("[where] " .. label .. ": no map game flow"); return end
-  local loc, name, row = nil, "?", "?"
-  pcall(function() loc = gf:GetCurrentLocation() end)
-  pcall(function() name = loc:GetFName():ToString() end)
-  pcall(function() row = loc.TargetLevel.RowName:ToString() end)
-  AP.log("[where] " .. label .. ": current location " .. tostring(name) .. " (holds " .. tostring(row) .. ")")
 end
 function Diag.skip_map_cinematic_soon(AP)
   Diag.map_cinematic_skipped = false
@@ -436,7 +353,7 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
-      pcall(Diag.cinematic_hooks, AP) -- Polish item 3: research, log only
+      pcall(Diag.cinematic_hooks, AP) -- Polish item 3: when the map cinematic ends
       -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
@@ -447,21 +364,6 @@ function Diag.install(AP)
         -- the effects' lookups, done now so the first extra or trap of the level does not stall play (Polish item 1)
         ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
-      end
-      if Diag.death_probe then
-        Diag.death_objs = nil
-        if name:find("LavaSPGameFlow", 1, true) then
-          ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.death_setup, AP) end) end)
-        end
-      end
-      if Diag.probe_timetrial then
-        pcall(Diag.tt_hooks, AP)
-        -- level start: the save record of the level being entered, before the run (the rules exist after loading)
-        if name:find("LavaSPGameFlow", 1, true) then
-          ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
-            pcall(Diag.tt_probe, AP, "level start")
-          end) end)
-        end
       end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
@@ -495,7 +397,6 @@ function Diag.install(AP)
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
   local ok, err = pcall(Diag.test_key, Key.F9, function()
     ExecuteInGameThread(function()
-      pcall(Diag.hook_level_end, AP)
       Diag.dump(AP, "F9")
     end)
   end)
@@ -506,10 +407,6 @@ function Diag.install(AP)
   -- (the F2 intro-levels test was removed: F2 is the chat box, and the automatic intro skip it tested
   --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):
-  -- Ctrl+M (was F3, now the bug report key for everyone): EXPERIMENT (new-save skip): from inside a level, ask the
-  -- level's game flow to load the world map. Each press tries the next way of naming the map. Developer mode only.
-  pcall(Diag.test_key, Key.M, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end,
-    { ModifierKey.CONTROL })
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
   pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
     Diag.locks_off = not Diag.locks_off
@@ -531,14 +428,6 @@ function Diag.install(AP)
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
   pcall(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
-  -- death / lives / Wumpa probe keys (see Diag.death_probe): only when the probe is on (Ctrl+K kills Crash!)
-  if Diag.death_probe then
-  local okk = pcall(RegisterKeyBind, Key.K, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "K") end) end)
-  pcall(RegisterKeyBind, Key.H, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_kill, AP, "H") end) end)
-  pcall(RegisterKeyBind, Key.L, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_extra_life, AP) end) end)
-  pcall(RegisterKeyBind, Key.W, { ModifierKey.CONTROL }, function() ExecuteInGameThread(function() pcall(Diag.try_wumpa, AP) end) end)
-  AP.log("[death] test keys Ctrl+K / Ctrl+H / Ctrl+L / Ctrl+W: " .. tostring(okk))
-  end
   -- (only in developer mode: otherwise nothing was bound, and "F9 keybind: true" in the log was misleading)
   if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
 
@@ -560,7 +449,6 @@ function Diag.install(AP)
       -- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
       --  the map notification sets the hooks up as soon as the map exists)
       if Diag.on_map() or (not Diag.map_notify_ok and Diag.tick % 5 == 0) then
-        if not Diag.level_end_hooked then pcall(Diag.hook_level_end, AP) end
         if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
         pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
         if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
@@ -623,14 +511,7 @@ function Diag.install(AP)
         lap("save items")
       end
       if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
-      if not on_map and Diag.death_probe then pcall(Diag.death_poll, AP) end
       if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
-      -- Death polling is OFF while we hunt the level-exit crash: it calls a method on a cached
-      -- game-state object that can be mid-destruction when a level is torn down.
-      if Diag.poll_deaths then
-        local okd, e = pcall(Diag.check_deaths, AP)
-        if not okd and not Diag.werr then Diag.werr = true; AP.log("[diag] death watcher error: " .. tostring(e)) end
-      end
       lap("level watch")
       local dt = Diag.now_ms() - t0
       if Diag.timing_on and dt >= 4 then
