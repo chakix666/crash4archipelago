@@ -26,7 +26,9 @@ Diag.chat_history = {}     -- messages sent this session, oldest first
 Diag.chat_history_max = 20
 -- Telling players what they can type: the box's own grey hint, and once per session a feed line.
 Diag.chat_hint = "Chat, !hint <item> or /help. Enter to send, Esc to close"
-Diag.chat_help = "Commands: !hint <item>, !help (server) / /show, /hide, /restart (client)"
+-- (/report: a bug report zip, Branch 3 item 6; F3 does the same)
+Diag.chat_help = "Commands: !hint <item>, !help (server) / /report <what happened> (or F3), /show, /hide, " ..
+  "/restart (client)"
 
 local made = 0
 local function new_widget(class_path, outer)
