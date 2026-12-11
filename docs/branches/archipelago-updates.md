@@ -1041,3 +1041,9 @@ Nothing changes in play; two log lines answer open questions while the owner pla
 - CR4-004: when The Crate Escape is read from the spare key 9-3 (9-3B empty), `[altkey] ...` is logged once.
 - Lua test for the overlap line in `test_main.lua`.
 Results decide round 5 (a safe effects queue) and whether the spare key can go.
+
+Results (owner's session 2026-12-11, 13:58 to 14:16; The Crate Escape played and finished from node 3-2):
+- No `[state] save overlap` line: no two saves at once were seen in about 17 minutes of play, items arriving, and
+  levels entered and left. (Not proof it can never happen; the check stays in.)
+- No `[altkey]` line: The Crate Escape was read from 9-3B (`[scan] CHANGE 9-3B`), and its checks were sent. The spare
+  key 9-3 was never used, which matches the save research in `data.py`.
