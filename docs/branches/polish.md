@@ -94,3 +94,10 @@ controller, found with `FindFirstOf("LavaPlayerController")` the first time in e
 `Diag.find_player_controller` asks the game (GameplayStatics `GetPlayerController(flow, 0)`) with the level's game
 flow, whose path `ui_common.lua` keeps when the game creates it; the search stays as the fallback. Proof:
 `[rules] PlayerController: from the level's game flow (N ms)`.
+
+Owner's test 3 (2026-12-11, 15:51; "the fps dip a bit, but not a lot"): `PlayerController: from the level's game
+flow (52 ms)`, player state 0 ms, Wumpa rules 1 ms, effect 32 ms; the first Wumpa Bundle's step still 120 ms. So the
+lookups themselves are fast now, but the first game calls of a level cost ~50 ms whichever way the objects are found;
+each effect then costs ~30 ms (the game updating its counter). Now `Diag.warm_level_lookups` does the effects'
+lookups 4.5 s after a level starts (next to the lives reset), so the first extra finds them ready. Proof:
+`[rules] level start: lookups for the effects done in N ms`, and the first extra's `item check` near 40 ms.

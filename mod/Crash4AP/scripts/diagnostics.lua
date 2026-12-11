@@ -220,6 +220,8 @@ function Diag.install(AP)
         pcall(Diag.watch_level_start, AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped (code review A 1.1)
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
+        -- the effects' lookups, done now so the first extra or trap of the level does not stall play (Polish item 1)
+        ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
       if Diag.death_probe then

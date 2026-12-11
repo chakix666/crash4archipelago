@@ -237,6 +237,21 @@ function Diag.change_lives(pawn, pc, n)
   pcall(function() after = tonumber(rules:GetPlayerLives(pc)) end)
   return before, after
 end
+-- LEVEL START WARM-UP (Branch 3, item 1): the first game calls of a level cost ~50 ms however the objects are found
+-- (owner's test 3, 2026-12-11). Doing every lookup the effects need once at level start (with the mod's other level
+-- start work) means the first extra or trap of a level finds them ready instead of stalling play. Cached per level.
+function Diag.warm_level_lookups(AP)
+  if not Diag.in_level() then return end
+  local t0 = Diag.now_ms and Diag.now_ms()
+  local pawn, pc = Diag.player_pawn()
+  if not (valid(pawn) and valid(pc)) then return end
+  Diag.player_state()
+  Diag.lives_rules(pawn)
+  Diag.cached("wumpa", function() return Diag.level_rules(pawn, "ObjectRules_Wumpa") end)
+  if AP and AP.log and t0 then
+    AP.log(string.format("[rules] level start: lookups for the effects done in %.0f ms", Diag.now_ms() - t0))
+  end
+end
 -- Redraw the Wumpa counter (shows the new count at once).
 function Diag.wumpa_redraw(pawn, pc)
   -- only the level's own rules are kept for the level; the plain search is a fallback for this one call (it can

@@ -524,6 +524,19 @@ do
   Diag.find_player_controller()
   check(first_calls == 1, "...no game flow known: the old search is the fallback")
   Diag.ui_flow_path, FindFirstOf = o_path, o_first
+  -- level start warm-up: every lookup the effects need is done once, then the effects find them ready
+  local o_in, o_pp, o_ps, o_lr, o_c = Diag.in_level, Diag.player_pawn, Diag.player_state, Diag.lives_rules, Diag.cached
+  local done = {}
+  Diag.in_level = function() return true end
+  Diag.player_pawn = function() done.pawn = true; return pawn, pc end
+  Diag.player_state = function() done.ps = true end
+  Diag.lives_rules = function() done.lives = true end
+  Diag.cached = function(key) done[key] = true end
+  local wlog
+  Diag.warm_level_lookups({ log = function(m) wlog = m end })
+  check(done.pawn and done.ps and done.lives and done.wumpa and wlog and wlog:find("level start: lookups", 1, true),
+    "level start: the controller, player state, lives and Wumpa rules are looked up once (logged)")
+  Diag.in_level, Diag.player_pawn, Diag.player_state, Diag.lives_rules, Diag.cached = o_in, o_pp, o_ps, o_lr, o_c
   FindAllOf = o_all
   test_objects["/Script/Engine.Default__GameplayStatics"] = nil
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
