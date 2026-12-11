@@ -115,6 +115,8 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [ ] A graphic for the README.
 - [ ] Review every document one by one with the owner: keep, change or remove.
 - [ ] Submission requirements, paperwork side (docs, guide, descriptions).
+- [ ] Review with the owner what goes into Branches 5 and 6, and whether they should be one branch (owner,
+      2026-12-11).
 
 #### Release candidate
 - [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1`, play-test from a clean install. Only fixes go into
