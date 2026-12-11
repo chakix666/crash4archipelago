@@ -30,18 +30,29 @@ function Diag.test_key(key, fn, mods)
   return RegisterKeyBind(key, run)
 end
 
--- THE SAVE MANAGER (Branch 3, item 2): one game object for the whole game session. Searching for it (FindFirstOf)
--- costs ~28 ms, and the mod did that in many places on every level and map change (the owner's log: "unlocks 28",
--- "save items 30" in each return to the map). Found once and kept while it is valid; forgotten at the main menu,
--- where another save may be loaded (Diag.save_may_change).
+-- THE SAVE MANAGER (Branch 3, item 2): searching for it (FindFirstOf) costs ~28 ms, and the mod did that in many
+-- places on every level and map change (the owner's log: "unlocks 28", "save items 30"). Its NAME is kept, and it is
+-- looked up by that name for every use (StaticFindObject, a direct lookup): the rule in docs/FINDING_HOOKS.md, never
+-- keep a game object itself. Keeping the object crashed the game when leaving a level (owner's test 2026-12-11,
+-- UE4SS+87a0d4, the same crash as the kept finish line in Branch 1). The name is forgotten at the main menu, where
+-- another save may be loaded (Diag.save_may_change). A new search is logged once per name found.
 function Diag.save_manager()
-  local sm, ok = Diag.save_mgr, false
+  local path = Diag.save_mgr_path
+  if path then
+    local sm, ok
+    pcall(function() sm = StaticFindObject(path) end)
+    pcall(function() ok = sm ~= nil and sm:IsValid() end)
+    if ok then return sm end
+  end
+  local sm, ok, full = FindFirstOf("LavaSaveManager"), false, nil
   pcall(function() ok = sm ~= nil and sm:IsValid() end)
-  if ok then return sm end
-  sm = FindFirstOf("LavaSaveManager")
-  pcall(function() ok = sm ~= nil and sm:IsValid() end)
-  Diag.save_mgr = ok and sm or nil
-  return Diag.save_mgr
+  if not ok then Diag.save_mgr_path = nil; return nil end
+  pcall(function() full = sm:GetFullName() end)
+  Diag.save_mgr_path = full and full:match("^%S+%s+(.+)$") or nil
+  if Diag.AP and Diag.AP.log and Diag.save_mgr_path ~= path then
+    Diag.AP.log("[save] save manager found by a search: " .. tostring(Diag.save_mgr_path))
+  end
+  return sm
 end
 
 return Diag

@@ -129,3 +129,19 @@ forgotten at the main menu (`Diag.save_may_change`, another save may be loaded).
 research file `debug_probes.lua` still searches). The re-sync's "is the map loaded?" uses `Diag.on_map()` instead of
 a search. Expected: `unlocks` and `save items` near 0, map returns around 50 ms (`panel` once), the first one after
 connecting below 100 ms.
+
+Owner's test (2026-12-11, 16:13-16:16): **the game crashed leaving the second level** (Rude Awakening, quit after
+~15 s). The log stops after the level's last 2 s step; no map game flow. The game's crash report
+(`Saved/Crashes/UE4CC-Windows-5CE8392E...`): access violation inside UE4SS at `UE4SS+87a0d4`, Lua frames under it,
+called from a game function through UE4SS's ProcessEvent hook: a mod hook read a deleted object while the level was
+torn down. The same signature as the Branch 1 crashes (kept finish-line object). Cause: round 2 kept the save
+manager OBJECT (`Diag.save_mgr`), breaking the rule in `docs/FINDING_HOOKS.md` ("never keep a game object between
+uses: keep its name"); the level-end hooks then asked a deleted object `IsValid()`.
+
+Fix (round 3): `Diag.save_manager()` keeps only the save manager's path and looks it up by name for every use
+(`StaticFindObject`, a direct lookup); one search when the name finds nothing (logged once:
+`[save] save manager found by a search: <path>`, which also shows whether the game makes a new one per level).
+`hooks.lua`'s scan no longer keeps it between scans either. The old map code's kept `Diag.save_mgr` (an older risk of
+the same kind) goes through it too. Lua test: only the name is kept; a deleted one is never read.
+Before the next test, round 2's measurements (same session): returns to the map 11 ms (first, with the re-sync 6 ms)
+and 49 ms (`panel 46`); `unlocks` gone, `save items 2`.

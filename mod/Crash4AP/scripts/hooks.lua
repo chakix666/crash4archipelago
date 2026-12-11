@@ -55,10 +55,10 @@ function Hooks.register(AP)
   -- with ULavaSaveManager:GetLevelCompletionData(key). That is 43 cheap calls and
   -- the AP.check_* functions ignore anything already sent, so scanning often is safe.
   local FLAGS = Kinds.save_gem_flags -- { save field, objective name, is N. Verted }, from kinds.lua
-  local sm_cache, last_summary = nil, ""
+  local last_summary = ""
 
   local function scan()
-    sm_cache = Diag.save_manager() -- (found once and kept; forgotten at the main menu)
+    local sm_cache = Diag.save_manager() -- (looked up by its name each scan, never kept between scans)
     if not sm_cache then once("no LavaSaveManager found yet"); return end
     once("LavaSaveManager found")
     local clears, gems, tapes, relics = 0, 0, 0, 0

@@ -1020,8 +1020,8 @@ do
     -- (in the game the value reads back unchanged right after a change that worked: the check must not depend on it)
     local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
     Diag.ui_level_gen = 900
-    local o_sm = Diag.save_mgr
-    Diag.save_mgr = sm -- (the save manager the mod keeps, Diag.save_manager)
+    local o_sm = Diag.save_manager
+    Diag.save_manager = function() return sm end
     ap.log = function() end
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
@@ -1031,25 +1031,30 @@ do
     Diag.apply_triple_spin(ap)
     check(status == true and Diag.triple_spin_done ~= nil, "...the next check tries again and it works")
     Diag.level_cache, Diag.ui_level_gen, ap.log, Diag.triple_spin_done = o_cache, o_gen, o_log, nil
-    Diag.save_mgr = o_sm
+    Diag.save_manager = o_sm
   end
-  -- Branch 3, item 2: the save manager is found once and kept (each search cost ~28 ms), forgotten at the main menu
+  -- Branch 3, item 2: the save manager is found by a search once, then looked up by its NAME (never kept itself:
+  -- keeping it crashed the game when leaving a level, owner's test 2026-12-11); forgotten at the main menu
   do
-    local o_first, o_sm = FindFirstOf, Diag.save_mgr
+    local o_first, o_path = FindFirstOf, Diag.save_mgr_path
     local searches = 0
-    local sm1 = { IsValid = function() return true end }
+    local sm1 = test_object("/Game/Save.LavaSaveManager_1", { IsValid = function() return true end })
     FindFirstOf = function(cls) if cls == "LavaSaveManager" then searches = searches + 1; return sm1 end end
-    Diag.save_mgr = nil
+    Diag.save_mgr_path = nil
     check(Diag.save_manager() == sm1 and Diag.save_manager() == sm1 and searches == 1,
-      "save manager: found once, then kept (no second search)")
+      "save manager: one search, then looked up by name (no second search)")
+    check(Diag.save_mgr_path == "/Game/Save.LavaSaveManager_1" and Diag.save_mgr == nil,
+      "...only its name is kept, never the object")
     Diag.save_may_change({ log = function() end })
-    check(Diag.save_manager() == sm1 and searches == 2, "...the main menu (another save may load): found again")
-    local gone = false
-    sm1.IsValid = function() return not gone end
-    gone = true
+    check(Diag.save_manager() == sm1 and searches == 2, "...the main menu (another save may load): searched again")
+    -- the game deletes it: the name finds nothing, the old object is never touched
+    test_objects["/Game/Save.LavaSaveManager_1"] = nil
+    sm1.IsValid = function() error("a deleted object was read") end
     FindFirstOf = function() searches = searches + 1; return nil end
-    check(Diag.save_manager() == nil and searches == 3, "...no longer valid: searched again, nothing kept")
-    FindFirstOf, Diag.save_mgr = o_first, o_sm
+    local ok, r = pcall(Diag.save_manager)
+    check(ok and r == nil and searches == 3 and Diag.save_mgr_path == nil,
+      "...deleted by the game: the name finds nothing, the old object is never read")
+    FindFirstOf, Diag.save_mgr_path = o_first, o_path
   end
   -- code review 2026-11-30 (#9): the level panel's "Items:" line names the unlock items
   do
