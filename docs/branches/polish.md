@@ -242,3 +242,13 @@ location). The looks at 200-1500 ms stay as the fallback. Proof: `[cinematic] St
 
 Slowdowns seen in that test, for after this round: the tracker panel drawn on map return (`[items] panel drawn: 6 rows`
 123 / 355 / 275 / 68 ms) and the player's controller at level start (`[rules] PlayerController ...` 50-283 ms).
+
+Owner's test (2026-12-11, 17:18-17:19): `StartCinematicEventCallback` never fired (hooked, no line); the fallback
+look at 200 ms skipped `Start_9-3` and the camera still jumped; and after The Crate Escape the player came back on
+`FBNode_01` (the 9-3 story spot) WITH the skip too. Home Cookin' fine again. So the wrong spot is not the rename's
+doing (the earlier right returns were timing / chance). Owner: the rename was better (no jump).
+
+Round 6: the rename is back on. Research (log only) for the return spot: `[where] after the pick / 1000 ms / 2500 ms
+after the pick: current location <actor> (holds <row>)` from the map game flow's `GetCurrentLocation()` (its path
+kept, looked up each time). With the `[camfix] PreArrive on ...` line on the return, it shows where the game moves
+the player and when.

@@ -932,6 +932,16 @@ function Diag.hook_map_events(AP)
     end)
   end, function(self)
     AP.log("[map] LevelSelect finished (post)")
+    -- research: where the game says the player stands after the pick, and just before the level loads
+    pcall(function()
+      local fp = U.path_of(self:get())
+      pcall(Diag.log_map_location, AP, "after the pick", fp)
+      for _, ms in ipairs({ 1000, 2500 }) do
+        ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+          pcall(Diag.log_map_location, AP, ms .. " ms after the pick", fp)
+        end) end)
+      end
+    end)
   end)
   AP.log("[map] hook LevelSelect: " .. tostring(ok))
 

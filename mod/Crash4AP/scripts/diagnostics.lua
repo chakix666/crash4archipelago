@@ -176,7 +176,9 @@ end
 -- back on the cinematic's story spot (the 9-3 location), not node 3-2: a map cinematic moves the player from its
 -- initial location to its final one (class dump: GetInitialLocation / GetFinalLocation), even when skipped; with no
 -- cinematic at all that move never happened. Kept for reference; the skip at the start (round 5) replaces it.
-Diag.rename_map_cinematic_on = false
+Diag.rename_map_cinematic_on = true -- back ON (owner, 17:19): round 5's skip at the start never fired (the camera
+-- still jumped), and the player came back on the story spot after The Crate Escape with the skip too: so the wrong
+-- spot is not the rename's doing. The return spot is researched separately (Diag.log_map_location).
 function Diag.rename_map_cinematic(AP, key)
   Diag.map_cinematic_renamed = nil
   if not Diag.rename_map_cinematic_on then return end
@@ -212,6 +214,18 @@ function Diag.skip_at_start(AP, c, accepted)
   local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
   AP.log("[cinematic] skipped " .. tostring(name) .. " at its start (accepted=" .. tostring(accepted) .. ") " ..
     (ok and "ok" or ("FAILED: " .. tostring(err))))
+end
+-- RESEARCH (the wrong return spot after The Crate Escape): where the map's game flow says the player stands, by the
+-- location actor's name and the level row it holds. Logged after a level is picked and before it loads.
+function Diag.log_map_location(AP, label, flow_path)
+  local U = require("util")
+  local gf = U.find(flow_path)
+  if not gf then AP.log("[where] " .. label .. ": no map game flow"); return end
+  local loc, name, row = nil, "?", "?"
+  pcall(function() loc = gf:GetCurrentLocation() end)
+  pcall(function() name = loc:GetFName():ToString() end)
+  pcall(function() row = loc.TargetLevel.RowName:ToString() end)
+  AP.log("[where] " .. label .. ": current location " .. tostring(name) .. " (holds " .. tostring(row) .. ")")
 end
 function Diag.skip_map_cinematic_soon(AP)
   Diag.map_cinematic_skipped = false
