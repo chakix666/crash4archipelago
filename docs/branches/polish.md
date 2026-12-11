@@ -413,3 +413,4 @@ Return-spot line (log only, always written): at level entry the node and level a
 (`Diag.return_expected`); 2.5 s after the map is ready, `Diag.check_return` logs `[return] back on node X (it holds
 R) after L (entered from node Y): OK / WRONG NODE`. It shows how often it happens and for which levels, and is in
 every player's bug report. Lua tests.
+Owner (21:14): after Truck Stopped (entered from node 1-2) he came back on node 2-3B, the level's own home node.
