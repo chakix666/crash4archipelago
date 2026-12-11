@@ -252,3 +252,19 @@ Round 6: the rename is back on. Research (log only) for the return spot: `[where
 after the pick: current location <actor> (holds <row>)` from the map game flow's `GetCurrentLocation()` (its path
 kept, looked up each time). With the `[camfix] PreArrive on ...` line on the return, it shows where the game moves
 the player and when.
+
+Owner's test (2026-12-11, 17:24-17:27): The Crate Escape came back on node 3-2 both times (`[where] after the pick:
+current location MapLocation3-2`; the map game flow is gone 1 s later, so the later `[where]` lines say "no map game
+flow"). The wrong return spot did not show again; left open, watched.
+
+New bug (owner: it was fixed before, came back): walking 5-2 -> 5-1 played the node's first-arrival cinematic
+(`BP_EndCinematic: Arrive5-1 (OLMap_CinematicController_C) | map`), and the panel showed Off Beat (the node's real
+level) instead of Jetboard Jetty: the game refilled the panel 1.3 s after the arrival, after the cinematic, when the
+mod had already put the node's row back on its real level (`title 'OFF BEAT' ... +1309 ms after arrival`). Later
+visits showed Jetboard Jetty. (The Nov 25 fix `a51fc0f` was a different cause: a second hook on the panel's functions;
+the panel hooks are all registered this time.)
+
+Fix: with a seed, `Diag.mark_arrival_cinematics_seen` marks every node's `PlayerFirstArrivesCutscene` as already seen
+in the save (`SetHasSeenCinematic(name, true)`, the call the F5 test key undoes), at map load, in the loop over the
+nodes that already runs there; each name once per game session. Proof: `[cinematic] first-arrival cinematics marked
+as seen (N): Arrive5-1, ...` on the first map load. Lua test.

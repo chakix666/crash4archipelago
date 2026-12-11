@@ -633,6 +633,36 @@ function Diag.open_everything(AP, force_draw)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
 end
+-- Polish item 3: the story's FIRST-ARRIVAL cinematics (e.g. "Arrive5-1", played the first time a node is reached)
+-- make no sense on a shuffled map, and the game refilled the level panel after one with the node's REAL level
+-- (owner's test 2026-12-11: 5-1 showed Off Beat instead of Jetboard Jetty). With a seed, every node's one is marked as
+-- already seen in the save (SetHasSeenCinematic, the call the F5 test key undoes), so the game never plays it. Each
+-- name is done once per game session (no game calls on later map loads).
+Diag.skip_arrival_cinematics = true
+Diag.arrival_marked = {}
+function Diag.mark_arrival_cinematics_seen(AP, nodes)
+  if not Diag.seed_mode() then return end
+  local sm = Diag.save_manager()
+  if not sm then return end
+  local marked, names = 0, {}
+  for _, nd in ipairs(nodes) do
+    local c
+    pcall(function() if nd:IsValid() then c = nd.PlayerFirstArrivesCutscene:ToString() end end)
+    if c and c ~= "" and c ~= "None" and not Diag.arrival_marked[c] then
+      Diag.arrival_marked[c] = true
+      local seen = false
+      pcall(function() seen = sm:GetHasSeenCinematic(FName(c)) == true end)
+      if not seen and pcall(function() sm:SetHasSeenCinematic(FName(c), true) end) then
+        marked = marked + 1
+        names[#names + 1] = c
+      end
+    end
+  end
+  if marked > 0 then
+    table.sort(names)
+    AP.log("[cinematic] first-arrival cinematics marked as seen (" .. marked .. "): " .. table.concat(names, ", "))
+  end
+end
 function Diag.load_all_islands(AP, standing)
   local t0, n = Diag.now_ms(), 0
   local nodes = FindAllOf("LavaOverlandMapLocation") or {}
@@ -659,6 +689,7 @@ function Diag.load_all_islands(AP, standing)
     AP.log(string.format("[islands] emptied the 'switch off' list on %d nodes (%d entries in total)%s",
       emptied, total, err and (" error: " .. tostring(err)) or ""))
   end
+  if Diag.skip_arrival_cinematics then pcall(Diag.mark_arrival_cinematics_seen, AP, nodes) end
   local order = {}
   for _, nd in ipairs(nodes) do
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)

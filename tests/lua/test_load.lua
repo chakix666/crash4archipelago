@@ -263,6 +263,29 @@ do
   FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
   Diag.map_cinematic_renamed = nil
 end
+-- Polish item 3: with a seed, every node's first-arrival cinematic is marked as seen (once per session)
+do
+  local set = {}
+  local sm = { IsValid = function() return true end,
+    GetHasSeenCinematic = function(_, n) return n:ToString() == "Arrive1-1" end,
+    SetHasSeenCinematic = function(_, n, v) set[#set + 1] = n:ToString() .. "=" .. tostring(v) end }
+  local function node(c) return { IsValid = function() return true end,
+    PlayerFirstArrivesCutscene = { ToString = function() return c end } } end
+  local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
+  Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
+  FName = function(x) return { ToString = function() return x end } end
+  Diag.arrival_marked = {}
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  local nodes = { node("Arrive5-1"), node("None"), node(""), node("Arrive1-1"), node("Arrive5-1") }
+  Diag.mark_arrival_cinematics_seen(ap, nodes)
+  check(#set == 1 and set[1] == "Arrive5-1=true" and lines[1]:find("marked as seen (1): Arrive5-1", 1, true),
+    "arrival cinematics: not yet seen ones marked as seen (empty names and seen ones left alone)")
+  Diag.mark_arrival_cinematics_seen(ap, nodes)
+  check(#set == 1, "...once per game session: the next map load calls nothing")
+  Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
+  Diag.arrival_marked = {}
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do
