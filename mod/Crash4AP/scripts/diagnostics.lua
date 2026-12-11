@@ -103,6 +103,17 @@ function Diag.cinematic_hooks(AP)
     end)
     res[#res + 1] = fn .. "=" .. tostring(ok)
   end
+  -- round 5: the moment a cinematic is accepted to start (post hook: after the game handled the acceptance)
+  local oks = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:StartCinematicEventCallback",
+    function(self, accepted) end,
+    function(self, accepted)
+      local c, acc
+      pcall(function() c = self:get() end)
+      pcall(function() acc = accepted:get() end)
+      AP.log("[cinematic] StartCinematicEventCallback: " .. describe(self) .. " accepted=" .. tostring(acc))
+      if c and acc ~= false then pcall(Diag.skip_at_start, AP, c, acc) end
+    end)
+  res[#res + 1] = "StartCinematicEventCallback=" .. tostring(oks)
   local okc = pcall(RegisterHook, "/Script/Lava.LavaCinematicFlowState:OnCutsceneSkipped", function(self)
     AP.log("[cinematic] the player skipped a cutscene (" .. tostring(Diag.ui_flow_class) .. ")")
   end)
@@ -161,7 +172,11 @@ end
 -- (the LevelSelect hook runs first), the entered level's controller gets another name, so the game should not find
 -- it and play nothing. The skip above stays as the fallback (it also looks for the new name). The map is made again
 -- when it next loads, so the rename does not last.
-Diag.rename_map_cinematic_on = true
+-- OFF (owner's test 2026-12-11, 17:08): no cinematic and no camera jump, but after The Crate Escape the player came
+-- back on the cinematic's story spot (the 9-3 location), not node 3-2: a map cinematic moves the player from its
+-- initial location to its final one (class dump: GetInitialLocation / GetFinalLocation), even when skipped; with no
+-- cinematic at all that move never happened. Kept for reference; the skip at the start (round 5) replaces it.
+Diag.rename_map_cinematic_on = false
 function Diag.rename_map_cinematic(AP, key)
   Diag.map_cinematic_renamed = nil
   if not Diag.rename_map_cinematic_on then return end
@@ -181,6 +196,22 @@ function Diag.rename_map_cinematic(AP, key)
       return
     end
   end
+end
+-- ROUND 5: skip the entered level's map cinematic the moment the game accepts it (the controller's
+-- StartCinematicEventCallback), before its first frame (the camera cut) is drawn. The cinematic still runs its end,
+-- so the player ends on the right node. The looks above stay as the fallback.
+function Diag.skip_at_start(AP, c, accepted)
+  if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
+  local name, cls
+  pcall(function() name = c.FriendlyName:ToString() end)
+  pcall(function() cls = c:GetClass():GetFName():ToString() end)
+  if cls ~= Diag.map_cinematic_class then return end
+  local wanted = false
+  for _, n in ipairs(Diag.map_cinematic_names(Diag.entered_level)) do if n == name then wanted = true end end
+  if not wanted then return end
+  local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
+  AP.log("[cinematic] skipped " .. tostring(name) .. " at its start (accepted=" .. tostring(accepted) .. ") " ..
+    (ok and "ok" or ("FAILED: " .. tostring(err))))
 end
 function Diag.skip_map_cinematic_soon(AP)
   Diag.map_cinematic_skipped = false

@@ -249,6 +249,17 @@ do
     and lines[1]:find("renamed Start_9-3 -> Start_9-3_skip", 1, true),
     "map cinematic: the entered level's one is renamed so the game does not start it (logged)")
   FName = o_fname
+  -- round 5: skipped at its start, only the entered level's own one
+  skipped, lines = {}, {}
+  Diag.map_cinematic_skipped, Diag.entered_level = false, "9-3B"
+  local function withclass(c, cls) c.GetClass = function() return { GetFName = function() return
+    { ToString = function() return cls end } end } end; return c end
+  Diag.skip_at_start(ap, withclass(ctrl("Start_5-3B", true), "OLMap_BuddyStartCinematic_C"), true)
+  Diag.skip_at_start(ap, withclass(ctrl("Generic_LevelStart", true), "OLMap_LevelStartCinematic_C"), true)
+  check(#skipped == 0, "skip at start: another level's or a Crash level's cinematic is left alone")
+  Diag.skip_at_start(ap, withclass(ctrl("Start_9-3", true), "OLMap_BuddyStartCinematic_C"), true)
+  check(#skipped == 1 and lines[1]:find("skipped Start_9-3 at its start", 1, true),
+    "...the entered level's own map cinematic is skipped the moment it starts (logged)")
   FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
   Diag.map_cinematic_renamed = nil
 end

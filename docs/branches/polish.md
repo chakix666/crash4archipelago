@@ -226,3 +226,19 @@ the pick: the entered level's controller gets `FriendlyName` `<name>_skip`, so t
 nothing. The skip stays as the fallback (it also looks for the new name). Unknown: what the game does when the
 cinematic is not found (the class dump has a "cinematic failed" path). Proof: `[cinematic] renamed Start_9-3 ->
 Start_9-3_skip ...`; then either no `BP_EndCinematic: Start_9-3...` and the level loads, or the map gets stuck.
+
+Owner's test (2026-12-11, 17:08-17:11): round 4 was the best case (`renamed Start_9-3 -> Start_9-3_skip ok`,
+`Start_5-2` too: no cinematic, no camera jump). But after The Crate Escape the player came back on the 9-3 story
+spot, not node 3-2 (after Home Cookin' on node 10-2 as it should; owner: only this time, only The Crate Escape).
+The class dump: map cinematics have an initial and a final location (`IOLMCinematicInterface` `GetInitialLocation` /
+`GetFinalLocation`); the cinematic moves the player to the final one even when skipped. With no cinematic that move
+never happened (for Home Cookin' the two may match). The save keeps `MapLocation` but has no setter.
+
+Round 5: the rename is off (kept for reference). The entered level's map cinematic is skipped the moment the game
+accepts it: post hook on the controller's `StartCinematicEventCallback`, then `BP_SkipCinematic` if its class is
+`OLMap_BuddyStartCinematic_C` and its name the entered level's. The cinematic still runs its end (the player's
+location). The looks at 200-1500 ms stay as the fallback. Proof: `[cinematic] StartCinematicEventCallback: ...` and
+`[cinematic] skipped Start_9-3 at its start ... ok`.
+
+Slowdowns seen in that test, for after this round: the tracker panel drawn on map return (`[items] panel drawn: 6 rows`
+123 / 355 / 275 / 68 ms) and the player's controller at level start (`[rules] PlayerController ...` 50-283 ms).
