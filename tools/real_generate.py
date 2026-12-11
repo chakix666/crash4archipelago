@@ -7,7 +7,7 @@ schema and jellyfish on PYTHONPATH, see docs/ROADMAP.md "E2").
     python tools/real_generate.py <archipelago folder> [seeds per option set, default 5]
 
 Also run Archipelago's own tests there:  python -m pytest test/general"""
-import os, subprocess, sys, shutil, tempfile, yaml, time
+import os, subprocess, sys, tempfile, yaml
 AP = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "Archipelago"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = yaml.safe_load(open(os.path.join(HERE, "examples", "Crash4_Player.yaml")))["Crash Bandicoot 4"]

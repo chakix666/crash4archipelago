@@ -62,7 +62,7 @@ from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
-    process_listed, refusal_reason, status_text
+    refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
@@ -203,7 +203,26 @@ class Crash4Context(CommonContext):
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
         self.inbox_wait_until = 0.0  # after Connected: the inbox waits for the item list until then (see INBOX_WAIT_S)
+        self.room_seed: Optional[str] = None  # the seed name from RoomInfo (ctx.seed_name can still be empty then)
+        self._tasks: set = set()  # background jobs started with _spawn (kept so they are not lost, see there)
         os.makedirs(bridge_root, exist_ok=True)
+
+    def _spawn(self, coro) -> None:
+        """Start a background job (e.g. a message to the server). The job is kept in self._tasks until it ends, so
+        Python cannot throw it away half-way, and an error inside it is written to the log instead of vanishing
+        (code review 2026-12-11)."""
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:  # no event loop running (only in tests): nothing can run it
+            coro.close()
+            return
+        self._tasks.add(task)
+
+        def done(t: "asyncio.Task") -> None:
+            self._tasks.discard(t)
+            if not t.cancelled() and t.exception() is not None:
+                logger.error("A background job of the client failed", exc_info=t.exception())
+        task.add_done_callback(done)
 
     # --------------------------------------------------------- AP events
     async def server_auth(self, password_requested: bool = False) -> None:
@@ -235,7 +254,7 @@ class Crash4Context(CommonContext):
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
             self._open_bridge()
             if self.slot_data.get("death_link"):
-                asyncio.create_task(self.update_death_link(True))
+                self._spawn(self.update_death_link(True))
             self.scouted = set()
             self._scout_missing()
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
@@ -253,8 +272,8 @@ class Crash4Context(CommonContext):
         ask = set(self.missing_locations) - set(self.locations_info) - self.scouted
         if ask:
             self.scouted |= ask
-            asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
-                                                 "locations": sorted(ask)}]))
+            self._spawn(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
+                                         "locations": sorted(ask)}]))
 
     # ------------------------------------------------- connection status
     # Archipelago stops a refused login with an exception before on_package sees it, so the reasons are caught here.
@@ -558,7 +577,7 @@ class Crash4Context(CommonContext):
 
     # ------------------------------------------------------------ bridge
     def _open_bridge(self) -> None:
-        seed = self.seed_name or getattr(self, "room_seed", None) or "unknown_seed"
+        seed = self.seed_name or self.room_seed or "unknown_seed"
         # the seed name comes from the server: cleaned before it becomes a folder name, and checked to stay inside
         name = bridge_folder_name(seed, self.slot)
         folder = os.path.join(self.bridge_root, name)
@@ -594,7 +613,7 @@ class Crash4Context(CommonContext):
     def _write_inbox(self) -> None:
         if not self.bridge_dir or self.inbox_wait_until:
             return  # (no seed yet, or just connected and the item list is not here yet)
-        seed = self.seed_name or getattr(self, "room_seed", None)
+        seed = self.seed_name or self.room_seed
         lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
             lines.append(f"ITEM {index} {item.item}")
@@ -698,7 +717,12 @@ def parse_launch_args(launch_args) -> "argparse.Namespace":
         url = urllib.parse.urlparse(args.url)
         if url.scheme != "archipelago" or not url.hostname:
             parser.error(f"bad link {args.url!r}: expected archipelago://slot:password@host:port")
-        args.connect = url.hostname + (f":{url.port}" if url.port else "")
+        try:
+            port = url.port  # a port that is not a number, or out of range, raises ValueError
+        except ValueError:
+            parser.error(f"bad link {args.url!r}: the port must be a number from 1 to 65535")
+        host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname  # IPv6 addresses keep their brackets
+        args.connect = host + (f":{port}" if port else "")
         if url.username:
             args.slot = urllib.parse.unquote(url.username)
         if url.password:
@@ -739,8 +763,10 @@ def launch(*launch_args: str) -> None:
     import colorama
     args = parse_launch_args(launch_args)
     colorama.init()
-    asyncio.run(main(args))
-    colorama.deinit()
+    try:
+        asyncio.run(main(args))
+    finally:
+        colorama.deinit()
 
 
 if __name__ == "__main__":

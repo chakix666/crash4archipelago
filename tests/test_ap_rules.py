@@ -28,11 +28,8 @@ OPTION_SETS = {
 }
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 # ---------------------------------------------- test_items.py: test_create_item (for every option set: classes change)
@@ -118,4 +115,4 @@ check(not bad, f"test_option_defaults: every default is a valid value {bad}")
 shown = [t for t in opts.values() if getattr(t, "visibility", 1)]
 check(len(shown) == len(set(shown)), "test_duplicate_options: no option class used twice")
 
-print("\nall good")
+done()

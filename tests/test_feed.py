@@ -12,11 +12,8 @@ feed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(feed)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 US, OTHER, THIRD = 1, 2, 3
@@ -91,4 +88,4 @@ check(feed.split_lines([("", "Commands:\n!help\r\n\n!hint"), ("plum", " Akano")]
       "a message over several lines becomes one feed line per line (empty lines left out, colours kept)")
 check(feed.split_lines([("", "one line")]) == [[("", "one line")]], "a one-line message stays one line")
 
-print("\nall good")
+done()

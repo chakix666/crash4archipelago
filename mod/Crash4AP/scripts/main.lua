@@ -458,6 +458,8 @@ local function poll()
       AP.applied = tonumber(idx) + 1
       changed = true
     end
+    -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
+    -- dies ONCE: deaths that arrive together are one event (owner's decision, code review 2026-12-11, B CR4-003).
     local n = line:match("^DEATHS (%d+)$")
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)

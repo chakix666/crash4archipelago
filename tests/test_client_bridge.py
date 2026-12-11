@@ -13,11 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 # ---- stand-ins for the Archipelago modules client.py imports
@@ -64,6 +61,20 @@ _quiet_logger = logging.getLogger("Client.test")  # a real logger (the client li
 _quiet_logger.propagate = False
 _quiet_logger.addHandler(logging.NullHandler())
 _quiet_logger.setLevel(logging.INFO)
+
+
+class LogCatcher(logging.Handler):
+    """Collects what the client logs while active (with ... as caught: caught.records)."""
+    def __enter__(self):
+        self.records = []
+        _quiet_logger.addHandler(self)
+        return self
+
+    def __exit__(self, *exc):
+        _quiet_logger.removeHandler(self)
+
+    def emit(self, record):
+        self.records.append(record)
 
 def _get_base_parser(description=None):
     """Like CommonClient.get_base_parser (Archipelago 0.6.8): --connect and --password."""
@@ -475,10 +486,44 @@ a = client.parse_launch_args(["archipelago://Chaki@localhost"])
 check(a.connect == "localhost" and a.slot == "Chaki" and a.password is None, "...a link without port or password")
 a = client.parse_launch_args(["--connect", "localhost:38281", "--from-game"])
 check(a.connect == "localhost:38281" and a.slot is None and a.from_game, "...and the usual arguments still work")
+a = client.parse_launch_args(["archipelago://Chaki:pw@[::1]:38281"])
+check(a.connect == "[::1]:38281" and a.slot == "Chaki", "...an IPv6 link keeps the brackets: " + a.connect)
+for bad, why in (("archipelago://Chaki@host:abc", "a port that is not a number"),
+                 ("archipelago://Chaki@host:99999", "a port out of range")):
+    try:
+        client.parse_launch_args([bad])
+        check(False, f"{why} is refused cleanly")
+    except SystemExit:
+        check(True, f"{why} is refused cleanly (a usage message, not a crash)")
 try:
     client.parse_launch_args(["http://example.com"])
     check(False, "a link that is not archipelago:// is refused")
 except SystemExit:
     check(True, "a link that is not archipelago:// is refused")
 
-print("\nall good")
+# code review 2026-12-11 (A 1.3): background jobs are kept until they end, and their errors are logged
+async def _jobs():
+    ctx4 = client.Crash4Context(None, None, root)
+
+    async def fine():
+        return 1
+
+    async def broken():
+        raise RuntimeError("boom")
+
+    ctx4._spawn(fine())
+    ctx4._spawn(broken())
+    kept = len(ctx4._tasks)
+    with LogCatcher() as caught:
+        await asyncio.sleep(0.01)
+    return kept, len(ctx4._tasks), caught.records
+
+
+kept, left, records = asyncio.run(_jobs())
+check(kept == 2 and left == 0, "background jobs are kept while they run and let go when they end")
+check(any("background job" in r.getMessage() and r.exc_info for r in records),
+      "...and an error inside one is written to the log, with its traceback")
+c5 = client.Crash4Context(None, None, root)
+check(c5.room_seed is None, "room_seed starts empty (set from RoomInfo)")
+
+done()

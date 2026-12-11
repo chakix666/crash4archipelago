@@ -273,21 +273,30 @@ ITEM_ID_PROGRESSIVE_PASS = BASE_ID + 70   # Progressive Dimension Pass: the n-th
 ITEM_ID_FINAL_BOSS_KEY = BASE_ID + 71     # Progressive Final Boss Key: the goal counts them
 
 
+# Check KINDS: the last two digits of a location id (and of a token item's id). Named here once; locations.py,
+# items.py, the world and tools/gen_lua_data.py (-> the mod's D.kind) all use these names (code review 2026-12-11).
+KIND_CLEAR = 0
+KIND_GEM_FIRST = 1        # gems: KIND_GEM_FIRST .. KIND_GEM_FIRST + 5, in GEM_OBJECTIVES order
+KIND_NV_CLEAR = 11
+NV_GEM_OFFSET = 11        # an N. Verted gem's kind = NV_GEM_OFFSET + the normal gem's kind (12 .. 17)
+KIND_TAPE = 30
+KIND_NSANE = 31
+RELIC_KIND_BASE = 40      # time-trial relics: RELIC_KIND_BASE + tier index (40 .. 43)
+
+
+def gem_kind(objective_index: int, nverted: bool = False) -> int:
+    """Kind number of a gem (index into GEM_OBJECTIVES, 0-5), normal or N. Verted."""
+    return KIND_GEM_FIRST + objective_index + (NV_GEM_OFFSET if nverted else 0)
+
+
 def location_id(level: Level, kind: int) -> int:
-    """kind 0 = clear, 1..6 = normal gems, 11 = N. Verted clear,
-    12..17 = N. Verted gems, 30 = flashback tape,
-    31 = N. Sane relic, 40..43 = time-trial relics (Sapphire, Gold, Platinum, Developer).
-    One block of 100 ids per level, so adding kinds later never shifts ids."""
+    """A location's id: one block of 100 ids per level (see the KIND_ names above), so adding kinds later never
+    shifts ids."""
     return BASE_ID + 1000 + level.index * 100 + kind
-
-
-def levels_in_dimension(dimension: str) -> List[Level]:
-    return [lv for lv in LEVELS if lv.dimension == dimension]
 
 
 # Time-trial relic tiers. Location kind = RELIC_KIND_BASE + tier index (40..43).
 RELIC_TIERS = ["Sapphire", "Gold", "Platinum", "Developer"]
-RELIC_KIND_BASE = 40
 
 
 def has_relic(level: Level) -> bool:

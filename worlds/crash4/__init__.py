@@ -18,16 +18,16 @@ How the world is modelled (Branch 2 design, docs/branches/archipelago-updates.md
 """
 import math
 import random
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Set
 
 from BaseClasses import ItemClassification, Region, Tutorial
 from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 from worlds.generic.Rules import add_rule
 
-from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, GEM_OBJECTIVES, LEVEL_BY_NAME,
-                   LEVEL_CHARACTER_REQUIREMENTS, LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS, RELIC_TIERS,
-                   level_difficulty, START_NODES, STARTING_DIMENSION, Level, dimension_number)
+from .data import (CHARACTERS, DIMENSIONS, FINAL_LEVEL, GAME_KEYS, LEVEL_CHARACTER_REQUIREMENTS,
+                   LEVEL_MASK_REQUIREMENTS, LEVELS, MASKS, RELIC_TIERS, level_difficulty, START_NODES,
+                   STARTING_DIMENSION, Level, dimension_number)
 from .items import (ACTIVE_TRAPS, COLLECTIBLES, FILLER_ITEMS, FINAL_BOSS_KEY, ITEM_GROUPS, ITEM_NAME_TO_ID,
                     ITEM_TABLE, NVERTED_PASS, PROGRESSIVE_PASS, TRIPLE_SPIN, Crash4Item, character_item_name,
                     collectible_item_name, mask_item_name, relic_tier)
@@ -114,8 +114,7 @@ def _location_groups() -> Dict[str, Set[str]]:
     groups: Dict[str, Set[str]] = {}
     for name, data in ALL_LOCATIONS.items():
         groups.setdefault(data.level, set()).add(name)
-        check = name.split(" - ", 1)[1]
-        nverted = " (N. Verted) - " in name
+        check, nverted = data.check, data.nverted
         if check == "Clear":
             groups.setdefault("N. Verted Clears" if nverted else "Clears", set()).add(name)
         elif data.kind in ("gem", "nv_gem"):
@@ -195,13 +194,8 @@ class Crash4World(World):
 
     def _level_collectibles(self, lv: Level) -> List[str]:
         """The token items that belong to one level's locations."""
-        out = []
-        clear = ALL_LOCATIONS[f"{lv.name} - Clear"].code
-        for loc in self._level_locations(lv):
-            kind = ALL_LOCATIONS[loc].code - clear
-            if kind != 0 and kind != 11:   # clears are locations only
-                out.append(collectible_item_name(lv, kind))
-        return out
+        return [collectible_item_name(lv, ALL_LOCATIONS[loc].num) for loc in self._level_locations(lv)
+                if ALL_LOCATIONS[loc].kind not in ("clear", "nv_clear")]   # clears are locations only
 
     def _collectible_items_in_seed(self) -> List[str]:
         """The token items of this seed: one per gem / relic / N. Sane / tape location."""
@@ -486,10 +480,11 @@ class Crash4World(World):
         tough = {"Platinum Relic", "Developer Relic"}
         for lv in LEVELS:
             for loc_name in self._level_locations(lv):
-                if "(N. Verted)" in loc_name:
+                data = ALL_LOCATIONS[loc_name]
+                if data.nverted:
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.has(NVERTED_PASS, player))
-                if self._triple_spin_logic() and loc_name.split(" - ", 1)[1] in tough:
+                if self._triple_spin_logic() and data.check in tough:
                     # logic only: the game never blocks the trial (owner, 2026-12-10)
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.has(TRIPLE_SPIN, player))
@@ -498,8 +493,7 @@ class Crash4World(World):
     def create_items(self) -> None:
         opts = self.options
         pool: List[Crash4Item] = []
-        precollected = {i.name for i in self.multiworld.precollected_items.get(self.player, [])} \
-            if hasattr(self.multiworld, "precollected_items") else set()
+        precollected = {i.name for i in self.multiworld.precollected_items.get(self.player, [])}
         if self._progressive():
             pool += [self.create_item(PROGRESSIVE_PASS) for _ in self.dim_order]
         pool += [self.create_item(FINAL_BOSS_KEY) for _ in range(self.keys_total)]
@@ -524,24 +518,14 @@ class Crash4World(World):
         self.multiworld.itempool += pool
 
     def fill_slot_data(self) -> Dict[str, Any]:
-        o = self.options
+        # the options the mod and Universal Tracker need, as Archipelago gives them (toggles True / False, choices
+        # as numbers: relic_checks 0 none .. 4 +developer, dimension_passes 0 open / 1 progressive), then what the
+        # world worked out
         return {
-            "death_link": bool(o.death_link),
-            "show_level_items": bool(o.show_level_items),
-            "include_gems": bool(o.include_gems),
-            "include_wumpa_gems": bool(o.include_wumpa_gems),
-            "include_nverted": bool(o.include_nverted),
+            **self.options.as_dict(*self.SLOT_OPTIONS, toggles_as_bools=True),
             "nverted_item": True,       # N. Verted opens with an item (N. Brio's Potion), not by beating N. Brio
             "triple_spin_item": True,   # the mod keeps the save's triple spin in step with the item
             "triple_spin_logic": self._triple_spin_logic(),
-            "include_tapes": bool(o.include_tapes),
-            "include_nsane": bool(o.include_nsane),
-            "relic_checks": int(o.relic_checks.value),  # 0 none, 1 sapphire, 2 +gold, 3 +platinum, 4 +developer
-            "dimension_passes": int(o.dimension_passes.value),  # 0 open, 1 progressive
-            "difficulty_curve": int(o.difficulty_curve.value),
-            "level_locks": bool(o.level_locks),
-            "shuffle_masks": bool(o.shuffle_masks),
-            "shuffle_characters": bool(o.shuffle_characters),
             # the dimensions after N. Sanity Island, in the order they open (the n-th pass opens the n-th)
             "dimension_order": [DIMENSIONS[d - 1] for d in self.dim_order],
             # map node -> level shown there (game keys, e.g. "3-1" -> "7-2")
@@ -559,8 +543,7 @@ class Crash4World(World):
     # -------------------------------------------------------- spoiler log
     def write_spoiler(self, spoiler_handle) -> None:
         """Our own spoiler sections (owner, 2026-12-10): the pass order, the map, every lock, the early items."""
-        name = self.multiworld.get_player_name(self.player) if hasattr(self.multiworld, "get_player_name") \
-            else str(self.player)
+        name = self.multiworld.get_player_name(self.player)
         w = spoiler_handle.write
         w(f"\n\nCrash Bandicoot 4 ({name})\n")
         if self._progressive():

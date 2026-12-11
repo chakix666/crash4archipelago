@@ -12,11 +12,8 @@ bf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bf)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 check(bf.to_lua(True) == "true" and bf.to_lua(0) == "0", "bools and ints")
@@ -48,4 +45,4 @@ else:
         check(out.returncode == 0, "Lua loads the file " + out.stderr.strip())
         check(out.stdout.split() == ["2", "false", "true", "Ika-Ika", "20", "1", "a", "1"],
               "values survive the round trip: " + out.stdout.strip())
-print("\nall good")
+done()

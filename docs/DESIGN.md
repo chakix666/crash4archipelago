@@ -87,7 +87,12 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 * **Skin locks (stretch, separate option, default off).** Lets level locks also require
   specific skins (e.g. "needs the Tawna skin X") or a number of skins ("needs 3 skins").
   Only makes sense when skins are items.
-* DeathLink is an option [built in apworld]; the death effects are left for later.
+* DeathLink is an option [built, tested]. Delivery rules (owner, 2026-12-11; player guide `setup_en.md`):
+  * outgoing deaths at most once (the client saves its outbox position before sending);
+  * incoming deaths that arrive together (between two 2 s polls of the inbox) are ONE death, on purpose, not one
+    per death;
+  * an incoming death on the world map is skipped;
+  * the death it causes is not echoed back.
 * **Extras and traps (built in Branch 1, 2026-11-30; how each one works: `docs/branches/traps-and-extras.md`).**
   One-off; timed ones last 10 s; Shrink / Grow / Low Gravity work for every character. Nitro Countdown: break 10
   crates in 30 s (in a time trial: freeze the clock for 10 s), never more than the level still has; a level with

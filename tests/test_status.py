@@ -11,11 +11,8 @@ status = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(status)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 def state(**kw):
@@ -103,4 +100,4 @@ Q = status.QUICK_GONE_S
 check(status.game_gone_unseen("TIME 1000", 1000 + Q + 1) and not status.game_gone_unseen("TIME 1000", 1000 + Q - 1)
       and status.game_gone_unseen(None, 5), "never-seen game: gone once the heartbeat is " + str(Q) + " s old")
 
-print("\nall good")
+done()

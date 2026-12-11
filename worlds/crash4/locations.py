@@ -2,8 +2,8 @@ from typing import Dict, List, NamedTuple
 
 from BaseClasses import Location
 
-from .data import (GEM_OBJECTIVES, WUMPA_GEM_COUNT, LEVELS, RELIC_KIND_BASE, RELIC_TIERS, Level, has_relic,
-                   location_id, tape_for_level)
+from .data import (GEM_OBJECTIVES, KIND_CLEAR, KIND_NSANE, KIND_NV_CLEAR, KIND_TAPE, LEVELS, RELIC_KIND_BASE,
+                   RELIC_TIERS, WUMPA_GEM_COUNT, Level, gem_kind, has_relic, location_id, tape_for_level)
 
 
 class Crash4Location(Location):
@@ -13,30 +13,39 @@ class Crash4Location(Location):
 class LocData(NamedTuple):
     code: int
     level: str
-    kind: str   # "clear", "gem", "nv_clear", "nv_gem", "tape", "relic"
+    kind: str   # "clear", "gem", "nv_clear", "nv_gem", "tape", "nsane", "relic"
+    num: int    # the kind's number (data.py KIND_ names): the id's last two digits
+    check: str  # the name after " - ", e.g. "Hidden Gem", "Gold Relic", "Clear"
+
+    @property
+    def nverted(self) -> bool:
+        return self.kind in ("nv_clear", "nv_gem")
 
 
 def _build_all() -> Dict[str, LocData]:
     """Every location the game could ever have. Which ones are used for a given
     seed is decided by the player's options in locations_for_options()."""
     table: Dict[str, LocData] = {}
+
+    def add(lv: Level, nverted: bool, check: str, num: int, kind: str) -> None:
+        name = f"{lv.name}{' (N. Verted)' if nverted else ''} - {check}"
+        table[name] = LocData(location_id(lv, num), lv.name, kind, num, check)
+
     for lv in LEVELS:
-        table[f"{lv.name} - Clear"] = LocData(location_id(lv, 0), lv.name, "clear")
+        add(lv, False, "Clear", KIND_CLEAR, "clear")
         if lv.is_boss:
-            continue  # bosses have no gems, no tape, and (v0.1) no N. Verted check
+            continue  # bosses have no gems, no tape, and no N. Verted check
         for i, obj in enumerate(GEM_OBJECTIVES):
-            table[f"{lv.name} - {obj}"] = LocData(location_id(lv, 1 + i), lv.name, "gem")
-        table[f"{lv.name} (N. Verted) - Clear"] = LocData(location_id(lv, 11), lv.name, "nv_clear")
+            add(lv, False, obj, gem_kind(i), "gem")
+        add(lv, True, "Clear", KIND_NV_CLEAR, "nv_clear")
         for i, obj in enumerate(GEM_OBJECTIVES):
-            table[f"{lv.name} (N. Verted) - {obj}"] = LocData(
-                location_id(lv, 12 + i), lv.name, "nv_gem")
+            add(lv, True, obj, gem_kind(i, nverted=True), "nv_gem")
         if tape_for_level(lv.name) is not None:
-            table[f"{lv.name} - Flashback Tape"] = LocData(location_id(lv, 30), lv.name, "tape")
+            add(lv, False, "Flashback Tape", KIND_TAPE, "tape")
         if has_relic(lv):
-            table[f"{lv.name} - N. Sane Relic"] = LocData(location_id(lv, 31), lv.name, "nsane")
+            add(lv, False, "N. Sane Relic", KIND_NSANE, "nsane")
             for i, tier in enumerate(RELIC_TIERS):
-                table[f"{lv.name} - {tier} Relic"] = LocData(
-                    location_id(lv, RELIC_KIND_BASE + i), lv.name, "relic")
+                add(lv, False, f"{tier} Relic", RELIC_KIND_BASE + i, "relic")
     return table
 
 

@@ -29,7 +29,10 @@ lost).
 3. The first time, a connect box opens on the world map: enter the server (e.g. `archipelago.gg:38281`), your slot
    name and, if the room has one, the password, then press Connect. From then on the client connects by itself with
    the last details that worked. (They are kept in `%LOCALAPPDATA%\Crash4AP\last_connect.txt`, the password in
-   plain text: fine for a room password on your own computer, but don't reuse an important password there.)
+   plain text: fine for a room password on your own computer, but don't reuse an important password there. To
+   forget them, delete that file.)
+   A slot link on the Archipelago website (archipelago://...) also works: it opens the Launcher, which offers the
+   Crash Bandicoot 4 Client and connects it straight away.
 
 You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
 uses that one and leaves it open.
@@ -55,3 +58,15 @@ box). In the chat box:
 | `/show`, `/hide` | show or hide the client's window (it keeps running when hidden) |
 | `/restart` | start the client again (e.g. after it was closed); works even when it is not running |
 | `/help` | the client's own commands |
+
+## DeathLink
+
+With DeathLink on (YAML `death_link`):
+
+- **Your deaths go out once.** If the client stops at the exact moment it is sending a death, that death may not go
+  out; it is never sent twice.
+- **Deaths from other players:** Crash dies once, in the level you are playing.
+  - **Several at once count as one.** Deaths that arrive within a couple of seconds of each other (often one event
+    that killed several players) cost one life, not one each.
+  - **On the world map** there is nothing to kill: a death that arrives there is skipped.
+  - The death Crash suffers this way is not sent back out.

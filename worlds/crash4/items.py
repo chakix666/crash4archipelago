@@ -1,11 +1,12 @@
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, NamedTuple, Optional
 
 from BaseClasses import Item, ItemClassification
 
 from .data import (CHARACTERS, FILLER_NAMES, GEM_OBJECTIVES, ITEM_ID_CHARACTER, ITEM_ID_FILLER,
                    ITEM_ID_FINAL_BOSS_KEY, ITEM_ID_MASK, ITEM_ID_NVERTED_PASS, ITEM_ID_PROGRESSIVE_PASS, ITEM_ID_TRAP,
-                   ITEM_ID_TRIPLE_SPIN, LEVELS, MASKS, RELIC_KIND_BASE, RELIC_TIERS, TRAP_NAMES, Level,
-                   collectible_item_id, has_relic, tape_for_level)
+                   ITEM_ID_TRIPLE_SPIN, KIND_GEM_FIRST, KIND_NSANE, KIND_TAPE, LEVELS, MASKS, NV_GEM_OFFSET,
+                   RELIC_KIND_BASE, RELIC_TIERS, TRAP_NAMES, Level, collectible_item_id, gem_kind, has_relic,
+                   tape_for_level)
 
 
 class Crash4Item(Item):
@@ -41,14 +42,18 @@ def _gem_type(objective: str) -> str:
     return objective[:-len(" Gem")] if objective.endswith(" Gem") else objective   # "Hidden Gem" -> "Hidden"
 
 
+_GEMS = len(GEM_OBJECTIVES)
+
+
 def collectible_item_name(level: Level, kind: int) -> str:
-    if 1 <= kind <= 6:
-        return f"Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[kind - 1])})"
-    if 12 <= kind <= 17:
-        return f"N. Verted Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[kind - 12])})"
-    if kind == 30:
+    gem = kind - KIND_GEM_FIRST
+    if 0 <= gem < _GEMS:
+        return f"Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[gem])})"
+    if 0 <= gem - NV_GEM_OFFSET < _GEMS:
+        return f"N. Verted Gem ({level.name} - {_gem_type(GEM_OBJECTIVES[gem - NV_GEM_OFFSET])})"
+    if kind == KIND_TAPE:
         return f"Flashback Tape ({level.name})"
-    if kind == 31:
+    if kind == KIND_NSANE:
         return f"N. Sane Relic ({level.name})"
     if RELIC_KIND_BASE <= kind < RELIC_KIND_BASE + len(RELIC_TIERS):
         return f"{RELIC_TIERS[kind - RELIC_KIND_BASE]} Relic ({level.name})"
@@ -65,14 +70,14 @@ COLLECTIBLES: Dict[str, CollectibleData] = {}
 for _lv in LEVELS:
     if _lv.is_boss:
         continue
-    for _k in range(1, 7):
-        COLLECTIBLES[collectible_item_name(_lv, _k)] = CollectibleData(_lv, _k, "gem")
-    for _k in range(12, 18):
-        COLLECTIBLES[collectible_item_name(_lv, _k)] = CollectibleData(_lv, _k, "nvgem")
+    for _i in range(_GEMS):
+        for _nv, _group in ((False, "gem"), (True, "nvgem")):
+            _k = gem_kind(_i, nverted=_nv)
+            COLLECTIBLES[collectible_item_name(_lv, _k)] = CollectibleData(_lv, _k, _group)
     if tape_for_level(_lv.name) is not None:
-        COLLECTIBLES[collectible_item_name(_lv, 30)] = CollectibleData(_lv, 30, "tape")
+        COLLECTIBLES[collectible_item_name(_lv, KIND_TAPE)] = CollectibleData(_lv, KIND_TAPE, "tape")
     if has_relic(_lv):
-        COLLECTIBLES[collectible_item_name(_lv, 31)] = CollectibleData(_lv, 31, "nsane")
+        COLLECTIBLES[collectible_item_name(_lv, KIND_NSANE)] = CollectibleData(_lv, KIND_NSANE, "nsane")
         for _t in range(len(RELIC_TIERS)):
             COLLECTIBLES[collectible_item_name(_lv, RELIC_KIND_BASE + _t)] = CollectibleData(
                 _lv, RELIC_KIND_BASE + _t, "relic")
@@ -84,11 +89,6 @@ def relic_tier(name: str) -> Optional[str]:
     if c is None or c.group != "relic":
         return None
     return RELIC_TIERS[c.kind - RELIC_KIND_BASE]
-
-
-# location name -> the item that belongs to it
-def collectible_for_location(level: Level, kind: int) -> str:
-    return collectible_item_name(level, kind)
 
 
 ITEM_TABLE: Dict[str, ItemData] = {}

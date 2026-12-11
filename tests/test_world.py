@@ -24,11 +24,8 @@ item_mod = importlib.import_module("worlds.crash4.items")
 KEY_TO_LEVEL = world_mod.KEY_TO_LEVEL
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 # ------------------------------------------------------------- pure data
@@ -439,6 +436,26 @@ check(
     "the retired passes (nine named ones, Final Boss Pass) are gone and their ids are not reused",
 )
 
+# --------------------------------------------------- check kinds are named once (code review 2026-12-11, A 1.2 / A 3.2)
+import re  # noqa: E402
+
+lua = open(os.path.join(ROOT, "mod", "Crash4AP", "scripts", "generated_data.lua"), encoding="utf-8").read()
+kind_line = re.search(r"^D\.kind = \{(.*)\}$", lua, re.M).group(1)
+lua_kinds = {k: int(v) for k, v in re.findall(r"(\w+) = (\d+)", kind_line)}
+check(lua_kinds == {"clear": data.KIND_CLEAR, "nv_clear": data.KIND_NV_CLEAR, "tape": data.KIND_TAPE,
+                    "nsane": data.KIND_NSANE, "relic_base": data.RELIC_KIND_BASE}
+      and f"D.nv_gem_offset = {data.NV_GEM_OFFSET} " in lua,
+      f"the mod's D.kind / nv_gem_offset are data.py's KIND_ constants ({lua_kinds})")
+bad = [n for n, d in loc_mod.ALL_LOCATIONS.items()
+       if d.code != data.location_id(data.LEVEL_BY_NAME[d.level], d.num)
+       or n != f"{d.level}{' (N. Verted)' if d.nverted else ''} - {d.check}"]
+check(not bad, f"every location's kind number, N. Verted flag and check name match its id and name {bad[:3]}")
+tokens_ok = all(
+    item_mod.COLLECTIBLES[item_mod.collectible_item_name(data.LEVEL_BY_NAME[d.level], d.num)].kind == d.num
+    for d in loc_mod.ALL_LOCATIONS.values() if d.kind not in ("clear", "nv_clear"))
+check(tokens_ok,
+      "every token item has the kind number of its location")
+
 # --------------------------------------------------- generated_data.lua is up to date with data.py
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
@@ -498,4 +515,4 @@ for ov in (
     r1, r2 = reach(mw, prog), reach(mw2, [w2.create_item(i.name) for i in prog] + pre)
     check(r1 == r2, f"UT {ov}: same checks in logic with the same items ({len(r1)} vs {len(r2)})")
 
-print("\nall good")
+done()

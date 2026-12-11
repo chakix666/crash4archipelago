@@ -91,6 +91,10 @@ class MultiWorld:
         self.precollected_items: Dict[int, List[Item]] = {}
         self.worlds: Dict[int, "World"] = {}  # player -> world (World.__init__ adds itself)
         self.early_items: Dict[int, Dict[str, int]] = {}
+        self.player_name: Dict[int, str] = {}  # like Archipelago: player number -> slot name
+
+    def get_player_name(self, player):
+        return self.player_name.get(player, f"Player{player}")
 
     def push_precollected(self, item):
         self.precollected_items.setdefault(item.player, []).append(item)
@@ -115,7 +119,7 @@ class CollectionState:
         self.multiworld = multiworld
         self.prog_items = collections.defaultdict(collections.Counter)
         # Like Archipelago: items given at the start always count as owned.
-        pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
+        pre = [i for items in multiworld.precollected_items.values() for i in items]
         for it in list(owned) + pre:
             self._collect_quiet(it)
         self._collect_events()
@@ -259,7 +263,23 @@ class Range(_Opt):
 
 @dataclass
 class PerGameCommonOptions:
-    pass
+    def as_dict(self, *option_names, toggles_as_bools=False):
+        """Like Archipelago's Options.as_dict (0.6.7 / 0.6.8, snake_case keys): each option's value; with
+        toggles_as_bools, toggles (incl. DefaultOnToggle and DeathLink) as True / False; choices stay numbers."""
+        import dataclasses
+        assert option_names, "options.as_dict() was used without any option names."
+        hints = {f.name: f.type for f in dataclasses.fields(self)}
+        out = {}
+        for name in option_names:
+            if name not in hints:
+                raise ValueError(f"{name} not found in {tuple(hints)}")
+            value = getattr(self, name).value
+            if isinstance(value, set):
+                value = sorted(value)
+            elif toggles_as_bools and issubclass(hints[name], Toggle):
+                value = bool(value)
+            out[name] = value
+        return out
 
 
 class WebWorld:

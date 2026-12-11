@@ -6,7 +6,8 @@ local loop
 LoopAsync = function(ms, fn) loop = fn end
 ExecuteInGameThread = function(fn) fn() end
 local applied_effects = {}
-package.loaded["hooks"] = { register = function() end, kill_player = function() end,
+local kills = 0 -- received DeathLinks that made Crash die (Hooks.kill_player)
+package.loaded["hooks"] = { register = function() end, kill_player = function() kills = kills + 1 end,
   apply_effect = function(item, AP) table.insert(AP.pending_effects, item.name) end }
 
 local function new_main()
@@ -284,6 +285,26 @@ do
   local AP3 = new_main()
   write(root .. "active.txt", "")
   check(AP3.dir == nil and not AP3.sync_pending(), "no seed folder: nothing pending")
+  write(root .. "active.txt", "seed_1\n")
+end
+
+-- received DeathLinks that arrive together are ONE death (owner's decision, code review 2026-12-11, B CR4-003)
+do
+  local dir4 = root .. "seed_4/"
+  make_dir(dir4)
+  write(dir4 .. "slot_data.lua", "return { death_link = true }\n")
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 2\n")
+  write(root .. "active.txt", "seed_4\n")
+  local AP4 = new_main()
+  loop()
+  local before = kills
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 5\n")
+  loop()
+  check(kills == before + 1 and AP4.deaths_applied == 5,
+    "DeathLink: the count jumps from 2 to 5 (three deaths together): Crash dies once")
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 5 \nSESSION 1\n")
+  loop()
+  check(kills == before + 1, "...and the same count again kills nobody")
   write(root .. "active.txt", "seed_1\n")
 end
 
