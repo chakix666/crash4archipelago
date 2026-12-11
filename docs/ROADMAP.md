@@ -106,6 +106,9 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
       is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
       `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
 - [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
+- [ ] Skip the story cutscene when an alternate-character level (Tawna, Dingodile, Cortex) is entered from the map:
+      now the game jumps to where that level starts in story mode and plays the cutscene first (owner, 2026-12-11,
+      seen on The Crate Escape).
 - [ ] Move the F11 test key (F11 also leaves fullscreen).
 
 #### Branch 4: Admin
