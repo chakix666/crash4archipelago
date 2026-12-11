@@ -1021,3 +1021,14 @@ already counted on them only after the Triple Spin (`set_rules`), so only the mo
 - `Diag.level_requires` builds the "Requires:" text: "N. Brio's Potion", "Triple Spin" or both.
 - Lua test in `test_load.lua`. Proof: the level panel shows `Requires: Triple Spin` and no Platinum / Developer
   pictures until the item arrives; the `[mapready] level panel redrawn` log line shows the same text.
+
+### Mod round 2 (2026-12-11): the effects queue can't get stuck (review A 1.1)
+
+Before: `Diag.flush_effects` set `Diag.flushing = true` and ran its steps unprotected. One error inside a step (or a
+delayed step the game never ran) left `flushing` on, so Extra Lives, masks and traps waited until the game restarted.
+Now:
+- Every step runs in `pcall`. An error logs `[effect] queue error, reset: <error>` and turns `flushing` off; the
+  effect stays on the list and runs at the next try.
+- A new level (`LavaSPGameFlow`) calls `Diag.reset_effect_queue()`: a run number (`Diag.effect_gen`) goes up, so a
+  delayed step left over from the last level stops by itself and two runs never go at once.
+- Lua tests in `test_load.lua`. Proof: normally nothing new in the log; effects still arrive one every 4 s.

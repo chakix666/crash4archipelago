@@ -218,6 +218,7 @@ function Diag.install(AP)
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
         pcall(Diag.watch_level_start, AP)
+        pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped (code review A 1.1)
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end

@@ -417,6 +417,43 @@ do
   Diag.flushing, Diag.effect_waits = false, 0
 end
 
+-- code review A 1.1: an error inside the effect queue used to leave "flushing" on until the game restarted
+do
+  local o_in, o_delay, o_run, o_ready = Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready
+  local later, ran_fx, logs = {}, {}, {}
+  Diag.in_level = function() return true end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  Diag.effect_ready = function() error("boom") end
+  local eap = { pending_effects = { "Extra Life" }, log = function(m) logs[#logs + 1] = m end }
+  Diag.reset_effect_queue()
+  Diag.flush_effects(eap)
+  check(Diag.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("queue error, reset", 1, true),
+    "effects: an error resets the queue (logged) and the effect stays on the list")
+  Diag.effect_ready = o_ready
+  Diag.effect_ready = function() return true end
+  Diag.flush_effects(eap)
+  check(ran_fx[1] == "Extra Life" and #eap.pending_effects == 0, "...so the next try runs it")
+  table.remove(later, 1)() -- the run's next step: the list is empty, so it stops
+  check(Diag.flushing == false, "...and the run ends once the list is empty")
+  -- a run left over from the last level stops when a new level starts (no two runs at once)
+  eap.pending_effects = { "A", "B" }
+  ran_fx, later = {}, {}
+  Diag.flush_effects(eap)
+  check(#ran_fx == 1 and #later == 1, "...a run: the first effect now, the next one 4 s later")
+  Diag.reset_effect_queue()
+  check(Diag.flushing == false, "...a new level resets the queue")
+  Diag.flush_effects(eap)
+  check(#ran_fx == 2 and ran_fx[2] == "B", "...the new level's run applies the effect left")
+  eap.pending_effects = { "C" }
+  table.remove(later, 1)() -- the OLD level's delayed step
+  check(#ran_fx == 2, "...the old level's delayed step does nothing (no second run at once)")
+  table.remove(later, 1)() -- the new run's step
+  check(#ran_fx == 3 and ran_fx[3] == "C", "...the new run carries on")
+  Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready = o_in, o_delay, o_run, o_ready
+  Diag.reset_effect_queue()
+end
+
 -- issue #1 (Branch 1, 2026-11-30): the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
 do
   local function obj(full) return { GetFullName = function() return full end } end

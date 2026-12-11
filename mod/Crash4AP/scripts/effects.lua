@@ -639,12 +639,32 @@ function Diag.reset_lives_once(AP)
   end
 end
 
+-- A new level: forget any queue run left over from the last one (its delayed steps see a new generation and stop),
+-- so an error or a lost delayed step can never keep "flushing" on until the game is restarted (code review A 1.1).
+Diag.effect_gen = 0
+function Diag.reset_effect_queue()
+  Diag.effect_gen = (Diag.effect_gen or 0) + 1
+  Diag.flushing = false
+  Diag.effect_waits = 0
+end
 -- level start: apply what waited, one every 4 s (so two Nitro Traps are two deaths, not one)
 function Diag.flush_effects(AP)
   local q = AP.pending_effects or {}
   if #q == 0 or Diag.flushing then return end
   Diag.flushing = true
-  local function step()
+  local gen = Diag.effect_gen
+  local step
+  -- every step runs protected: an error resets the queue (the effects stay on the list and run at the next start)
+  local function safe_step()
+    if gen ~= Diag.effect_gen then return end -- a newer run took over (new level)
+    local ok, err = pcall(step)
+    if not ok then
+      AP.log("[effect] queue error, reset: " .. tostring(err))
+      Diag.flushing = false
+      Diag.effect_waits = 0
+    end
+  end
+  step = function()
     local q2 = AP.pending_effects or {}
     if #q2 == 0 or not Diag.in_level() then Diag.flushing = false; Diag.effect_waits = 0; return end
     -- an effect waiting for another level (a Nitro Countdown with no crates here) stays on the list; the ones
@@ -658,7 +678,7 @@ function Diag.flush_effects(AP)
       Diag.effect_waits = (Diag.effect_waits or 0) + 1
       if Diag.effect_waits <= Diag.effect_max_waits then
         if Diag.effect_waits == 1 then AP.log("[effect] " .. tostring(q2[1]) .. ": " .. why .. ", waiting (kept on the list)") end
-        ExecuteWithDelay(2000, function() ExecuteInGameThread(step) end)
+        ExecuteWithDelay(2000, function() ExecuteInGameThread(safe_step) end)
         return
       end
       AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Diag.effect_max_waits .. " tries: trying anyway")
@@ -672,9 +692,9 @@ function Diag.flush_effects(AP)
       local ms = Diag.now_ms() - t0
       if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] effect %s took %.0f ms", tostring(name), ms)) end
     end
-    ExecuteWithDelay(4000, function() ExecuteInGameThread(step) end)
+    ExecuteWithDelay(4000, function() ExecuteInGameThread(safe_step) end)
   end
-  step()
+  safe_step()
 end
 -- A received DeathLink: kill Crash with Nitro. Only in a level (on the map there is nothing to kill: the death is
 -- skipped, as most Archipelago games do). The death it causes is not sent back (AP.death_is_ours).
