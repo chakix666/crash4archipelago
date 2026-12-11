@@ -379,3 +379,5 @@ CrashBandicoot4.exe's size (73,440,520 bytes on the owner's Steam build; plain L
 73440520 bytes (the build the mod was made for)`. Feed (orange), only when something differs: a missing function ->
 "Warning: this game version may not match the mod (...). Check for a mod update."; another exe size -> "Note: the
 game was updated since this mod was made. ...". Lua tests (all found; other size; one missing).
+Owner test 2026-12-11: works. Log: `[game] game check: 30 of 30 game functions found; CrashBandicoot4.exe 73440520
+bytes (the build the mod was made for)`, no feed warning. Item 9 done.
