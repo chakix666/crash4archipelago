@@ -196,3 +196,8 @@ marker, chat and connect boxes and the items panel are all covered without chang
 feed's line widgets (`m.widget_path`, `Diag.feed_widgets`) and the status marker keep names too (`U.find`).
 Lua tests. Still keeping objects (clean-up item 10): the chat / connect boxes' own widgets, the items panel's, the
 level panel (`Diag.panel_cache`), the end-of-level rules (`Diag.eol_rules`).
+
+Owner's test of the crash fix (2026-12-11, 16:46-16:50): **no crash** in 5 level trips, two of them quit while the
+feed was drawing on the level screen (the case that crashed). Seen on the way: `item check took 105 ms` (three Extra
+Lives at once, one applied) and 231 ms (received while a level loaded: behind the loading screen);
+`PlayerController: from the level's game flow` 17 ms once, 174 ms once (level start, during the intro).
