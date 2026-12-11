@@ -414,3 +414,9 @@ Return-spot line (log only, always written): at level entry the node and level a
 R) after L (entered from node Y): OK / WRONG NODE`. It shows how often it happens and for which levels, and is in
 every player's bug report. Lua tests.
 Owner (21:14): after Truck Stopped (entered from node 1-2) he came back on node 2-3B, the level's own home node.
+Owner's test 21:16-21:22 (two character levels, both quit to the map early): `[return] back on node 2-3B (it holds
+Locked) after 2-3B (entered from node 1-2): WRONG NODE` and `[return] back on node 3-1B (it holds Locked) after 3-1B
+(entered from node 10-2): WRONG NODE`. So for alternate-character (B) levels the game puts the player on the LEVEL's
+own node, finished or not; it does not look for the node holding the level (node 2-3B held "Locked" at that moment,
+not 2-3B). Class dump options: `LavaOverlandMapGameFlow:PathToLocation(node)` (walk the player to a node) and
+`LavaSaveManager:DebugSetLastLevel(row)` (the save's last level, which may decide the return spot).
