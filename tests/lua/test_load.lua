@@ -497,6 +497,18 @@ do
   check(Diag.rules_from_state(pawn, "ObjectRules_PlayerLives") == twin, "...with no preference, the first match")
   check(Diag.level_rules(pawn, "ObjectRules_Wumpa") == nil and searched == 1,
     "...not in the list: the old search is still the fallback")
+  -- the player's state comes from the controller, not a search (the Wumpa Bundle's ~60 ms)
+  local ps = { IsValid = function() return true end }
+  local pc = { IsValid = function() return true end, PlayerState = ps, K2_GetPawn = function() return pawn end }
+  local o_first, o_cache, o_gen = FindFirstOf, Diag.level_cache, Diag.ui_level_gen
+  local first_calls = 0
+  FindFirstOf = function(cls) first_calls = first_calls + 1; if cls == "LavaPlayerController" then return pc end end
+  Diag.ui_level_gen = 4242
+  Diag.level_cache = { gen = 4242, pc = nil }
+  local o_cached = Diag.cached
+  Diag.cached = function(_, find) return find() end -- (no object paths in the test)
+  check(Diag.player_state() == ps and first_calls == 1, "player state: from the controller (only the controller found)")
+  Diag.cached, FindFirstOf, Diag.level_cache, Diag.ui_level_gen = o_cached, o_first, o_cache, o_gen
   FindAllOf = o_all
   test_objects["/Script/Engine.Default__GameplayStatics"] = nil
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil

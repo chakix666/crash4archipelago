@@ -199,8 +199,19 @@ end
 function Diag.lives_rules(pawn)
   return Diag.cached("lives", function() return Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end)
 end
+-- The player's state (Wumpa count) straight from the controller (APlayerController.PlayerState). FindFirstOf searched
+-- the game's objects: ~60 ms on the first Wumpa Bundle of a level (owner's test, 2026-12-11). The search stays as
+-- the fallback.
 function Diag.player_state()
-  return Diag.cached("ps", function() return FindFirstOf("LavaPlayerState") end)
+  return Diag.cached("ps", function()
+    local t0 = Diag.now_ms and Diag.now_ms()
+    local _, pc = Diag.player_pawn()
+    local ps
+    pcall(function() ps = pc.PlayerState end)
+    if valid(ps) then Diag.rules_note("PlayerState", "from the player's controller", t0); return ps end
+    Diag.rules_note("PlayerState", "not on the controller: searched", t0)
+    return FindFirstOf("LavaPlayerState")
+  end)
 end
 -- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
 -- has no lives: Modern mode, or no level).

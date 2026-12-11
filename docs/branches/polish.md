@@ -80,3 +80,10 @@ for the lives, Wumpa and time-trial rules.
 
 Proof: one `[rules] <class>: from the level's rules list (N ms)` line per level and rules class; if the list ever
 misses, `[rules] <class>: not in the level's rules list: searched every object (N ms)`.
+
+Owner's test (2026-12-11, 15:42-15:44): `[rules] ObjectRules_PlayerLives: from the level's rules list (22 ms)` and
+`[rules] ObjectRules_Wumpa: ... (0 ms)`: the list works. Extra Lives after the first showed no slow step. But the
+first Wumpa Bundle still took 88 ms (`item check took 88 ms`; the effect itself 25 ms): its readiness check found
+the player state with `FindFirstOf("LavaPlayerState")`, the same kind of search. Now `Diag.player_state` takes it from
+the controller (`pc.PlayerState`), search as the fallback; proof `[rules] PlayerState: from the player's controller`.
+Left as is: each effect takes ~24 ms itself (the game redrawing its counter).
