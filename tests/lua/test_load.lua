@@ -858,20 +858,15 @@ do
     local b2 = { triple_spin_item = true, nverted_item = true, include_nverted = true,
       final_boss_keys = { in_seed = 8, needed = 4 } }
     row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
-    check(row[1][2] == "Progression: " and row[6].pic == "key:" .. Diag.items_key_choice and row[6].owned == false
-      and row[7][2] == " 2/4" and row[7][1] == "grey", "items panel: Progression row ends with the keys: picture + 2/4")
+    check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
+      and row[7].pic == "key:Final Boss Key" and row[7].owned == false,
+      "items panel: Progression row ends with the keys: 2/4 then the key picture (owner: count first)")
     row = Diag.items_unlock_row(b2, { bosskeys = 5 })
-    check(row[6].owned == true and row[7][2] == " 5/4" and row[7][1] == "white", "...white once there are enough keys")
+    check(row[7].owned == true and row[6][2] == "5/4 " and row[6][1] == "white", "...white once there are enough keys")
     row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
-    check(row and row[1][2] == "Progression: " and row[3][2] == " 0/3", "...shown with keys alone too")
-    local trial = Diag.items_key_trial_row()
-    local letters = {}
-    for _, seg in ipairs(trial) do if seg.pic then letters[#letters + 1] = seg.pic end end
-    check(#letters == 5 and letters[1] == "key:Key A" and letters[5] == "key:Key E",
-      "key picture trial row: the five candidates A-E")
-    for _, l in ipairs({ "A", "B", "C", "D", "E" }) do
-      check(type(Diag.items_key_tex["Key " .. l]) == "string", "...key picture " .. l .. " has a texture path")
-    end
+    check(row and row[1][2] == "Progression: " and row[2][2] == "0/3 ", "...shown with keys alone too")
+    check(Diag.items_key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
+      "...the key picture is the final boss's map icon (owner's pick A)")
     ap.slot = { nverted_item = true }
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true

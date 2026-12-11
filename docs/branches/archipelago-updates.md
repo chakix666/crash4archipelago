@@ -845,3 +845,6 @@ B2, changed by the owner (2026-12-11):
   - E: Uka Uka's mask skin. There is no flat Uka Uka picture in the UI files, only his 3D mask model.
 - Leftover texts: "N. Sanely Perfect relic" in the logs is now "N. Sane Relic".
 - Log line: `[items] Progression: ..., keys x/y; Passes: n of 9 open` each time the panel redraws.
+
+B2 tested in game by the owner (2026-12-11): everything works. Key picture: **A**, the final boss's world-map icon
+`UI_Map_Icon_Boss_Neo2`. The count comes first ("4/4 [key]"). The trial row and the other candidates are removed.

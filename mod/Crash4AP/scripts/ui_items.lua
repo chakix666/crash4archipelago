@@ -110,16 +110,14 @@ function Diag.items_current_rows(AP)
   local rows = Diag.items_rows(has, shuffled, final_pass, pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
   local unlock = Diag.items_unlock_row(slot, rec)
   if unlock then rows[#rows + 1] = unlock end
-  if Diag.items_key_trial and slot.final_boss_keys then rows[#rows + 1] = Diag.items_key_trial_row() end
   return rows
 end
 -- Polish 2026-11-30: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
 -- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture; slot data triple_spin_item) and
 -- N. Brio's Potion (was the N. Verted Pass; the Wumpa Berry, like the N. Verted Clear check; only with N. Verted
 -- checks on). Branch 2 (round B2): the row is called "Progression" and ends with the Progressive Final Boss Keys:
--- the key picture (white once you have enough) and a count, e.g. "2/4" (owner: a count, not a picture per key).
-Diag.items_key_choice = "Key A" -- which picture the keys use (see KEY_TEX; the owner picks after the trial)
-Diag.items_key_trial = true     -- round B2 only: an extra row showing every key picture, to choose from
+-- a count then the key picture, e.g. "2/4 [key]" (owner 2026-12-11: a count, not a picture per key; the count
+-- first). The picture is white once you have enough keys.
 function Diag.items_unlock_row(slot, rec)
   local names = {}
   if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
@@ -136,20 +134,9 @@ function Diag.items_unlock_row(slot, rec)
   if keys then
     local have, need = rec.bosskeys or 0, tonumber(keys.needed) or 0
     local done = have >= need
-    -- the picture when found, else the word; then the count
-    row[#row + 1] = { done and "white" or "grey", "Keys", pic = "key:" .. Diag.items_key_choice, owned = done }
-    row[#row + 1] = { done and "white" or "grey", " " .. have .. "/" .. need }
-  end
-  return row
-end
-
--- Round B2 trial (owner 2026-12-11): every candidate key picture in one row, each after its letter, to pick one.
-function Diag.items_key_trial_row()
-  local row = { { "orange", "Key pictures: " } }
-  for i, letter in ipairs({ "A", "B", "C", "D", "E" }) do
-    row[#row + 1] = { "orange", letter }
-    row[#row + 1] = { "white", "(" .. letter .. " missing)", pic = "key:Key " .. letter, owned = true }
-    if i < 5 then row[#row + 1] = { "grey", "  " } end
+    -- the count, then the picture (or the word "Keys" when the picture is not found)
+    row[#row + 1] = { done and "white" or "grey", have .. "/" .. need .. " " }
+    row[#row + 1] = { done and "white" or "grey", "Keys", pic = "key:Final Boss Key", owned = done }
   end
   return row
 end
@@ -208,16 +195,10 @@ local PASS_TEX = {
 -- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks 2026-11-30.
 local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
   ["N. Brio's Potion"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
--- Progressive Final Boss Key: the game has no key picture, so the round B2 trial shows these to choose from
--- (found in the owner's FModel export, 2026-12-11; no flat Uka Uka picture exists, only his 3D mask's skin).
-local function gem_tex(n) return "/UserInterfaceArtProduction/Textures/GEM/Lock/" .. n .. "." .. n end
-local KEY_TEX = {
-  ["Key A"] = icon("UI_Map_Icon_Boss_Neo2"),        -- the final boss's world-map icon
-  ["Key B"] = gem_tex("UI_GEM_Lock_Base"),          -- the padlock on locked level buttons
-  ["Key C"] = icon("UI_Map_Icon_Boss_Forcefield"),  -- the forcefield around a locked boss
-  ["Key D"] = icon("UI_Boss_NTropy"),               -- N. Tropy's boss portrait
-  ["Key E"] = "/CN3804_MaskUkaUka/Textures/T_CN3804_MaskUkaUka_C.T_CN3804_MaskUkaUka_C", -- Uka Uka's mask skin
-}
+-- Progressive Final Boss Key: the game has no key picture. Owner's pick after a trial of five (2026-12-11): the final
+-- boss's world-map icon. (Also tried: the locked-level padlock UI_GEM_Lock_Base, the boss forcefield, N. Tropy's boss
+-- portrait, Uka Uka's mask skin; there is no flat Uka Uka picture in the UI files.)
+local KEY_TEX = { ["Final Boss Key"] = icon("UI_Map_Icon_Boss_Neo2") }
 Diag.items_key_tex = KEY_TEX -- (for the tests)
 Diag.items_pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
