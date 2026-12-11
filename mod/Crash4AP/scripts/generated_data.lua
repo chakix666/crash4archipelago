@@ -48,6 +48,7 @@ D.levels = {
   { index = 43, name = "The Past Unmasked", dimension = "Cortex Island", boss = true },
 }
 
+D.final_level = "The Past Unmasked" -- the goal: beating it sends the goal
 -- location id = base + index*100 + kind
 D.location_base = 4941000
 D.kind = { clear = 0, nv_clear = 11, tape = 30, nsane = 31, relic_base = 40 }

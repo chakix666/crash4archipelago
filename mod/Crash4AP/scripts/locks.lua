@@ -101,7 +101,7 @@ function Diag.level_counts(shown_level)
 end
 -- FINAL BOSS (The Past Unmasked, node 10-BOSS): opens with enough Progressive Final Boss Keys (slot data
 -- final_boss_keys). Returns a list of what is missing (empty = open).
-Diag.final_boss_key = "10-BOSS"
+Diag.final_boss_key = D.game_keys[D.final_level] -- "10-BOSS"
 function Diag.final_boss_missing()
   local out = {}
   if not Diag.seed_mode() then return out end
@@ -323,7 +323,8 @@ Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 Diag.level_index_by_norm = {}
 for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
--- Which levels have a flashback tape (from the game data) and which have an N. Sane relic (normal levels; bosses and B levels do not).
+-- Which levels have a flashback tape (from the game data) and which have an N. Sane relic (all 38 normal levels,
+-- B levels included; the bosses do not).
 Diag.tape_level_norm = {}
 for _, nm in pairs(D.tape_levels or {}) do Diag.tape_level_norm[norm_name(nm)] = true end
 function Diag.level_has_tape(key)
@@ -363,17 +364,13 @@ end
 Diag.nverted_block_row = "AP_NVerted_Off"
 -- Which unlock level N. Verted should have. nil = the game's own (N. Brio).
 --   no seed: the game's own;  N. Verted checks off: blocked (a missing row: never unlocks)
---   a seed with the N. Verted Pass ITEM (N. Brio's Potion since Branch 2; slot data nverted_item): open once the item arrived (unlock level =
---     Rude Awakening, which a seed always marks done: research, the game then says N. Verted is open),
---     blocked until then;  older seeds: the game's own (N. Brio).
+--   N. Verted checks on: open once N. Brio's Potion (the item) arrived (unlock level = Rude Awakening, which a seed
+--     always marks done: research, the game then says N. Verted is open), blocked until then.
 Diag.nverted_open_row = "1-1"
 function Diag.nverted_wanted_row()
   if not Diag.seed_mode() then return nil end
   if not Diag.nverted_enabled then return Diag.nverted_block_row end
-  if Diag.AP.slot.nverted_item then
-    return (Diag.AP.received and Diag.AP.received.nvunlock) and Diag.nverted_open_row or Diag.nverted_block_row
-  end
-  return nil
+  return (Diag.AP.received and Diag.AP.received.nvunlock) and Diag.nverted_open_row or Diag.nverted_block_row
 end
 -- Say it in the feed when Triple Spin / N. Brio's Potion arrives while playing. The first look
 -- after the game starts only notes what is already there (no message every game start).
@@ -389,11 +386,10 @@ function Diag.item_arrival_say(key, have, text)
 end
 -- N. Verted is still closed because N. Brio's Potion (the item) has not arrived (the level panel says so)
 function Diag.nverted_needs_unlock()
-  return Diag.seed_mode() and Diag.AP.slot.nverted_item == true and Diag.nverted_enabled == true
-    and not (Diag.AP.received and Diag.AP.received.nvunlock)
+  return Diag.seed_mode() and Diag.nverted_enabled == true and not (Diag.AP.received and Diag.AP.received.nvunlock)
 end
 function Diag.apply_nverted_block(AP)
-  if Diag.seed_mode() and Diag.AP.slot.nverted_item and Diag.nverted_enabled then
+  if Diag.seed_mode() and Diag.nverted_enabled then
     Diag.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true, "N. Verted is now open!")
   end
   local wanted = Diag.nverted_wanted_row()
@@ -423,12 +419,12 @@ function Diag.apply_nverted_block(AP)
     AP.log("[nverted] could not change the unlock level: " .. tostring(err))
   end
 end
--- TRIPLE SPIN (Branch 1 step 5): with a seed that has the Triple Spin item (slot data triple_spin_item), the save's
--- triple spin follows the item: on once it arrived, OFF before (a save from normal play, or one where the final boss
--- was beaten, has it). LavaSaveManager:Get / SetTripleSpinUnlockStatus (works at once). Checked
--- every 2 s but only touched once per level and value (no search or save call every 2 s).
+-- TRIPLE SPIN: with a seed, the save's triple spin follows the Triple Spin item: on once it arrived, OFF before (a
+-- save from normal play, or one where the final boss was beaten, has it). LavaSaveManager:Get /
+-- SetTripleSpinUnlockStatus (works at once). Checked every 2 s but only touched once per level and value (no search
+-- or save call every 2 s).
 function Diag.triple_spin_wanted()
-  if not (Diag.seed_mode() and Diag.AP.slot.triple_spin_item) then return nil end
+  if not Diag.seed_mode() then return nil end
   return (Diag.AP.received and Diag.AP.received.triplespin) == true
 end
 function Diag.apply_triple_spin(AP)

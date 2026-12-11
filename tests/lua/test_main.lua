@@ -80,7 +80,7 @@ do
   local dirB = root .. "seed_items/"
   make_dir(dirB)
   write(root .. "active.txt", "seed_items\n")
-  write(dirB .. "slot_data.lua", "return { nverted_item = true, triple_spin_item = true }\n")
+  write(dirB .. "slot_data.lua", "return { include_nverted = true }\n")
   -- (a second Triple Spin / N. Verted Pass, e.g. sent twice: owner's test 2026-12-01 stopped every item after it)
   write(dirB .. "inbox.txt", "SEED seed items\nSESSION 1\nITEM 0 4940060\nITEM 1 4940061\nITEM 2 4940060\n" ..
     "ITEM 3 4940061\nITEM 4 4940200\n")

@@ -35,6 +35,7 @@ def render() -> str:
     lines.append("}")
     lines.append("")
 
+    lines.append(f"D.final_level = {q(data.FINAL_LEVEL)} -- the goal: beating it sends the goal")
     lines.append("-- location id = base + index*100 + kind")
     lines.append(f"D.location_base = {data.BASE_ID + 1000}")
     lines.append(f"D.kind = {{ clear = {data.KIND_CLEAR}, nv_clear = {data.KIND_NV_CLEAR}, tape = {data.KIND_TAPE}, "

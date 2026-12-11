@@ -104,15 +104,15 @@ function Diag.items_current_rows(AP)
   return rows
 end
 -- Polish: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
--- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture; slot data triple_spin_item) and
+-- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture) and
 -- N. Brio's Potion (was the N. Verted Pass; the Wumpa Berry, like the N. Verted Clear check; only with N. Verted
 -- checks on). Branch 2 (round B2): the row is called "Progression" and ends with the Progressive Final Boss Keys:
 -- a count then the key picture, e.g. "2/4 [key]" (owner: a count, not a picture per key; the count
 -- first). The picture is white once you have enough keys.
 function Diag.items_unlock_row(slot, rec)
   local names = {}
-  if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
-  if slot.nverted_item and slot.include_nverted then
+  names[#names + 1] = { "Triple Spin", rec.triplespin == true }
+  if slot.include_nverted then
     names[#names + 1] = { "N. Brio's Potion", rec.nvunlock == true }
   end
   local keys = type(slot.final_boss_keys) == "table" and slot.final_boss_keys or nil
@@ -138,8 +138,8 @@ function Diag.items_summary_text(AP)
   local slot, rec = AP and AP.slot, AP and AP.received
   if not (slot and rec) then return nil end
   local parts = {}
-  if slot.triple_spin_item then parts[#parts + 1] = "Triple Spin " .. (rec.triplespin and "yes" or "no") end
-  if slot.nverted_item and slot.include_nverted then
+  parts[#parts + 1] = "Triple Spin " .. (rec.triplespin and "yes" or "no")
+  if slot.include_nverted then
     parts[#parts + 1] = "N. Brio's Potion " .. (rec.nvunlock and "yes" or "no")
   end
   local keys = slot.final_boss_keys or {}

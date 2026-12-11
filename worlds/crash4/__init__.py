@@ -523,8 +523,6 @@ class Crash4World(World):
         # world worked out
         return {
             **self.options.as_dict(*self.SLOT_OPTIONS, toggles_as_bools=True),
-            "nverted_item": True,       # N. Verted opens with an item (N. Brio's Potion), not by beating N. Brio
-            "triple_spin_item": True,   # the mod keeps the save's triple spin in step with the item
             "triple_spin_logic": self._triple_spin_logic(),
             # the dimensions after N. Sanity Island, in the order they open (the n-th pass opens the n-th)
             "dimension_order": [DIMENSIONS[d - 1] for d in self.dim_order],

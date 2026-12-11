@@ -791,7 +791,6 @@ do
   Diag.lock_message("2-3", "2-3")
   check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
   -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
-  ap.slot.triple_spin_item = true
   ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
   local rows = Diag.items_current_rows(ap)
   local seen, white = {}, {}
@@ -826,35 +825,28 @@ do
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = nil
   check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
-  ap.slot = { include_nverted = false, nverted_item = true, triple_spin_item = true }
+  ap.slot = { include_nverted = false }
   ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
   Diag.nverted_enabled = false
   check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
   Diag.nverted_enabled = true
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Pass yet: still blocked")
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
   ap.received.nvunlock = true
-  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Pass item opens it")
-  ap.slot.nverted_item = nil
-  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Pass item): the game's own unlock")
+  check(Diag.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
   check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
   check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
-  ap.slot.triple_spin_item = nil
-  check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
   -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
-    local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
+    local slot = { include_nverted = true }
     local row = Diag.items_unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
       and row[2].pic == "unlock:Triple Spin", "items panel: Progression row with the Triple Spin (Aku Aku picture)")
     check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
       "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
-    check(Diag.items_unlock_row({}, {}) == nil, "...not shown when it has nothing to show")
-    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
-      "...N. Brio's Potion only with N. Verted checks on")
+    check(#Diag.items_unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
     -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
-    local b2 = { triple_spin_item = true, nverted_item = true, include_nverted = true,
-      final_boss_keys = { in_seed = 8, needed = 4 } }
+    local b2 = { include_nverted = true, final_boss_keys = { in_seed = 8, needed = 4 } }
     row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
     check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
       and row[7].pic == "key:Final Boss Key" and row[7].owned == false,
@@ -862,10 +854,11 @@ do
     row = Diag.items_unlock_row(b2, { bosskeys = 5 })
     check(row[7].owned == true and row[6][2] == "5/4 " and row[6][1] == "white", "...white once there are enough keys")
     row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
-    check(row and row[1][2] == "Progression: " and row[2][2] == "0/3 ", "...shown with keys alone too")
+    check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[4][2] == "0/3 ",
+      "...without N. Verted: Triple Spin, then the keys")
     check(Diag.items_key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
       "...the key picture is the final boss's map icon (owner's pick A)")
-    ap.slot = { nverted_item = true }
+    ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true
     check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
@@ -897,7 +890,7 @@ do
     test_object("/Test/SaveManager_1", sm)
     Diag.level_cache = { gen = 900, savemanager = "/Test/SaveManager_1" }
     ap.log = function() end
-    ap.slot = { triple_spin_item = true }
+    ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
     Diag.triple_spin_done = nil
     Diag.apply_triple_spin(ap)

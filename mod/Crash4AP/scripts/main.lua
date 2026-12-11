@@ -4,8 +4,8 @@
 --   * talk to the Python client through the bridge folder (see client.py)
 --   * remember which items were already applied, across game restarts
 --   * expose AP.check_* / AP.goal / AP.died for the game hooks to call
--- The parts that DO depend on the game (which function fires when a level is
--- cleared, how to add a life, ...) live in hooks.lua and are still to be found.
+-- The parts that DO depend on the game (level results, the map, locks, effects, the save) are in hooks.lua and
+-- diagnostics.lua, which loads one file per feature (see the README's file list).
 
 local D = require("generated_data")
 local Hooks = require("hooks")
@@ -312,7 +312,8 @@ end
 -- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
 local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 -- The lock kinds of Branch 2 seeds (worlds/crash4 LOCK_KINDS) that are not the old count names: a Sapphire relic also
--- counts as "sapphire", a Gold relic as "gold" (the old relics_* names stay for older seeds and the debug panel).
+-- counts as "sapphire", a Gold relic as "gold" (the relics_* names are also kept: the debug panel and developer
+-- mode's test locks use them).
 local TIER_LOCK_KIND = { "sapphire", "gold" }
 local function own_item(owned, code)
   local item = D.items[code]
@@ -374,8 +375,9 @@ local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item_label(item))
-  -- Only extras (filler) and traps are effects. Every other kind (pass, mask, character, collectible, final boss
-  -- pass, Triple Spin, N. Brio's Potion, progressive pass, key) is something you own: own_item handles it. (Code review: this used
+  -- Only extras (filler) and traps are effects. Every other kind (Progressive Dimension Pass, Progressive Final Boss
+  -- Key, token, Triple Spin, N. Brio's Potion; masks and characters when shuffled) is something you own: own_item
+  -- handles it. (Code review: this used
   -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
   if item.kind == "filler" or item.kind == "trap" then
     -- touches live game state, so it runs on the game thread
@@ -489,4 +491,5 @@ LoopAsync(2000, function()
 end)
 
 Hooks.register(AP)
-log("loaded. bridge root: " .. AP.root)
+log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
+  tostring(D.game_keys[D.final_level]) .. ")")
