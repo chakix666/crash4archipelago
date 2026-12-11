@@ -1,6 +1,7 @@
-# Crash Bandicoot 4 Archipelago: design (v4)
+# Crash Bandicoot 4 Archipelago: design (v5)
 
-Status: living document, updated 2026-11-24. Each part is marked:
+Status: living document, updated 2026-12-11 (Branch 2: progressive passes, locks by dimension, keys).
+Each part is marked:
 
 * **[built]**: works in the apworld and/or in the game mod.
 * **[planned]**: decided, not built yet.
@@ -10,9 +11,11 @@ Technical detail (hooks, widgets, lessons learned) lives in `ROADMAP.md` ("Findi
 
 ## 1. Goal
 
-Beat Cortex's final boss on Cortex Island (The Past Unmasked). You do not need
-every level or every gem. Which levels you actually need depends on the seed.
-**[built in the apworld as the "Victory" event]**
+Beat Cortex's final boss on Cortex Island (The Past Unmasked). It opens with enough **Progressive Final Boss Keys**
+(YAML `final_boss_keys`, 1-20, default 8 in the seed; `final_boss_keys_needed`, default 4, never more than the keys in
+the seed). The keys can be anywhere; the final boss doesn't need Cortex Island to be open. You do not need every level
+or every gem. **[built: apworld "Victory" event; mod lock and tracker count, tested 2026-12-11]** Other goal modes:
+Branch 5.
 
 ## 2. Checks (locations: what you do to send items out)
 
@@ -32,10 +35,10 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 
 * With everything on there are 748 locations (until 2026-11-27 the B levels had no relics: 698).
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked. Since Branch 1 (2026-11-30)
-  the **N. Verted Pass** item opens it (in the pool only with N. Verted checks on; every N. Verted check needs it),
-  not beating N. Brio: the mod points the game's unlock setting (`BZUnlockLevel`, normally 4-BOSS) at a level that
-  does not exist until the pass arrives, then at Rude Awakening (always done in a seed). Older seeds (no
-  `nverted_item` in the slot data) keep the game's own unlock.
+  the **N. Brio's Potion** item (called N. Verted Pass until Branch 2) opens it (in the pool only with N. Verted checks
+  on; every N. Verted check needs it; an early item, placed in the starting levels), not beating N. Brio: the mod
+  points the game's unlock setting (`BZUnlockLevel`, normally 4-BOSS) at a level that does not exist until the
+  potion arrives, then at Rude Awakening (always done in a seed).
 * **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
   flashback levels as their own levels.
 
@@ -43,23 +46,27 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 
 | Item | Count | Purpose | Status |
 |---|---|---|---|
-| **Dimension Pass** | one per dimension except N. Sanity Island (9) | opens that dimension | [built in apworld], mod side [planned] |
-| **Quantum Mask**: Lani-Loli, Akano, Kupuna-Wa, Ika-Ika | 4 | levels that need a mask need the item | [built in apworld], lock display in mod [built] |
-| **Character**: Tawna, Dingodile, Cortex | 3 | levels played as that character need the item | lock display in mod [built], apworld item [planned] |
-| **Gem items**, one per gem location, tied to its level and gem type (e.g. "Rude Awakening – Deaths 3 or Fewer Gem") | 3, 6 or 12 per level, matching the gem options | fills that gem in the game; counted by gem locks | [planned] |
-| **Relic items**, one per relic location, per level and tier (e.g. "Rude Awakening – Gold Relic"); N. Sane relics the same | matching the relic options | fills that relic in the game; counted by relic locks | [planned] |
-| **Flashback Tape items**, one per tape (e.g. "Flashback Tape 7") | 21 | unlocks that flashback level in the game; counted by tape locks | [planned] |
-| **Skins** (cosmetic) | one per unlockable skin | received skins become wearable | **stretch**, option default off |
-| **N. Verted Pass** | 1, with N. Verted checks on | opens N. Verted (progression; kept off the starting levels) | [built, tested] |
-| **Triple Spin** | 1 | the faster spin you normally get from the final boss; the save's triple spin follows the item | [built, tested]; "Platinum / Developer relics need it" planned for Branch 2 |
+| **Progressive Dimension Pass** | 9 (none with "open" dimensions) | the n-th opens the n-th dimension of the seed's order | [built, tested] |
+| **Progressive Final Boss Key** | `final_boss_keys` (default 8) | the goal: `final_boss_keys_needed` open the final boss | [built, tested] |
+| **Tokens**: one item per gem / relic / N. Sane relic / tape location, named after it, e.g. "Gem (Rude Awakening - Hidden)", "N. Verted Gem (Level - Hidden)", "Gold Relic (Level)", "N. Sane Relic (Level)", "Flashback Tape (Level)" | one per such location | fills that collectible in the game's save; counted by locks | [built, tested] |
+| **N. Brio's Potion** | 1, with N. Verted checks on | opens N. Verted (progression, early item) | [built, tested] |
+| **Triple Spin** | 1 | the faster spin from the final boss; the save follows the item. With Platinum / Developer relic checks on: progression and an early item, and those relics need it **in logic only** (the game never blocks a trial) | [built, tested] |
+| **Quantum Mask** (Lani-Loli, Akano, Kupuna-Wa, Ika-Ika) and **Character** (Tawna, Dingodile, Cortex) | 4 / 3 | levels that need them need the item | code kept, **hidden options, off** (Branch 5) |
+| **Skins** (cosmetic) | one per unlockable skin | received skins become wearable | **stretch** (Branch 5) |
 | Extras: Extra Life, Wumpa Bundle, Aku Aku (one mask level), Invincibility, Shrink | rest of pool, `extra_weights` | | [built, tested] |
 | Traps: Wumpa Drain, Lose Aku Aku, Nitro Countdown, Lose a Life, Low Gravity, Grow | Trap Percentage option (default 10%), `trap_weights` | | [built, tested] |
 
+* **Item groups** (for hints and `start_inventory`): Tokens, Gems, N. Verted Gems, All Gems, Relics, Sapphire / Gold
+  / Platinum / Developer Relics, N. Sane Relics, Flashback Tapes, Progression (Triple Spin, N. Brio's Potion,
+  Progressive Dimension Pass, Progressive Final Boss Key), Extras, Traps.
+* **Progression or not:** a token is progression when some lock in the seed counts its kind, else useful. Every copy
+  of a counted kind is progression and takes part in progression balancing (Branch 2 multiworld check: the "label
+  fix", keeping only some copies progression, was not needed with the real generator and misled balancing).
 * **Dimension passes.** A locked dimension locks its map nodes **by map position**
   (for example 6-1, 6-2, 6-3, 6-BOSS), whatever levels the shuffle has put on
-  those nodes. Option "Dimension Passes" (default on). If it is off, dimensions
-  open in story order and no passes are added.
-* **Masks and characters are Archipelago-only items.** The game does not store
+  those nodes. Option `dimension_passes`: `progressive` (default; nine passes, random order per seed) or `open`
+  (every dimension open, no passes). The final boss node is never dimension-locked (keys only).
+* **Masks and characters are Archipelago-only items** (hidden options, off since Branch 2). The game does not store
   them, so the mod keeps track of what you have received.
 * **Gems, relics and tapes are items (decided 2026-11-25).** The game only shows a gem, relic or tape as
   collected when its ITEM has been received, from any player. Collecting one yourself sends the check; the mod
@@ -101,31 +108,31 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 
 ## 4. Progression
 
-* **Dimensions** open with their Dimension Pass. N. Sanity Island is open from the start.
-* **Levels are shuffled across dimensions** (Decision B), **always on (no option), decided by the seed**
-  (the generator picks the node -> level list, the client passes it in slot data, the mod applies it).
-  Every non-boss level, **including the 10 B levels**, can end up on any non-boss node, fully mixed (normal
-  and B nodes alike), also the two starting nodes on N. Sanity Island. **Bosses and the 10 flashback-tape
-  nodes stay where they are.** N. Verted needs nothing extra (same node, N. Verted version of its level).
-  A B level on a starting node is allowed but weighted to be rare, and the generator must then give its
-  character early, so nobody is soft-locked. [built: apworld + mod]
-* **Bosses are just checks.** Beating a boss sends its location checks; it does
-  not open anything. Dimension Passes alone decide which dimensions are open.
-* **Final boss requirement (only The Past Unmasked; decided 2026-11-25), YAML choice:**
-  (1) all Dimension Passes + a new **Final Boss Pass** item; (2) X gem items + Y relic items received (numbers
-  chosen by us as defaults, changeable in the YAML); (3) both. **Default: (1).** Other bosses get normal random locks like any level.
-* **Locks are randomised per seed**, with YAML options for how strict they are, how they scale and which kinds are
-  used (see "Lock scaling" below).
-* **Every level can have a lock** on top of its dimension pass [lock display built in the mod;
-  generator rules planned]. A lock is any mix of:
-  * a mask and/or a character item,
-  * counts of received tokens: gems, relics (any tier, or one specific tier, e.g. "3 Gold"), tapes.
-* Bosses and B levels can be locked the same way. [built in the mod]
-* The first reachable level has no lock.
-* The generator must keep the final boss always reachable, never need 100% of
-  anything, and place progression items in reachable checks first (Decision F). [planned]
-* Inside a dimension the game opens paths node by node. Today the mod opens them
-  with a test key (F6); this becomes automatic. [planned]
+* **Dimensions**: N. Sanity Island (two levels) is open from the start. The other nine open one by one with
+  Progressive Dimension Passes, in an order picked per seed (spoiler log: "Dimension order"), or all at once
+  (`dimension_passes: open`).
+* **Levels are shuffled** over the nodes, always on: the 38 non-boss levels (incl. the 10 B levels) over the 38
+  non-boss nodes; **bosses stay on their own nodes**. With a **difficulty curve** (Off / **Balanced** / Easy) levels are
+  sorted by rating plus a random spread (balanced 20, easy 2 rating points) and laid over the nodes in **map order**
+  (N. Sanity Island, then the dimensions in the seed's order), so the first dimensions to open get easier levels.
+  [built: apworld + mod]
+* **Bosses are just checks.** Beating a boss sends its location checks; it does not open anything.
+* **Locks (Branch 2):** every level except the two starting ones and the final boss has one lock, bosses included.
+  * A lock asks for a number of **tokens of one kind**, picked at random 1:1 among the kinds this seed has: gems,
+    N. Verted gems, any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes, N. Sane relics ("any gem" only
+    with both gem kinds, "any relic" only with two or more relic tiers).
+  * **Size:** 65% of the tokens of that kind the levels before it are expected to hold (worked out from their number
+    of checks and how common the kind is in the seed), at least 2; a kind that can't reach 2 there gives way to
+    another.
+  * **By dimension, in waves:** dimensions are taken in the seed's order; inside a dimension the levels (map order) are
+    cut into waves by size (3-4 levels 1>1>2, 5 levels 1>2>2, 6 levels 1>2>3); wave 1 is sized on everything before
+    the dimension, each later wave also counts the waves before it. Each level draws from its own random generator.
+  * Option `level_locks`: on / off. The spoiler log lists every lock.
+* **Early items:** N. Brio's Potion (with N. Verted checks) and the Triple Spin (with Platinum / Developer relics) are
+  placed in the starting levels, so one item gating many checks can't squeeze the fill (Branch 2 research).
+* **Presets:** Easy / Normal / Hard / Extreme (curve, keys needed, relic tiers, N. Sane relics, N. Verted, traps
+  5 / 10 / 15 / 20%).
+* Inside a dimension the game opens paths node by node; the mod opens them. [built]
 
 ## 5. In-game behaviour (mod)
 
@@ -137,12 +144,13 @@ Archipelago state of the level that node really loads:
 * Top line on an open level: `Checks:` plus game icons for every check still to do
   (Crash = level clear, Berry = N. Verted clear, tape, N. Sane relic, relic tiers, TFB = Developer), then
   `Items:` with what is behind those checks, summed up and short: game icons where they exist (gems, relic tiers,
-  N. Sane relic, tape, Tawna/Dingodile/Cortex, Wumpa = any filler item, Death = trap), else short words ("Pass", "2 Masks",
-  "Boss Pass"); items for other games counted ("3 for others"). No separator between the two parts. The client scouts the
-  locations once on connect (no hints created). YAML option `show_level_items`, default on (decided 2026-11-27).
+  N. Sane relic, tape, N. Verted gem, Tawna/Dingodile/Cortex, Wumpa = any filler item, Death = trap), else short
+  words ("Pass", "2 Keys", "Triple Spin"); items for other games counted ("3 for others"). No separator between the
+  two parts. The client scouts the locations once on connect (no hints created). YAML option `show_level_items`,
+  default on (decided 2026-11-27).
 * On a locked node: the title becomes `Locked: <level name>` and the top line
-  `Requires:` lists what is missing: masks as names, characters as game icons,
-  counts like `4/12 <gem icon>` or `0/5 <relic icons>`.
+  `Requires:` lists what is missing: counts like `4/12 <gem icon>`, `0/5 <Gold relic icon>`, `1/3 Dimension Passes`
+  (this dimension opens with the 3rd pass) or `2/4 Final Boss Keys`; masks as names, characters as game icons.
 * The text appears within a few milliseconds of arriving and clears when you leave.
 
 **Locks [built].** A locked node is given a blank level row, so pressing Enter does nothing.
@@ -232,60 +240,21 @@ Filled in on 2026-11-26 (`LEVEL_MASK_REQUIREMENTS` and `LEVEL_CHARACTER_REQUIREM
 * The requirements go to the mod in slot data (`requirements`: level key -> masks, characters), so the
   lock panel uses the same data as the generator.
 
-**Difficulty curve (YAML `difficulty_curve`, default gentle):** every level has a difficulty rating from 1 to 10
+**Difficulty curve (YAML `difficulty_curve`, default balanced):** every level has a difficulty rating from 1 to 10
 (`LEVEL_DIFFICULTY` in `data.py`, worked out by `tools/difficulty_rating.py`; decided 2026-11-27). The rating mixes
 community opinion ("hardest levels" lists) 35%, level length (Gold relic time) 20%, story position 15%, masks
 needed 15%, tightness (developer time vs Gold/Platinum) 10% and box count 5% (box count not used for Dingodile
-levels). With a curve, the shuffle sorts levels by rating plus a random spread and lays them over the nodes in
-story order, so early nodes tend to get easier levels. Ratings have one decimal (2026-11-27: whole numbers threw away
-differences inside a step). Spreads: balanced 20, gentle 5, strict 2 rating points. Measured over 200 seeds, average
-rating of the first 8 map nodes: off 4.27, balanced 3.17, gentle 2.29, strict 1.85; a hard level (7+) on one of those
-nodes: off 76% of seeds, balanced 19%, gentle and strict never.
+levels). With a curve, the shuffle sorts levels by rating plus a random spread and lays them over the nodes in map
+order (see 4. Progression). Settings since Branch 2: Off, Balanced (spread 20, default) and Easy (spread 2; the old
+"strict"); "gentle" was dropped (its numbers were close to strict's). Measured (Branch 2 tests, 8 seeds): average
+rating of the first 8 levels to open: off 4.2, balanced 3.1, easy 1.8.
 
-**Starting items (decided 2026-11-27):** when a start node gets a level that needs a mask or character, that item is
-given at the start (e.g. Off Beat on node 1-2 -> Lani-Loli Mask from the start). Kept as is. Later: make this visible
-to the player (e.g. a message on the first map load: "You start with: Lani-Loli Mask").
+**Starting items (decided 2026-11-27):** when a start node gets a level that needs a mask or character (hidden
+options), that item is given at the start.
 
-**Lean start (decided 2026-11-27):** the two start levels may only hold the key items the early plan puts there
-(passes, masks, characters, Final Boss Pass); all other key items must be found further out. The early plan opens
-2 dimensions (target 30 playable checks; 40 with hard locks, which need more room). Measured over 200 seeds (gentle):
-passes on the start nodes always 2 (before: 3 or more in 82% of seeds); masks there incl. start items 0/1/2 in
-26/62/12% (before up to 3). Among equally cheap dimensions the early plan prefers the one opening the most checks.
-
-**Early progress:** at least two dimensions are opened early (their passes go in the start checks), and
-more until about 40 checks are playable. Each opened dimension gets a level that can really be played:
-its missing masks/characters go early too, or are given at the start if the start checks are full.
-
-**Lock scaling (decided 2026-11-27, idea from the Crash Team Racing world).** Option `lock_scaling`:
-* `progressive` (default): the generator walks the map in the likely play order (start nodes, then the dimensions the
-  early plan opens first, then the rest in story order). It keeps a running count of the gems / relics / tapes whose
-  checks could be done so far. A level that gets a lock (chance per strictness: 30 / 50 / 75%) asks for part of that
-  count (40 / 60 / 80% for easy / medium / hard), and 66% of locks are cut further to 60%. A stage cap applies: the
-  walk is split in 4 stages and stage n may ask for at most n/4 of the strictness maximum (6 / 12 / 20% of the
-  pool). So no lock asks for more than the levels before it hold, and locks grow through the game.
-  Order of work: a first early plan (no locks) gives the first dimensions; locks are sized; the real early plan runs
-  with the locks (same first dimensions, may add one more if the start is too tight); if it added one, locks are
-  sized again along the final order. Each level draws from its own random generator, so only moved levels change.
-* `classic`: any lock up to the strictness maximum, anywhere (the old behaviour).
-* Lock kind weights (`lock_weight_gems / relics / tapes / nsane`, 0-10, default 4 / 2 / 1 / 1; 0 = never), used by
-  both styles. N. Sane relic locks (owner, 2026-11-29) only happen with N. Sane Relic Checks on.
-* A gem / relic / tape / N. Sane item is progression only when this seed counts its kind (a lock, or the final
-  boss); otherwise it is filler (code review 2026-11-29, owner agreed). The counts are kept as running totals in
-  Archipelago's CollectionState (`collect` / `remove`), not added up on every rule check.
-* Measured with `tools/compare_locks.py`, 100 seeds per row. "Early" is the first 10 nodes of the play order;
-  "too big" means a lock asks for more than the levels before it hold:
-
-  | strictness | setup | locked | mix gem/relic/tape | early avg / max | late avg | too big | generates |
-  |---|---|---|---|---|---|---|---|
-  | easy | old (classic, equal) | 11.5 | 36/34/31 | 3.3 / 13 | 3.3 | 1% | 100% |
-  | easy | new (progressive) | 11.7 | 57/29/15 | 2.6 / 4 | 9.7 | 0% | 100% |
-  | medium | old (classic, equal) | 20.4 | 34/33/33 | 6.4 / 27 | 6.5 | 2% | 100% |
-  | medium | new (progressive) | 19.2 | 56/29/15 | 4.6 / 7 | 19.0 | 0% | 100% |
-  | hard | old (classic, equal) | 29.9 | 35/33/32 | 11.0 / 45 | 11.2 | 5% | 100% |
-  | hard | new (progressive) | 28.6 | 57/29/14 | 7.5 / 12 | 31.3 | 0% | 100% |
-
-  Hard + progressive over 200 seeds: 199 generate (seed 120 fails in the test fill: early dimensions full of
-  mask/character levels). Classic hard: 200/200.
+**Before Branch 2** the generator had an "early plan" (which dimensions open first, a lean start), lock strictness,
+lock scaling and lock kind weights, the Final Boss Pass and gem / relic goals. All of that was replaced by the design
+in 4. Progression; the research behind the change is in `docs/branches/archipelago-updates.md`.
 
 ## 7. To revisit later
 
@@ -293,14 +262,12 @@ its missing masks/characters go early too, or are given at the start if the star
   corrections per level). Known weak spots: character levels get few community points (lists mostly skip them);
   bosses have no relic times or boxes (The Past Unmasked comes out at only 3); no level is rated 6 or 9 (scores
   cluster; could switch to rank-based spreading).
-* **Difficulty curve vs. pass order:** the curve makes early *map* nodes easy, but Dimension Passes arrive in random
-  order. Could favour easy levels in the dimensions that open first.
+* **Difficulty curve vs. pass order:** solved in Branch 2: the curve follows the seed's dimension order.
 * **Mask data for six pair-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
   Seeing Double): need no mask in logic until checked.
 * **Show starting items to the player** (see Starting items above).
-* **Lock scaling:** late locks on hard are big (avg ~31 items); check in play-testing. Hard + progressive fails the
-  test fill about 1 seed in 200. Possible additions: N. Sane relics as a lock kind; a second lock per level (e.g. for
-  its N. Verted or relic checks, like CTR's two-stage pads); combined-kind locks.
+* **Locks (Branch 5 ideas):** a lock share setting (fixed at 65% now), a second lock per level, locks that mix kinds,
+  boss lock options; token counts on the Tab tracker.
 
 ## 8. Open questions
 
