@@ -1077,3 +1077,10 @@ real: main.lua's `LoopAsync` ran the inbox read on its own thread while the game
 - The overlap check stays in, and now names the Lua caller instead of `[C]` (pcall).
 - Lua test in `test_main.lua` (fails on the old code). Proof: no more `[state] save overlap` lines when items
   arrive at a level end.
+
+Owner's check of round 5 (2026-12-11, 15:13 to 15:18): no `[state] save overlap` line, with items arriving at the
+end of N. Verted Rude Awakening (four Extra Lives sent from the server). Two were applied in the level 4 s apart
+(11 -> 12 -> 13); the level ended before the other two, so they wait for the next level (as designed). One
+`[time] item check took 156 ms` line: the step that started the first Extra Life (the effect itself 28 ms; the rest
+is finding the level's lives rules). Not new: round 4's log had `effect Extra Life took 172 ms` on the game thread
+too. Put on the Branch 3 Polish list.

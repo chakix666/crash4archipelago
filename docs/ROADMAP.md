@@ -106,6 +106,9 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
       is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
       `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
 - [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
+- [ ] The first extra or trap in a level can freeze the game for ~150 ms (`[time] item check took 156 ms`,
+      `effect Extra Life took 172 ms`): most of it is finding the level's lives rules (`FindAllOf`). Cache them per
+      level, or look them up once at level start (owner's test, 2026-12-11).
 - [ ] Skip the story cutscene when an alternate-character level (Tawna, Dingodile, Cortex) is entered from the map:
       now the game jumps to where that level starts in story mode and plays the cutscene first (owner, 2026-12-11,
       seen on The Crate Escape).
