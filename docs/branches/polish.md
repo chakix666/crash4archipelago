@@ -87,3 +87,10 @@ first Wumpa Bundle still took 88 ms (`item check took 88 ms`; the effect itself 
 the player state with `FindFirstOf("LavaPlayerState")`, the same kind of search. Now `Diag.player_state` takes it from
 the controller (`pc.PlayerState`), search as the fallback; proof `[rules] PlayerState: from the player's controller`.
 Left as is: each effect takes ~24 ms itself (the game redrawing its counter).
+
+Owner's test 2 (2026-12-11, 15:47; no lag seen): `PlayerState: from the player's controller (0 ms)`, but the first
+Wumpa Bundle still took 119 ms in all (effect 51 ms with the first rules read 22 ms). The rest: the player's
+controller, found with `FindFirstOf("LavaPlayerController")` the first time in each level. Now
+`Diag.find_player_controller` asks the game (GameplayStatics `GetPlayerController(flow, 0)`) with the level's game
+flow, whose path `ui_common.lua` keeps when the game creates it; the search stays as the fallback. Proof:
+`[rules] PlayerController: from the level's game flow (N ms)`.

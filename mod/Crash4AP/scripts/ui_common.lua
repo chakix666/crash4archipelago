@@ -62,6 +62,9 @@ function Diag.ui_game_flow_created(obj)
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
+  -- its path: the effects ask the game for the player's controller with it (no search; effects.lua)
+  Diag.ui_flow_path = nil
+  pcall(function() Diag.ui_flow_path = obj:GetFullName():match("^%S+%s+(.+)$") end)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
   -- no level any more (map / menu): forget the old level's finish line (crash reports)
   if cls ~= "LavaSPGameFlow" then Diag.level_end_path = nil end

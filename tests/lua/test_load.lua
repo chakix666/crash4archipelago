@@ -509,6 +509,21 @@ do
   Diag.cached = function(_, find) return find() end -- (no object paths in the test)
   check(Diag.player_state() == ps and first_calls == 1, "player state: from the controller (only the controller found)")
   Diag.cached, FindFirstOf, Diag.level_cache, Diag.ui_level_gen = o_cached, o_first, o_cache, o_gen
+  -- the player's controller comes from the game (GetPlayerController with the level's game flow), not a search
+  local flow = test_object("/Test/L077.LavaSPGameFlow_1", { IsValid = function() return true end })
+  local asked_with
+  test_objects["/Script/Engine.Default__GameplayStatics"].GetPlayerController = function(_, ctx, i)
+    asked_with = ctx; return i == 0 and pc or nil end
+  local o_path = Diag.ui_flow_path
+  Diag.ui_flow_path = "/Test/L077.LavaSPGameFlow_1"
+  first_calls = 0
+  FindFirstOf = function() first_calls = first_calls + 1 end
+  check(Diag.find_player_controller() == pc and asked_with == flow and first_calls == 0,
+    "player controller: asked from the game with the level's game flow, nothing searched")
+  Diag.ui_flow_path = nil
+  Diag.find_player_controller()
+  check(first_calls == 1, "...no game flow known: the old search is the fallback")
+  Diag.ui_flow_path, FindFirstOf = o_path, o_first
   FindAllOf = o_all
   test_objects["/Script/Engine.Default__GameplayStatics"] = nil
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil

@@ -90,8 +90,21 @@ function Diag.cached(key, find)
   c[key] = Diag.obj_path(o)
   return o
 end
+local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
+-- The player's controller: the game hands it out (GameplayStatics GetPlayerController) given any object of the level,
+-- here the level's game flow (its path is kept when the game creates it, ui_common.lua). FindFirstOf searched the
+-- game's objects: ~60 ms the first time in each level (owner's test, 2026-12-11). The search stays as the fallback.
+function Diag.find_player_controller()
+  local t0 = Diag.now_ms and Diag.now_ms()
+  local flow = Diag.by_path(Diag.ui_flow_path)
+  local pc
+  if flow then pcall(function() pc = StaticFindObject(GAMEPLAY_STATICS):GetPlayerController(flow, 0) end) end
+  if valid(pc) then Diag.rules_note("PlayerController", "from the level's game flow", t0); return pc end
+  Diag.rules_note("PlayerController", "searched", t0)
+  return FindFirstOf("LavaPlayerController")
+end
 function Diag.player_pawn()
-  local pc = Diag.cached("pc", function() return FindFirstOf("LavaPlayerController") end)
+  local pc = Diag.cached("pc", Diag.find_player_controller)
   if not valid(pc) then return nil, nil end
   local pawn
   pcall(function() pawn = pc:K2_GetPawn() end)
@@ -142,7 +155,6 @@ end
 -- from the game's class dump). Reading that short list replaces FindAllOf, which walks every object in the game:
 -- the first extra of a level froze the game for ~150 ms (owner's test, 2026-12-11). nil = not found there.
 -- class: the rules class without its package (all are in /Script/Lava).
-local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
 function Diag.rules_from_state(pawn, class, prefer)
   local gs, cls
   pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(pawn) end)
