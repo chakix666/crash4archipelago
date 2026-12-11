@@ -981,3 +981,22 @@ Engineering Handoff" (CR4-xxx). Each finding was checked against the code.
 7. **Later mod rounds:** debug-code clean-up (A 2.3, B 4.3, B 4.4; move `island_probe` / `outline_probe` first) and
    renames (A 2.2).
 8. **Owner decides:** B CR4-003, B CR4-006, A 4.2, B 4.6, B 4.2, A 2.1, A 2.5.
+
+### Python round and the owner's extras (2026-12-11)
+
+Owner's decisions:
+- B CR4-003: deaths arriving together stay ONE death. Documented in the guide, DESIGN.md, a code comment and a test.
+- B CR4-006: the remembered password stays; the guide says how to forget it.
+- A 4.2, B 4.6, B 4.2, A 2.5: do them now.
+- A 2.1: in Branch 3 (Polish), on the ROADMAP.
+
+Done, all tests passing:
+- Python fixes: A 1.2, A 1.3, A 3.1–3.5, A 4.1 (shared `tests/checks.py`), B CR4-005, B 4.1.
+- World tests in `worlds/crash4/test/` (A 4.2): 24 tests, run by GitHub and `test_real_ap.py`.
+- Ruff on GitHub (B 4.6; `ruff.toml`: F, E9, E501). It found 2 real problems; 20 long lines were wrapped.
+- Identical builds (B 4.2).
+- Dated notes removed from comments (A 2.5). The compiled Lua and the Python programs are proven unchanged.
+- A flaky timing check in `test_client_bridge.py` was fixed.
+
+Still to do: the mod rounds in the plan above (comments and dead branches; effects queue; logs for A 1.4 and
+CR4-004; re-sync retries; safe effects queue).

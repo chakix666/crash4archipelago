@@ -99,7 +99,12 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
       are not in the rich-text icon table, which Lua cannot change. Options: separate Image widgets next to the line
       (the items panel shows this works), or a patch pak with extra icon rows (breaks on game updates).
 - [ ] N. Verted gem outlines on the level panel look dimmer than the normal six: our recolour, or the game's look?
-- [ ] Trim `debug_probes.lua` (finished research probes; only used in developer mode now).
+- [ ] Trim `debug_probes.lua` (finished research probes). Careful: `island_probe` (every map load) and
+      `outline_probe` (level panel) still run in normal play, so move them out before loading the file only in
+      developer mode (Branch 2 code review).
+- [ ] Split the mod's shared `Diag` table (about 520 names, every file reads and writes it), gradually: when a file
+      is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
+      `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
 - [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
 - [ ] Move the F11 test key (F11 also leaves fullscreen).
 
