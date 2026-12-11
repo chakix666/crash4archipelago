@@ -142,7 +142,8 @@ end
 -- Nothing changes in what is saved; an overlap is only written to the log (the first 5), with both callers.
 AP.state_overlaps = 0
 local function save_state()
-  local here = debug.getinfo(2, "Sl")
+  local level, here = 2, debug.getinfo(2, "Sl")
+  while here and here.what == "C" and level < 6 do level = level + 1; here = debug.getinfo(level, "Sl") end
   local file = here and (tostring(here.short_src):match("[^/\\]+$") or "?")
   local caller = here and (file .. ":" .. tostring(here.currentline)) or "?"
   if AP.saving_by then
@@ -399,8 +400,9 @@ local function apply_item(code)
   -- handles it. (Code review: this used
   -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
   if item.kind == "filler" or item.kind == "trap" then
-    -- touches live game state, so it runs on the game thread
-    ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
+    -- (this already runs on the game thread, see the loop at the end: the effect is put on the list NOW, so the
+    --  state file saved after this inbox read holds it; a crash in between can no longer lose it - round 5)
+    Hooks.apply_effect(item, AP)
   end
 end
 
@@ -498,7 +500,11 @@ local function poll()
   if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
 end
 
-LoopAsync(2000, function()
+-- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod: LoopAsync's own thread ran it
+-- at the same time as the game thread's effects queue, and round 3's check caught two saves of lua_state.txt at
+-- once (owner's test, 2026-12-11). One thread = the effects list and the state file are never changed twice at once.
+local function tick()
+  local t0 = os.clock()
   local ok, err = pcall(poll)
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
@@ -506,6 +512,12 @@ LoopAsync(2000, function()
   pcall(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
+  local ms = (os.clock() - t0) * 1000
+  if ms >= 15 then log(string.format("[time] item check took %.0f ms (game thread)", ms)) end
+end
+AP.tick = tick -- (for the tests)
+LoopAsync(2000, function()
+  ExecuteInGameThread(tick)
   return false -- keep looping
 end)
 

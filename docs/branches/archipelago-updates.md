@@ -1060,3 +1060,20 @@ Results (owner's session 2026-12-11, 13:58 to 14:16; The Crate Escape played and
   round 3 `[altkey]` line): round 3 showed the game only uses 9-3B.
 - Lua tests in `test_main.lua`. Proof in normal play: the usual `[sync] RE-SYNC ...` and `save is in sync` lines;
   a `trying again` line only shows if the game fails to answer for a level.
+
+Owner's check of round 4 (2026-12-11, 14:51 to 14:56): re-sync normal (`0 failed`, `save is in sync`), checks sent
+for Rude Awakening, no `trying again` line. But round 3's check fired: `[state] save overlap #1: main.lua:496 while
+[C]:-1 was saving` and `#2` at 14:55:48, the second six items (one Extra Life) arrived at the level end. So A 1.4 is
+real: main.lua's `LoopAsync` ran the inbox read on its own thread while the game thread ran the effects queue.
+
+### Mod round 5 (2026-12-11): one thread for the mod's data (A 1.4 / B CR4-002)
+
+- main.lua's 2 s loop now only calls `ExecuteInGameThread(tick)`, like every other loop in the mod (diagnostics,
+  feed, connect box). The inbox read, held checks, DeathLink window and the effects queue all run on the game thread,
+  so `lua_state.txt` and `AP.pending_effects` are never changed twice at once.
+- A received extra or trap goes on the effects list in the same step (no second hop), so the state file saved after
+  that inbox read already holds it: a crash in between can no longer lose it.
+- New log line `[time] item check took N ms (game thread)` when one 2 s step takes 15 ms or more (to spot hitches).
+- The overlap check stays in, and now names the Lua caller instead of `[C]` (pcall).
+- Lua test in `test_main.lua` (fails on the old code). Proof: no more `[state] save overlap` lines when items
+  arrive at a level end.

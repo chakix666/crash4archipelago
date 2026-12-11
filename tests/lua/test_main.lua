@@ -372,4 +372,31 @@ do
   FindFirstOf = o_find
 end
 
+-- round 5 (2026-12-11): the 2 s loop only hands its work to the game thread (round 3's check caught two saves of
+-- lua_state.txt at once), and a received extra is on the effects list before the state file is saved
+do
+  local dir6 = root .. "seed_6/"
+  make_dir(dir6)
+  write(dir6 .. "slot_data.lua", "return { death_link = false }\n")
+  write(dir6 .. "inbox.txt", "SEED s6 1\nSESSION 1\n")
+  write(root .. "active.txt", "seed_6\n")
+  local o_exec = ExecuteInGameThread
+  local queued = {}
+  ExecuteInGameThread = function(fn) queued[#queued + 1] = fn end -- the game runs these later, on its own thread
+  local AP6 = new_main()
+  loop()
+  check(#queued == 1 and AP6.dir == nil, "2 s loop: nothing runs on the loop's own thread; one job for the game thread")
+  table.remove(queued, 1)()
+  check(AP6.dir ~= nil, "...the game thread runs it (the seed folder is read)")
+  write(dir6 .. "inbox.txt", "SEED s6 1\nSESSION 1\nITEM 0 4940200\n") -- an Extra Life
+  loop()
+  table.remove(queued, 1)()
+  local st = read(dir6 .. "lua_state.txt")
+  check(#queued == 0 and #AP6.pending_effects == 1 and st:find("APPLIED 1", 1, true)
+    and st:find("EFFECT 4940200", 1, true),
+    "...a received Extra Life is on the list in the same step, so the saved state already holds it")
+  ExecuteInGameThread = o_exec
+  write(root .. "active.txt", "seed_1\n")
+end
+
 os.exit(fails == 0 and 0 or 1)
