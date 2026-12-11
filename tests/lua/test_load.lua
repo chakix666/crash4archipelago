@@ -325,6 +325,33 @@ do
   check(not tie and #sent == 1, "...a hundredth slower: Sapphire only, no tie line")
   Diag.tt_run_time, Diag.tt_level_key, Diag.relic_enabled, Diag.tt_reported = o_run, o_key, o_enabled, false
 end
+-- Branch 3, item 9: game update safety (the game's own functions the mod needs, and the exe's size)
+do
+  local o_sfo, o_size, o_local = StaticFindObject, Diag.file_size, Diag.feed_local
+  local fed, lines = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, game_dir = "C:/Game/Win64/" }
+  Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
+  local alive = { IsValid = function() return true end }
+  StaticFindObject = function() return alive end
+  Diag.file_size = function(p) return p == "C:/Game/Win64/CrashBandicoot4.exe" and Diag.game_exe_bytes or nil end
+  local missing = Diag.game_check(ap)
+  local n = #Diag.game_needs
+  check(#missing == 0 and #fed == 0 and lines[1]:find("game check: " .. n .. " of " .. n, 1, true)
+    and lines[1]:find("the build the mod was made for", 1, true),
+    "game check: all found, same build: log only, nothing shown")
+  fed, lines = {}, {}
+  Diag.file_size = function() return 73000000 end
+  Diag.game_check(ap)
+  check(#fed == 1 and fed[1]:find("the game was updated", 1, true), "...another exe size: a note in the feed")
+  fed, lines = {}, {}
+  StaticFindObject = function(p) if p:find("SetHasGem", 1, true) then return nil end return alive end
+  missing = Diag.game_check(ap)
+  check(#missing == 1 and missing[1] == "Lava.LavaSaveManager:SetHasGem"
+    and fed[1]:find("may not match the mod", 1, true)
+    and lines[1]:find("MISSING: Lava.LavaSaveManager:SetHasGem", 1, true),
+    "...a game function missing: named in the log, a warning in the feed")
+  StaticFindObject, Diag.file_size, Diag.feed_local = o_sfo, o_size, o_local
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do

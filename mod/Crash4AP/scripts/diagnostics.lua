@@ -234,6 +234,66 @@ function Diag.skip_map_cinematic_soon(AP)
   end
 end
 
+-- GAME UPDATE SAFETY (Branch 3, item 9): at start-up, check that the game's own classes and functions the mod relies
+-- on are still there, and which build of the game this is. A game patch that renames or removes one would otherwise
+-- make a feature fail without a word. Only built-in (/Script/) classes and functions: they exist from the start
+-- (blueprint screens and panels load later). Properties cannot be looked up by name, so for those (the level's rules
+-- list ActiveObjectRules, the N. Verted unlock level BZUnlockLevel) their class is checked. Read-only, once.
+Diag.game_exe_bytes = 73440520 -- CrashBandicoot4.exe of the Steam build the mod was made and tested on (2026)
+Diag.game_needs = {
+  "Lava.LavaSaveManager:GetLevelCompletionData", "Lava.LavaSaveManager:SetLevelComplete",
+  "Lava.LavaSaveManager:SetBizarroLevelComplete", "Lava.LavaSaveManager:SetHasGem",
+  "Lava.LavaSaveManager:SetHasVHSFlashbackCollectible", "Lava.LavaSaveManager:SetHasNSaneSkull",
+  "Lava.LavaSaveManager:SetTimeTrialRelic", "Lava.LavaSaveManager:SetLevelUnocked",
+  "Lava.LavaSaveManager:GetTripleSpinUnlockStatus", "Lava.LavaSaveManager:SetTripleSpinUnlockStatus",
+  "Lava.LavaSaveManager:GetHasSeenCinematic", "Lava.LavaSaveManager:SetHasSeenCinematic",
+  "Lava.LavaOverlandMapGameFlow:LevelSelect", "Lava.LavaOverlandMapGameFlow:GetCurrentLocation",
+  "Lava.LavaOverlandMapLocation:PreArrive", "Lava.LavaCinematicController:BP_SkipCinematic",
+  "Lava.LavaCinematicController:IsInCinematic", "Lava.ObjectRules_PlayerLives:UpdatePlayerLives",
+  "Lava.ObjectRules_PlayerLives:GetPlayerLives", "Lava.ObjectRules_PlayerLives:UpdateUI",
+  "Lava.ObjectRules_TimeAttack:GetTimeTrialSaveTime", "Lava.ObjectRules_SPEndOfLevel:OnEndTriggered",
+  "Lava.LavaLevelTableFunctions:IsAnyBZModeUnlocked", "Lava.LavaPlayerState:AddWumpa",
+  "Lava.LavaMaskManagerFunctionLibrary:GrantAkuAkuMask", "TfbCombat.TfbCombatFunctionLibrary:KillPlayer",
+  "Engine.GameplayStatics:GetGameState", "Engine.GameplayStatics:GetPlayerController",
+  "TfbCore.TfbCoreGameState", "Lava.LavaGameSettings",
+}
+-- The exe's size in bytes, or nil (path unknown or unreadable). Plain Lua: no file dates.
+function Diag.file_size(path)
+  if not path then return nil end
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local size = f:seek("end")
+  f:close()
+  return size
+end
+-- Returns the missing names and the exe's size. Says it in the log always, and in the feed only when something
+-- does not match.
+function Diag.game_check(AP)
+  local missing = {}
+  for _, name in ipairs(Diag.game_needs) do
+    local o
+    pcall(function() o = StaticFindObject("/Script/" .. name) end)
+    local ok = false
+    pcall(function() ok = o ~= nil and o:IsValid() end)
+    if not ok then missing[#missing + 1] = name end
+  end
+  local size = Diag.file_size(AP.game_dir and (AP.game_dir .. "CrashBandicoot4.exe"))
+  local same_build = size == Diag.game_exe_bytes
+  local miss_text = #missing > 0 and (" (MISSING: " .. table.concat(missing, ", ") .. ")") or ""
+  AP.log(string.format("[game] game check: %d of %d game functions found%s; CrashBandicoot4.exe %s bytes (%s)",
+    #Diag.game_needs - #missing, #Diag.game_needs, miss_text, tostring(size or "?"), size == nil and "size unknown"
+    or (same_build and "the build the mod was made for" or ("the mod was made for " .. Diag.game_exe_bytes))))
+  local say
+  if #missing > 0 then
+    say = "Warning: this game version may not match the mod (" .. #missing .. " game functions missing: " ..
+      missing[1] .. (#missing > 1 and ", ..." or "") .. "). Check for a mod update."
+  elseif size and not same_build then
+    say = "Note: the game was updated since this mod was made. If something does not work, check for a mod update."
+  end
+  if say and Diag.feed_local then Diag.feed_local({ { "orange", say } }) end
+  return missing, size
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
@@ -456,6 +516,8 @@ function Diag.install(AP)
     AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
   end) end)
   pcall(Diag.hook_map_events, AP)
+  -- game update safety: a few seconds in (the feed is ready to say it), once
+  ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.game_check, AP) end) end)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
   pcall(Diag.test_key, Key.F4, function() ExecuteInGameThread(function()
     pcall(function()

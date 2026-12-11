@@ -365,3 +365,17 @@ Not testable in play (a run would have to land on a goal time to the hundredth; 
 and harmless either way in a randomiser. Owner: keep `<=`, and log a tie: `[relic] <level> time trial: N s tied the
 <tier> time (N s): counted as earned` (within 0.005 s), so a report would show it at once. Log only; Lua test (a time
 equal to the Gold time earns Gold with the tie line; a hundredth slower: Sapphire, no line).
+
+### Item 9 (P9): game update safety (2026-12-11)
+
+Three seconds after start-up (`Diag.game_check`, diagnostics.lua), once, read-only: 30 of the game's built-in
+classes and functions the mod relies on are looked up by name (`StaticFindObject("/Script/...")`: the save
+manager's reads and writes, the map's LevelSelect / GetCurrentLocation, PreArrive, the cinematic skip, lives,
+time trial, end of level, N. Verted, Wumpa, masks, KillPlayer, GameplayStatics, and the classes holding
+ActiveObjectRules and BZUnlockLevel, as properties cannot be looked up by name). All checked against the owner's
+class dump first. Blueprint screens and panels are left out (they load later: false alarms). The build:
+CrashBandicoot4.exe's size (73,440,520 bytes on the owner's Steam build; plain Lua reads no file dates;
+`AP.game_dir` from main.lua's mod_info). Log: `[game] game check: 30 of 30 game functions found; CrashBandicoot4.exe
+73440520 bytes (the build the mod was made for)`. Feed (orange), only when something differs: a missing function ->
+"Warning: this game version may not match the mod (...). Check for a mod update."; another exe size -> "Note: the
+game was updated since this mod was made. ...". Lua tests (all found; other size; one missing).

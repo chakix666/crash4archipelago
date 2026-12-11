@@ -569,6 +569,7 @@ function AP.mod_info_text(source)
   if not dir then return nil end
   local win64 = dir:match("^(.*)[/\\][^/\\]+[/\\][^/\\]+[/\\][^/\\]+$")
   local sep = dir:find("/", 1, true) and "/" or "\\"
+  AP.game_dir = win64 and (win64 .. sep) or nil -- (the game's Win64 folder: the game check reads the exe's size)
   return "MOD_DIR " .. dir .. "\n" .. (win64 and ("UE4SS_LOG " .. win64 .. sep .. "UE4SS.log\n") or "")
 end
 do
