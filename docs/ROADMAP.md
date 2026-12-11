@@ -98,8 +98,8 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [ ] 7. Show the starting items to the player on the first map load.
 - [ ] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
 - [ ] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.
-- [ ] 10. Clean-up: the level panel widget kept as an object (`Diag.panel_cache`: keep its name instead, the
-      crash rule), finished experiments and their always-off switches, `debug_probes.lua` (move `island_probe` /
+- [ ] 10. Clean-up: game objects kept between uses (the level panel `Diag.panel_cache`, the end-of-level rules
+      `Diag.eol_rules`: keep their names instead, the crash rule), finished experiments and their always-off switches, `debug_probes.lua` (move `island_probe` /
       `outline_probe` out first), map_shuffle's test modes.
 - [ ] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`).
 - [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).

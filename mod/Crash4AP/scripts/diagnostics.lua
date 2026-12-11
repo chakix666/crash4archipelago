@@ -72,6 +72,44 @@ function Diag.save_may_change(AP)
   Diag.save_mgr_path = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 
+-- POLISH ITEM 3, RESEARCH (log only): which cinematic plays when an alternate-character level is entered from the
+-- map (owner: the game jumps to where it happens in the story and plays it). Every cinematic is run by a
+-- LavaCinematicController (class dump: FriendlyName, bCanBeSkipped, bMovePlayerIntoPosition, BP_SkipCinematic).
+-- Logs which one starts, skips or ends, where (map / level) and the level last entered. Nothing is changed.
+function Diag.cinematic_hooks(AP)
+  if Diag.cine_hooked then return end
+  Diag.cine_hooked = true
+  local function describe(self)
+    local c, name, cls, skip, move = nil, "?", "?", "?", "?"
+    pcall(function() c = self:get() end)
+    pcall(function() name = c.FriendlyName:ToString() end)
+    pcall(function() cls = c:GetClass():GetFName():ToString() end)
+    pcall(function() skip = tostring(c.bCanBeSkipped) end)
+    pcall(function() move = tostring(c.bMovePlayerIntoPosition) end)
+    local where = "other"
+    if Diag.on_map and Diag.on_map() then where = "map" elseif Diag.in_level and Diag.in_level() then where = "level" end
+    return string.format("%s (%s) skippable=%s move_player=%s | %s, flow=%s, entered=%s", name, cls, skip, move,
+      where, tostring(Diag.ui_flow_class), tostring(Diag.entered_level))
+  end
+  local res = {}
+  local fns = { "BP_OnCinematicStarted", "BP_OnCinematicSkipped", "BP_EndCinematic", "OnPlayerGotoCompleted" }
+  for _, fn in ipairs(fns) do
+    local ok = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:" .. fn, function(self)
+      AP.log("[cinematic] " .. fn .. ": " .. describe(self))
+    end)
+    res[#res + 1] = fn .. "=" .. tostring(ok)
+  end
+  local okc = pcall(RegisterHook, "/Script/Lava.LavaCinematicFlowState:OnCutsceneSkipped", function(self)
+    AP.log("[cinematic] the player skipped a cutscene (" .. tostring(Diag.ui_flow_class) .. ")")
+  end)
+  res[#res + 1] = "OnCutsceneSkipped=" .. tostring(okc)
+  local okg = pcall(RegisterHook, "/Script/Lava.LavaGameFlow:GameFlowCinematicStart", function(self)
+    AP.log("[cinematic] game flow: cinematic start (" .. tostring(Diag.ui_flow_class) .. ")")
+  end)
+  res[#res + 1] = "GameFlowCinematicStart=" .. tostring(okg)
+  AP.log("[cinematic] research hooks: " .. table.concat(res, " "))
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
@@ -214,6 +252,7 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
+      pcall(Diag.cinematic_hooks, AP) -- Polish item 3: research, log only
       -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe

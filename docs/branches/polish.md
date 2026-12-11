@@ -51,7 +51,8 @@ Safety:
    if they are not the ones it was made for.
 
 Clean-up (no change in play):
-10. **P10 + P15** Keep the level panel's name, not the widget (`Diag.panel_cache`, the crash rule; found in item 2).
+10. **P10 + P15** Keep names, not objects (the crash rule): the level panel widget (`Diag.panel_cache`, found in
+    item 2) and the end-of-level rules (`Diag.eol_rules`, found in item 3).
     Remove finished experiments: about 12 always-off switches and their code (`probe_results`,
     `probe_timetrial`, `no_culling`, `reload_after_arrival`, `unlock_node`, `arrive_node`, `cull_activate`,
     `lock_controls_test`, `lock_active_test`, `level_end_hooks`, `log_signal_hook`, `death_probe`), map_shuffle's
@@ -157,3 +158,18 @@ to the game instance, so the name stays good all session. Returns to the map: 41
 Left: `panel` (37-46 ms) is the level panel found with `FindAllOf("UI_SP_Map_Level_Info_C")` while the map fades
 in. Found on the way: `Diag.panel_cache` KEEPS the panel widget object between uses (the rule above). Moved to the
 clean-up item (10), to switch it to its name.
+
+### Item 3 (P1): skip the story cutscene of alternate-character levels (2026-12-11)
+
+Class dump (`Lava.hpp`): the level table row has `OverlandLevelSelectCinematicName` (a cinematic played on the map
+when the level is selected); the map has states `CinematicMovePlayer` and `LevelCinematic`; every cinematic is run
+by a `LavaCinematicController` (`FriendlyName`, `bCanBeSkipped`, `bMovePlayerIntoPosition`, `BP_SkipCinematic`).
+Data table rows cannot be changed from Lua (level_panel.lua: reading them crashed), so the way in is the controller.
+
+Round 1, research (log only): hooks (`function(self)` only) on the controller's `BP_OnCinematicStarted`,
+`BP_OnCinematicSkipped`, `BP_EndCinematic`, `OnPlayerGotoCompleted`, the cinematic flow state's `OnCutsceneSkipped`
+and the game flow's `GameFlowCinematicStart`. Each logs `[cinematic] ...`: the controller's name and class, skippable,
+move-player, map / level, and the level last entered.
+
+Found on the way: `Diag.eol_rules = self:get()` (level_results.lua) keeps the end-of-level rules object and reads it
+later: the same crash rule. Added to the clean-up item (10).
