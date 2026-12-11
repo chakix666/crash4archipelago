@@ -728,7 +728,7 @@ do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
-    shuffle_dimensions = false }
+    dimension_passes = 0 }
   ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
   check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
   Diag.lock_message("2-1", "2-1")
@@ -816,10 +816,8 @@ do
     for _, seg in ipairs(r) do if seg.pic and seg.pic:match("^pass:") then any = true end end
   end
   check(not any, "...no passes row when every dimension is open")
-  ap.slot.dimension_passes = 1
-  ap.slot.dimension_order = nil
   ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
-  check(Diag.counts_now().gems == 3, "an older seed: its gem locks still count N. Verted gems too")
+  check(Diag.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
   ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
 end
 -- Branch 1 step 5: N. Verted and the triple spin follow their items
@@ -847,11 +845,11 @@ do
   do
     local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
     local row = Diag.items_unlock_row(slot, { triplespin = true })
-    check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
-      and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
+    check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
+      and row[2].pic == "unlock:Triple Spin", "items panel: Progression row with the Triple Spin (Aku Aku picture)")
     check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
       "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
-    check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
+    check(Diag.items_unlock_row({}, {}) == nil, "...not shown when it has nothing to show")
     check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
       "...N. Brio's Potion only with N. Verted checks on")
     -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
@@ -1183,24 +1181,25 @@ FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
-local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)
+local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
 local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
 check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
   "items panel: masks you have are white, missing ones grey")
 check(not row_text(rows[2]):find("Tawna", 1, true), "items panel: a kind that is not shuffled is not listed")
 local all = ""
 for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
-check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 6,
-  "items panel: 9 passes + Final Boss in rows of 2 (white = have), " .. #rows .. " rows in all")
+check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Cortex Island", 1, true)
+  and not all:find("Final Boss", 1, true) and #rows == 6,
+  "items panel: 9 passes in rows of 2 (white = have), no Final Boss portrait, " .. #rows .. " rows in all")
 local saved_tex = Diag.items_tex
 Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
 local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
 Diag.items_tex = saved_tex
 check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
-local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, true, 5)
-check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].owned == true,
-  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), Final Boss last and owned")
+local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
+check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].pic == "pass:Cortex Island",
+  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), story order, Cortex Island last")
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
   if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end

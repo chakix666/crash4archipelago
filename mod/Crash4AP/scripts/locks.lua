@@ -34,8 +34,9 @@ function Diag.has_char(c)
   return Diag.held_chars[c] == true
 end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
--- Branch 2 seeds (slot data dimension_order): the n-th Progressive Dimension Pass opens the n-th dimension of the
--- seed's order; dimension_passes = 0 means every dimension is open. Older seeds: one named pass per dimension.
+-- The n-th Progressive Dimension Pass opens the n-th dimension of the seed's order (slot data dimension_order);
+-- dimension_passes = 0 means every dimension is open. (Seeds from before Branch 2 are not supported: owner
+-- 2026-12-11.)
 function Diag.dim_rank(d)
   local order = Diag.AP and Diag.AP.slot and Diag.AP.slot.dimension_order
   if type(order) ~= "table" then return nil end
@@ -47,15 +48,10 @@ function Diag.dim_locked(d)
   if d == nil then return false end
   if Diag.seed_mode() then
     local slot = Diag.AP.slot
-    if d <= 1 then return false end
-    if slot.dimension_order then
-      if slot.dimension_passes == 0 then return false end
-      local rank = Diag.dim_rank(d)
-      if not rank then return false end
-      return (Diag.AP.received.progpass or 0) < rank
-    end
-    if slot.shuffle_dimensions == false then return false end
-    return not Diag.AP.received.pass[Diag.dim_names[d] or ""]
+    if d <= 1 or slot.dimension_passes == 0 then return false end
+    local rank = Diag.dim_rank(d)
+    if not rank then return false end
+    return (Diag.AP.received.progpass or 0) < rank
   end
   return Diag.dev_mode and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
 end
@@ -64,7 +60,6 @@ end
 function Diag.progress_text()
   if not Diag.seed_mode() then return nil end
   local slot, rec = Diag.AP.slot, Diag.AP.received
-  if not slot.dimension_order then return nil end
   local open = {}
   for d = 1, #Diag.dim_names do if not Diag.dim_locked(d) then open[#open + 1] = Diag.dim_names[d] end end
   local keys = slot.final_boss_keys or {}
@@ -104,43 +99,22 @@ function Diag.level_counts(shown_level)
   if not Diag.dev_mode then return nil end
   return Req.counts[shown_level] -- test data (requirements.lua / debug panel)
 end
--- FINAL BOSS (The Past Unmasked, node 10-BOSS): its own requirement from the seed. Returns a list of
--- what is missing (empty = open). Branch 2 seeds: Progressive Final Boss Keys (slot data final_boss_keys). Older
--- seeds: Dimension Passes, Final Boss Pass, gem and relic items.
+-- FINAL BOSS (The Past Unmasked, node 10-BOSS): opens with enough Progressive Final Boss Keys (slot data
+-- final_boss_keys). Returns a list of what is missing (empty = open).
 Diag.final_boss_key = "10-BOSS"
 function Diag.final_boss_missing()
   local out = {}
   if not Diag.seed_mode() then return out end
-  local rec = Diag.AP.received
   local keys = Diag.AP.slot.final_boss_keys
-  if type(keys) == "table" then
-    local need, have = tonumber(keys.needed) or 0, rec.bosskeys or 0
-    if have < need then out[#out + 1] = have .. "/" .. need .. " Final Boss Keys" end
-    return out
-  end
-  local fb = Diag.AP.slot.final_boss
-  if not fb then return out end
-  if fb.passes then
-    if Diag.AP.slot.shuffle_dimensions ~= false then
-      local n = 0
-      for d = 2, 10 do if rec.pass[Diag.dim_names[d]] then n = n + 1 end end
-      if n < 9 then out[#out + 1] = n .. "/9 Passes" end
-    end
-    if not rec.finalpass then out[#out + 1] = "Final Boss Pass" end
-  end
-  local c = rec.counts or {}
-  if (fb.gems or 0) > 0 and (c.gems or 0) < fb.gems then
-    out[#out + 1] = (c.gems or 0) .. "/" .. fb.gems .. ' <img id="Gem"/>'
-  end
-  if (fb.relics or 0) > 0 and (c.relics or 0) < fb.relics then
-    out[#out + 1] = (c.relics or 0) .. "/" .. fb.relics .. ' <img id="RelicT1"/>'
-  end
+  if type(keys) ~= "table" then return out end
+  local need, have = tonumber(keys.needed) or 0, Diag.AP.received.bosskeys or 0
+  if have < need then out[#out + 1] = have .. "/" .. need .. " Final Boss Keys" end
   return out
 end
 -- Branch 2: the final boss opens with the keys alone, whichever dimensions are open (the generator connects it
 -- straight from the start), so its node never takes Cortex Island's dimension lock.
 function Diag.node_dim_locked(node_key)
-  if Diag.seed_mode() and Diag.AP.slot.final_boss_keys and node_key == Diag.final_boss_key then return false end
+  if Diag.seed_mode() and node_key == Diag.final_boss_key then return false end
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   return Diag.dim_locked(d)
 end
@@ -183,11 +157,11 @@ function Diag.lock_message(node_key, shown_level)
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if Diag.node_dim_locked(node_key) then
     -- A locked dimension hides every other requirement: only the pass is shown.
-    local rank = Diag.seed_mode() and Diag.AP.slot.dimension_order and Diag.dim_rank(d)
+    local rank = Diag.seed_mode() and Diag.dim_rank(d)
     if rank then
-      -- Branch 2: e.g. "Requires: 1/3 Dimension Passes" (this dimension opens with the 3rd pass)
+      -- e.g. "Requires: 1/3 Dimension Passes" (this dimension opens with the 3rd pass)
       Diag.cur_lock_top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
-    else
+    else -- (developer mode's test locks, F-keys)
       Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
     end
     Diag.cur_lock_name = "Dimension Locked"
@@ -252,23 +226,15 @@ end
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
 -- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed 2026-11-28.)
 -- (N. Sane relics since 2026-11-30: the owner's new lock kind, option "Lock Weight: N. Sane Relics")
--- (Branch 2 seeds' lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are
--- the older seeds' and the debug panel's)
+-- (the seed's lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are the
+-- debug panel's and developer mode's)
 Diag.count_kinds = { "gems", "nvgems", "anygems", "relics", "sapphire", "gold", "relics_sapphire", "relics_gold",
   "relics_platinum", "relics_developer", "tapes", "nsane" }
 Diag.tier_kinds = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
 function Diag.counts_now()
   if Diag.fake_counts then return Diag.fake_counts end
   -- With a seed: locks count the gem / relic / tape ITEMS received from Archipelago (not the save).
-  if Diag.seed_mode() then
-    local got = (Diag.AP.received and Diag.AP.received.counts) or {}
-    if Diag.AP.slot.dimension_order then return got end
-    -- seeds from before Branch 2: their "gems" locks counted N. Verted gems too
-    local out = {}
-    for k, v in pairs(got) do out[k] = v end
-    out.gems = got.anygems or got.gems
-    return out
-  end
+  if Diag.seed_mode() then return (Diag.AP.received and Diag.AP.received.counts) or {} end
   local c = (Diag.AP and Diag.AP.counts) or {}
   -- "any relic" = the relics of every tier that is a check in this seed, added up (a level with Sapphire and Gold counts 2)
   local out = {}

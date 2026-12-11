@@ -25,8 +25,8 @@ AP.root = local_appdata() .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
-  counts = {} } -- what the player owns
+-- what the player owns
+AP.received = { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
 AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
@@ -102,8 +102,7 @@ local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
   AP.deaths_pending = 0
-  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
-  counts = {} }
+  AP.received = { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
   for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
@@ -319,10 +318,9 @@ local function own_item(owned, code)
   local item = D.items[code]
   if not item then return end
   local set = owned[item.kind]
-  -- (only the kinds kept as lists; owned.triplespin / nvunlock / finalpass are plain flags: a second copy of one
-  --  of those indexed a boolean and stopped every item after it, owner's test 2026-12-01)
+  -- (only the kinds kept as lists: masks and characters, hidden options; owned.triplespin / nvunlock are plain
+  --  flags: a second copy of one of those indexed a boolean and stopped every item after it, owner's test 2026-12-01)
   if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
-  if item.kind == "finalpass" then owned.finalpass = true end
   if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
   if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted (N. Brio's Potion)
   -- Branch 2: how many Progressive Dimension Passes / Progressive Final Boss Keys arrived (every copy counts)
@@ -349,7 +347,7 @@ local function own_item(owned, code)
 end
 AP.own_item = own_item -- (for the tests)
 local function empty_owned()
-  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, progpass = 0, bosskeys = 0,
+  return { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0,
            counts = { gems = 0, nvgems = 0, anygems = 0, relics = 0, sapphire = 0, gold = 0, tapes = 0, nsane = 0,
                       relics_sapphire = 0, relics_gold = 0, relics_platinum = 0, relics_developer = 0 } }
 end
@@ -368,7 +366,6 @@ local function item_label(item)
     if k > D.nv_gem_offset then return "N. Verted Gem (" .. item.name .. " - " .. (GEM_NAMES[k - D.nv_gem_offset] or "?") .. ")" end
     return "Gem (" .. item.name .. " - " .. (GEM_NAMES[k] or "?") .. ")"
   end
-  if item.kind == "pass" then return item.name .. " Pass" end
   return item.name
 end
 AP.item_label = item_label -- (for the tests)

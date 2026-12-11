@@ -19,7 +19,7 @@ Diag.items_row_gap = 8   -- extra space under a row of pictures (they are taller
 Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
 Diag.items_right = 0     -- margin from the right edge of that overlay
 Diag.items_per_row = 2   -- passes per row as names (owner's choice 2026-11-28: narrower, taller)
-Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (10 passes -> 2 rows)
+Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (9 passes -> 2 rows)
 
 Diag.items_widgets = {}
 Diag.items_status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
@@ -47,7 +47,7 @@ end
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
 -- per_row: passes per row (optional; pictures fit more per row than names).
-function Diag.items_rows(has, shuffled, final_pass, per_row)
+function Diag.items_rows(has, shuffled, per_row)
   per_row = per_row or Diag.items_per_row
   local rows = {}
   local function list_row(label, names, kind)
@@ -61,19 +61,15 @@ function Diag.items_rows(has, shuffled, final_pass, per_row)
   if shuffled("mask") then rows[#rows + 1] = list_row("Masks: ", { "Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika" }, "mask") end
   if shuffled("character") then rows[#rows + 1] = list_row("Characters: ", { "Tawna", "Dingodile", "Cortex" }, "character") end
   if shuffled("pass") then
-    local passes = {}
-    for code, it in pairs(D.items) do if it.kind == "pass" then passes[#passes + 1] = { code = code, name = it.name } end end
-    table.sort(passes, function(a, b) return a.code < b.code end)
+    -- the nine dimensions after N. Sanity Island, in story order (owner 2026-12-11: not the seed's opening order)
     local names = {}
-    for _, p in ipairs(passes) do names[#names + 1] = p.name end
-    -- (older seeds: the Final Boss Pass portrait at the end; Branch 2 seeds pass nil: their keys are in Progression)
-    if final_pass ~= nil then names[#names + 1] = "Final Boss" end
+    for d = 2, #Diag.dim_names do names[#names + 1] = Diag.dim_names[d] end
     for i = 1, #names, per_row do
       local chunk = {}
       for j = i, math.min(i + per_row - 1, #names) do chunk[#chunk + 1] = names[j] end
       local row = { { "orange", i == 1 and "Passes: " or "" } }
       for j, n in ipairs(chunk) do
-        local owned = (n == "Final Boss") and final_pass or has("pass", n)
+        local owned = has("pass", n)
         row[#row + 1] = { owned and "white" or "grey", n, pic = "pass:" .. n, owned = owned }
         if j < #chunk then row[#row + 1] = { "grey", "  " } end
       end
@@ -87,27 +83,22 @@ end
 function Diag.items_current_rows(AP)
   if not (AP and AP.slot and AP.received) then return nil end
   local slot, rec = AP.slot, AP.received
-  local branch2 = slot.dimension_order ~= nil
   local function shuffled(kind)
     if kind == "mask" then return slot.shuffle_masks ~= false end
     if kind == "character" then return slot.shuffle_characters ~= false end
-    -- Branch 2 seeds: the passes row shows which dimensions are open (none with "all open" dimensions)
-    if branch2 then return slot.dimension_passes ~= 0 end
-    return slot.shuffle_dimensions ~= false
+    return slot.dimension_passes ~= 0 -- the passes row: none when every dimension is open
   end
   local function has(kind, name)
-    if kind == "pass" and branch2 then
-      -- Branch 2 (owner 2026-12-11): the passes stay in STORY order and light up as their dimension opens, so the
-      -- seed's random opening order shows on the tracker
+    if kind == "pass" then
+      -- the passes stay in STORY order and light up as their dimension opens, so the seed's random opening order
+      -- shows on the tracker (owner 2026-12-11)
       for d, n in ipairs(Diag.dim_names) do if n == name then return not Diag.dim_locked(d) end end
       return false
     end
     return rec[kind] ~= nil and rec[kind][name] == true
   end
   local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Cortex Island"]
-  local final_pass = nil
-  if not branch2 then final_pass = rec.finalpass == true end
-  local rows = Diag.items_rows(has, shuffled, final_pass, pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
+  local rows = Diag.items_rows(has, shuffled, pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
   local unlock = Diag.items_unlock_row(slot, rec)
   if unlock then rows[#rows + 1] = unlock end
   return rows
@@ -126,7 +117,7 @@ function Diag.items_unlock_row(slot, rec)
   end
   local keys = type(slot.final_boss_keys) == "table" and slot.final_boss_keys or nil
   if #names == 0 and not keys then return nil end
-  local row = { { "orange", keys and "Progression: " or "Unlocks: " } }
+  local row = { { "orange", "Progression: " } }
   for i, n in ipairs(names) do
     row[#row + 1] = { n[2] and "white" or "grey", n[1], pic = "unlock:" .. n[1], owned = n[2] }
     if i < #names or keys then row[#row + 1] = { "grey", "  " } end
@@ -145,7 +136,7 @@ end
 -- "Progression: Triple Spin no, N. Brio's Potion yes, keys 2/4; Passes: 3 of 9 open".
 function Diag.items_summary_text(AP)
   local slot, rec = AP and AP.slot, AP and AP.received
-  if not (slot and rec and slot.dimension_order) then return nil end
+  if not (slot and rec) then return nil end
   local parts = {}
   if slot.triple_spin_item then parts[#parts + 1] = "Triple Spin " .. (rec.triplespin and "yes" or "no") end
   if slot.nverted_item and slot.include_nverted then
@@ -189,7 +180,7 @@ local PASS_TEX = {
   ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
   ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
   ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
-  ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
+  -- (the Final Boss Pass portrait, Through the Wringer, went with the pass: keys are in the Progression row)
 }
 -- the Branch 1 unlocks: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); the
 -- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks 2026-11-30.

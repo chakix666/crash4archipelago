@@ -251,10 +251,8 @@ end
 Diag.show_items = true -- from slot data (show_level_items); default on
 -- Display groups, in this order. icon = rich-text image id (nil = word). One entry per group, counted.
 local ITEM_GROUPS = {
-  { id = "pass", word = { "Pass", "Passes" } },
   -- Branch 2: Progressive Dimension Pass and Progressive Final Boss Key (no rich-text icons for them: words)
   { id = "progpass", word = { "Pass", "Passes" } }, { id = "bosskey", word = { "Key", "Keys" } },
-  { id = "finalpass", word = { "Boss Pass", "Boss Passes" } },
   { id = "mask", word = { "Mask", "Masks" } },
   { id = "char_Tawna", icon = "Tawna" }, { id = "char_Dingodile", icon = "Dingo" }, { id = "char_Cortex", icon = "Cortex" },
   { id = "gem", icon = "Gem" }, { id = "nvgem", icon = "GemNverted" }, -- (Branch 2: N. Verted gems told apart)
@@ -275,7 +273,7 @@ local function item_group(it)
   if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
   if k == "gem" and (it.loc_kind or 0) > D.nv_gem_offset then return "nvgem" end
   if k == "progpass" or k == "bosskey" then return k end
-  if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
+  if k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
      or k == "filler" or k == "nvunlock" or k == "triplespin" then
     return k
   end
