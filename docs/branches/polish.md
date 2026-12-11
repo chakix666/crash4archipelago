@@ -48,3 +48,16 @@ Found in the review of Branches 1 and 2 (2026-12-11; code, today's UE4SS logs, b
   plus map_shuffle's test rotation and "strategy" modes (a seed always uses its own map). Remove them with their code.
 - P16. (Optional, small.) Each inbox change reads all of it again (about 1,640 lines, 6-13 ms, growing with the
   seed), now on the game thread. Could read only the new lines.
+
+Owner's addition (2026-12-11):
+- P17. **Bug report for players** (owner: "easily report it to me and give me data", no real cost in play).
+  - `/report [note]` in the in-game chat (F2) and in the client window (owner: both). The note is optional (owner:
+    yes).
+  - The client builds `Crash4AP_report_<date-time>.zip`, opens its folder; the feed says "Report saved".
+  - In the zip: the note, the mod and apworld versions, the UE4SS log and the previous session's copy, the client
+    log, the seed's bridge files (slot settings, inbox, outbox, lua_state, status) and which seed / slot.
+  - Never in it: the room password or server login. Crash dumps (`crash_*.dmp`) stay out (owner); asked for by hand
+    when needed.
+  - The client keeps a copy of the UE4SS log when the game closes (the game overwrites it on start).
+  - The mod's `loaded.` line names the mod and apworld versions.
+  - Cost in play: nothing until asked (the client does the work); one file copy when the game closes.
