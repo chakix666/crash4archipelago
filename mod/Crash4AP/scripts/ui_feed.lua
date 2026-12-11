@@ -223,6 +223,8 @@ function Diag.feed_tick(AP)
     if Diag.status_tick then pcall(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
     if Diag.chat_tick then pcall(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
     if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
+  elseif Diag.items_busy and Diag.items_tick then
+    pcall(Diag.items_tick, AP, now) -- the items panel is loading pictures / drawing: a step every 250 ms
   end
   -- drop lines that were seen and have faded out (unseen lines wait for a screen)
   if Diag.feed_expire(now) then changed = true end

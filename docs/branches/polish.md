@@ -268,3 +268,16 @@ Fix: with a seed, `Diag.mark_arrival_cinematics_seen` marks every node's `Player
 in the save (`SetHasSeenCinematic(name, true)`, the call the F5 test key undoes), at map load, in the loop over the
 nodes that already runs there; each name once per game session. Proof: `[cinematic] first-arrival cinematics marked
 as seen (N): Arrive5-1, ...` on the first map load. Lua test.
+
+Owner's test (2026-12-11, ~17:30): the arrival cinematics fix works ("Seems to be working").
+
+### Slowdowns found during item 3 (2026-12-11)
+
+1. The tracker panel on returning to the map: `[items] pictures ... (317-342 ms)` (the game frees some of the panel's
+   pictures during a level; all were loaded again at once) plus `panel drawn: 6 rows (84-273 ms)`, in the same step:
+   a 400-600 ms freeze as the map appears. Now spread over steps: at most 2 pictures LOADED per step (found ones are
+   free), the panel waits for them (at most 4 s), then 2 rows drawn per step; while there is work the items step runs
+   every 250 ms instead of once a second (`Diag.items_busy`, ui_feed.lua). Proof: `[items] pictures ... (N ms in K
+   steps, L loaded)` and `[items] panel drawn: 6 rows (N ms in K steps)`. Lua tests.
+2. The player's controller at level start (`PlayerController: from the level's game flow` 17-283 ms): log only for
+   now, the line splits the time into "flow by name" and "call".

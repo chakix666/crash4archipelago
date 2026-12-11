@@ -210,22 +210,58 @@ local function get_texture(path)
   return nil
 end
 
+-- SPREAD OVER STEPS (Polish item 2/3, owner's test 2026-12-11): the game frees some of these pictures during a
+-- level, and loading them all at once took 317-342 ms when the map came back (plus 84-273 ms to draw the panel: one
+-- 400-600 ms freeze). Now at most Diag.items_tex_loads_per_step pictures are LOADED per step (a step every 250 ms
+-- while there is work; pictures the game still has are found at once and cost nothing).
+Diag.items_tex_loads_per_step = 2
+Diag.items_rows_per_step = 2
+local function texture_list()
+  local list = {}
+  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX, KEY_TEX }) do
+    for name, path in pairs(set) do list[#list + 1] = { name, path } end
+  end
+  table.sort(list, function(x, y) return x[1] < y[1] end)
+  return list
+end
+-- One step: returns true when every picture has been tried.
+function Diag.items_load_textures_step(AP, budget)
+  local job = Diag.items_tex_job
+  if not job then
+    job = { list = texture_list(), i = 1, tex = {}, report = {}, ms = 0, loads = 0, steps = 0 }
+    Diag.items_tex_job = job
+  end
+  local t0 = Diag.now_ms()
+  job.steps = job.steps + 1
+  local loads = 0
+  while job.list[job.i] do
+    local name, path = job.list[job.i][1], job.list[job.i][2]
+    local t = StaticFindObject(path)
+    local how
+    if valid(t) then how = "found"
+    else
+      if loads >= budget then break end -- (the next one needs loading: next step)
+      loads = loads + 1
+      t, how = get_texture(path)
+    end
+    if t then job.tex[name] = t end
+    job.report[#job.report + 1] = name .. "=" .. (how or "MISSING")
+    job.i = job.i + 1
+  end
+  job.ms, job.loads = job.ms + (Diag.now_ms() - t0), job.loads + loads
+  if job.list[job.i] then return false end
+  table.sort(job.report)
+  AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms in %d steps, %d loaded)",
+    type(LoadAsset) == "function" and "available" or "NOT available", table.concat(job.report, ", "), job.ms,
+    job.steps, job.loads))
+  Diag.items_tex, Diag.items_tex_job = job.tex, nil
+  return true
+end
+-- All at once (kept for callers that need the pictures now).
 function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
-  local tex, report = {}, {}
-  local t0 = Diag.now_ms()
-  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX, KEY_TEX }) do
-    for name, path in pairs(set) do
-      local t, how = get_texture(path)
-      if t then tex[name] = t end
-      report[#report + 1] = name .. "=" .. (how or "MISSING")
-    end
-  end
-  table.sort(report)
-  AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms)",
-    type(LoadAsset) == "function" and "available" or "NOT available", table.concat(report, ", "), Diag.now_ms() - t0))
-  Diag.items_tex = tex
-  return tex
+  while not Diag.items_load_textures_step(AP, 1000) do end
+  return Diag.items_tex
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
@@ -333,17 +369,37 @@ local function draw_rows(host, rows, top, list)
 end
 
 -- The item rows (pictures). The status rows under them are drawn again too, as they start where the items end.
+-- Drawn Diag.items_rows_per_step rows per step (Diag.items_draw_step), not all in one frame.
 function Diag.items_render(AP, rows)
-  local t0 = Diag.now_ms()
   clear(Diag.items_widgets)
   Diag.items_widgets = {}
   local host = Diag.items_host
-  if not (host and valid(host.overlay)) then return end
-  Diag.items_rows_end = draw_rows(host, rows, Diag.items_top, Diag.items_widgets)
-  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
+  if not (host and valid(host.overlay)) then Diag.items_draw = nil; return end
+  Diag.items_draw = { rows = rows, i = 1, top = Diag.items_top, ms = 0, steps = 0 }
+  Diag.items_draw_step(AP)
+end
+-- One step of the drawing. Returns true when the panel is complete.
+function Diag.items_draw_step(AP)
+  local d = Diag.items_draw
+  if not d then return true end
+  local host = Diag.items_host
+  if not (host and valid(host.overlay)) then Diag.items_draw = nil; return true end
+  local t0 = Diag.now_ms()
+  d.steps = d.steps + 1
+  local n = 0
+  while d.rows[d.i] and n < Diag.items_rows_per_step do
+    d.top = draw_rows(host, { d.rows[d.i] }, d.top, Diag.items_widgets)
+    d.i, n = d.i + 1, n + 1
+  end
+  d.ms = d.ms + (Diag.now_ms() - t0)
+  if d.rows[d.i] then return false end
+  Diag.items_draw = nil
+  Diag.items_rows_end = d.top
+  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms in %d steps)", #d.rows, d.ms, d.steps))
   local summary = Diag.items_summary_text(AP)
   if summary then AP.log("[items] " .. summary) end
   Diag.items_status_render(AP)
+  return true
 end
 
 -- The connection status and key hints under the items (ui_status.lua): on a status change only these two lines are
@@ -369,8 +425,17 @@ end
 -- Once a second (from the feed's loop): on the map only. The item rows are drawn again when what you own or the
 -- map screen changed; the status rows alone when only the status changed.
 function Diag.items_tick(AP, now)
+  Diag.items_busy = false
   if not Diag.items_on then return end
-  if not Diag.on_map() then Diag.items_host, Diag.items_tex = nil, nil; return end
+  if not Diag.on_map() then
+    Diag.items_host, Diag.items_tex, Diag.items_tex_job, Diag.items_draw = nil, nil, nil, nil
+    return
+  end
+  -- a panel being drawn: the next rows (then nothing else this step)
+  if Diag.items_draw then
+    if not Diag.items_draw_step(AP) then Diag.items_busy = true end
+    return
+  end
   local rows = Diag.items_current_rows(AP) or {}
   local status_rows = Diag.items_status_rows()
   if #rows == 0 and #status_rows == 0 then return end
@@ -381,12 +446,19 @@ function Diag.items_tick(AP, now)
     Diag.items_host = Diag.items_find_host()
     if not Diag.items_host then return end
     Diag.items_sig = nil -- new screen: draw again
-    if Diag.items_icons then pcall(Diag.items_find_textures, AP) end
+    Diag.items_tex_until = now + 4000 -- pictures still loading after 4 s: draw with what there is
+  end
+  -- the pictures, a few per step; the panel waits for them (at most 4 s)
+  if Diag.items_icons and not Diag.items_tex then
+    local ok, done = pcall(Diag.items_load_textures_step, AP, Diag.items_tex_loads_per_step)
+    if ok and not done and now < (Diag.items_tex_until or 0) then Diag.items_busy = true; return end
+    if not (ok and done) then Diag.items_tex, Diag.items_tex_job = (Diag.items_tex_job or {}).tex or {}, nil end
   end
   local sig = sig_of(rows)
   if sig ~= Diag.items_sig then
     Diag.items_sig = sig
     pcall(Diag.items_render, AP, rows)
+    if Diag.items_draw then Diag.items_busy = true end
   elseif sig_of(status_rows) ~= Diag.items_status_sig then
     pcall(Diag.items_status_render, AP)
   end
@@ -396,6 +468,7 @@ function Diag.items_new_screen()
   Diag.items_host, Diag.items_sig, Diag.items_widgets, Diag.items_host_retry = nil, nil, {}, 0
   Diag.items_status_widgets, Diag.items_status_sig = {}, nil
   Diag.items_tex = nil -- pictures of an older map may be freed: find them again (see Diag.items_tex)
+  Diag.items_tex_job, Diag.items_draw = nil, nil
 end
 
 return Diag

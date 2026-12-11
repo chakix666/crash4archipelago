@@ -1462,6 +1462,41 @@ Diag.items_tex = { Akano = {} }
 Diag.items_tick({ slot = {}, received = {} }, 0)
 check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
 Diag.on_map = old_on_map
+-- Polish (2026-12-11): the map-return freeze. Pictures are loaded a few per step, and the panel is drawn a few rows
+-- per step, never all in one frame
+do
+  local o_load, loads = LoadAsset, 0
+  LoadAsset = function(path) loads = loads + 1; return { IsValid = function() return true end } end
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  Diag.items_tex, Diag.items_tex_job = nil, nil
+  local steps, per_step_max = 0, 0
+  repeat
+    local before = loads
+    local done = Diag.items_load_textures_step(ap, 2)
+    steps = steps + 1
+    per_step_max = math.max(per_step_max, loads - before)
+  until done or steps > 50
+  check(per_step_max == 2 and steps > 1 and Diag.items_tex and Diag.items_tex.Akano ~= nil
+    and lines[#lines]:find("in " .. steps .. " steps", 1, true),
+    "items panel: pictures loaded 2 per step (" .. steps .. " steps), all found in the end")
+  LoadAsset = o_load
+  -- drawing: two rows per step
+  local o_host = Diag.items_host
+  local drawn = 0
+  local fake = { IsValid = function() return true end, AddChildToOverlay = function() drawn = drawn + 1
+    return { IsValid = function() return true end, SetHorizontalAlignment = function() end,
+      SetVerticalAlignment = function() end, SetPadding = function() end } end }
+  Diag.items_host = { overlay = fake, tree = fake }
+  Diag.items_render(ap, { {}, {}, {}, {}, {} })
+  local first = drawn
+  local guard = 0
+  while Diag.items_draw and guard < 10 do Diag.items_draw_step(ap); guard = guard + 1 end
+  check(Diag.items_draw == nil and lines[#lines - 1]:find("panel drawn: 5 rows", 1, true) or
+    lines[#lines]:find("panel drawn: 5 rows", 1, true),
+    "items panel: drawn over steps (" .. (guard + 1) .. " steps for 5 rows), then logged")
+  Diag.items_host, Diag.items_tex = o_host, nil
+end
 -- a status change redraws only the status lines, a change in what you own the whole panel
 do
   local full, status_only = 0, 0

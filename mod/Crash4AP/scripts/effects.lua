@@ -97,9 +97,15 @@ local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
 function Diag.find_player_controller()
   local t0 = Diag.now_ms and Diag.now_ms()
   local flow = Diag.by_path(Diag.ui_flow_path)
+  local t1 = Diag.now_ms and Diag.now_ms()
   local pc
   if flow then pcall(function() pc = StaticFindObject(GAMEPLAY_STATICS):GetPlayerController(flow, 0) end) end
-  if valid(pc) then Diag.rules_note("PlayerController", "from the level's game flow", t0); return pc end
+  if valid(pc) then
+    -- (Polish: where the time goes, the game flow by name or the game's call; owner's tests 17-283 ms)
+    Diag.rules_note("PlayerController", string.format("from the level's game flow (flow by name %.0f ms, call %.0f ms)",
+      (t1 or 0) - (t0 or 0), (Diag.now_ms and t1) and Diag.now_ms() - t1 or -1), t0)
+    return pc
+  end
   Diag.rules_note("PlayerController", "searched", t0)
   return FindFirstOf("LavaPlayerController")
 end
