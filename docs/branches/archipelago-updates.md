@@ -3,6 +3,68 @@
 The working file for this branch (rule in `CLAUDE.md`): checklist, decisions, tries and findings. Lasting game
 facts move to `docs/FINDING_HOOKS.md` at the merge. Started 2026-12-04 from `main` after the Branch 1 merge (PR #7).
 
+## Summary: what this branch changed (for the review and the merge)
+
+**Packaging.**
+- An `archipelago.json` manifest in the apworld (world version 0.2.0, minimum Archipelago 0.6.7); it is accepted by
+  0.6.8's loader (`tools/check_apworld.py`).
+- A bug report page.
+- The GitHub test job runs on Python 3.11 and 3.12.
+
+**Generator (`worlds/crash4/`).** The early plan and its options are gone. In their place:
+- **Map:** N. Sanity Island is open. Nine Progressive Dimension Passes open the other dimensions in a random order per
+  seed, or all are open. Bosses stay on their nodes. The difficulty curve (Off / Balanced / Easy) follows that order.
+- **Locks:** on every level except the two starting ones and the final boss. One token kind each, picked from eight.
+  65% of what the levels before it hold, at least 2. Sized by dimension, in waves.
+- **Goal:** Progressive Final Boss Keys (4 of 8 by default). The final boss needs nothing else.
+- **Items:**
+  - tokens are named after their check, e.g. "Gem (Rude Awakening - Hidden)";
+  - N. Brio's Potion replaces the N. Verted Pass;
+  - the Triple Spin is needed in logic for Platinum / Developer relics;
+  - the potion and the spin are early items;
+  - masks and characters are hidden options, off.
+- **Options:** grouped, with presets Easy / Normal / Hard / Extreme. Impossible combinations give a clear error.
+- **Player features:** a spoiler log (dimension order, map, locks, early items, goal), location groups and item groups.
+- **Classification:** tokens of a kind some lock counts are plain progression and take part in balancing. The "label
+  fix" was tried and dropped after the multiworld check.
+
+**Mod (`mod/Crash4AP/`).**
+- Progressive passes and keys, with lock texts such as "1/3 Dimension Passes" and "2/4 Final Boss Keys".
+- The new lock kinds, with game icons.
+- Item names in the log match the generator's.
+- The tracker:
+  - its Passes row (story order) lights up the open dimensions;
+  - its "Progression" row shows Triple Spin, N. Brio's Potion and "x/y" plus the final boss's map icon for the keys.
+- Seeds from before this branch are no longer supported (owner, 2026-12-11).
+
+**Client.** The website's slot links (`archipelago://`) open the client through the Launcher. The password is never
+shown. No custom Launcher icon (owner).
+
+**Tests and tools.**
+- The stand-in Archipelago now counts like the real one.
+- New `tests/test_ap_rules.py`: Archipelago's own world checks.
+- New `tests/test_real_ap.py`: the real `test/general` plus real seeds.
+- New `tools/multiworld_check.py`.
+- Results: 360 real seeds, 780 multiworld seeds and Archipelago's general tests, no failures.
+- The research tools of the old design are kept under the git tag `research-round2`.
+
+**Docs.** The game page, `README.md` and `docs/DESIGN.md` (v5) describe the new design.
+
+**Tested in game by the owner (2026-12-11):**
+- B1 (passes, keys, locks);
+- B2 (tracker, key picture);
+- the slot link;
+- the mod without old-seed support: waiting.
+
+**Moved to Branch 5:**
+- masks and characters back;
+- boss lock options;
+- a lock share setting;
+- other goal modes;
+- progressive N. Verted power-ups;
+- token counts on the Tab tracker;
+- a client icon.
+
 ## Checklist
 
 1. [~] **Brainstorm the exact scope** (owner, 2026-12-04). The list from `docs/ROADMAP.md`:
