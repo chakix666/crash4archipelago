@@ -634,6 +634,25 @@ function Diag.map_ready(AP)
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
   if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+  if Diag.return_expected then
+    ExecuteWithDelay(2500, function() ExecuteInGameThread(function() pcall(Diag.check_return, AP) end) end)
+  end
+end
+-- THE RETURN SPOT (owner: after some alternate-character levels, e.g. The Crate Escape and Truck Stopped, the player
+-- came back on another node than the one the level was entered from). Once the player is back on the map and placed,
+-- one line says where the game put the player and where they should be. Always written (also for players' bug
+-- reports): "[return] back on node X after <level> (entered from node Y): OK / WRONG NODE".
+function Diag.check_return(AP)
+  local want = Diag.return_expected
+  if not want or not Diag.on_map() then return end
+  Diag.return_expected = nil
+  local node = Diag.current_node()
+  local here = node and Diag.node_keys(node) or nil
+  local row = "?"
+  if node then pcall(function() row = node.TargetLevel.RowName:ToString() end) end
+  AP.log(string.format("[return] back on node %s (it holds %s) after %s (entered from node %s): %s", tostring(here),
+    row, tostring(want.level), tostring(want.node), here == want.node and "OK" or "WRONG NODE"))
+  return here == want.node
 end
 
 function Diag.map_open_paths(AP)
@@ -699,6 +718,7 @@ function Diag.hook_map_events(AP)
       -- checks go to the node's level instead of the level played (bug found).
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
+      if key ~= "Locked" then Diag.return_expected = { node = orig, level = Diag.entered_level } end
       if key ~= "Locked" then
         -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
         if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end

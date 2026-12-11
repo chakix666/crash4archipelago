@@ -404,3 +404,12 @@ found is in docs/FINDING_HOOKS.md and these notes.
   Round B review).
 - Tests: a check that the removed names stay gone and the developer tools stay; the cutscene end test.
 - Proof line (log, level start): `[cinematic] end hook: true` (was `[cinematic] research hooks: ...`).
+Owner's test of Round A (2026-12-11, 21:02-21:10): works. Log: game check 30 of 30, `renamed Start_2-3B ->
+Start_2-3B_skip ok`, no errors. But the wrong return spot came back: Truck Stopped (2-3B, a Tawna level) entered
+from node 1-2, and the player came back on another node. The player-mode log does not say where the player came
+back (the `[camfix]` lines are developer-mode only), so:
+
+Return-spot line (log only, always written): at level entry the node and level are remembered
+(`Diag.return_expected`); 2.5 s after the map is ready, `Diag.check_return` logs `[return] back on node X (it holds
+R) after L (entered from node Y): OK / WRONG NODE`. It shows how often it happens and for which levels, and is in
+every player's bug report. Lua tests.

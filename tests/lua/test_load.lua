@@ -132,6 +132,26 @@ do
     and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
     "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
 end
+-- the return spot: one line says where the player came back after a level, and whether it is the node entered from
+do
+  local o_cur, o_keys, o_on = Diag.current_node, Diag.node_keys, Diag.on_map
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  local stood = "1-2"
+  Diag.on_map = function() return true end
+  Diag.current_node = function() return { TargetLevel = { RowName = { ToString = function() return "2-3B" end } } } end
+  Diag.node_keys = function() return stood end
+  Diag.return_expected = { node = "1-2", level = "2-3B" }
+  check(Diag.check_return(ap) == true and lines[1]:find("back on node 1-2 (it holds 2-3B) after 2-3B (entered from "
+    .. "node 1-2): OK", 1, true) and Diag.return_expected == nil,
+    "return spot: back on the node entered from: OK, once")
+  stood = "2-3"
+  Diag.return_expected = { node = "1-2", level = "2-3B" }
+  check(Diag.check_return(ap) == false and lines[2]:find("back on node 2-3", 1, true)
+    and lines[2]:find("WRONG NODE", 1, true), "...another node: WRONG NODE in the log")
+  check(Diag.check_return(ap) == nil and #lines == 2, "...nothing more until the next level")
+  Diag.current_node, Diag.node_keys, Diag.on_map = o_cur, o_keys, o_on
+end
 local ran = 0
 delayed = {}
 Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
