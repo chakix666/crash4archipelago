@@ -61,7 +61,8 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [x] Code review (two agent reports), fixes in four rounds, merged 2026-12-04 (pull request #7).
 
 #### Branch 2: Archipelago updates
-Current branch: `feature/archipelago-updates`, working file `docs/branches/archipelago-updates.md`.
+Merged 2026-12-11 (pull request #8), working file `docs/branches/archipelago-updates.md`. The open items below
+are brought up to date in Branch 4 (Admin).
 - [x] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
 - [x] A newer Archipelago version: moved to 0.6.8 (2026-12-04).
@@ -86,6 +87,7 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
+Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md).
 - [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
       and its "B" level) and their mask pickups cannot be split from the files, so the generator asks for no mask
       there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error, Seeing Double. Play or
