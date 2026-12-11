@@ -429,3 +429,8 @@ What it shows: during the start-up hold the game DID put the player on a node ho
 when that node was itself an alternate-character node (8-1B). With the plain hold (only normal node 1-2 holds 2-3B)
 the game used the level's own node. Likely rule: back from an alternate-character level, the game looks only among
 the alternate-character nodes, and falls back on the level's own node. Next: option A (walk the player back).
+Owner's test 21:41-21:42, The Crate Escape (9-3B) twice from node 3-2 in one session: the first came back WRONG
+(`back on node 9-3B (it holds Locked)`), the second straight after came back OK (`back on node 3-2 (it holds 9-3B)`).
+Tonight so far: 5 wrong, 1 right. The right ones (this and 17:24-17:27) were the same B level played again right
+after; Truck Stopped then 3-1B (different B levels in a row) were both wrong. Next: the same runs in developer mode
+(the [camfix] / [cam] / [mapready] lines show when the game places the player and what the nodes hold).
