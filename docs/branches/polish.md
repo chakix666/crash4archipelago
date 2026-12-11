@@ -64,3 +64,19 @@ Moved out (owner, 2026-12-11):
 - P5 mask pictures on the "Requires:" line: Branch 7 (the client inside the game).
 - P8 mask data for the six shared-map levels: Branch 5 (masks don't unlock anything now).
 - P6 N. Verted gem outlines: look fine in game, dropped.
+
+## Work log
+
+### Item 1 (P2): the first-extra freeze (2026-12-11)
+
+Cause: the first extra or trap of a level looks up the level's lives rules with `FindAllOf`, which walks every
+object in the game (`[time] item check took 156 ms` in the owner's test; the effect itself was 28 ms). The result was
+already kept per level, so only the first lookup in each level froze.
+
+The game's class dump (`CXXHeaderDump/TfbCore.hpp`) shows `ATfbCoreGameState.ActiveObjectRules`: the level's game
+state lists its active rules. `Diag.level_rules` now reads that list first (`Diag.rules_from_state`: GameplayStatics
+`GetGameState`, then `IsA` on each entry), and only searches every object if the rules are not in the list. Used
+for the lives, Wumpa and time-trial rules.
+
+Proof: one `[rules] <class>: from the level's rules list (N ms)` line per level and rules class; if the list ever
+misses, `[rules] <class>: not in the level's rules list: searched every object (N ms)`.

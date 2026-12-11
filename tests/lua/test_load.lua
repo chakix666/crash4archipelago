@@ -472,6 +472,36 @@ do
   check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
 end
 
+-- Branch 3, item 1: the rules come from the level's own rules list (no search over every object)
+do
+  local function obj(full, isa)
+    return { IsValid = function() return true end, GetFullName = function() return full end,
+      IsA = function(_, cls) return cls == isa end }
+  end
+  local lives_cls = test_object("/Script/Lava.ObjectRules_PlayerLives", { IsValid = function() return true end })
+  local wumpa_cls = test_object("/Script/Lava.ObjectRules_Wumpa", { IsValid = function() return true end })
+  local twin = obj("ObjectRules_BonusPathLives /L077/x.ObjectRules_BonusPathLives_2", lives_cls)
+  local real = obj("ObjectRules_SPPlayerLives_C /L077/x.ObjectRules_SPPlayerLives_C_3", lives_cls)
+  local input = obj("TfbCoreObjectRules_Input /L077/x.TfbCoreObjectRules_Input_1", nil)
+  local list = { input, twin, real }
+  local gs = { IsValid = function() return true end, ActiveObjectRules = {
+    ForEach = function(_, fn) for i, r in ipairs(list) do fn(i, { get = function() return r end }) end end } }
+  test_object("/Script/Engine.Default__GameplayStatics", { IsValid = function() return true end,
+    GetGameState = function() return gs end })
+  local searched = 0
+  local o_all = FindAllOf
+  FindAllOf = function() searched = searched + 1; return {} end
+  local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
+  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") == real and searched == 0,
+    "rules: the lives rules come from the level's rules list, nothing searched")
+  check(Diag.rules_from_state(pawn, "ObjectRules_PlayerLives") == twin, "...with no preference, the first match")
+  check(Diag.level_rules(pawn, "ObjectRules_Wumpa") == nil and searched == 1,
+    "...not in the list: the old search is still the fallback")
+  FindAllOf = o_all
+  test_objects["/Script/Engine.Default__GameplayStatics"] = nil
+  test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
+end
+
 -- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
 do
   local found = 0

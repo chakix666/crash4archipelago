@@ -138,10 +138,53 @@ function Diag.level_path(pawn)
   pcall(function() full = pawn:GetFullName() end)
   return full:match("^%S+%s+(.-:PersistentLevel)") or ""
 end
+-- FAST WAY (Branch 3, item 1): the level's game state lists its active rules (ATfbCoreGameState.ActiveObjectRules,
+-- from the game's class dump). Reading that short list replaces FindAllOf, which walks every object in the game:
+-- the first extra of a level froze the game for ~150 ms (owner's test, 2026-12-11). nil = not found there.
+-- class: the rules class without its package (all are in /Script/Lava).
+local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
+function Diag.rules_from_state(pawn, class, prefer)
+  local gs, cls
+  pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(pawn) end)
+  if not valid(gs) then return nil end
+  pcall(function() cls = StaticFindObject("/Script/Lava." .. class) end)
+  if not valid(cls) then return nil end
+  local first, found
+  pcall(function()
+    gs.ActiveObjectRules:ForEach(function(_, item)
+      if found then return end
+      local r
+      pcall(function() r = item:get() end)
+      local is = false
+      pcall(function() is = valid(r) and r:IsA(cls) end)
+      if is then
+        local full = ""
+        pcall(function() full = r:GetFullName() end)
+        if not prefer or full:find(prefer, 1, true) then found = r else first = first or r end
+      end
+    end)
+  end)
+  return found or first
+end
+-- One log line per level and rules class: which way was used and how long it took (the proof for item 1).
+function Diag.rules_note(class, how, t0)
+  local key = tostring(Diag.ui_level_gen) .. class
+  Diag.rules_noted = Diag.rules_noted or {}
+  if Diag.rules_noted[key] or not (Diag.AP and Diag.AP.log) then return end
+  Diag.rules_noted[key] = true
+  Diag.AP.log(string.format("[rules] %s: %s (%.0f ms)", class, how, (Diag.now_ms and t0) and Diag.now_ms() - t0 or -1))
+end
 -- prefer: a class name containing this text first (e.g. "SPPlayerLives" over its twin "BonusPathLives")
+-- find_all: only for the tests (a stand-in for FindAllOf; skips the fast way)
 function Diag.level_rules(pawn, class, prefer, find_all)
+  local t0 = Diag.now_ms and Diag.now_ms()
+  if not find_all then
+    local r = Diag.rules_from_state(pawn, class, prefer)
+    if r then Diag.rules_note(class, "from the level's rules list", t0); return r end
+  end
   local path = Diag.level_path(pawn)
   if path == "" then return nil end
+  if not find_all then Diag.rules_note(class, "not in the level's rules list: searched every object", t0) end
   local first
   for _, r in ipairs((find_all or FindAllOf)(class) or {}) do
     local full = ""
