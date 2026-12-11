@@ -101,3 +101,9 @@ lookups themselves are fast now, but the first game calls of a level cost ~50 ms
 each effect then costs ~30 ms (the game updating its counter). Now `Diag.warm_level_lookups` does the effects'
 lookups 4.5 s after a level starts (next to the lives reset), so the first extra finds them ready. Proof:
 `[rules] level start: lookups for the effects done in N ms`, and the first extra's `item check` near 40 ms.
+
+Owner's test 4 (2026-12-11, 15:56; "I think it was the same"): the warm-up ran at level start (`lookups for the
+effects done in 37 ms`, the controller's first call 50 ms of it, during the level's start work). Then the first Extra
+Life's step took 35 ms (was 120-156 ms) and the Wumpa Bundle's 62 ms (effect 28 ms). What is left is the effect
+itself (~25-30 ms: the game's own counter update) plus reading the inbox (~8 ms) and, for the first Wumpa Bundle,
+~30 ms more (likely the first `AddWumpa` / Wumpa `UpdateUI` call). A dip of 2-4 frames, which feels like the old one.
