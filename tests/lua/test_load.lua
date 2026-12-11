@@ -790,6 +790,33 @@ do
   check(Diag.cur_lock_top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
   Diag.lock_message("2-3", "2-3")
   check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
+  -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
+  ap.slot.triple_spin_item = true
+  ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
+  local rows = Diag.items_current_rows(ap)
+  local seen, white = {}, {}
+  for _, r in ipairs(rows) do
+    for _, seg in ipairs(r) do
+      if seg.pic and seg.pic:match("^pass:") then
+        seen[#seen + 1] = seg.pic:sub(6)
+        if seg.owned then white[#white + 1] = seg.pic:sub(6) end
+      end
+    end
+  end
+  check(#seen == 9 and seen[1] == names[2] and seen[9] == names[10],
+    "tracker: the 9 passes in story order, no Final Boss portrait (" .. table.concat(seen, ", ") .. ")")
+  check(#white == 2 and white[1] == names[2] and white[2] == names[10],
+    "...only the open dimensions are white: " .. table.concat(white, ", "))
+  check(Diag.items_summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
+    "the [items] log line: " .. tostring(Diag.items_summary_text(ap)))
+  ap.slot.dimension_passes = 0
+  rows = Diag.items_current_rows(ap)
+  local any = false
+  for _, r in ipairs(rows) do
+    for _, seg in ipairs(r) do if seg.pic and seg.pic:match("^pass:") then any = true end end
+  end
+  check(not any, "...no passes row when every dimension is open")
+  ap.slot.dimension_passes = 1
   ap.slot.dimension_order = nil
   ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
   check(Diag.counts_now().gems == 3, "an older seed: its gem locks still count N. Verted gems too")
@@ -822,11 +849,29 @@ do
     local row = Diag.items_unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
       and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
-    check(row[4][2] == "N. Verted Pass" and row[4].owned == false and row[4].pic == "unlock:N. Verted Pass",
-      "...and the N. Verted Pass (Wumpa Berry picture; owner moved it back from the passes)")
+    check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
+      "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
     check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
     check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
-      "...the N. Verted Pass only with N. Verted checks on")
+      "...N. Brio's Potion only with N. Verted checks on")
+    -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
+    local b2 = { triple_spin_item = true, nverted_item = true, include_nverted = true,
+      final_boss_keys = { in_seed = 8, needed = 4 } }
+    row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
+    check(row[1][2] == "Progression: " and row[6].pic == "key:" .. Diag.items_key_choice and row[6].owned == false
+      and row[7][2] == " 2/4" and row[7][1] == "grey", "items panel: Progression row ends with the keys: picture + 2/4")
+    row = Diag.items_unlock_row(b2, { bosskeys = 5 })
+    check(row[6].owned == true and row[7][2] == " 5/4" and row[7][1] == "white", "...white once there are enough keys")
+    row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
+    check(row and row[1][2] == "Progression: " and row[3][2] == " 0/3", "...shown with keys alone too")
+    local trial = Diag.items_key_trial_row()
+    local letters = {}
+    for _, seg in ipairs(trial) do if seg.pic then letters[#letters + 1] = seg.pic end end
+    check(#letters == 5 and letters[1] == "key:Key A" and letters[5] == "key:Key E",
+      "key picture trial row: the five candidates A-E")
+    for _, l in ipairs({ "A", "B", "C", "D", "E" }) do
+      check(type(Diag.items_key_tex["Key " .. l]) == "string", "...key picture " .. l .. " has a texture path")
+    end
     ap.slot = { nverted_item = true }
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true

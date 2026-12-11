@@ -830,4 +830,18 @@ one risky change each:
 - **B2, tracker panel:** the "Unlocks" row becomes "Progression": Triple Spin, N. Brio's Potion, Dimension Passes x/9,
   Final Boss Keys x/y.
 
-B1 is built and passes the plain-Lua tests. In-game test: waiting for the owner.
+B1 was tested in game by the owner (2026-12-11): working.
+
+B2, changed by the owner (2026-12-11):
+- The Passes row stays as it is, in STORY order. A portrait lights up when its dimension opens, so the seed's random
+  opening order shows as a "random" pattern. The Final Boss portrait is dropped for new seeds.
+- The row "Unlocks" becomes "Progression": Triple Spin, N. Brio's Potion, and the keys as ONE picture plus a count,
+  e.g. "2/4".
+- The game has no key picture. A trial row shows five candidates from the FModel export to choose from:
+  - A: the final boss's map icon;
+  - B: the padlock on locked levels;
+  - C: the boss forcefield;
+  - D: N. Tropy's boss portrait;
+  - E: Uka Uka's mask skin. There is no flat Uka Uka picture in the UI files, only his 3D mask model.
+- Leftover texts: "N. Sanely Perfect relic" in the logs is now "N. Sane Relic".
+- Log line: `[items] Progression: ..., keys x/y; Passes: n of 9 open` each time the panel redraws.

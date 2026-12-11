@@ -345,7 +345,7 @@ function Diag.prepare_level_nsane(AP, key)
   if has and todo then
     local ok = pcall(function() sm:SetHasNSaneSkull(key, false) end)
     if ok then has = false end
-    AP.log("[nsane] " .. name .. ": received N. Sanely Perfect relic hidden for this run (" ..
+    AP.log("[nsane] " .. name .. ": received N. Sane Relic hidden for this run (" ..
       (ok and "done" or "FAILED") .. "; it comes back on the map)")
   end
   Diag.nsane_start = { key = key, name = name, had = has, deaths = deaths }
@@ -372,7 +372,7 @@ function Diag.level_nsane(AP, name, bz, gems, try)
   -- the last run or the best one is not known yet, so this is only a rough check.)
   local rule = gems and gems["40% Fruit"] and gems["60% Fruit"] and gems["80% Fruit"] and gems["All Crates"]
     and deaths == 0
-  AP.log(string.format("[nsane] %s: N. Sanely Perfect %s (save flag at start %s, now %s; save deaths %s -> %s; " ..
+  AP.log(string.format("[nsane] %s: N. Sane Relic %s (save flag at start %s, now %s; save deaths %s -> %s; " ..
     "rule says %s%s)", name, earned and "EARNED" or (st.had and "already had" or "not earned"), tostring(st.had),
     tostring(now), tostring(st.deaths), tostring(deaths), tostring(rule == true),
     (rule == true) == earned and "" or " -> DIFFERENT"))
