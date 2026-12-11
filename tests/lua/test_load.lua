@@ -318,6 +318,23 @@ do
     "arrival cinematics: not yet seen ones marked as seen (empty names and seen ones left alone)")
   Diag.mark_arrival_cinematics_seen(ap, nodes)
   check(#set == 1, "...once per game session: the next map load calls nothing")
+  -- the return spot: the character levels' map cinematics are marked as seen too (a renamed one by its real name)
+  local function ctrl(n)
+    return { IsValid = function() return true end, FriendlyName = { ToString = function() return n end } }
+  end
+  local o_all = FindAllOf
+  FindAllOf = function() return { ctrl("Start_9-3"), ctrl("Start_2-3B_skip"), ctrl("Generic_LevelStart") } end
+  sm.GetHasSeenCinematic = function(_, n) return n:ToString() == "Start_2-3B" end
+  set, lines = {}, {}
+  Diag.start_marked = {}
+  local marked, already = Diag.mark_start_cinematics_seen(ap)
+  check(#set == 1 and set[1] == "Start_9-3=true" and #already == 1 and already[1] == "Start_2-3B"
+    and lines[1]:find("marked as seen (1): Start_9-3 | already seen (1): Start_2-3B", 1, true),
+    "character-level map cinematics: the unseen ones are marked as seen, the log names both kinds")
+  set = {}
+  Diag.mark_start_cinematics_seen(ap)
+  check(#set == 0, "...once per game session")
+  FindAllOf, Diag.start_marked = o_all, {}
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
   Diag.arrival_marked = {}
 end

@@ -511,6 +511,39 @@ function Diag.mark_arrival_cinematics_seen(AP, nodes)
     AP.log("[cinematic] first-arrival cinematics marked as seen (" .. marked .. "): " .. table.concat(names, ", "))
   end
 end
+-- THE RETURN SPOT (owner's tests 2026-12-11, developer-mode log): a WRONG return after an alternate-character level
+-- is not a normal return. The map starts as when a save is loaded (every node and path closed at first, the player
+-- first on FBNode_01) and then puts the player on the level's own node. The right returns were the same level played
+-- again in the same session, or a level the save has as finished (Truck Stopped since 21:10). Likely: the game still
+-- owes the player the level's map cinematic ("Start_9-3": the mod stops it playing, so it is never marked as seen),
+-- and on the way back it does the cinematic's move to the level's story spot. So, with a seed, every character
+-- level's map cinematic is marked as seen in the save, like the first-arrival ones. Once per game session per name;
+-- the log line says which were not seen yet (the evidence).
+Diag.start_marked = {}
+function Diag.mark_start_cinematics_seen(AP)
+  if not Diag.seed_mode() then return end
+  local sm = Diag.save_manager()
+  if not sm then return end
+  local marked, seen_already = {}, {}
+  for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
+    local name
+    pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
+    if name then name = name:gsub("_skip$", "") end
+    if name and name:find("^Start_") and not Diag.start_marked[name] then
+      Diag.start_marked[name] = true
+      local seen = false
+      pcall(function() seen = sm:GetHasSeenCinematic(FName(name)) == true end)
+      if seen then seen_already[#seen_already + 1] = name
+      elseif pcall(function() sm:SetHasSeenCinematic(FName(name), true) end) then marked[#marked + 1] = name end
+    end
+  end
+  if #marked + #seen_already > 0 then
+    table.sort(marked); table.sort(seen_already)
+    AP.log("[cinematic] character-level map cinematics marked as seen (" .. #marked .. "): " ..
+      table.concat(marked, ", ") .. " | already seen (" .. #seen_already .. "): " .. table.concat(seen_already, ", "))
+  end
+  return marked, seen_already
+end
 function Diag.load_all_islands(AP, standing)
   local t0, n = Diag.now_ms(), 0
   local nodes = FindAllOf("LavaOverlandMapLocation") or {}
@@ -537,6 +570,7 @@ function Diag.load_all_islands(AP, standing)
       emptied, total, err and (" error: " .. tostring(err)) or ""))
   end
   if Diag.skip_arrival_cinematics then pcall(Diag.mark_arrival_cinematics_seen, AP, nodes) end
+  if Diag.skip_map_cinematic_on then pcall(Diag.mark_start_cinematics_seen, AP) end
   local order = {}
   for _, nd in ipairs(nodes) do
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
