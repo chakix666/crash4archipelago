@@ -48,14 +48,50 @@ end
 AP.last_active = nil
 
 -- QUIET MODE: writing a log line costs real time (the UE4SS console is slow), so the chatty per-move
--- debug tags are skipped while AP.quiet is on. Errors and "[time]" lines are always written.
+-- debug tags are skipped while AP.quiet is on (developer mode too).
 AP.quiet = true
 local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "[lockspecial]", "[shuffle]", "probe:" }
+-- PLAYER LOG (Branch 3, item 5): moment-to-moment traces are written only in developer mode (AP.dev_log, set from
+-- dev_mode.txt in hooks.lua); a third of a player's log was these. Kept for everyone, so a player's log still shows
+-- what went wrong: a trace line that reports a cost of AP.slow_ms or more ("took N ms", "in N ms", "(N ms)") is
+-- written as "[slow] ...", and a trace line naming a failure ("FAILED", "error", "search", "MISSING") is written as it
+-- is. Every other line (items, checks, effects, levels, saves, sync, status, unlocks, start-up) is always written.
+AP.dev_log = false
+AP.slow_ms = 50
+local traces = { "[time]", "[mapready]", "[islands]", "[camfix]", "[selkey]", "[rules]", "[ui]", "[where]",
+  "[cinematic] BP_", "[cinematic] the player", "[cinematic] research", "[cinematic] StartCinematic",
+  "[map] LevelSelect finished", "[map] entering a level", "[newsave] map object", "[status] level marker",
+  "[items] pictures", "[items] panel drawn" }
+local keep_words = { "FAILED", "error", "search", "MISSING" }
+-- the largest time a line reports as a cost (nil: none); "+N ms after arrival" and "at N ms" are not costs
+local function cost_ms(msg)
+  local worst
+  for _, pat in ipairs({ "took ([%d%.]+) ms", " in ([%d%.]+) ms", "%(([%d%.]+) ms" }) do
+    for v in msg:gmatch(pat) do
+      local n = tonumber(v)
+      if n and (not worst or n > worst) then worst = n end
+    end
+  end
+  return worst
+end
+AP.cost_ms = cost_ms -- (for the tests)
 local function log(msg)
   msg = tostring(msg)
   if AP.quiet then
     for _, tag in ipairs(noisy) do
       if msg:sub(1, #tag) == tag then return end
+    end
+  end
+  if not AP.dev_log then
+    for _, tag in ipairs(traces) do
+      if msg:sub(1, #tag) == tag then
+        local ms = cost_ms(msg)
+        if ms and ms >= AP.slow_ms then msg = "[slow] " .. msg; break end
+        local keep = false
+        for _, w in ipairs(keep_words) do if msg:find(w, 1, true) then keep = true end end
+        if keep then break end
+        return
+      end
     end
   end
   print("[Crash4AP] " .. msg .. "\n")

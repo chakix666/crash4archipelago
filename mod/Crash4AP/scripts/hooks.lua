@@ -34,6 +34,7 @@ end
 function Hooks.register(AP)
   -- developer mode first: it decides whether the test keys below and in diagnostics.lua are registered at all
   Diag.dev_mode_load(AP.root)
+  AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua, Branch 3 item 5)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
     and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F3-F9 and Ctrl+O, debug panel, test locks")
     or "off: test keys F3-F9 and Ctrl+O are not bound (F1 connect and F2 chat always work)"))

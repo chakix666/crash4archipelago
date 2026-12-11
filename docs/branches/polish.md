@@ -300,3 +300,18 @@ F11 ran `Diag.obj_scan` (a finished research probe, developer mode only) and als
 fullscreen. Moved to **Ctrl+O** (`Diag.test_key(Key.O, ..., { ModifierKey.CONTROL })`). Keys in use: UE4SS's Ctrl+J,
 Ctrl+H, Ctrl+Numpad 6-9; the mod's F1, F2, F3-F9 (developer mode), Ctrl+K/H/L/W (death probe, off). (Ctrl+H is also
 UE4SS's header dump: a clash only with the death probe on.) Lua tests: Ctrl+O registered with its modifier; no F11.
+
+### Item 5 (P13): a quieter log that still diagnoses problems (2026-12-11; owner: keep what helps diagnose)
+
+One filter in main.lua's `log()`; nothing changes at the ~25 places that write lines. In normal play the
+moment-to-moment traces are dropped by their prefix (`[time]`, `[mapready]`, `[islands]`, `[camfix]`, `[selkey]`,
+`[rules]`, `[ui]`, `[where]`, the cinematic research lines, `[map] LevelSelect finished`, `[map] entering a level`,
+`[newsave] map object`, `[status] level marker`, `[items] pictures`, `[items] panel drawn`), except:
+- a trace that reports a cost of `AP.slow_ms` (50) or more (`took N ms`, `in N ms`, `(N ms)`; not "+N ms after
+  arrival") is written as `[slow] ...`, with its breakdown;
+- a trace naming a failure (`FAILED`, `error`, `search`, `MISSING`) is written as it is.
+Everything else is always written: start-up, seed and settings, hooks, items received, checks, effects, levels
+entered and finished, results, save scans, re-syncs, unlocks, progress, status, the node / level played, the mod's
+own actions (cinematics renamed / marked, save manager found), errors. Developer mode (`dev_mode.txt`) writes it all
+(`AP.dev_log`, set in hooks.lua). The old quiet tags (`[cam]`, `[lock]`, ...) stay off, as before.
+The owner's 17:37 session through the same rules: 201 lines -> 65 (12 of them `[slow]`). Lua tests with real lines.

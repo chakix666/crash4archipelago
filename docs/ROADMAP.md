@@ -94,7 +94,7 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [x] 3. Skip the story cutscene when an alternate-character level is entered from the map (and the first-arrival
       cinematics of map nodes).
 - [x] 4. Move the F11 test key (F11 also leaves fullscreen): now Ctrl+O.
-- [ ] 5. A quieter log: timing traces only in developer mode, real warnings always.
+- [x] 5. A quieter log: timing traces only in developer mode, real warnings always ([slow], 50 ms or more).
 - [ ] 6. `/report`: a bug report zip for players (in-game chat and client window, optional note).
 - [ ] 7. Show the starting items to the player on the first map load.
 - [ ] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)

@@ -399,4 +399,41 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
+-- Branch 3, item 5: a player's log keeps what diagnoses a problem and drops the moment-to-moment traces
+do
+  local A = new_main()
+  local lines, o_print = {}, print
+  print = function(m) lines[#lines + 1] = m end
+  A.dev_log = false
+  local samples = {
+    "[time] our DataUpdate work took 1.0 ms",                               -- trace: dropped
+    "[time] title 'OFF BEAT' (vis 4, opacity 1.00) | top 'x' +1309 ms after arrival", -- not a cost: dropped
+    "[time]   step 'after overlay' at 2.0 ms",                               -- dropped
+    "[mapready] opened 0 paths (106 drawn) and 0 nodes",                     -- dropped
+    "[rules] ObjectRules_Wumpa: from the level's rules list (0 ms)",         -- dropped
+    "[time] background check took 164.0 ms (on map) [re-sync 103]",          -- slow: kept as [slow]
+    "[items] pictures (LoadAsset available): Akano=loaded (673 ms in 5 steps, 9 loaded)", -- slow: kept
+    "[rules] PlayerController: not on the controller: searched (3 ms)",     -- a fallback: kept
+    "[items] pictures (LoadAsset available): Akano=MISSING (3 ms in 1 steps, 0 loaded)", -- missing: kept
+    "received Extra Life",                                                   -- never a trace: kept
+    "[sync] save is in sync with Archipelago; sending checks again",         -- kept
+  }
+  for _, m in ipairs(samples) do A.log(m) end
+  A.dev_log = true
+  A.log("[time] our DataUpdate work took 1.0 ms")
+  print = o_print
+  local all = table.concat(lines, "\n")
+  check(#lines == 7, "player log: 5 traces dropped, 6 lines kept (" .. #lines .. " written, 1 in developer mode)")
+  check(all:find("[slow] [time] background check took 164.0 ms", 1, true)
+    and all:find("[slow] [items] pictures", 1, true), "...a slow step (50 ms or more) is kept as [slow]")
+  check(all:find("searched (3 ms)", 1, true) and all:find("Akano=MISSING", 1, true),
+    "...a fallback search and a missing picture are kept")
+  local data_updates = 0
+  for _, l in ipairs(lines) do if l:find("DataUpdate", 1, true) then data_updates = data_updates + 1 end end
+  check(not all:find("OFF BEAT", 1, true) and data_updates == 1 and lines[#lines]:find("DataUpdate", 1, true),
+    "...traces only in developer mode")
+  check(A.cost_ms("x took 12 ms (40 ms)") == 40 and A.cost_ms("+1309 ms after arrival") == nil,
+    "...the cost of a line: the largest time it reports; time since arrival is not a cost")
+end
+
 os.exit(fails == 0 and 0 or 1)
