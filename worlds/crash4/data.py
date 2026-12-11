@@ -246,7 +246,7 @@ WUMPA_GEM_COUNT = 3
 BASE_ID = 4_940_000
 
 # Items
-ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index
+ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index: the nine named passes, retired in Branch 2 (never reuse)
 ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
@@ -262,9 +262,9 @@ ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 # Extras (filler) and traps (Branch 1 "Traps and Extras", owner 2026-11-30). The number after each name is its item
 # id offset: never reuse or renumber one (old seeds name items by id).
 FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Shrink": 4}
-TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
+# (offset 1 was the Nitro Trap: dropped 2026-11-30, removed from the item list in Branch 2; never reuse it)
+TRAP_NAMES = {"Wumpa Drain Trap": 0, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
               "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Grow Trap": 6}
-RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
 # Key items of their own (Branch 1)
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
 ITEM_ID_NVERTED_PASS = BASE_ID + 61     # N. Brio's Potion (was "N. Verted Pass"): opens N. Verted

@@ -36,7 +36,7 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 * With everything on there are 748 locations (until 2026-11-27 the B levels had no relics: 698).
 * N. Verted checks only count (and only show in game) once N. Verted is unlocked. Since Branch 1 (2026-11-30)
   the **N. Brio's Potion** item (called N. Verted Pass until Branch 2) opens it (in the pool only with N. Verted checks
-  on; every N. Verted check needs it; an early item, placed in the starting levels), not beating N. Brio: the mod
+  on; every N. Verted check needs it; an early item: among the first checks you can reach), not beating N. Brio: the mod
   points the game's unlock setting (`BZUnlockLevel`, normally 4-BOSS) at a level that does not exist until the
   potion arrives, then at Rude Awakening (always done in a seed).
 * **Stretch, later:** shuffling bosses between boss nodes, crate checks (every N crates, or each crate), colour gems,
@@ -129,7 +129,8 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
     the dimension, each later wave also counts the waves before it. Each level draws from its own random generator.
   * Option `level_locks`: on / off. The spoiler log lists every lock.
 * **Early items:** N. Brio's Potion (with N. Verted checks) and the Triple Spin (with Platinum / Developer relics) are
-  placed in the starting levels, so one item gating many checks can't squeeze the fill (Branch 2 research).
+  Archipelago "early items": placed among the first checks you can reach (with locks on, the two starting levels),
+  so one item gating many checks can't squeeze the fill (Branch 2 research).
 * **Presets:** Easy / Normal / Hard / Extreme (curve, keys needed, relic tiers, N. Sane relics, N. Verted, traps
   5 / 10 / 15 / 20%).
 * Inside a dimension the game opens paths node by node; the mod opens them. [built]

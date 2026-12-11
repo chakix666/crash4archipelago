@@ -39,7 +39,8 @@ dimension to be open.
 - Progressive Final Boss Keys.
 - Tokens: the gems, relics, N. Sane relics and Flashback Tapes of every level. They are named after the check they
   come from, e.g. "Gem (Rude Awakening - Hidden)" or "Gold Relic (Stay Frosty)". They count towards locks.
-- N. Brio's Potion: it opens the N. Verted levels (only when N. Verted checks are on).
+- N. Brio's Potion: it opens the N. Verted levels (only when N. Verted checks are on). It is always placed among
+  the first checks you can reach.
 - Triple Spin: the faster spin you normally get from the final boss. It is needed in logic for Platinum and
   Developer relics, but the game never stops you from trying those without it.
 - Extras: Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink.

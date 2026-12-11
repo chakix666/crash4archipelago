@@ -19,8 +19,9 @@ class IncludeWumpaGems(DefaultOnToggle):
 
 class IncludeNVerted(Toggle):
     """N. Verted (mirror) levels become locations: one clear check per level, plus gem checks if Gem Checks is on.
-    N. Verted opens when you receive N. Brio's Potion, an item that is always placed in one of the two starting
-    levels. N. Verted gems are their own kind of token. Runs get longer: there are many more checks."""
+    N. Verted opens when you receive N. Brio's Potion, an item that is always placed among the first checks you can
+    reach (with Level Locks on: in the two starting levels). N. Verted gems are their own kind of token. Runs get
+    longer: there are many more checks."""
     display_name = "N. Verted Checks"
 
 
@@ -39,7 +40,7 @@ class RelicChecks(Choice):
     """Which time-trial relic tiers become locations on every normal level (all 38 levels that are not bosses,
     the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it.
     With Platinum or Developer on, the generator counts on those two only after you have the Triple Spin (an item,
-    then placed in one of the two starting levels); you may still try them without it."""
+    then placed among the first checks you can reach); you may still try them without it."""
     display_name = "Time Trial Relic Checks"
     option_none = 0
     option_sapphire = 1
@@ -52,7 +53,8 @@ class RelicChecks(Choice):
 # ----------------------------------------------------------------------------------------------- map and locks
 class DimensionPasses(Choice):
     """progressive: the dimensions after N. Sanity Island open one by one, in an order picked at random for each
-    seed: each Progressive Dimension Pass you receive opens the next one (the tracker shows the order).
+    seed: each Progressive Dimension Pass you receive opens the next one. A locked dimension's levels say which pass
+    opens it (e.g. "Requires: 1/3 Dimension Passes"); the spoiler log lists the whole order.
     open: every dimension is open from the start and there are no passes."""
     display_name = "Dimension Passes"
     option_open = 0

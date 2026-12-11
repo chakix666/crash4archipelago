@@ -58,11 +58,7 @@ lines.append("")
 
 lines.append("-- item id -> { kind, name }")
 lines.append("D.items = {")
-for i, dim in enumerate(data.DIMENSIONS):
-    if dim == data.STARTING_DIMENSION:
-        continue
-    lines.append(f"  [{data.ITEM_ID_DIMENSION_PASS + i}] = "
-                 f"{{ kind = \"pass\", name = {q(dim)} }},")
+# (the nine named dimension passes, ITEM_ID_DIMENSION_PASS + index, were retired in Branch 2)
 for i, m in enumerate(data.MASKS):
     lines.append(f"  [{data.ITEM_ID_MASK + i}] = {{ kind = \"mask\", name = {q(m)} }},")
 for i, c in enumerate(data.CHARACTERS):

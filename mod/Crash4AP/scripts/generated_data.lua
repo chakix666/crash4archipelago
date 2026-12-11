@@ -104,15 +104,6 @@ D.game_keys_alt = { ["The Crate Escape"] = "9-3" }
 
 -- item id -> { kind, name }
 D.items = {
-  [4940001] = { kind = "pass", name = "The Hazardous Wastes" },
-  [4940002] = { kind = "pass", name = "Salty Wharf" },
-  [4940003] = { kind = "pass", name = "Tranquility Falls" },
-  [4940004] = { kind = "pass", name = "Mosquito Marsh" },
-  [4940005] = { kind = "pass", name = "The 11th Dimension" },
-  [4940006] = { kind = "pass", name = "Eggipus Dimension" },
-  [4940007] = { kind = "pass", name = "Bermugula's Orbit" },
-  [4940008] = { kind = "pass", name = "The Sn@xx Dimension" },
-  [4940009] = { kind = "pass", name = "Cortex Island" },
   [4940100] = { kind = "mask", name = "Lani-Loli" },
   [4940101] = { kind = "mask", name = "Akano" },
   [4940102] = { kind = "mask", name = "Kupuna-Wa" },
@@ -797,7 +788,6 @@ D.items = {
   [4940203] = { kind = "filler", name = "Invincibility" },
   [4940204] = { kind = "filler", name = "Shrink" },
   [4940300] = { kind = "trap", name = "Wumpa Drain Trap" },
-  [4940301] = { kind = "trap", name = "Nitro Trap" },
   [4940302] = { kind = "trap", name = "Lose Aku Aku Trap" },
   [4940303] = { kind = "trap", name = "Nitro Countdown Trap" },
   [4940304] = { kind = "trap", name = "Lose a Life Trap" },

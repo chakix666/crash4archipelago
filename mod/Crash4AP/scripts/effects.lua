@@ -1,4 +1,4 @@
--- EFFECTS AND DEATHS: death detection (DeathLink out), killing Crash (DeathLink in, Nitro Trap), received filler and
+-- EFFECTS AND DEATHS: death detection (DeathLink out), killing Crash (DeathLink in), received filler and
 -- trap effects (waiting for a level when needed), the lives reset at a seed's first level. Part of the game-side mod;
 -- diagnostics.lua loads it.
 local D = require("generated_data")
@@ -117,7 +117,6 @@ end
 --                    mode; Modern mode has no lives, so nothing happens there
 --   Wumpa Bundle     player state AddWumpa(10) + the Wumpa rules' UpdateUI: the counter shows it at once (2026-11-30)
 --   Wumpa Drain Trap AddWumpa(-n) for up to 25 fruit, same redraw (tested 2026-11-30)
---   Nitro Trap       kill with Nitro damage (a real death: sent out as a DeathLink). Retired 2026-11-30 (old seeds)
 --   Aku Aku          one mask level more (GrantAkuAkuMask, max 3 = invincible); Invincibility: straight to 3
 --   Lose Aku Aku     RemoveAllAkuMasks
 --   Lose a Life      -1 on the level's own lives rules, never below 1
@@ -537,9 +536,6 @@ function Diag.run_effect(AP, name)
     pcall(function() now = val(ps.CollectedWumpa) end)
     AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s, counter redrawn: %s)", name, n,
       ok and "" or ("failed " .. tostring(err)), have, now, tostring(redrawn)))
-  elseif name == "Nitro Trap" then -- (retired 2026-11-30; still works for older seeds)
-    local ok = Diag.kill_player(AP, "nitro")
-    AP.log("[effect] Nitro Trap: " .. (ok and "boom" or "could not kill"))
   elseif name == "Aku Aku" then
     local have = Diag.aku_level(pawn) or 0
     if have >= 3 then Diag.effect_say("Aku Aku: already at full power") end
@@ -582,7 +578,7 @@ end
 -- Is the game ready for this effect (the objects it needs exist)? Code review 2026-11-29 (CR4-009): an effect was
 -- taken off the list and then failed when, say, the lives rules were not loaded yet, and it was lost. Now it waits
 -- for them a little. Only "not there yet" waits: once an effect has RUN it is never run again, even if it reported
--- an error (it may have worked half-way, and a second Extra Life or Nitro Trap would be wrong).
+-- an error (it may have worked half-way, and a second Extra Life or Lose a Life would be wrong).
 Diag.effect_max_waits = 5  -- tries 2 s apart while in a level; then it runs anyway (and may fail, as before)
 function Diag.effect_ready(name)
   local pawn, pc = Diag.player_pawn()
@@ -590,8 +586,6 @@ function Diag.effect_ready(name)
     if not (valid(Diag.lives_rules(pawn)) and valid(pc)) then return false, "lives not loaded yet" end
   elseif name == "Wumpa Bundle" or name == "Wumpa Drain Trap" then
     if not valid(Diag.player_state()) then return false, "Wumpa counter not loaded yet" end
-  elseif name == "Nitro Trap" then
-    if not (valid(pawn) and valid(pc)) then return false, "no Crash to hit yet" end
   elseif name == "Aku Aku" or name == "Invincibility" or name == "Lose Aku Aku Trap" then
     if not (valid(pawn) and Diag.mask_lib()) then return false, "no Crash / masks yet" end
   elseif name == "Lose a Life Trap" then

@@ -429,8 +429,14 @@ mw, w = build(seed=5, trap_percentage=0, extra_weights={})
 fill = Counter(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
 check(set(fill) == {"Wumpa Bundle"}, "every extra weight 0: plain Wumpa Bundles (the seed still generates)")
 check(
-    item_mod.ITEM_NAME_TO_ID["Nitro Trap"] == data.ITEM_ID_TRAP + 1,
-    "the Nitro Trap keeps its id (old seeds still read)",
+    "Nitro Trap" not in item_mod.ITEM_NAME_TO_ID and data.ITEM_ID_TRAP + 1 not in item_mod.ITEM_NAME_TO_ID.values(),
+    "the dropped Nitro Trap is gone from the item list and its id is not reused",
+)
+retired = {data.ITEM_ID_FINAL_BOSS_PASS} | {data.ITEM_ID_DIMENSION_PASS + i for i in range(len(data.DIMENSIONS))}
+check(
+    not retired & set(item_mod.ITEM_NAME_TO_ID.values())
+    and [n for n in item_mod.ITEM_NAME_TO_ID if n.endswith(" Pass")] == ["Progressive Dimension Pass"],
+    "the retired passes (nine named ones, Final Boss Pass) are gone and their ids are not reused",
 )
 
 # --------------------------------------------------- generated_data.lua is up to date with data.py

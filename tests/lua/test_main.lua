@@ -30,12 +30,12 @@ make_dir(dir)
 write(root .. "active.txt", "seed_1\n")
 write(dir .. "slot_data.lua", "return { death_link = true }\n")
 write(dir .. "inbox.txt", "SEED seed 1\nSESSION 5\nMISSING 4941100\nMISSING 4941101\nMISSING 4941143\n" ..
-  "ITEM 0 4940200\nITEM 1 4940301\n")  -- an Extra Life and a Nitro Trap
+  "ITEM 0 4940200\nITEM 1 4940302\n")  -- an Extra Life and a Lose Aku Aku Trap
 
 local AP = new_main()
 loop()
 check(#AP.pending_effects == 2, "received filler / trap effects wait in AP.pending_effects")
-check(read(dir .. "lua_state.txt"):find("EFFECT 4940200") and read(dir .. "lua_state.txt"):find("EFFECT 4940301"),
+check(read(dir .. "lua_state.txt"):find("EFFECT 4940200") and read(dir .. "lua_state.txt"):find("EFFECT 4940302"),
   "...and are kept in lua_state.txt")
 
 -- the save re-sync has not run yet for session 5. The save scan finds a clear in the SAVE (maybe another seed's or

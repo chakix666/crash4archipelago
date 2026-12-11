@@ -336,7 +336,6 @@ class Crash4World(World):
 
         # 3. LOCKS
         self.locks: Dict[str, Dict[str, int]] = {}
-        self.lock_switched = 0
         if self.options.level_locks:
             self._make_locks(pool, rnd.getrandbits(64))
 
@@ -345,8 +344,9 @@ class Crash4World(World):
         self.keys_needed = min(int(self.options.final_boss_keys_needed.value), self.keys_total)
 
         # 5. EARLY ITEMS (owner, 2026-12-10): one item gating many checks made seeds fail to generate, so N. Brio's
-        #    Potion (all N. Verted checks) and, when Platinum / Developer relics are on, the Triple Spin go in the
-        #    starting levels (Archipelago's "early items").
+        #    Potion (all N. Verted checks) and, when Platinum / Developer relics are on, the Triple Spin are
+        #    Archipelago "early items": placed among the first checks you can reach (with locks on: the two starting
+        #    levels).
         early = self.multiworld.early_items.setdefault(self.player, {})
         if self.options.include_nverted:
             early[NVERTED_PASS] = 1
@@ -379,7 +379,6 @@ class Crash4World(World):
                     rnd = random.Random(f"{seed}-{key}")
                     kind = rnd.choice(kinds)
                     if need[kind] < LOCK_MIN:
-                        self.lock_switched += 1
                         ok = [k for k in kinds if need[k] >= LOCK_MIN]
                         kind = rnd.choice(ok) if ok else max(kinds, key=lambda k: need[k])
                     self.locks[key] = {kind: min(max(LOCK_MIN, need[kind]), pool[kind])}
@@ -579,5 +578,5 @@ class Crash4World(World):
                 f"{self.keys_needed} Progressive Final Boss Keys" if lv.name == FINAL_LEVEL else "no lock")
             w(f"  {node:7} {DIMENSIONS[dimension_number(node) - 1]:22} {lv.name:24} {lock_text}\n")
         early = sorted(self.multiworld.early_items.get(self.player, {}))
-        w(f"\nEarly items (placed in the starting levels): {', '.join(early) if early else 'none'}\n")
+        w(f"\nEarly items (among the first checks you can reach): {', '.join(early) if early else 'none'}\n")
         w(f"Goal: {self.keys_needed} of {self.keys_total} Progressive Final Boss Keys, then {FINAL_LEVEL}\n")
