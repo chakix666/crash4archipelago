@@ -11,15 +11,12 @@ chat = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(chat)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 check(chat.chat_lines("hi there\n!hint Akano\r\n\n  \n/missing\n") == ["hi there", "!hint Akano", "/missing"],
       "one message per line, empty lines left out")
 check(chat.chat_lines("") == [] and chat.chat_lines(None) == [], "no file text: no messages")
 
-print("\nall good")
+done()

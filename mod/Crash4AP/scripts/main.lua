@@ -4,12 +4,12 @@
 --   * talk to the Python client through the bridge folder (see client.py)
 --   * remember which items were already applied, across game restarts
 --   * expose AP.check_* / AP.goal / AP.died for the game hooks to call
--- The parts that DO depend on the game (which function fires when a level is
--- cleared, how to add a life, ...) live in hooks.lua and are still to be found.
+-- The parts that DO depend on the game (level results, the map, locks, effects, the save) are in hooks.lua and
+-- diagnostics.lua, which loads one file per feature (see the README's file list).
 
 local D = require("generated_data")
 local Hooks = require("hooks")
-local SafeFile = require("safefile") -- checked writes (code review 2026-11-29, round 5)
+local SafeFile = require("safefile") -- checked writes
 
 local AP = {}
 -- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
@@ -25,7 +25,8 @@ AP.root = local_appdata() .. "\\Crash4AP\\"
 AP.dir = nil              -- seed folder currently in use
 AP.applied = 0            -- ITEM lines already applied
 AP.deaths_applied = 0
-AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} } -- what the player owns
+-- what the player owns
+AP.received = { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
 AP.slot = nil             -- the seed's settings (slot_data.lua from the client); nil = no seed yet
 AP.slot_text = nil
 AP.server = nil           -- { session, checked = {id=true}, missing = {id=true}, scouts = {id={own,item,flags}} }
@@ -80,7 +81,7 @@ end
 -- ---------------------------------------------------------------- state --
 local function state_path() return AP.dir .. "lua_state.txt" end
 
--- lua_state.txt ends with an END line (since 2026-11-30): a file without it was cut short. Then the backup
+-- lua_state.txt ends with an END line : a file without it was cut short. Then the backup
 -- (lua_state.txt.bak, the snapshot before the last one) is used if it is whole. Files from before END existed are
 -- still read as they are.
 local function state_lines()
@@ -101,7 +102,7 @@ local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
   AP.deaths_pending = 0
-  AP.received = { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false, counts = {} }
+  AP.received = { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
   for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
     if k == "APPLIED" then AP.applied = tonumber(v)
@@ -120,8 +121,8 @@ local function load_state()
 end
 
 -- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
--- disk can no longer leave an empty or half state file (code review 2026-11-29, round 5).
-local function save_state()
+-- disk can no longer leave an empty or half state file.
+local function save_state_body()
   if not AP.dir then return end
   local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
   if AP.lives_reset then out[#out + 1] = "LIVES_RESET 1" end
@@ -137,6 +138,26 @@ local function save_state()
   local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
   if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
+-- CHECK ONLY (code review A 1.4): can two save_state calls run at the same time (the 2 s loop and the game thread)?
+-- Nothing changes in what is saved; an overlap is only written to the log (the first 5), with both callers.
+AP.state_overlaps = 0
+local function save_state()
+  local level, here = 2, debug.getinfo(2, "Sl")
+  while here and here.what == "C" and level < 6 do level = level + 1; here = debug.getinfo(level, "Sl") end
+  local file = here and (tostring(here.short_src):match("[^/\\]+$") or "?")
+  local caller = here and (file .. ":" .. tostring(here.currentline)) or "?"
+  if AP.saving_by then
+    AP.state_overlaps = AP.state_overlaps + 1
+    if AP.state_overlaps <= 5 then
+      log("[state] save overlap #" .. AP.state_overlaps .. ": " .. caller .. " while " .. AP.saving_by .. " was saving")
+    end
+  end
+  local outer = AP.saving_by
+  AP.saving_by = caller
+  local ok, err = pcall(save_state_body)
+  AP.saving_by = outer
+  if not ok then error(err, 0) end
+end
 AP.save_state = save_state
 
 -- ------------------------------------------------------------ game -> AP --
@@ -149,7 +170,7 @@ for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
--- Code review 2026-11-29 (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
+-- Code review (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
 -- been read yet also counts as pending. That used to read as "not pending", and a save scan in that gap (one 2 s
 -- poll at most) could send the save's old progress unfiltered.
 function AP.sync_pending()
@@ -158,7 +179,7 @@ function AP.sync_pending()
   return AP.server.session ~= AP.synced_session
 end
 
--- Write one check to the outbox. Fixed 2026-11-28 (code review):
+-- Write one check to the outbox. Fixed :
 --   * a check made while the save re-sync is still waiting (connected while already in a level) used to be
 --     dropped: it is now HELD and written once the re-sync is done (see AP.flush_held)
 --   * a check was marked "sent" even when writing the outbox failed, so it was never tried again: it is now held
@@ -237,7 +258,7 @@ function AP.check_relic(level, tier)
 end
 
 -- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
--- from_save = true: found by reading the save. Code review 2026-11-29 (H1): like a check from the save, it waits
+-- from_save = true: found by reading the save. Code review (H1): like a check from the save, it waits
 -- for the save re-sync. Before, a save where the final boss was beaten (normal play, or an older seed) could send
 -- GOAL to a new seed the moment it connected, and the server cannot take that back. After the re-sync the save's
 -- final boss clear is only still there if the server (or this game) has that clear, so it is a real one.
@@ -259,8 +280,8 @@ function AP.goal(from_save)
 end
 
 -- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
--- written by the 2 s loop (AP.flush_deaths), instead of being lost (code review 2026-11-29, round 5).
--- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review 2026-11-29 (M2): this was a flag set before
+-- written by the 2 s loop (AP.flush_deaths), instead of being lost.
+-- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review (M2): this was a flag set before
 -- the kill and cleared by the next death; if the kill did not happen (a cutscene, an invulnerable moment) the flag
 -- stayed on and the player's next REAL death was never sent. Now it is a window of a few seconds.
 AP.SUPPRESS_DEATH_S = 4
@@ -299,7 +320,7 @@ function AP.flush_deaths()
     log("[deathlink] " .. AP.deaths_pending .. " death(s) could not be written yet: will try again")
     save_state() -- kept over a game restart too
   elseif before > 1 or AP.deaths_pending_saved then
-    -- a death that had to wait is out now (owner's test 2026-11-30: the log did not say so)
+    -- a death that had to wait is out now (the log did not say so)
     log("[deathlink] " .. before .. " waiting death(s) written to the outbox: sent to the others now")
     save_state()
   end
@@ -310,66 +331,78 @@ end
 -- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
 -- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
 local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
+-- The lock kinds of Branch 2 seeds (worlds/crash4 LOCK_KINDS) that are not the old count names: a Sapphire relic also
+-- counts as "sapphire", a Gold relic as "gold" (the relics_* names are also kept: the debug panel and developer
+-- mode's test locks use them).
+local TIER_LOCK_KIND = { "sapphire", "gold" }
 local function own_item(owned, code)
   local item = D.items[code]
   if not item then return end
   local set = owned[item.kind]
-  -- (only the kinds kept as lists; owned.triplespin / nvunlock / finalpass are plain flags: a second copy of one
-  --  of those indexed a boolean and stopped every item after it, owner's test 2026-12-01)
+  -- (only the kinds kept as lists: masks and characters, hidden options; owned.triplespin / nvunlock are plain
+  --  flags: a second copy of one of those indexed a boolean and stopped every item after it, owner's test)
   if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
-  if item.kind == "finalpass" then owned.finalpass = true end
   if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
-  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted
+  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted (N. Brio's Potion)
+  -- Branch 2: how many Progressive Dimension Passes / Progressive Final Boss Keys arrived (every copy counts)
+  if item.kind == "progpass" then owned.progpass = (owned.progpass or 0) + 1 end
+  if item.kind == "bosskey" then owned.bosskeys = (owned.bosskeys or 0) + 1 end
   if item.loc_kind then
     -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
     owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
     local c = owned.counts
-    if item.kind == "gem" then c.gems = c.gems + 1
-    elseif item.kind == "tape" then c.tapes = c.tapes + 1
-    elseif item.kind == "nsane" then c.nsane = c.nsane + 1
+    local function add(k) c[k] = (c[k] or 0) + 1 end
+    if item.kind == "gem" then
+      -- Branch 2: normal and N. Verted gems are separate lock kinds; "anygems" counts both
+      add(item.loc_kind > D.nv_gem_offset and "nvgems" or "gems")
+      add("anygems")
+    elseif item.kind == "tape" then add("tapes")
+    elseif item.kind == "nsane" then add("nsane")
     elseif item.kind == "relic" then
-      c.relics = c.relics + 1
-      local t = RELIC_TIER_KEYS[item.loc_kind - 39]
-      if t then c[t] = c[t] + 1 end
+      add("relics")
+      local t = item.loc_kind - D.kind.relic_base + 1
+      if RELIC_TIER_KEYS[t] then add(RELIC_TIER_KEYS[t]) end
+      if TIER_LOCK_KIND[t] then add(TIER_LOCK_KIND[t]) end
     end
   end
 end
+AP.own_item = own_item -- (for the tests)
 local function empty_owned()
-  return { pass = {}, mask = {}, character = {}, collect = {}, finalpass = false,
-           counts = { gems = 0, relics = 0, tapes = 0, nsane = 0, relics_sapphire = 0, relics_gold = 0,
-                      relics_platinum = 0, relics_developer = 0 } }
+  return { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0,
+           counts = { gems = 0, nvgems = 0, anygems = 0, relics = 0, sapphire = 0, gold = 0, tapes = 0, nsane = 0,
+                      relics_sapphire = 0, relics_gold = 0, relics_platinum = 0, relics_developer = 0 } }
 end
 
--- A readable item name for the log, e.g. "Gold Relic (Stay Frosty)", "Salty Wharf Pass", "Akano Mask".
+-- A readable item name for the log, the same as the generator's (worlds/crash4/items.py), e.g.
+-- "Gem (Rude Awakening - Hidden)", "N. Verted Gem (Rude Awakening - Hidden)", "Gold Relic (Stay Frosty)".
 local GEM_NAMES = {}
-for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = name end
+for name, kind in pairs(D.gem_kinds) do GEM_NAMES[kind] = (name:gsub(" Gem$", "")) end
 local RELIC_LABELS = { "Sapphire Relic", "Gold Relic", "Platinum Relic", "Developer Relic" }
 local function item_label(item)
   local k = item.loc_kind
   if k then
-    local what
-    if k == D.kind.tape then what = "Flashback Tape"
-    elseif k == D.kind.nsane then what = "N. Sanely Perfect Relic"
-    elseif k >= D.kind.relic_base then what = RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic"
-    elseif k > D.nv_gem_offset then what = "N. Verted " .. (GEM_NAMES[k - D.nv_gem_offset] or "") .. " Gem"
-    else what = (GEM_NAMES[k] or "") .. " Gem" end
-    return what .. " (" .. item.name .. ")"
+    if k == D.kind.tape then return "Flashback Tape (" .. item.name .. ")" end
+    if k == D.kind.nsane then return "N. Sane Relic (" .. item.name .. ")" end
+    if k >= D.kind.relic_base then return (RELIC_LABELS[k - D.kind.relic_base + 1] or "Relic") .. " (" .. item.name .. ")" end
+    if k > D.nv_gem_offset then return "N. Verted Gem (" .. item.name .. " - " .. (GEM_NAMES[k - D.nv_gem_offset] or "?") .. ")" end
+    return "Gem (" .. item.name .. " - " .. (GEM_NAMES[k] or "?") .. ")"
   end
-  if item.kind == "pass" then return item.name .. " Pass" end
-  if item.kind == "mask" then return item.name .. " Mask" end
   return item.name
 end
+AP.item_label = item_label -- (for the tests)
 
 local function apply_item(code)
   local item = D.items[code]
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item_label(item))
-  -- Only extras (filler) and traps are effects. Every other kind (pass, mask, character, collectible, final boss
-  -- pass, Triple Spin, N. Verted Pass) is something you own: own_item handles it. (Code review 2026-11-30: this used
+  -- Only extras (filler) and traps are effects. Every other kind (Progressive Dimension Pass, Progressive Final Boss
+  -- Key, token, Triple Spin, N. Brio's Potion; masks and characters when shuffled) is something you own: own_item
+  -- handles it. (Code review: this used
   -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
   if item.kind == "filler" or item.kind == "trap" then
-    -- touches live game state, so it runs on the game thread
-    ExecuteInGameThread(function() Hooks.apply_effect(item, AP) end)
+    -- (this already runs on the game thread, see the loop at the end: the effect is put on the list NOW, so the
+    --  state file saved after this inbox read holds it; a crash in between can no longer lose it - round 5)
+    Hooks.apply_effect(item, AP)
   end
 end
 
@@ -419,7 +452,7 @@ local function poll()
   load_slot()
 
   -- 3. apply new inbox lines. Only when the inbox file CHANGED: rebuilding everything from ~700 lines every 2 s made
-  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s, 2026-11-27).
+  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s).
   local f = io.open(AP.dir .. "inbox.txt", "r")
   if not f then return end
   local text = f:read("*a")
@@ -448,6 +481,8 @@ local function poll()
       AP.applied = tonumber(idx) + 1
       changed = true
     end
+    -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
+    -- dies ONCE: deaths that arrive together are one event (owner's decision, code review, B CR4-003).
     local n = line:match("^DEATHS (%d+)$")
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)
@@ -465,7 +500,11 @@ local function poll()
   if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
 end
 
-LoopAsync(2000, function()
+-- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod: LoopAsync's own thread ran it
+-- at the same time as the game thread's effects queue, and round 3's check caught two saves of lua_state.txt at
+-- once (owner's test, 2026-12-11). One thread = the effects list and the state file are never changed twice at once.
+local function tick()
+  local t0 = os.clock()
   local ok, err = pcall(poll)
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
@@ -473,8 +512,15 @@ LoopAsync(2000, function()
   pcall(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
+  local ms = (os.clock() - t0) * 1000
+  if ms >= 15 then log(string.format("[time] item check took %.0f ms (game thread)", ms)) end
+end
+AP.tick = tick -- (for the tests)
+LoopAsync(2000, function()
+  ExecuteInGameThread(tick)
   return false -- keep looping
 end)
 
 Hooks.register(AP)
-log("loaded. bridge root: " .. AP.root)
+log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
+  tostring(D.game_keys[D.final_level]) .. ")")

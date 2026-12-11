@@ -1,7 +1,7 @@
 -- COLLECTED-ITEMS PANEL (in-game UI step 2, DESIGN.md "In-game client UI"): on the world map, top right below the
 -- lives counter and the Tab prompt: the masks, characters and Dimension Passes of this seed as pictures, the ones
 -- you have in full colour and the missing ones faded (names in white / grey if a picture is not found). Only the
--- kinds that are shuffled in this seed are listed. Done and tested in game 2026-11-28.
+-- kinds that are shuffled in this seed are listed. Done and tested in game.
 --
 -- Drawn like the message feed (ui_feed.lua): new text blocks added to an OVERLAY of the map screen (the only kind of
 -- panel that draws added widgets). The still overlay closest to that corner is Overlay_Button_Bottom_Right (the
@@ -18,8 +18,8 @@ Diag.items_line_h = 32   -- row height (text-only rows)
 Diag.items_row_gap = 8   -- extra space under a row of pictures (they are taller than text)
 Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
 Diag.items_right = 0     -- margin from the right edge of that overlay
-Diag.items_per_row = 2   -- passes per row as names (owner's choice 2026-11-28: narrower, taller)
-Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (10 passes -> 2 rows)
+Diag.items_per_row = 2   -- passes per row as names (narrower, taller)
+Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (9 passes -> 2 rows)
 
 Diag.items_widgets = {}
 Diag.items_status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
@@ -47,7 +47,7 @@ end
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
 -- per_row: passes per row (optional; pictures fit more per row than names).
-function Diag.items_rows(has, shuffled, final_pass, per_row)
+function Diag.items_rows(has, shuffled, per_row)
   per_row = per_row or Diag.items_per_row
   local rows = {}
   local function list_row(label, names, kind)
@@ -61,18 +61,15 @@ function Diag.items_rows(has, shuffled, final_pass, per_row)
   if shuffled("mask") then rows[#rows + 1] = list_row("Masks: ", { "Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika" }, "mask") end
   if shuffled("character") then rows[#rows + 1] = list_row("Characters: ", { "Tawna", "Dingodile", "Cortex" }, "character") end
   if shuffled("pass") then
-    local passes = {}
-    for code, it in pairs(D.items) do if it.kind == "pass" then passes[#passes + 1] = { code = code, name = it.name } end end
-    table.sort(passes, function(a, b) return a.code < b.code end)
+    -- the nine dimensions after N. Sanity Island, in story order (not the seed's opening order)
     local names = {}
-    for _, p in ipairs(passes) do names[#names + 1] = p.name end
-    names[#names + 1] = "Final Boss"
+    for d = 2, #Diag.dim_names do names[#names + 1] = Diag.dim_names[d] end
     for i = 1, #names, per_row do
       local chunk = {}
       for j = i, math.min(i + per_row - 1, #names) do chunk[#chunk + 1] = names[j] end
       local row = { { "orange", i == 1 and "Passes: " or "" } }
       for j, n in ipairs(chunk) do
-        local owned = (n == "Final Boss") and final_pass or has("pass", n)
+        local owned = has("pass", n)
         row[#row + 1] = { owned and "white" or "grey", n, pic = "pass:" .. n, owned = owned }
         if j < #chunk then row[#row + 1] = { "grey", "  " } end
       end
@@ -89,48 +86,88 @@ function Diag.items_current_rows(AP)
   local function shuffled(kind)
     if kind == "mask" then return slot.shuffle_masks ~= false end
     if kind == "character" then return slot.shuffle_characters ~= false end
-    return slot.shuffle_dimensions ~= false
+    return slot.dimension_passes ~= 0 -- the passes row: none when every dimension is open
   end
-  local function has(kind, name) return rec[kind] ~= nil and rec[kind][name] == true end
-  local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Final Boss"]
-  local rows = Diag.items_rows(has, shuffled, rec.finalpass == true,
-    pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
+  local function has(kind, name)
+    if kind == "pass" then
+      -- the passes stay in STORY order and light up as their dimension opens, so the seed's random opening order
+      -- shows on the tracker
+      for d, n in ipairs(Diag.dim_names) do if n == name then return not Diag.dim_locked(d) end end
+      return false
+    end
+    return rec[kind] ~= nil and rec[kind][name] == true
+  end
+  local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Cortex Island"]
+  local rows = Diag.items_rows(has, shuffled, pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
   local unlock = Diag.items_unlock_row(slot, rec)
   if unlock then rows[#rows + 1] = unlock end
   return rows
 end
--- Polish 2026-11-30: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
--- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture; slot data triple_spin_item) and the
--- N. Verted Pass (the Wumpa Berry, like the N. Verted Clear check; only with N. Verted checks on). The owner tried
--- the N. Verted Pass at the end of the passes and moved it back here (2026-11-30).
+-- Polish: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
+-- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture) and
+-- N. Brio's Potion (was the N. Verted Pass; the Wumpa Berry, like the N. Verted Clear check; only with N. Verted
+-- checks on). Branch 2 (round B2): the row is called "Progression" and ends with the Progressive Final Boss Keys:
+-- a count then the key picture, e.g. "2/4 [key]" (owner: a count, not a picture per key; the count
+-- first). The picture is white once you have enough keys.
 function Diag.items_unlock_row(slot, rec)
   local names = {}
-  if slot.triple_spin_item then names[#names + 1] = { "Triple Spin", rec.triplespin == true } end
-  if slot.nverted_item and slot.include_nverted then names[#names + 1] = { "N. Verted Pass", rec.nvunlock == true } end
-  if #names == 0 then return nil end
-  local row = { { "orange", "Unlocks: " } }
+  names[#names + 1] = { "Triple Spin", rec.triplespin == true }
+  if slot.include_nverted then
+    names[#names + 1] = { "N. Brio's Potion", rec.nvunlock == true }
+  end
+  local keys = type(slot.final_boss_keys) == "table" and slot.final_boss_keys or nil
+  if #names == 0 and not keys then return nil end
+  local row = { { "orange", "Progression: " } }
   for i, n in ipairs(names) do
     row[#row + 1] = { n[2] and "white" or "grey", n[1], pic = "unlock:" .. n[1], owned = n[2] }
-    if i < #names then row[#row + 1] = { "grey", "  " } end
+    if i < #names or keys then row[#row + 1] = { "grey", "  " } end
+  end
+  if keys then
+    local have, need = rec.bosskeys or 0, tonumber(keys.needed) or 0
+    local done = have >= need
+    -- the count, then the picture (or the word "Keys" when the picture is not found)
+    row[#row + 1] = { done and "white" or "grey", have .. "/" .. need .. " " }
+    row[#row + 1] = { done and "white" or "grey", "Keys", pic = "key:Final Boss Key", owned = done }
   end
   return row
 end
 
--- PICTURES (2026-11-28, experiment): the game's loaded textures whose names mention a mask or character are
+-- A line for the log saying what the Progression and Passes rows show (round B2 proof), e.g.
+-- "Progression: Triple Spin no, N. Brio's Potion yes, keys 2/4; Passes: 3 of 9 open".
+function Diag.items_summary_text(AP)
+  local slot, rec = AP and AP.slot, AP and AP.received
+  if not (slot and rec) then return nil end
+  local parts = {}
+  parts[#parts + 1] = "Triple Spin " .. (rec.triplespin and "yes" or "no")
+  if slot.include_nverted then
+    parts[#parts + 1] = "N. Brio's Potion " .. (rec.nvunlock and "yes" or "no")
+  end
+  local keys = slot.final_boss_keys or {}
+  parts[#parts + 1] = "keys " .. (rec.bosskeys or 0) .. "/" .. tostring(keys.needed or "?")
+  local text = "Progression: " .. table.concat(parts, ", ")
+  if slot.dimension_passes ~= 0 then
+    local open = 0
+    for d = 2, #Diag.dim_names do if not Diag.dim_locked(d) then open = open + 1 end end
+    text = text .. "; Passes: " .. open .. " of " .. (#Diag.dim_names - 1) .. " open"
+  end
+  return text
+end
+
+-- PICTURES (experiment): the game's loaded textures whose names mention a mask or character are
 -- logged once ("[items] texture ..."). Mask pictures: UI_OptionsMasks_001..004 = Lani-Loli, Kupuna-Wa, Akano,
 -- Ika-Ika (found in the FModel export, confirmed by the owner); they are NOT loaded on the map (20:28 log), so they
 -- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
 -- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
 -- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
 Diag.items_tex = nil -- name -> Texture2D, for the CURRENT map screen only.
--- Never keep these over a level visit (crash 2026-11-29, twice, map loaded after a level): the game frees map
+-- Never keep these over a level visit (crash, twice, map loaded after a level): the game frees map
 -- pictures (and the ones we loaded) while in a level, so a kept list points at freed memory and the game crashes
 -- drawing it. Cleared off the map and on every new map screen; found again on the next map.
 local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n .. "." .. n end
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
 Diag.items_mask_tex = MASK_TEX -- (for the tests)
--- Passes: a skin portrait for each dimension (owner's picks 2026-11-28 20:53, changed 20:58 and 21:18; Shreddin' the Gnar for
+-- Passes: a skin portrait for each dimension (owner's picks 20:53, changed 20:58 and 21:18; Shreddin' the Gnar for
 -- The 11th Dimension confirmed 21:18). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
 local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
 local PASS_TEX = {
@@ -143,12 +180,17 @@ local PASS_TEX = {
   ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
   ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
   ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
-  ["Final Boss"] = portrait("UI_Portrait_Crash_ThroughTheWringer_2160PlatformOnly"),
+  -- (the Final Boss Pass portrait, Through the Wringer, went with the pass: keys are in the Progression row)
 }
 -- the Branch 1 unlocks: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); the
--- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks 2026-11-30.
+-- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks.
 local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
-  ["N. Verted Pass"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
+  ["N. Brio's Potion"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
+-- Progressive Final Boss Key: the game has no key picture. Owner's pick after a trial of five: the final
+-- boss's world-map icon. (Also tried: the locked-level padlock UI_GEM_Lock_Base, the boss forcefield, N. Tropy's boss
+-- portrait, Uka Uka's mask skin; there is no flat Uka Uka picture in the UI files.)
+local KEY_TEX = { ["Final Boss Key"] = icon("UI_Map_Icon_Boss_Neo2") }
+Diag.items_key_tex = KEY_TEX -- (for the tests)
 Diag.items_pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
@@ -172,7 +214,7 @@ function Diag.items_find_textures(AP)
   if Diag.items_tex then return Diag.items_tex end
   local tex, report = {}, {}
   local t0 = Diag.now_ms()
-  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX }) do
+  for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX, KEY_TEX }) do
     for name, path in pairs(set) do
       local t, how = get_texture(path)
       if t then tex[name] = t end
@@ -193,7 +235,7 @@ function Diag.items_icon_size_of(pic)
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
--- Tried and dropped (2026-11-28, owner): an outline made of 8 nudged copies of each picture (20:59; it cannot be
+-- Tried and dropped: an outline made of 8 nudged copies of each picture (20:59; it cannot be
 -- white, as UI colours only multiply, and the ~150 extra pictures made the map's paths disappear) and a white round
 -- badge behind owned pictures (21:11, the map's UI_Map_Icon_Boss_Base; owner did not like the look). Plain it is.
 function Diag.items_image(tree, texture, owned, size)
@@ -299,11 +341,13 @@ function Diag.items_render(AP, rows)
   if not (host and valid(host.overlay)) then return end
   Diag.items_rows_end = draw_rows(host, rows, Diag.items_top, Diag.items_widgets)
   AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
+  local summary = Diag.items_summary_text(AP)
+  if summary then AP.log("[items] " .. summary) end
   Diag.items_status_render(AP)
 end
 
 -- The connection status and key hints under the items (ui_status.lua): on a status change only these two lines are
--- replaced, not the whole panel with its pictures (owner's polish list 2026-11-29).
+-- replaced, not the whole panel with its pictures.
 function Diag.items_status_rows()
   local rows = {}
   if Diag.status_row then rows[#rows + 1] = Diag.status_row end

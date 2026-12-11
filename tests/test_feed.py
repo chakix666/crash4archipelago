@@ -12,11 +12,8 @@ feed = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(feed)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 US, OTHER, THIRD = 1, 2, 3
@@ -67,7 +64,8 @@ segs = feed.segments([{"type": "player_id", "text": "9"}, {"text": " ok"}], me,
                      lambda p: NAMES[p], lambda i, p: "", lambda l, p: "")
 check(segs == [("yellow", "9"), ("", " ok")], "an unknown player id keeps its number instead of failing")
 # hint status colours as in Archipelago's own client (code review L10)
-hs = [feed.segments([{"type": "hint_status", "hint_status": st, "text": "(x)"}], *names)[0][0] for st in (0, 10, 20, 30, 40, 99)]
+hs = [feed.segments([{"type": "hint_status", "hint_status": st, "text": "(x)"}], *names)[0][0]
+      for st in (0, 10, 20, 30, 40, 99)]
 check(hs == ["white", "slateblue", "salmon", "plum", "green", "red"],
       "hint status colours: unspecified white, no priority slate blue, avoid salmon, priority plum, found green")
 segs = feed.segments([{"type": "color", "color": "red;bold", "text": "Alert"}, {"type": "color", "color": "nope",
@@ -91,4 +89,4 @@ check(feed.split_lines([("", "Commands:\n!help\r\n\n!hint"), ("plum", " Akano")]
       "a message over several lines becomes one feed line per line (empty lines left out, colours kept)")
 check(feed.split_lines([("", "one line")]) == [[("", "one line")]], "a one-line message stays one line")
 
-print("\nall good")
+done()

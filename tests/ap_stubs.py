@@ -11,7 +11,7 @@ import random
 import sys
 import types
 from dataclasses import dataclass, fields
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -36,8 +36,6 @@ class Item:
 
     @property
     def advancement(self):
-        if self.classification is None:  # (an item rebuilt from a name by the test fill: counts as owned)
-            return True
         return bool(self.classification & ItemClassification.progression)
 
 
@@ -93,6 +91,10 @@ class MultiWorld:
         self.precollected_items: Dict[int, List[Item]] = {}
         self.worlds: Dict[int, "World"] = {}  # player -> world (World.__init__ adds itself)
         self.early_items: Dict[int, Dict[str, int]] = {}
+        self.player_name: Dict[int, str] = {}  # like Archipelago: player number -> slot name
+
+    def get_player_name(self, player):
+        return self.player_name.get(player, f"Player{player}")
 
     def push_precollected(self, item):
         self.precollected_items.setdefault(item.player, []).append(item)
@@ -108,25 +110,52 @@ class MultiWorld:
 
 
 class CollectionState:
+    """Stand-in for Archipelago's CollectionState, with the same counting rules (BaseClasses.CollectionState):
+    everything a player has lives in prog_items[player][name], and only the world's collect / remove put it there.
+    The base World.collect (below) only adds PROGRESSION items, so a useful / filler / trap item changes nothing,
+    exactly like real Archipelago (its own tests check this: test/general/test_items.py)."""
+
     def __init__(self, multiworld, owned=()):
         self.multiworld = multiworld
-        self.owned = {}
-        # Like Archipelago: a world may keep its own running counts here (its collect / remove), read by has().
         self.prog_items = collections.defaultdict(collections.Counter)
         # Like Archipelago: items given at the start always count as owned.
-        pre = [i for items in getattr(multiworld, "precollected_items", {}).values() for i in items]
-        worlds = getattr(multiworld, "worlds", {})
+        pre = [i for items in multiworld.precollected_items.values() for i in items]
         for it in list(owned) + pre:
-            self.owned[(it.name, it.player)] = self.owned.get((it.name, it.player), 0) + 1
-            if it.player in worlds:
-                worlds[it.player].collect(self, it)  # (the base collect below only answers; owned is counted here)
+            self._collect_quiet(it)
         self._collect_events()
 
+    def _collect_quiet(self, item):
+        world = getattr(self.multiworld, "worlds", {}).get(item.player)
+        if world is not None:
+            world.collect(self, item)
+        elif item.advancement:  # no world for that player (another game in a test): the base rule
+            self.prog_items[item.player][item.name] += 1
+
+    def collect(self, item):
+        """Like CollectionState.collect: add one item (through its world's collect)."""
+        self._collect_quiet(item)
+        self.__dict__.pop("_region_cache", None)
+        self._collect_events()
+
+    def remove(self, item):
+        """Like CollectionState.remove: take one item off (through its world's remove)."""
+        world = getattr(self.multiworld, "worlds", {}).get(item.player)
+        if world is not None:
+            world.remove(self, item)
+        self.__dict__.pop("_region_cache", None)
+
+    def copy(self):
+        new = CollectionState.__new__(CollectionState)
+        new.multiworld = self.multiworld
+        new.prog_items = collections.defaultdict(collections.Counter,
+                                                 {p: collections.Counter(c) for p, c in self.prog_items.items()})
+        return new
+
     def _collect_events(self):
-        """Like Archipelago's sweep: event items (locked items on locations without an address, e.g. Victory or
-        "N. Verted Unlocked") are picked up as soon as their location is reachable, until nothing new is found."""
+        """Like Archipelago's sweep: event items (locked items on locations without an address, e.g. Victory) are
+        picked up as soon as their location is reachable, until nothing new is found."""
         players = {r.player for r in self.multiworld.regions}
-        got = set()
+        got = self.__dict__.setdefault("_events_got", set())
         while True:
             new = []
             for player in players:
@@ -137,19 +166,18 @@ class CollectionState:
                 return
             for l in new:
                 got.add(id(l))
-                key = (l.item.name, l.item.player)
-                self.owned[key] = self.owned.get(key, 0) + 1
+                self.prog_items[l.item.player][l.item.name] += 1   # events are always progression
             self.__dict__.pop("_region_cache", None)  # reachability can grow with the new event items
 
     def has(self, name, player, count=1):
         return self.count(name, player) >= count
 
     def count(self, name, player):
-        return self.owned.get((name, player), 0) + self.prog_items[player].get(name, 0)
+        return self.prog_items[player].get(name, 0)
 
     def _reachable_regions(self, player):
-        # A state never changes after it is built, so the answer is worked out once and remembered
-        # (like Archipelago's own cache). Without this every N. Verted rule re-walked the whole map.
+        # Worked out once and remembered until the state changes (collect / remove clear it), like Archipelago's own
+        # cache. Without this every N. Verted rule re-walked the whole map.
         cache = self.__dict__.setdefault("_region_cache", {})
         if player in cache:
             return cache[player]
@@ -201,8 +229,23 @@ class Choice(_Opt):
     pass
 
 
+class Visibility(enum.IntFlag):
+    none = 0b0000
+    template = 0b0001
+    simple_ui = 0b0010
+    complex_ui = 0b0100
+    spoiler = 0b1000
+    all = 0b1111
+
+
+class OptionGroup:
+    def __init__(self, name, options, start_collapsed=False):
+        self.name, self.options, self.start_collapsed = name, options, start_collapsed
+
+
 class DeathLink(Toggle):
-    pass
+    """When you die, everyone who enabled death link dies. Of course, the reverse is true too."""
+    display_name = "Death Link"
 
 
 class OptionCounter(_Opt):
@@ -220,7 +263,23 @@ class Range(_Opt):
 
 @dataclass
 class PerGameCommonOptions:
-    pass
+    def as_dict(self, *option_names, toggles_as_bools=False):
+        """Like Archipelago's Options.as_dict (0.6.7 / 0.6.8, snake_case keys): each option's value; with
+        toggles_as_bools, toggles (incl. DefaultOnToggle and DeathLink) as True / False; choices stay numbers."""
+        import dataclasses
+        assert option_names, "options.as_dict() was used without any option names."
+        hints = {f.name: f.type for f in dataclasses.fields(self)}
+        out = {}
+        for name in option_names:
+            if name not in hints:
+                raise ValueError(f"{name} not found in {tuple(hints)}")
+            value = getattr(self, name).value
+            if isinstance(value, set):
+                value = sorted(value)
+            elif toggles_as_bools and issubclass(hints[name], Toggle):
+                value = bool(value)
+            out[name] = value
+        return out
 
 
 class WebWorld:
@@ -239,13 +298,21 @@ class World:
             **{f.name: f.type() for f in fields(self.options_dataclass)})
 
 
-    # Like Archipelago's World.collect / remove: True when the item counts for logic (progression). Archipelago also
-    # adds it to state.prog_items here; the stand-in CollectionState keeps that count itself (owned).
+    # Exactly Archipelago's World.collect / remove (worlds/AutoWorld.py): only progression items go into the state.
     def collect(self, state, item):
-        return item.advancement
+        if item.advancement:
+            state.prog_items[self.player][item.name] += 1
+            return True
+        return False
 
     def remove(self, state, item):
-        return item.advancement
+        if item.advancement:
+            counts = state.prog_items[self.player]
+            counts[item.name] -= 1
+            if counts[item.name] < 1:
+                del counts[item.name]
+            return True
+        return False
 
 
 def set_rule(spot, rule):
@@ -270,7 +337,8 @@ def install():
         setattr(bc, n, globals()[n])
     opts = types.ModuleType("Options")
     opts.OptionError = OptionError
-    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions", "OptionCounter"):
+    for n in ("Toggle", "DefaultOnToggle", "Choice", "DeathLink", "Range", "PerGameCommonOptions", "OptionCounter",
+              "Visibility", "OptionGroup"):
         setattr(opts, n, globals()[n])
 
     worlds = types.ModuleType("worlds")

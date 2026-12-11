@@ -62,8 +62,8 @@ LEVEL_BY_NAME: Dict[str, Level] = {lv.name: lv for lv in LEVELS}
 FINAL_LEVEL = "The Past Unmasked"
 
 # (In the game N. Verted unlocks after the N. Brio boss, "Trouble Brewing", save key 4-BOSS: the game's setting
-#  ULavaGameSettings.BZUnlockLevel. Since 2026-11-30 the N. Verted Pass item opens it instead; the mod redirects
-#  that setting.)
+#  ULavaGameSettings.BZUnlockLevel. Since an item opens it instead (the N. Verted Pass, renamed N. Brio's
+#  Potion in Branch 2); the mod redirects that setting.)
 
 # 21 Flashback Tapes, by the level each is hidden in (tape number -> level).
 # A tape only counts if you reach it without dying.
@@ -118,7 +118,7 @@ GEM_OBJECTIVES = [
 #   Ika-Ika after Dino Dash.
 MASKS = ["Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika"]
 
-# Masks each level needs, read from the game's own level maps (FModel export, 2026-11-26): every mask
+# Masks each level needs, read from the game's own level maps (FModel export): every mask
 # pickup in a level is a BP_LavaMaskDispenser whose MaskActorClass names the mask
 # (PhaseShift = Lani-Loli, DarkMatter = Akano, TimeSlow = Kupuna-Wa, InvertGravity = Ika-Ika).
 # The map folder of each level is listed in docs/GAME_DATA.md.
@@ -177,8 +177,8 @@ LEVEL_CHARACTER_REQUIREMENTS: Dict[str, List[str]] = {
 }
 
 
-# Difficulty rating per level, 1.0 (easiest) to 10.0 (hardest), one decimal. Worked out by tools/difficulty_rating.py (2026-11-27)
-# from six ingredients, each scaled 0..1 across the levels, then weighted:
+# Difficulty rating per level, 1.0 (easiest) to 10.0 (hardest), one decimal. Worked out by
+# tools/difficulty_rating.py from six ingredients, each scaled 0..1 across the levels, then weighted:
 #   community 35%  - places on "hardest levels" lists (WhatCulture top 10, GamingBolt top 15, Game Rant, WatchMojo,
 #                    Fandom); a level nobody complains about scores 0
 #   length    20%  - Gold time-trial relic time (Bandipedia)
@@ -246,12 +246,12 @@ WUMPA_GEM_COUNT = 3
 BASE_ID = 4_940_000
 
 # Items
-ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index
+ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index: the nine named passes, retired in Branch 2 (never reuse)
 ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
 ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
-ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass
+ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass: retired in Branch 2 (never reuse this id)
 # Collectible items (gems, relics, N. Sane relics, tapes): one per location of that kind, using the SAME
 # level index * 100 + kind numbering as the locations, on their own base so item and location ids never meet.
 ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
@@ -259,37 +259,49 @@ ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 
 # Filler / trap names and their offsets from the bases above. Shared with the
 # Lua generator, which is why they live here and not in items.py.
-# Extras (filler) and traps (Branch 1 "Traps and Extras", owner 2026-11-30). The number after each name is its item
+# Extras (filler) and traps (Branch 1 "Traps and Extras", owner). The number after each name is its item
 # id offset: never reuse or renumber one (old seeds name items by id).
 FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Shrink": 4}
-TRAP_NAMES = {"Wumpa Drain Trap": 0, "Nitro Trap": 1, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
+# (offset 1 was the Nitro Trap: dropped, removed from the item list in Branch 2; never reuse it)
+TRAP_NAMES = {"Wumpa Drain Trap": 0, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
               "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Grow Trap": 6}
-RETIRED_TRAPS = {"Nitro Trap"}  # dropped 2026-11-30: never put in a seed again; its id stays so old seeds still read
 # Key items of their own (Branch 1)
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
-ITEM_ID_NVERTED_PASS = BASE_ID + 61     # opens N. Verted (only with N. Verted checks on)
+ITEM_ID_NVERTED_PASS = BASE_ID + 61     # N. Brio's Potion (was "N. Verted Pass"): opens N. Verted
+# Branch 2: one progressive pass instead of nine named ones, and the goal's keys
+ITEM_ID_PROGRESSIVE_PASS = BASE_ID + 70   # Progressive Dimension Pass: the n-th opens the n-th dimension of the seed
+ITEM_ID_FINAL_BOSS_KEY = BASE_ID + 71     # Progressive Final Boss Key: the goal counts them
+
+
+# Check KINDS: the last two digits of a location id (and of a token item's id). Named here once; locations.py,
+# items.py, the world and tools/gen_lua_data.py (-> the mod's D.kind) all use these names.
+KIND_CLEAR = 0
+KIND_GEM_FIRST = 1        # gems: KIND_GEM_FIRST .. KIND_GEM_FIRST + 5, in GEM_OBJECTIVES order
+KIND_NV_CLEAR = 11
+NV_GEM_OFFSET = 11        # an N. Verted gem's kind = NV_GEM_OFFSET + the normal gem's kind (12 .. 17)
+KIND_TAPE = 30
+KIND_NSANE = 31
+RELIC_KIND_BASE = 40      # time-trial relics: RELIC_KIND_BASE + tier index (40 .. 43)
+
+
+def gem_kind(objective_index: int, nverted: bool = False) -> int:
+    """Kind number of a gem (index into GEM_OBJECTIVES, 0-5), normal or N. Verted."""
+    return KIND_GEM_FIRST + objective_index + (NV_GEM_OFFSET if nverted else 0)
 
 
 def location_id(level: Level, kind: int) -> int:
-    """kind 0 = clear, 1..6 = normal gems, 11 = N. Verted clear,
-    12..17 = N. Verted gems, 30 = flashback tape,
-    31 = N. Sane relic, 40..43 = time-trial relics (Sapphire, Gold, Platinum, Developer).
-    One block of 100 ids per level, so adding kinds later never shifts ids."""
+    """A location's id: one block of 100 ids per level (see the KIND_ names above), so adding kinds later never
+    shifts ids."""
     return BASE_ID + 1000 + level.index * 100 + kind
-
-
-def levels_in_dimension(dimension: str) -> List[Level]:
-    return [lv for lv in LEVELS if lv.dimension == dimension]
 
 
 # Time-trial relic tiers. Location kind = RELIC_KIND_BASE + tier index (40..43).
 RELIC_TIERS = ["Sapphire", "Gold", "Platinum", "Developer"]
-RELIC_KIND_BASE = 40
 
 
 def has_relic(level: Level) -> bool:
     """Time-trial relics (and N. Sanely Perfect relics) exist on all 38 normal levels, including the Tawna / Dingodile /
-    Cortex levels (keys ending in B); only the 5 bosses have none. (Until 2026-11-27 the B levels were left out.)"""
+    Cortex levels (keys ending in B); only the 5 bosses have none. (Until the B levels were left out.)"""
     return not level.is_boss
 
 
@@ -299,9 +311,6 @@ def tape_for_level(level_name: str) -> Optional[int]:
             return num
     return None
 
-
-# Spellings to try if the primary key reads back empty.
-GAME_KEYS_ALT: Dict[str, str] = {"The Crate Escape": "9-3"}
 
 
 def collectible_item_id(level: Level, kind: int) -> int:
@@ -321,7 +330,7 @@ START_NODES = ["1-1", "1-2"]
 
 # Time-trial relic goal times per level (from the Crash Bandicoot wiki; two entries there are written with ":" instead
 # of "."). A run's relic is the best tier whose goal it beats; relics are progressive (Gold also gives Sapphire).
-# Confirmed in game on 2026-11-27: A Real Grind 66.63 s = Gold, 98.18 s = Sapphire.
+# Confirmed in game: A Real Grind 66.63 s = Gold, 98.18 s = Sapphire.
 # level | Sapphire | Gold | Platinum | Developer
 RELIC_TIMES_TEXT = """Rude Awakening|1:40.98|1:20.45|0:53.97|0:39.27
 N. Sanity Peak|1:22.44|1:07.68|0:43.81|0:31.52

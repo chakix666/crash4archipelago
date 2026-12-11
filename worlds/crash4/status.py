@@ -13,7 +13,7 @@ game needs it before any seed is known):
                         game can start the client next time, wherever Archipelago is installed.
 
 A client the game started (--from-game) closes itself when the game is closed: every 2 s it asks Windows whether
-the game's process (GAME_EXE) still runs, and closes within seconds once it is gone (owner's choice 2026-11-29: a
+the game's process (GAME_EXE) still runs, and closes within seconds once it is gone (a
 good experience over a long wait). Backup, only when Windows cannot be asked: the game writes
 <bridge_root>/game.txt every 5 s ("TIME <seconds>"), and a stop of GAME_GONE_S counts as closed.
 
@@ -38,7 +38,7 @@ REFUSAL_WORDS = {
 }
 
 
-# Archipelago's connection error messages, in plain words for the game's feed (owner 2026-11-29: short status on the
+# Archipelago's connection error messages, in plain words for the game's feed (owner: short status on the
 # map, the wordy part in the feed). Checked in this order; the first match wins.
 FRIENDLY_ERRORS = (
     ("connection refused by the server", "nothing answered at that address (is the server running?)"),
@@ -112,7 +112,7 @@ def game_time(text: Optional[str]) -> Optional[int]:
 
 
 def tasklist_answer(returncode: Optional[int], stdout: Optional[str]) -> Optional[bool]:
-    """What a `tasklist` run tells us: True / False, or None when the run failed (code review 2026-11-29: a failed
+    """What a `tasklist` run tells us: True / False, or None when the run failed (a failed
     run used to read as "the game is gone" and closed the client while the game still ran; None lets the game.txt
     heartbeat decide instead)."""
     if returncode != 0:
@@ -130,7 +130,7 @@ def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional
 
 def game_gone_unseen(text: Optional[str], now: float) -> bool:
     """For a client that never saw the game running (the game was closed while the client was still starting, found
-    2026-11-29): Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
+): Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
     t = game_time(text)
     return t is None or now - t > QUICK_GONE_S
 

@@ -42,6 +42,7 @@ client_state.txt (the client's own memory for this seed, see bridge_io.py):
     OUTBOX_DONE <bytes>             how much of outbox.txt is handled (old deaths are never sent again)
     DEATHS <n>                      DeathLinks received so far (kept over client restarts)
 """
+import argparse
 import asyncio
 import logging
 import os
@@ -61,7 +62,7 @@ from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split
 from .chat import FILE as CHAT_FILE, chat_lines
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, process_listed, \
+from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
     refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
@@ -129,7 +130,7 @@ def default_bridge_root() -> str:
     return os.path.join(base, "Crash4AP")
 
 
-# Code review 2026-11-29 (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
+# Code review (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
 # right after "Connected" (in the same message batch, and only when there ARE items). An inbox written at Connected
 # had the new SESSION but no ITEM lines; a game that read that version re-synced the save as if nothing had been
 # received (every gem, relic and tape taken out until the next inbox). Now the inbox waits for the items, or this
@@ -137,7 +138,7 @@ def default_bridge_root() -> str:
 INBOX_WAIT_S = 1.0
 
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
-REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up (code review 2026-11-29)
+REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up
 
 
 def _atomic_write(path: str, text: str) -> None:
@@ -203,7 +204,25 @@ class Crash4Context(CommonContext):
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
         self.inbox_wait_until = 0.0  # after Connected: the inbox waits for the item list until then (see INBOX_WAIT_S)
+        self.room_seed: Optional[str] = None  # the seed name from RoomInfo (ctx.seed_name can still be empty then)
+        self._tasks: set = set()  # background jobs started with _spawn (kept so they are not lost, see there)
         os.makedirs(bridge_root, exist_ok=True)
+
+    def _spawn(self, coro) -> None:
+        """Start a background job (e.g. a message to the server). The job is kept in self._tasks until it ends, so
+        Python cannot throw it away half-way, and an error inside it is written to the log instead of vanishing."""
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:  # no event loop running (only in tests): nothing can run it
+            coro.close()
+            return
+        self._tasks.add(task)
+
+        def done(t: "asyncio.Task") -> None:
+            self._tasks.discard(t)
+            if not t.cancelled() and t.exception() is not None:
+                logger.error("A background job of the client failed", exc_info=t.exception())
+        task.add_done_callback(done)
 
     # --------------------------------------------------------- AP events
     async def server_auth(self, password_requested: bool = False) -> None:
@@ -217,7 +236,7 @@ class Crash4Context(CommonContext):
 
     def on_package(self, cmd: str, args: dict) -> None:
         # Archipelago treats an error here as a lost connection: a bridge file the game holds open for a moment must
-        # not cost the connection (code review 2026-11-29). The next package (or the 2 s loop) writes it again.
+        # not cost the connection. The next package (or the 2 s loop) writes it again.
         try:
             self._on_package(cmd, args)
         except Exception:
@@ -235,7 +254,7 @@ class Crash4Context(CommonContext):
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
             self._open_bridge()
             if self.slot_data.get("death_link"):
-                asyncio.create_task(self.update_death_link(True))
+                self._spawn(self.update_death_link(True))
             self.scouted = set()
             self._scout_missing()
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
@@ -253,8 +272,8 @@ class Crash4Context(CommonContext):
         ask = set(self.missing_locations) - set(self.locations_info) - self.scouted
         if ask:
             self.scouted |= ask
-            asyncio.create_task(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
-                                                 "locations": sorted(ask)}]))
+            self._spawn(self.send_msgs([{"cmd": "LocationScouts", "create_as_hint": 0,
+                                         "locations": sorted(ask)}]))
 
     # ------------------------------------------------- connection status
     # Archipelago stops a refused login with an exception before on_package sees it, so the reasons are caught here.
@@ -289,7 +308,7 @@ class Crash4Context(CommonContext):
         )
 
     def hidden(self) -> bool:
-        """No window: a client the game started runs without one (owner's wish 2026-11-29), or /hide put it away."""
+        """No window: a client the game started runs without one, or /hide put it away."""
         return self.from_game and (getattr(self, "ui", None) is None or self.window_hidden)
 
     def write_status(self, force_state: Optional[str] = None, now: Optional[float] = None) -> None:
@@ -359,7 +378,7 @@ class Crash4Context(CommonContext):
     def take_connect_request(self) -> Optional[dict]:
         """A connect request from the game's connect box (connect.txt): take it, return it (or None).
 
-        Taken like chat.txt (code review 2026-11-29): first renamed to connect.txt.taking, then read and deleted. A
+        Taken like chat.txt: first renamed to connect.txt.taking, then read and deleted. A
         newer request the game writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and
         deleting after could delete that newer request unread."""
         path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
@@ -462,7 +481,7 @@ class Crash4Context(CommonContext):
 
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
-        enough: the shutdown then waits for the window, which stays open (found in game 2026-11-29)."""
+        enough: the shutdown then waits for the window, which stays open."""
         if getattr(self, "ui", None):
             self.ui.stop()
         self.exit_event.set()
@@ -537,7 +556,7 @@ class Crash4Context(CommonContext):
     def on_deathlink(self, data: dict) -> None:
         # The server sends every DeathLink to everyone with the DeathLink tag, the sender too. Archipelago's
         # client only recognises the LAST death it sent (by its time), so when two deaths went out together (e.g.
-        # both saved up during a reconnect) the first came back and killed Crash again (seen 2026-11-28).
+        # both saved up during a reconnect) the first came back and killed Crash again.
         # A death that comes from this slot is never applied.
         if data.get("source") is not None and data.get("source") == self.own_name():
             return
@@ -558,7 +577,7 @@ class Crash4Context(CommonContext):
 
     # ------------------------------------------------------------ bridge
     def _open_bridge(self) -> None:
-        seed = self.seed_name or getattr(self, "room_seed", None) or "unknown_seed"
+        seed = self.seed_name or self.room_seed or "unknown_seed"
         # the seed name comes from the server: cleaned before it becomes a folder name, and checked to stay inside
         name = bridge_folder_name(seed, self.slot)
         folder = os.path.join(self.bridge_root, name)
@@ -594,7 +613,7 @@ class Crash4Context(CommonContext):
     def _write_inbox(self) -> None:
         if not self.bridge_dir or self.inbox_wait_until:
             return  # (no seed yet, or just connected and the item list is not here yet)
-        seed = self.seed_name or getattr(self, "room_seed", None)
+        seed = self.seed_name or self.room_seed
         lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
             lines.append(f"ITEM {index} {item.item}")
@@ -613,7 +632,7 @@ class Crash4Context(CommonContext):
     async def poll_outbox(self) -> None:
         """Send what the game wrote to outbox.txt (only complete lines; see bridge_io.read_outbox)."""
         # Only while logged in to the slot. Between a disconnect and the next login (e.g. waiting at "Enter slot
-        # name") there is no slot: sending a death failed (KeyError in send_death, seen 2026-11-28) and the death was
+        # name") there is no slot: sending a death failed (KeyError in send_death, seen) and the death was
         # lost. Whatever the game writes meanwhile stays in outbox.txt and is sent after the login.
         if not self.bridge_dir or self.slot is None or self.server is None:
             return
@@ -678,13 +697,49 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         await asyncio.sleep(0.5)
 
 
+def parse_launch_args(launch_args) -> "argparse.Namespace":
+    """The client's command line. Besides --connect / --password it takes a connection link, as the Archipelago
+    website's slot links give it (archipelago://slot:password@host:port?game=Crash%20Bandicoot%204): the Launcher
+    passes that link to us because our Component says supports_uri and game_name (see __init__.py). The link is split
+    so the server address is only host:port (the game's status line never shows the password); the slot name goes in
+    args.slot."""
+    import urllib.parse
+    parser = get_base_parser(description="Crash Bandicoot 4 Archipelago client")
+    parser.add_argument("--bridge-dir", default=default_bridge_root(),
+                        help="Folder shared with the Crash4AP UE4SS mod")
+    parser.add_argument("--from-game", action="store_true",
+                        help="Started by the game mod: close when the game is closed")
+    parser.add_argument("url", nargs="?",
+                        help="Archipelago connection link, e.g. archipelago://Slot:password@archipelago.gg:38281")
+    args = parser.parse_args(list(launch_args))
+    args.slot = None
+    if args.url:
+        url = urllib.parse.urlparse(args.url)
+        if url.scheme != "archipelago" or not url.hostname:
+            parser.error(f"bad link {args.url!r}: expected archipelago://slot:password@host:port")
+        try:
+            port = url.port  # a port that is not a number, or out of range, raises ValueError
+        except ValueError:
+            parser.error(f"bad link {args.url!r}: the port must be a number from 1 to 65535")
+        host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname  # IPv6 addresses keep their brackets
+        args.connect = host + (f":{port}" if port else "")
+        if url.username:
+            args.slot = urllib.parse.unquote(url.username)
+        if url.password:
+            args.password = urllib.parse.unquote(url.password)
+    return args
+
+
 def launch(*launch_args: str) -> None:
     Utils.init_logging("Crash4Client", exception_logger="Client")
 
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
+        if args.slot:
+            ctx.username = args.slot  # from a website slot link (Branch 2, Stage C)
         ctx.from_game = args.from_game
-        logger.info(f"Crash Bandicoot 4 client, build {build_name()}" + (" (started by the game)" if ctx.from_game else ""))
+        started = " (started by the game)" if ctx.from_game else ""
+        logger.info(f"Crash Bandicoot 4 client, build {build_name()}{started}")
         if ctx.from_game and not args.connect:
             request = ctx.take_connect_request()  # the game's connect box started us: its details first
             if request:
@@ -706,15 +761,12 @@ def launch(*launch_args: str) -> None:
         await bridge_task
 
     import colorama
-    parser = get_base_parser(description="Crash Bandicoot 4 Archipelago client")
-    parser.add_argument("--bridge-dir", default=default_bridge_root(),
-                        help="Folder shared with the Crash4AP UE4SS mod")
-    parser.add_argument("--from-game", action="store_true",
-                        help="Started by the game mod: close when the game is closed")
-    args = parser.parse_args(launch_args)
+    args = parse_launch_args(launch_args)
     colorama.init()
-    asyncio.run(main(args))
-    colorama.deinit()
+    try:
+        asyncio.run(main(args))
+    finally:
+        colorama.deinit()
 
 
 if __name__ == "__main__":

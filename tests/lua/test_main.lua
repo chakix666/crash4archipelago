@@ -6,7 +6,8 @@ local loop
 LoopAsync = function(ms, fn) loop = fn end
 ExecuteInGameThread = function(fn) fn() end
 local applied_effects = {}
-package.loaded["hooks"] = { register = function() end, kill_player = function() end,
+local kills = 0 -- received DeathLinks that made Crash die (Hooks.kill_player)
+package.loaded["hooks"] = { register = function() end, kill_player = function() kills = kills + 1 end,
   apply_effect = function(item, AP) table.insert(AP.pending_effects, item.name) end }
 
 local function new_main()
@@ -30,12 +31,12 @@ make_dir(dir)
 write(root .. "active.txt", "seed_1\n")
 write(dir .. "slot_data.lua", "return { death_link = true }\n")
 write(dir .. "inbox.txt", "SEED seed 1\nSESSION 5\nMISSING 4941100\nMISSING 4941101\nMISSING 4941143\n" ..
-  "ITEM 0 4940200\nITEM 1 4940301\n")  -- an Extra Life and a Nitro Trap
+  "ITEM 0 4940200\nITEM 1 4940302\n")  -- an Extra Life and a Lose Aku Aku Trap
 
 local AP = new_main()
 loop()
 check(#AP.pending_effects == 2, "received filler / trap effects wait in AP.pending_effects")
-check(read(dir .. "lua_state.txt"):find("EFFECT 4940200") and read(dir .. "lua_state.txt"):find("EFFECT 4940301"),
+check(read(dir .. "lua_state.txt"):find("EFFECT 4940200") and read(dir .. "lua_state.txt"):find("EFFECT 4940302"),
   "...and are kept in lua_state.txt")
 
 -- the save re-sync has not run yet for session 5. The save scan finds a clear in the SAVE (maybe another seed's or
@@ -53,13 +54,33 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
+-- Branch 2 (round B1): progressive passes and keys are counted; gems are split into normal / N. Verted / any;
+-- the log names items like the generator does
+do
+  local D = require("generated_data")
+  local owned = { pass = {}, mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
+  for _, code in ipairs({ 4940070, 4940070, 4940071, 4950106, 4950117, 4950141, 4950140, 4950430 }) do
+    AP.own_item(owned, code)
+  end
+  local c = owned.counts
+  check(owned.progpass == 2 and owned.bosskeys == 1, "2 Progressive Dimension Passes and 1 key are counted")
+  check(c.gems == 1 and c.nvgems == 1 and c.anygems == 2, "a gem and an N. Verted gem: gems 1, nvgems 1, anygems 2")
+  check(c.relics == 2 and c.gold == 1 and c.sapphire == 1 and c.relics_gold == 1 and c.tapes == 1,
+    "a Gold and a Sapphire relic: relics 2, gold 1, sapphire 1 (old names too), a tape")
+  check(AP.item_label(D.items[4950106]) == "Gem (Rude Awakening - Hidden)"
+    and AP.item_label(D.items[4950117]) == "N. Verted Gem (Rude Awakening - Hidden)"
+    and AP.item_label(D.items[4950131]) == "N. Sane Relic (Rude Awakening)"
+    and AP.item_label(D.items[4950141]) == "Gold Relic (Rude Awakening)"
+    and AP.item_label(D.items[4940061]) == "N. Brio's Potion",
+    "item names in the log match the generator's: " .. AP.item_label(D.items[4950106]))
+end
 -- Branch 1 step 5: the Triple Spin and N. Verted Pass items are remembered as flags
 check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Pass at the start")
 do
   local dirB = root .. "seed_items/"
   make_dir(dirB)
   write(root .. "active.txt", "seed_items\n")
-  write(dirB .. "slot_data.lua", "return { nverted_item = true, triple_spin_item = true }\n")
+  write(dirB .. "slot_data.lua", "return { include_nverted = true }\n")
   -- (a second Triple Spin / N. Verted Pass, e.g. sent twice: owner's test 2026-12-01 stopped every item after it)
   write(dirB .. "inbox.txt", "SEED seed items\nSESSION 1\nITEM 0 4940060\nITEM 1 4940061\nITEM 2 4940060\n" ..
     "ITEM 3 4940061\nITEM 4 4940200\n")
@@ -264,6 +285,117 @@ do
   local AP3 = new_main()
   write(root .. "active.txt", "")
   check(AP3.dir == nil and not AP3.sync_pending(), "no seed folder: nothing pending")
+  write(root .. "active.txt", "seed_1\n")
+end
+
+-- received DeathLinks that arrive together are ONE death (owner's decision, code review 2026-12-11, B CR4-003)
+do
+  local dir4 = root .. "seed_4/"
+  make_dir(dir4)
+  write(dir4 .. "slot_data.lua", "return { death_link = true }\n")
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 2\n")
+  write(root .. "active.txt", "seed_4\n")
+  local AP4 = new_main()
+  loop()
+  local before = kills
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 5\n")
+  loop()
+  check(kills == before + 1 and AP4.deaths_applied == 5,
+    "DeathLink: the count jumps from 2 to 5 (three deaths together): Crash dies once")
+  write(dir4 .. "inbox.txt", "SEED s4 1\nSESSION 1\nDEATHS 5 \nSESSION 1\n")
+  loop()
+  check(kills == before + 1, "...and the same count again kills nobody")
+  write(root .. "active.txt", "seed_1\n")
+end
+
+-- code review A 1.4 (check only): two save_state calls at once are written to the log, and nothing else changes
+do
+  local AP5 = new_main()
+  loop()
+  local lines, o_print = {}, print
+  print = function(m) lines[#lines + 1] = m end
+  AP5.save_state()
+  local alone, after_alone = #lines, AP5.saving_by
+  AP5.saving_by = "loop.lua:1" -- as if another save were still running
+  AP5.save_state()
+  print = o_print
+  check(alone == 0 and after_alone == nil, "save_state: one call alone logs nothing")
+  check(#lines == 1 and lines[1]:find("[state] save overlap #1: ", 1, true)
+    and lines[1]:find("while loop.lua:1", 1, true),
+    "...a second call during a save is logged with both callers")
+  check(AP5.saving_by == "loop.lua:1", "...and the first save's mark is put back when the second ends")
+  check(read(dir .. "lua_state.txt"):find("END") ~= nil, "...the state file is still written in full")
+  AP5.saving_by = nil
+end
+
+-- code review CR4-001: a level the re-sync could not read (or a change that failed) is tried again, up to a limit
+do
+  local Sync = require("sync")
+  local D = require("generated_data")
+  local n = 0
+  for _ in pairs(Sync.by_id) do n = n + 1 end
+  check(n == #D.levels * 20, "re-sync: one entry per level and check kind (" .. n .. "), not 100 per level")
+  local fail_reads = 2 -- the save manager fails for Rude Awakening this many times, then answers
+  local row = { bCompleted = true } -- an old clear in the save that this seed has not checked
+  local writes = 0
+  local sm = { IsValid = function() return true end,
+    GetLevelCompletionData = function(_, key)
+      if key == "1-1" and fail_reads > 0 then fail_reads = fail_reads - 1; error("not ready") end
+      return key == "1-1" and row or {}
+    end,
+    SetLevelComplete = function(_, key, v) writes = writes + 1; if key == "1-1" then row.bCompleted = v end end }
+  local o_find = FindFirstOf
+  FindFirstOf = function(cls)
+    if cls == "LavaSaveManager" then return sm end
+    return { IsValid = function() return true end } -- the map is loaded
+  end
+  local logs = {}
+  local fake = { slot = {}, received = { collect = {} }, sent = {}, held = {},
+    server = { session = 77, checked = {}, missing = { [4941100] = true } },
+    sync_pending = function() return true end, log = function(m) logs[#logs + 1] = m end }
+  local base_tries = Sync.max_tries
+  Sync.tick(fake)
+  check(fake.synced_session == nil and logs[#logs]:find("trying again in 2 s (try 1 of " .. base_tries, 1, true),
+    "re-sync: Rude Awakening could not be read: sending stays paused and it tries again")
+  Sync.tick(fake)
+  check(fake.synced_session == nil, "...still not readable on the second try: still paused")
+  Sync.tick(fake)
+  check(fake.synced_session == 77 and row.bCompleted == false and writes == 1,
+    "...the third try reads it: the old clear is taken out of the save and sending starts again")
+  -- a level that never answers: after the limit the re-sync carries on, so checks are not stopped for good
+  fail_reads, logs = 1000, {}
+  fake.server.session = 78
+  for _ = 1, base_tries do Sync.tick(fake) end
+  local gave_up = table.concat(logs, "\n"):find("after " .. base_tries .. " tries: carrying on", 1, true)
+  check(fake.synced_session == 78 and gave_up,
+    "...a level that never answers: after " .. base_tries .. " tries it carries on (logged)")
+  FindFirstOf = o_find
+end
+
+-- round 5 (2026-12-11): the 2 s loop only hands its work to the game thread (round 3's check caught two saves of
+-- lua_state.txt at once), and a received extra is on the effects list before the state file is saved
+do
+  local dir6 = root .. "seed_6/"
+  make_dir(dir6)
+  write(dir6 .. "slot_data.lua", "return { death_link = false }\n")
+  write(dir6 .. "inbox.txt", "SEED s6 1\nSESSION 1\n")
+  write(root .. "active.txt", "seed_6\n")
+  local o_exec = ExecuteInGameThread
+  local queued = {}
+  ExecuteInGameThread = function(fn) queued[#queued + 1] = fn end -- the game runs these later, on its own thread
+  local AP6 = new_main()
+  loop()
+  check(#queued == 1 and AP6.dir == nil, "2 s loop: nothing runs on the loop's own thread; one job for the game thread")
+  table.remove(queued, 1)()
+  check(AP6.dir ~= nil, "...the game thread runs it (the seed folder is read)")
+  write(dir6 .. "inbox.txt", "SEED s6 1\nSESSION 1\nITEM 0 4940200\n") -- an Extra Life
+  loop()
+  table.remove(queued, 1)()
+  local st = read(dir6 .. "lua_state.txt")
+  check(#queued == 0 and #AP6.pending_effects == 1 and st:find("APPLIED 1", 1, true)
+    and st:find("EFFECT 4940200", 1, true),
+    "...a received Extra Life is on the list in the same step, so the saved state already holds it")
+  ExecuteInGameThread = o_exec
   write(root .. "active.txt", "seed_1\n")
 end
 

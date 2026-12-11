@@ -8,7 +8,7 @@ local D = require("generated_data")
 local Diag = require("diag")
 local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
--- The game-side features, one file each (split out of this file on 2026-11-28; see each file's header):
+-- The game-side features, one file each (split out of this file; see each file's header):
 require("locks")
 require("level_panel")
 require("map_shuffle")
@@ -24,7 +24,7 @@ require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
--- SWITCHES. Code review 2026-11-29 asked to tell features from experiments. The names stay (other files use them).
+-- SWITCHES. Code review asked to tell features from experiments. The names stay (other files use them).
 -- IN USE by the randomiser (do not switch off):
 --   cam_fix, cam_invert, uncull_target, uncull_all, open_all, paths_unlock_call, auto_skip_intro, unlock_levels,
 --   camera_world_trick, keep_islands, lock_invalid_test + lock_text_test (despite the names: these ARE how a node
@@ -39,7 +39,7 @@ Diag.uncull_target = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Diag.probe_results = false -- RESEARCH (done): log what the game knows at level end (Option A)
-Diag.probe_timetrial = false -- RESEARCH (done 2026-11-27, relic detection): log what the game knows during / after a Time Trial
+Diag.probe_timetrial = false -- RESEARCH (done, relic detection): log what the game knows during / after a Time Trial
 Diag.paths_unlock_call = true -- experiment: the game's own path Unlock() at the 8 s map pass
 Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.no_culling = false -- (no cheat manager in this game build: did nothing) map: switch off the game's scenery unloading (DisableCulling debug command)
@@ -59,7 +59,7 @@ Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); 
 Diag.level_end_hooks = false
 Diag.log_signal_hook = false -- the SignalEvent logger is not needed any more (suspect in the flashback-menu crash)
 
--- Back at the main menu (found 2026-11-29 in the owner's test): from here ANOTHER save can be loaded, a new one or
+-- Back at the main menu (found in the owner's test): from here ANOTHER save can be loaded, a new one or
 -- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
 -- loaded this way, could then have sent GOAL at once. So the re-sync is due again: until the next map, checks and
 -- GOAL from the save wait (AP.sync_pending), then the loaded save is matched to the seed like after a connect.
@@ -93,7 +93,7 @@ function Diag.install(AP)
     Diag.leaving_map = nil -- a new map: we are on it again
     Diag.gameflow = obj
     local map_t = Diag.now_ms()
-    -- Back on the map (2026-11-28 bug: after a Time Trial the panel still listed the relics just earned until you
+    -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
     -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
     -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
     Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
@@ -101,7 +101,7 @@ function Diag.install(AP)
     Diag.redraw_after_map = 5 -- tries, one per 2 s watcher round
     pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
     pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
-    -- (the "Crash 4 AP: message feed ready" line at the first map was removed 2026-11-29, owner: the status line
+    -- (the "Crash 4 AP: message feed ready" line at the first map was removed, owner: the status line
     -- already shows the mod is there)
     -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
     -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
@@ -118,7 +118,7 @@ function Diag.install(AP)
     -- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
     -- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
     -- These passes redraw every path with the game's own "path unlocked" event, which also moves the map camera.
-    -- Run while you were walking, that made the camera jump (2026-11-28, Stage Dive -> Blast to the Past, at map
+    -- Run while you were walking, that made the camera jump (Stage Dive -> Blast to the Past, at map
     -- load and after a level). So each pass waits until you are STANDING on a node (arrived at least 1 s ago),
     -- checking again every 0.5 s.
     local map_gen = (Diag.map_gen or 0) + 1
@@ -206,7 +206,7 @@ function Diag.install(AP)
         Diag.level_gen = (Diag.level_gen or 0) + 1
         pcall(Diag.feed_new_screen) -- the message feed moves to the level HUD
         Diag.came_from_level = true -- the next map load comes back from this level
-        -- (no results reset: writing the results values never works (UpdateData fails, 2026-11-27); the
+        -- (no results reset: writing the results values never works (UpdateData fails); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false
         Diag.tt_reported, Diag.tt_active, Diag.tt_completed = false, false, false
@@ -218,6 +218,7 @@ function Diag.install(AP)
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
         pcall(Diag.watch_level_start, AP)
+        pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped (code review A 1.1)
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
@@ -272,10 +273,10 @@ function Diag.install(AP)
       Diag.dump(AP, "F9")
     end)
   end)
-  -- F11: object scan (was F1; F1 is the connect box since 2026-11-29, and F11 also leaves fullscreen, fine for a
+  -- F11: object scan (was F1; F1 is the connect box, and F11 also leaves fullscreen, fine for a
   -- research key)
   pcall(Diag.test_key, Key.F11, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end)
-  -- (the F2 intro-levels test was removed 2026-11-29: F2 is the chat box, and the automatic intro skip it tested
+  -- (the F2 intro-levels test was removed: F2 is the chat box, and the automatic intro skip it tested
   --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):
   -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
@@ -356,6 +357,7 @@ function Diag.install(AP)
       end
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
       pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
+      pcall(Diag.log_progress, AP)        -- Branch 2: logs passes / keys / open dimensions when they change
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       pcall(Diag.poll_bz, AP)
 

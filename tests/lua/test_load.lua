@@ -417,6 +417,43 @@ do
   Diag.flushing, Diag.effect_waits = false, 0
 end
 
+-- code review A 1.1: an error inside the effect queue used to leave "flushing" on until the game restarted
+do
+  local o_in, o_delay, o_run, o_ready = Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready
+  local later, ran_fx, logs = {}, {}, {}
+  Diag.in_level = function() return true end
+  ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
+  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  Diag.effect_ready = function() error("boom") end
+  local eap = { pending_effects = { "Extra Life" }, log = function(m) logs[#logs + 1] = m end }
+  Diag.reset_effect_queue()
+  Diag.flush_effects(eap)
+  check(Diag.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("queue error, reset", 1, true),
+    "effects: an error resets the queue (logged) and the effect stays on the list")
+  Diag.effect_ready = o_ready
+  Diag.effect_ready = function() return true end
+  Diag.flush_effects(eap)
+  check(ran_fx[1] == "Extra Life" and #eap.pending_effects == 0, "...so the next try runs it")
+  table.remove(later, 1)() -- the run's next step: the list is empty, so it stops
+  check(Diag.flushing == false, "...and the run ends once the list is empty")
+  -- a run left over from the last level stops when a new level starts (no two runs at once)
+  eap.pending_effects = { "A", "B" }
+  ran_fx, later = {}, {}
+  Diag.flush_effects(eap)
+  check(#ran_fx == 1 and #later == 1, "...a run: the first effect now, the next one 4 s later")
+  Diag.reset_effect_queue()
+  check(Diag.flushing == false, "...a new level resets the queue")
+  Diag.flush_effects(eap)
+  check(#ran_fx == 2 and ran_fx[2] == "B", "...the new level's run applies the effect left")
+  eap.pending_effects = { "C" }
+  table.remove(later, 1)() -- the OLD level's delayed step
+  check(#ran_fx == 2, "...the old level's delayed step does nothing (no second run at once)")
+  table.remove(later, 1)() -- the new run's step
+  check(#ran_fx == 3 and ran_fx[3] == "C", "...the new run carries on")
+  Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready = o_in, o_delay, o_run, o_ready
+  Diag.reset_effect_queue()
+end
+
 -- issue #1 (Branch 1, 2026-11-30): the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
 do
   local function obj(full) return { GetFullName = function() return full end } end
@@ -728,7 +765,7 @@ do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
-    shuffle_dimensions = false }
+    dimension_passes = 0 }
   ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
   check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
   Diag.lock_message("2-1", "2-1")
@@ -737,39 +774,128 @@ do
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
 end
+-- Branch 2 (round B1): progressive passes open dimensions in the seed's order; the final boss opens with keys alone
+do
+  local ap = Diag.AP
+  local o_slot, o_rec, o_log = ap.slot, ap.received, ap.log
+  local names = Diag.dim_names
+  -- the seed's order: Cortex Island (10) first, then The Hazardous Wastes (2), then the rest
+  local order = { names[10], names[2] }
+  for d = 3, 9 do order[#order + 1] = names[d] end
+  ap.slot = { dimension_order = order, dimension_passes = 1, final_boss_keys = { in_seed = 8, needed = 4 },
+    locks = { ["2-1"] = { nvgems = 3 }, ["2-2"] = { anygems = 2 }, ["2-3"] = { sapphire = 1 }, ["2-3B"] = { gold = 2 } },
+    shuffle_masks = false, shuffle_characters = false }
+  ap.received = { pass = {}, mask = {}, character = {}, progpass = 0, bosskeys = 0, counts = {} }
+  check(not Diag.dim_locked(1) and Diag.dim_locked(10) and Diag.dim_locked(2), "0 passes: only N. Sanity Island is open")
+  Diag.lock_message("10-1", "10-1")
+  check(Diag.cur_lock_top == "Requires: 0/1 Dimension Passes", "...Cortex Island's node says 0/1 Dimension Passes")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top == "Requires: 0/2 Dimension Passes", "...The Hazardous Wastes' node says 0/2 (it is 2nd)")
+  ap.received.progpass = 1
+  check(not Diag.dim_locked(10) and Diag.dim_locked(2), "1 pass: the seed's 1st dimension opens (Cortex Island), not the 2nd")
+  ap.received.progpass = 2
+  check(not Diag.dim_locked(2) and Diag.dim_locked(3), "2 passes: the 2nd opens too, the 3rd stays locked")
+  ap.slot.dimension_passes = 0
+  check(not Diag.dim_locked(9), "dimensions 'open': no dimension is locked")
+  ap.slot.dimension_passes = 1
+  ap.received.progpass = 0
+  -- the final boss: never dimension locked, only keys
+  check(Diag.is_node_locked("10-BOSS", "10-BOSS"), "final boss with 0 keys: locked")
+  Diag.lock_message("10-BOSS", "10-BOSS")
+  check(Diag.cur_lock_top == "Requires: 0/4 Final Boss Keys",
+    "...says 0/4 Final Boss Keys (not the dimension pass: " .. tostring(Diag.cur_lock_top) .. ")")
+  ap.received.bosskeys = 4
+  check(not Diag.is_node_locked("10-BOSS", "10-BOSS") and Diag.dim_locked(10),
+    "4 keys: the final boss opens even with its dimension still locked")
+  local said
+  ap.log = function(t) said = t end
+  Diag.progress_logged = nil
+  Diag.log_progress(ap)
+  check(said and said:find("passes 0 (open: " .. names[1] .. ")", 1, true) and said:find("keys 4/4 (final boss OPEN)", 1, true),
+    "the [progress] log line says the passes, open dimensions and keys: " .. tostring(said))
+  said = nil
+  Diag.log_progress(ap)
+  check(said == nil, "...and is not repeated while nothing changed")
+  -- the new lock kinds count and show
+  ap.received.progpass = 9
+  ap.received.counts = { nvgems = 2, anygems = 1, sapphire = 0, gold = 2 }
+  check(Diag.is_node_locked("2-1", "2-1") and Diag.is_node_locked("2-2", "2-2") and Diag.is_node_locked("2-3", "2-3")
+    and not Diag.is_node_locked("2-3B", "2-3B"), "N. Verted gem / any gem / Sapphire / Gold locks count their own kind")
+  Diag.lock_message("2-1", "2-1")
+  check(Diag.cur_lock_top:find('2/3 <img id="GemNverted"/>', 1, true) ~= nil, "...N. Verted gems: 2/3 with the N. Verted gem icon")
+  Diag.lock_message("2-2", "2-2")
+  check(Diag.cur_lock_top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
+  Diag.lock_message("2-3", "2-3")
+  check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
+  -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
+  ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
+  local rows = Diag.items_current_rows(ap)
+  local seen, white = {}, {}
+  for _, r in ipairs(rows) do
+    for _, seg in ipairs(r) do
+      if seg.pic and seg.pic:match("^pass:") then
+        seen[#seen + 1] = seg.pic:sub(6)
+        if seg.owned then white[#white + 1] = seg.pic:sub(6) end
+      end
+    end
+  end
+  check(#seen == 9 and seen[1] == names[2] and seen[9] == names[10],
+    "tracker: the 9 passes in story order, no Final Boss portrait (" .. table.concat(seen, ", ") .. ")")
+  check(#white == 2 and white[1] == names[2] and white[2] == names[10],
+    "...only the open dimensions are white: " .. table.concat(white, ", "))
+  check(Diag.items_summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
+    "the [items] log line: " .. tostring(Diag.items_summary_text(ap)))
+  ap.slot.dimension_passes = 0
+  rows = Diag.items_current_rows(ap)
+  local any = false
+  for _, r in ipairs(rows) do
+    for _, seg in ipairs(r) do if seg.pic and seg.pic:match("^pass:") then any = true end end
+  end
+  check(not any, "...no passes row when every dimension is open")
+  ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
+  check(Diag.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
+  ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
+end
 -- Branch 1 step 5: N. Verted and the triple spin follow their items
 do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = nil
   check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
-  ap.slot = { include_nverted = false, nverted_item = true, triple_spin_item = true }
+  ap.slot = { include_nverted = false }
   ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
   Diag.nverted_enabled = false
   check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
   Diag.nverted_enabled = true
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Verted Pass yet: still blocked")
+  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
   ap.received.nvunlock = true
-  check(Diag.nverted_wanted_row() == "1-1", "...the N. Verted Pass item opens it")
-  ap.slot.nverted_item = nil
-  check(Diag.nverted_wanted_row() == nil, "an older seed (no N. Verted Pass item): the game's own unlock")
+  check(Diag.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
   check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
   check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
-  ap.slot.triple_spin_item = nil
-  check(Diag.triple_spin_wanted() == nil, "an older seed: the game's own triple spin is left alone")
   -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
-    local slot = { triple_spin_item = true, nverted_item = true, include_nverted = true }
+    local slot = { include_nverted = true }
     local row = Diag.items_unlock_row(slot, { triplespin = true })
-    check(row and row[1][2] == "Unlocks: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
-      and row[2].pic == "unlock:Triple Spin", "items panel: Unlocks row with the Triple Spin (Aku Aku picture)")
-    check(row[4][2] == "N. Verted Pass" and row[4].owned == false and row[4].pic == "unlock:N. Verted Pass",
-      "...and the N. Verted Pass (Wumpa Berry picture; owner moved it back from the passes)")
-    check(Diag.items_unlock_row({}, {}) == nil, "...not shown for older seeds")
-    check(#Diag.items_unlock_row({ triple_spin_item = true, nverted_item = true }, {}) == 2,
-      "...the N. Verted Pass only with N. Verted checks on")
-    ap.slot = { nverted_item = true }
+    check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
+      and row[2].pic == "unlock:Triple Spin", "items panel: Progression row with the Triple Spin (Aku Aku picture)")
+    check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
+      "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
+    check(#Diag.items_unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
+    -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
+    local b2 = { include_nverted = true, final_boss_keys = { in_seed = 8, needed = 4 } }
+    row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
+    check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
+      and row[7].pic == "key:Final Boss Key" and row[7].owned == false,
+      "items panel: Progression row ends with the keys: 2/4 then the key picture (owner: count first)")
+    row = Diag.items_unlock_row(b2, { bosskeys = 5 })
+    check(row[7].owned == true and row[6][2] == "5/4 " and row[6][1] == "white", "...white once there are enough keys")
+    row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
+    check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[4][2] == "0/3 ",
+      "...without N. Verted: Triple Spin, then the keys")
+    check(Diag.items_key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
+      "...the key picture is the final boss's map icon (owner's pick A)")
+    ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     Diag.nverted_enabled = true
     check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
@@ -789,6 +915,32 @@ do
     check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
     Diag.nverted_unlocked = o_unl
   end
+  -- owner 2026-12-11: Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
+  do
+    local o_enabled, o_nv = Diag.relic_enabled, Diag.nverted_enabled
+    Diag.relic_enabled = { true, true, true, true }
+    Diag.nverted_enabled = false
+    ap.slot = {}
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+    local r3, r4, r2 = Diag.check_kind.r3, Diag.check_kind.r4, Diag.check_kind.r2
+    check(Diag.check_state("1-1", r3) == "off" and Diag.check_state("1-1", r4) == "off",
+      "triple spin: no Triple Spin yet, Platinum and Developer are not shown as checks")
+    check(Diag.check_state("1-1", r2) == "todo", "...Gold still is")
+    check(Diag.check_state("1-1", r3, true) == "todo", "...but the requirement looks past it")
+    check(Diag.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
+    check(Diag.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
+    Diag.nverted_enabled = true
+    local o_unl = Diag.nverted_unlocked
+    Diag.nverted_unlocked = function() return false end
+    check(Diag.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
+    Diag.nverted_unlocked = o_unl
+    ap.received.triplespin = true
+    ap.received.nvunlock = true
+    check(Diag.check_state("1-1", r3) == "todo" and Diag.check_state("1-1", r4) == "todo",
+      "...once the Triple Spin arrives they are checks again")
+    check(Diag.level_requires("1-1") == nil, "...and nothing is required")
+    Diag.relic_enabled, Diag.nverted_enabled = o_enabled, o_nv
+  end
   -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
   do
     local status, fail_next = false, true
@@ -801,7 +953,7 @@ do
     test_object("/Test/SaveManager_1", sm)
     Diag.level_cache = { gen = 900, savemanager = "/Test/SaveManager_1" }
     ap.log = function() end
-    ap.slot = { triple_spin_item = true }
+    ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
     Diag.triple_spin_done = nil
     Diag.apply_triple_spin(ap)
@@ -1085,24 +1237,25 @@ FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
-local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end, false)
+local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
 local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
 check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
   "items panel: masks you have are white, missing ones grey")
 check(not row_text(rows[2]):find("Tawna", 1, true), "items panel: a kind that is not shuffled is not listed")
 local all = ""
 for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
-check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Final Boss", 1, true) and #rows == 6,
-  "items panel: 9 passes + Final Boss in rows of 2 (white = have), " .. #rows .. " rows in all")
+check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Cortex Island", 1, true)
+  and not all:find("Final Boss", 1, true) and #rows == 6,
+  "items panel: 9 passes in rows of 2 (white = have), no Final Boss portrait, " .. #rows .. " rows in all")
 local saved_tex = Diag.items_tex
 Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
 local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
 Diag.items_tex = saved_tex
 check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
-local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, true, 5)
-check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].owned == true,
-  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), Final Boss last and owned")
+local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
+check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].pic == "pass:Cortex Island",
+  "items panel: pass pictures go 5 per row (" .. #prow .. " rows), story order, Cortex Island last")
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
   if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end

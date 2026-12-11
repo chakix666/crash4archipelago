@@ -8,14 +8,18 @@ on:
 
 jobs:
   # 1. The project's own tests: generator (on stand-ins), bridge, client, the mod's Lua.
+  #    Twice: Python 3.11 (the oldest Archipelago supports, docs/contributing.md) and 3.12.
   tests:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       # Lua 5.4 is the Lua that UE4SS uses. It provides lua5.4 and luac5.4, which the Lua tests look for.
       - name: Install Lua 5.4
@@ -33,7 +37,20 @@ jobs:
             echo "::endgroup::"
           done
 
-  # 2. Against real Archipelago 0.6.7 (the version the owner plays with): its own test suite and real Generate.py
+  # 2. Ruff, a linter: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml)
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Ruff
+        run: pip install "ruff==0.16.9"
+      - name: Ruff
+        run: ruff check
+
+  # 3. Against real Archipelago 0.6.8 (the latest release, 2026-10-04; Branch 2 moved up from 0.6.7): its own test suite and real Generate.py
   #    runs. Only the Crash 4 world and the two worlds Archipelago's tests need (generic, APQuest) are kept, so the
   #    other ~100 games and their extra packages are not needed.
   archipelago:
@@ -45,8 +62,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Get Archipelago 0.6.7
-        run: git clone --depth 1 --branch 0.6.7 https://github.com/ArchipelagoMW/Archipelago ap
+      - name: Get Archipelago 0.6.8
+        run: git clone --depth 1 --branch 0.6.8 https://github.com/ArchipelagoMW/Archipelago ap
 
       - name: Keep only the worlds the tests need, add Crash 4
         run: |
@@ -68,7 +85,22 @@ jobs:
           SKIP_REQUIREMENTS_UPDATE: "1"
         run: python -m pytest test/general -q -p no:cacheprovider
 
-      - name: Real Generate.py runs (5 option sets x 3 seeds)
+      # Our world's own Archipelago-style tests (worlds/crash4/test, WorldTestBase): they ship inside the apworld
+      - name: Crash 4 world tests (worlds/crash4/test)
+        working-directory: ap
+        env:
+          SKIP_REQUIREMENTS_UPDATE: "1"
+        run: python -m pytest worlds/crash4/test -q -p no:cacheprovider
+
+      # The built apworld must load in Archipelago without the "Invalid or missing manifest" error
+      - name: The built apworld's manifest
+        env:
+          SKIP_REQUIREMENTS_UPDATE: "1"
+        run: |
+          python tools/build_apworld.py
+          python tools/check_apworld.py ap dist/crash4.apworld
+
+      - name: Real Generate.py runs (9 option sets x 3 seeds)
         env:
           SKIP_REQUIREMENTS_UPDATE: "1"
         run: python tools/real_generate.py ap 3

@@ -5,7 +5,7 @@
 --     <number> TAB <colour> TAB <text> TAB <colour> TAB <text> ...
 -- The number only grows: a line is shown once. At start-up the mod skips what is already in the file.
 --
--- How it is drawn (found by UI experiment 1, 2026-11-28; summary in ui_common.lua):
+-- How it is drawn (found by UI experiment 1; summary in ui_common.lua):
 --   * only widgets added to an OVERLAY panel are drawn (added to a CanvasPanel they never show);
 --   * map: the map screen's Overlay_Button_Bottom_Left (the area of the "Enter PLAY LEVEL" prompt);
 --   * level: the HUD screen's root Overlay (UI_SP_HUD_Screen_PC_C);
@@ -95,7 +95,7 @@ function Diag.feed_read(AP, now)
 end
 
 -- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. Owner
--- 2026-11-29: a check made at a level's finish line arrives during the results / loading screen, and its line had
+--: a check made at a level's finish line arrives during the results / loading screen, and its line had
 -- timed out before the map appeared, so it was never seen.
 function Diag.feed_add(segs, now)
   table.insert(Diag.feed_msgs, { segs = segs, born = nil, added = now })
@@ -143,7 +143,7 @@ function Diag.feed_find_host(AP)
     return nil
   end
   -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (crash
-  -- 2026-11-30: lines that arrived after the finish line were drawn on it just as the game freed it)
+  --: lines that arrived after the finish line were drawn on it just as the game freed it)
   if Diag.feed_level_over then return nil end
   -- in a level: the level screen the watcher handed over (ui_common.lua), never a search while it runs: right after a
   -- restart a search can find the OLD screen still being taken down, and use it once it is freed
@@ -282,7 +282,7 @@ function Diag.feed_install(AP)
 end
 
 -- A line from the mod itself (e.g. "connecting to ..."), shown like a server message. It only asks for a redraw at the next
--- tick: dropping the host here (as before 2026-11-29) made every such line search all Overlays of the game again
+-- tick: dropping the host here (as before) made every such line search all Overlays of the game again
 -- (FindAllOf), a hitch the owner felt on every connect box click.
 function Diag.feed_local(segs)
   Diag.feed_add(segs, Diag.now_ms())

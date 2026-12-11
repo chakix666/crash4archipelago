@@ -14,11 +14,8 @@ bio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bio)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 def write(folder, name, text):
@@ -78,4 +75,4 @@ with tempfile.TemporaryDirectory() as root:
     check(not bio.is_inside(root, os.path.join(root, "..", "evil")), "a path leaving the root is caught")
     check(not bio.is_inside(root, root), "the root itself is not a seed folder")
 
-print("\nall good")
+done()

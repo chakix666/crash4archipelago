@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 
-from Options import Choice, DeathLink, DefaultOnToggle, OptionCounter, PerGameCommonOptions, Range, Toggle
+from Options import (Choice, DeathLink, DefaultOnToggle, OptionCounter, OptionGroup, PerGameCommonOptions, Range,
+                     Toggle, Visibility)
 
 
+# ------------------------------------------------------------------------------------------------------- checks
 class IncludeGems(DefaultOnToggle):
     """Each level's six gem objectives (40/60/80% fruit, all crates, 3 or fewer deaths,
     hidden gem) become locations. Boss levels have no gems."""
@@ -16,9 +18,10 @@ class IncludeWumpaGems(DefaultOnToggle):
 
 
 class IncludeNVerted(Toggle):
-    """N. Verted (mirror) levels become locations: one clear check per level, plus gem
-    checks if Gem Checks is on. N. Verted opens when you receive the N. Verted Pass item (added to the item pool
-    with this option; not by beating N. Brio as in the normal game)."""
+    """N. Verted (mirror) levels become locations: one clear check per level, plus gem checks if Gem Checks is on.
+    N. Verted opens when you receive N. Brio's Potion, an item that is always placed among the first checks you can
+    reach (with Level Locks on: in the two starting levels). N. Verted gems are their own kind of token. Runs get
+    longer: there are many more checks."""
     display_name = "N. Verted Checks"
 
 
@@ -35,7 +38,10 @@ class IncludeNSaneRelics(Toggle):
 
 class RelicChecks(Choice):
     """Which time-trial relic tiers become locations on every normal level (all 38 levels that are not bosses,
-    the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it."""
+    the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it.
+    With Platinum or Developer on, the generator counts on those two only after you have the Triple Spin (an item,
+    then placed among the first checks you can reach). Until it arrives the level panel does not list them (it says
+    "Requires: Triple Spin"); you may still try them without it."""
     display_name = "Time Trial Relic Checks"
     option_none = 0
     option_sapphire = 1
@@ -45,131 +51,70 @@ class RelicChecks(Choice):
     default = 2
 
 
-class ShuffleDimensions(DefaultOnToggle):
-    """Each dimension after N. Sanity Island needs its own 'Pass' item before you can enter
-    it. If off, every dimension is open from the start and passes are not added."""
+# ----------------------------------------------------------------------------------------------- map and locks
+class DimensionPasses(Choice):
+    """progressive: the dimensions after N. Sanity Island open one by one, in an order picked at random for each
+    seed: each Progressive Dimension Pass you receive opens the next one. A locked dimension's levels say which pass
+    opens it (e.g. "Requires: 1/3 Dimension Passes"); the spoiler log lists the whole order.
+    open: every dimension is open from the start and there are no passes."""
     display_name = "Dimension Passes"
-
-
-class ShuffleMasks(DefaultOnToggle):
-    """The four Quantum Masks become items. Levels that require a mask (see
-    LEVEL_MASK_REQUIREMENTS in data.py) need that item in logic."""
-    display_name = "Shuffle Quantum Masks"
-
-
-class ShuffleCharacters(DefaultOnToggle):
-    """Tawna, Dingodile and Cortex become items. A level played as one of them
-    (see LEVEL_CHARACTER_REQUIREMENTS in data.py) needs that item in logic."""
-    display_name = "Shuffle Characters"
-
-
-class FinalBossRequirement(Choice):
-    """What you need before the final boss (The Past Unmasked) can be played.
-    dimension_passes: every Dimension Pass plus the Final Boss Pass item.
-    gems_and_relics: the number of gem and relic items set below.
-    both: all of the above."""
-    display_name = "Final Boss Requirement"
-    option_dimension_passes = 0
-    option_gems_and_relics = 1
-    option_both = 2
-    default = 0
-
-
-class FinalBossGems(Range):
-    """Gem items needed for the final boss (when the requirement uses gems and relics).
-    Lowered automatically if the seed has fewer gem items."""
-    display_name = "Final Boss Gems"
-    range_start = 0
-    range_end = 456
-    default = 60
-
-
-class FinalBossRelics(Range):
-    """Relic items needed for the final boss (when the requirement uses gems and relics).
-    Lowered automatically if the seed has fewer relic items."""
-    display_name = "Final Boss Relics"
-    range_start = 0
-    range_end = 152  # 38 normal levels x 4 tiers (code review 2026-11-30: was 140)
-    default = 10
-
-
-class LockStrictness(Choice):
-    """How often levels are locked behind gem / relic / tape items, and how many they need.
-    Masks and characters always gate the levels that need them, whatever this is set to.
-    none: only Dimension Passes (and masks / characters) lock levels."""
-    display_name = "Level Lock Strictness"
-    option_none = 0
-    option_easy = 1
-    option_medium = 2
-    option_hard = 3
-    default = 2
-
-
-class LockScaling(Choice):
-    """How big a level's lock is (how many gems / relics / tapes it asks for).
-    progressive: the generator walks through the game in the order you're likely to play it, and each lock asks
-    for at most part of what you could have collected by that point. Early locks are small, later ones bigger.
-    classic: any lock can ask for anything up to the strictness maximum, wherever it is."""
-    display_name = "Lock Scaling"
-    option_classic = 0
+    option_open = 0
     option_progressive = 1
     default = 1
 
 
-class LockWeightGems(Range):
-    """How often a lock asks for gems, compared with the other lock weights. 0 = never."""
-    display_name = "Lock Weight: Gems"
-    range_start = 0
-    range_end = 10
+class DifficultyCurve(Choice):
+    """How the level shuffle uses each level's difficulty rating (1 to 10) along the order the dimensions open.
+    off: fully random.
+    balanced: early levels lean easier; a hard level turns up early now and then.
+    easy: levels roughly follow difficulty, from the first to open to the last."""
+    display_name = "Difficulty Curve"
+    option_off = 0
+    option_easy = 2
+    option_balanced = 3
+    default = 3
+
+
+class LevelLocks(DefaultOnToggle):
+    """Every level except the two starting ones and the final boss needs a number of tokens (gems, N. Verted gems,
+    relics, Flashback Tapes or N. Sane relics, whichever this seed has) before you can play it. A lock asks for
+    about two thirds of what the levels opened before it could give, so you never have to do everything to move on.
+    Locks grow from dimension to dimension, and step up inside a dimension too."""
+    display_name = "Level Locks"
+
+
+class ShuffleMasks(Toggle):
+    """(Hidden, not offered yet.) The four Quantum Masks become items; levels that need a mask need that item."""
+    display_name = "Shuffle Quantum Masks"
+    visibility = Visibility.none
+
+
+class ShuffleCharacters(Toggle):
+    """(Hidden, not offered yet.) Tawna, Dingodile and Cortex become items; their levels need them."""
+    display_name = "Shuffle Characters"
+    visibility = Visibility.none
+
+
+# -------------------------------------------------------------------------------------------------------- goal
+class FinalBossKeys(Range):
+    """How many Progressive Final Boss Keys are placed in the multiworld. Spare keys (more than are needed) mean you
+    don't have to find every one."""
+    display_name = "Final Boss Keys in the Seed"
+    range_start = 1
+    range_end = 20
+    default = 8
+
+
+class FinalBossKeysNeeded(Range):
+    """How many Progressive Final Boss Keys open the final boss (The Past Unmasked); beating it is the goal.
+    Never more than the keys in the seed (lowered to that if set higher)."""
+    display_name = "Final Boss Keys Needed"
+    range_start = 1
+    range_end = 20
     default = 4
 
 
-class LockWeightRelics(Range):
-    """How often a lock asks for relics, compared with the other lock weights. 0 = never."""
-    display_name = "Lock Weight: Relics"
-    range_start = 0
-    range_end = 10
-    default = 2
-
-
-class LockWeightTapes(Range):
-    """How often a lock asks for Flashback Tapes, compared with the other lock weights. 0 = never."""
-    display_name = "Lock Weight: Tapes"
-    range_start = 0
-    range_end = 10
-    default = 1
-
-
-class LockWeightNSane(Range):
-    """How often a lock asks for N. Sane Relics, compared with the other lock weights. 0 = never.
-    Only used when N. Sane Relic Checks is on (otherwise there are none to count)."""
-    display_name = "Lock Weight: N. Sane Relics"
-    range_start = 0
-    range_end = 10
-    default = 1
-
-
-class DifficultyCurve(Choice):
-    """How much the level shuffle puts easier levels on the early map nodes.
-    Each level has a difficulty rating from 1 to 10 (community opinion, length, story position, masks needed...).
-    off: fully random.
-    balanced: early nodes lean slightly easier; a hard level turns up early now and then.
-    gentle: early nodes clearly easier; the hardest levels never come early.
-    strict: levels roughly follow difficulty from the first node to the last."""
-    display_name = "Difficulty Curve"
-    option_off = 0
-    option_balanced = 3
-    option_gentle = 1
-    option_strict = 2
-    default = 1
-
-
-class ShowLevelItems(DefaultOnToggle):
-    """The map's level panel lists what is behind the checks you still have to do in that level
-    (e.g. "Items: 2 Gems, Akano Mask, 3 for others"). Turn off for a blind run."""
-    display_name = "Show Level Items"
-
-
+# ----------------------------------------------------------------------------------------------- extras, traps
 class TrapPercentage(Range):
     """Percentage of filler items that are traps (the rest are extras). Which trap and which extra: Trap Weights and
     Extra Weights."""
@@ -192,8 +137,9 @@ class ExtraWeights(OptionCounter):
 
 class TrapWeights(OptionCounter):
     """How often each trap is picked, compared with the others (0 = never). Lose Aku Aku: your masks are gone. Nitro
-    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10 seconds). Lose a Life: one life (never your last). Low
-    Gravity and Grow (your character bigger and a little slower) last 10 seconds. A name left out counts as 0."""
+    Countdown: break 10 crates within 30 seconds or Crash goes boom (in a time trial: freeze the clock for 10
+    seconds). Lose a Life: one life (never your last). Low Gravity and Grow (your character bigger and a little
+    slower) last 10 seconds. A name left out counts as 0."""
     display_name = "Trap Weights"
     valid_keys = ["Wumpa Drain Trap", "Lose Aku Aku Trap", "Nitro Countdown Trap", "Lose a Life Trap",
                   "Low Gravity Trap", "Grow Trap"]
@@ -201,6 +147,13 @@ class TrapWeights(OptionCounter):
     max = 100
     default = {"Wumpa Drain Trap": 25, "Lose Aku Aku Trap": 20, "Nitro Countdown Trap": 15, "Lose a Life Trap": 15,
                "Low Gravity Trap": 15, "Grow Trap": 10}
+
+
+# ----------------------------------------------------------------------------------------------------- display
+class ShowLevelItems(DefaultOnToggle):
+    """The map's level panel lists what is behind the checks you still have to do in an open level
+    (e.g. "Items: 2 Gems, a Progressive Final Boss Key, 3 for others"). Turn off for a blind run."""
+    display_name = "Show Level Items"
 
 
 @dataclass
@@ -211,21 +164,40 @@ class Crash4Options(PerGameCommonOptions):
     include_tapes: IncludeTapes
     relic_checks: RelicChecks
     include_nsane: IncludeNSaneRelics
-    shuffle_dimensions: ShuffleDimensions
+    dimension_passes: DimensionPasses
+    difficulty_curve: DifficultyCurve
+    level_locks: LevelLocks
     shuffle_masks: ShuffleMasks
     shuffle_characters: ShuffleCharacters
-    final_boss_requirement: FinalBossRequirement
-    final_boss_gems: FinalBossGems
-    final_boss_relics: FinalBossRelics
-    lock_strictness: LockStrictness
-    lock_scaling: LockScaling
-    lock_weight_gems: LockWeightGems
-    lock_weight_relics: LockWeightRelics
-    lock_weight_tapes: LockWeightTapes
-    lock_weight_nsane: LockWeightNSane
-    difficulty_curve: DifficultyCurve
+    final_boss_keys: FinalBossKeys
+    final_boss_keys_needed: FinalBossKeysNeeded
     show_level_items: ShowLevelItems
     trap_percentage: TrapPercentage
     extra_weights: ExtraWeights
     trap_weights: TrapWeights
     death_link: DeathLink
+
+
+# The website's options page and the YAML template group the options like this.
+OPTION_GROUPS = [
+    OptionGroup("Checks", [IncludeGems, IncludeWumpaGems, IncludeNVerted, IncludeTapes, RelicChecks,
+                           IncludeNSaneRelics]),
+    OptionGroup("Map and Locks", [DimensionPasses, DifficultyCurve, LevelLocks]),
+    OptionGroup("Goal", [FinalBossKeys, FinalBossKeysNeeded]),
+    OptionGroup("Extras and Traps", [TrapPercentage, ExtraWeights, TrapWeights]),
+    OptionGroup("Display", [ShowLevelItems]),
+]
+
+# Ready-made option sets on the website. Anything not listed keeps its default.
+OPTION_PRESETS = {
+    "Easy": {"difficulty_curve": "easy", "final_boss_keys": 8, "final_boss_keys_needed": 3,
+             "relic_checks": "sapphire", "include_nsane": False, "include_nverted": False, "trap_percentage": 5},
+    "Normal": {"difficulty_curve": "balanced", "final_boss_keys": 8, "final_boss_keys_needed": 4,
+               "relic_checks": "sapphire_gold", "include_nsane": False, "include_nverted": False,
+               "trap_percentage": 10},
+    "Hard": {"difficulty_curve": "off", "final_boss_keys": 8, "final_boss_keys_needed": 5,
+             "relic_checks": "sapphire_gold_platinum", "include_nsane": True, "include_nverted": False,
+             "trap_percentage": 15},
+    "Extreme": {"difficulty_curve": "off", "final_boss_keys": 8, "final_boss_keys_needed": 6,
+                "relic_checks": "all", "include_nsane": True, "include_nverted": True, "trap_percentage": 20},
+}

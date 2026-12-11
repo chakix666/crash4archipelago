@@ -12,22 +12,28 @@ UE4SS Lua cannot open network connections, so the client and the mod share a fol
 
 ## What it does
 
-- **Shuffle:** the 38 non-boss levels are shuffled over the map nodes (bosses stay), with an optional difficulty
-  curve (easier levels on early nodes).
-- **Items:** Dimension Passes open dimensions; Quantum Masks and Tawna / Dingodile / Cortex gate the levels that need
-  them; every gem, relic, N. Sane relic and Flashback Tape is an item for its own level; random level locks ask for
-  a number of gem / relic / tape / N. Sane relic items (progressive: they grow as you get further); a Final Boss Pass and/or gem /
-  relic counts open The Past Unmasked. The N. Verted Pass opens N. Verted; the Triple Spin (the faster spin from
-  beating the final boss) is an item you keep. Extras: Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink. Traps: Wumpa Drain, Lose Aku
-  Aku, Nitro Countdown (break 10 crates in 30 s), Lose a Life (never the last), Low Gravity, Grow.
+- **Map:** the 38 non-boss levels are shuffled over the map nodes (bosses stay), with a difficulty curve (Off /
+  Balanced / Easy) that puts easier levels where the map opens first. N. Sanity Island's two levels are open; the
+  other nine dimensions open one by one with Progressive Dimension Passes, in a random order per seed (or all open).
+- **Locks:** every level except the two starting ones and the final boss asks for a number of tokens of one kind
+  (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes or N. Sane relics), growing dimension by
+  dimension.
+- **Items:** Progressive Dimension Passes; Progressive Final Boss Keys (the goal: 4 of 8 by default open The Past
+  Unmasked); every gem, relic, N. Sane relic and Flashback Tape is a token item for its own check, e.g.
+  "Gem (Rude Awakening - Hidden)"; N. Brio's Potion opens N. Verted; the Triple Spin (the faster spin from beating
+  the final boss) is an item you keep. Extras: Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink. Traps:
+  Wumpa Drain, Lose Aku Aku, Nitro Countdown (break 10 crates in 30 s), Lose a Life (never the last), Low Gravity,
+  Grow. (Masks and characters as items: hidden options, off; Branch 5.)
+- **Options:** presets Easy / Normal / Hard / Extreme; spoiler log with the dimension order, the map, every lock and
+  the early items.
 - **Checks:** level clears, the 6 gems per level (Wumpa gems have their own toggle), Flashback Tapes, Time Trial
   relics (all 38 normal levels, tiers chosen in the YAML), N. Sanely Perfect relics, N. Verted clears and gems.
   Up to 748 locations.
 - **In game:** locked nodes say what they need; the level panel shows which checks are left and what items are
   behind them; a colour-coded message feed and a collected-items panel with pictures; the connection status, F1 to
   connect and F2 to chat (map and levels), the client started and closed by the game, without a window (keys and
-  commands: `worlds/crash4/docs/setup_en.md`); the save always shows exactly the items received (re-synced on every connect); DeathLink both ways;
-  Universal Tracker support.
+  commands: `worlds/crash4/docs/setup_en.md`); the save always shows exactly the items received (re-synced on every
+  connect); DeathLink both ways; Universal Tracker support; the website's slot links open the client.
 
 Everything above is built and tested in game. `docs/ROADMAP.md` has where we are, the release plan (1.0: Traps and
 Extras, Archipelago updates, Polish, Admin, then a release candidate; 1.1: new checks, locks and tokens; 2.0: a
@@ -38,7 +44,7 @@ client inside the game), the findings and the test history.
 ```
 worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dist/crash4.apworld)
   data.py                 game data: levels, keys, masks, difficulty, relic times, ids (no Archipelago imports)
-  __init__.py             generation: shuffle, locks, early progress, regions and rules, slot data
+  __init__.py             generation: dimension order, shuffle, locks, keys, regions and rules, slot data, spoiler
   items.py locations.py options.py
   client.py               the client: Archipelago server <-> bridge folder
   bridge_io.py            the client's file handling, as plain testable functions
@@ -61,15 +67,15 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
     effects.lua           deaths, DeathLink, item effects, lives
     ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
-    ui_items.lua          the collected-items panel on the map (masks, characters, passes as pictures; missing faded)
+    ui_items.lua          the collected-items panel on the map (passes as pictures, Progression row; missing faded)
     ui_common.lua         shared UI helpers (colours) and what UI experiment 1 taught us
     ui_status.lua         the connection status (map and level line, feed lines) and starting / closing the client
     ui_connectbox.lua     the connect box (F1, map and levels)
     ui_chat.lua           the chat box (F2, map and levels; /show, /hide, /restart)
     debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
-tools/                    gen_lua_data.py, build_apworld.py, difficulty_rating.py, compare_locks.py,
-                          lua_check.py, real_generate.py
+tools/                    gen_lua_data.py, build_apworld.py, check_apworld.py, difficulty_rating.py,
+                          lua_check.py, real_generate.py, multiworld_check.py
 tests/                    python -I tests/<file>.py for each test_*.py (no Archipelago install needed)
 docs/                     DESIGN.md (what and why), ROADMAP.md (progress, findings), GAME_DATA.md, FINDING_HOOKS.md
 ```
@@ -83,6 +89,10 @@ Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Arc
 
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
+python -I tests/test_ap_rules.py        Archipelago's own world checks (test/general), copied for our world
+python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, our world tests (worlds/crash4/test) and
+                                        real seeds (skips without a folder)
+ruff check                              the linter (ruff.toml): unused imports, undefined names, long lines
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
@@ -95,11 +105,14 @@ python -I tests/test_chat.py            chat lines from the game
 ```
 
 GitHub runs all of this by itself on every push and pull request (`.github/workflows/tests.yml`; green tick or red
-cross on the commit), with Lua 5.4 and against real Archipelago 0.6.7.
+cross on the commit), with Lua 5.4 and against real Archipelago 0.6.8.
 
-The stand-ins in `tests/ap_stubs.py` only prove the code agrees with itself. Against real Archipelago (a copy of its
-source with `worlds/crash4` added): `python -m pytest test/general` there, and `python tools/real_generate.py
-<archipelago folder>` for real `Generate.py` runs with five extreme option sets (both passed on 2026-11-28).
+The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
+but they are still stand-ins. Against real Archipelago (a copy of its source): `python -I tests/test_real_ap.py
+<archipelago folder>` copies `worlds/crash4` in and runs Archipelago's `test/general` plus real seeds;
+`python tools/real_generate.py <archipelago folder> [seeds]` runs `Generate.py` on the option sets and presets;
+`python tools/multiworld_check.py <archipelago folder>` compares versions in real multiworlds (Branch 2: 360 real
+seeds and 780 multiworld seeds, no failures).
 
 ## Developer mode
 

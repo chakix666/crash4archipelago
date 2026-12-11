@@ -11,11 +11,8 @@ status = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(status)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 def state(**kw):
@@ -34,7 +31,8 @@ check(state(waiting_for_input=True, refused="wrong password")[1].startswith("wro
       "a wrong password asks to type it again")
 check(state(reconnecting=True, error="lost the connection to the server") ==
       ("reconnecting", "lost the connection to the server"), "connection lost = reconnecting, with the reason")
-check(state(reconnecting=True) == ("reconnecting", "lost the connection to the server"), "reconnecting: a default reason")
+check(state(reconnecting=True) == ("reconnecting", "lost the connection to the server"),
+      "reconnecting: a default reason")
 check(state(address=None) == ("not_connected", "no server chosen yet"), "no server yet = not connected")
 check(state(error="Failed to connect to the multiworld server") ==
       ("not_connected", "Failed to connect to the multiworld server"), "a failed first connect = not connected")
@@ -103,4 +101,4 @@ Q = status.QUICK_GONE_S
 check(status.game_gone_unseen("TIME 1000", 1000 + Q + 1) and not status.game_gone_unseen("TIME 1000", 1000 + Q - 1)
       and status.game_gone_unseen(None, 5), "never-seen game: gone once the heartbeat is " + str(Q) + " s old")
 
-print("\nall good")
+done()

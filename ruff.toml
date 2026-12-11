@@ -1,0 +1,12 @@
+# Ruff: a linter that reads the Python code and flags real mistakes (code review 2026-12-11, B 4.6). GitHub runs it on
+# every push (.github/workflows/tests.yml). Run it yourself with:  ruff check
+# Only high-signal rules, no style rules:
+#   F    Pyflakes: unused imports and variables, undefined names, names used before they exist ...
+#   E9   syntax errors and files Python cannot read
+#   E501 lines over 120 characters (the project's rule, CLAUDE.md)
+line-length = 120
+target-version = "py311"
+extend-exclude = ["dist"]
+
+[lint]
+select = ["F", "E9", "E501"]

@@ -1,6 +1,6 @@
 -- CHAT BOX (in-game UI step 5): F2 opens a one-line box at the bottom left: on the world map just above the game's
 -- "Enter PLAY LEVEL" prompt, in a level where the feed's newest line would be (the feed moves up a line meanwhile).
--- Owner's choices 2026-11-29: F2; first map only, then levels too (for a lost connection mid-level; the level keeps
+-- Owner's choices: F2; first map only, then levels too (for a lost connection mid-level; the level keeps
 -- running, a freeze was tried and removed as the relic timer kept going).
 -- * Commands: chat and "!" commands need the server; "/" commands are the client's own and only need it running
 --   (their answers come back into the feed); "/restart" is the game's own: it starts a fresh client (a closed client
@@ -12,7 +12,7 @@
 --   own window (worlds/crash4/chat.py): text is chat for the server, "!hint ..." and other "!" commands go to the
 --   server, "/" commands run in the client. The server sends chat back, so the message shows in the feed.
 -- * Not connected: the box says so in the feed and keeps the text (nothing is lost).
--- * History (owner's polish list 2026-11-29): Up / Down bring back the messages sent before (newest first); going
+-- * History : Up / Down bring back the messages sent before (newest first); going
 --   down past the newest brings back what was being typed. Kept for the game session (Diag.chat_history_max).
 local Diag = require("diag")
 local U = require("util")
@@ -24,7 +24,7 @@ Diag.chat_h = 42           -- room the box takes above the prompt (the feed move
 Diag.chat = nil            -- the open box: { widget, pc, hist_pos, draft }
 Diag.chat_history = {}     -- messages sent this session, oldest first
 Diag.chat_history_max = 20
--- Telling players what they can type (owner 2026-11-29): the box's own grey hint, and once per session a feed line.
+-- Telling players what they can type: the box's own grey hint, and once per session a feed line.
 Diag.chat_hint = "Chat, !hint <item> or /help. Enter to send, Esc to close"
 Diag.chat_help = "Commands: !hint <item>, !help (server) / /show, /hide, /restart (client)"
 
@@ -169,7 +169,7 @@ function Diag.chat_send(AP)
   local ok = Diag.chat_write(AP, line)
   AP.log("[chat] " .. (ok and "sent" or "could NOT write chat.txt") .. " (" .. #line .. " characters)")
   if not ok then
-    -- keep the box and the text: press Enter to try again (code review 2026-11-29, round 5)
+    -- keep the box and the text: press Enter to try again
     if Diag.ap_say then Diag.ap_say("Message not sent: could not pass it to the client. Press Enter to try again") end
     pcall(function() c.widget:SetKeyboardFocus() end)
     return

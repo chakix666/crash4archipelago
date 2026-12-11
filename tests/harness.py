@@ -43,17 +43,16 @@ def assumed_fill(mw, seed):
             spot = rnd.choice([l for l in empty if id(l) in sphere1 and l.item_rule(item)])
             spot.item = item
             empty.remove(spot)
-    def sw_owned(st):
-        return [it for (name, player), n in st.owned.items() for it in [ap_stubs.Item(name, None, None, player)] * n]
-
     def sweep(base):
-        # like Archipelago: also pick up items already placed in reachable places
+        """Like Archipelago's sweep_for_advancements: also pick up the PROGRESSION items already placed in reachable
+        places (other items never change the logic). Returns the state and the items it holds."""
         owned, got = list(base), set()
         while True:
             st = ap_stubs.CollectionState(mw, owned)
-            new = [l for l in st.reachable_locations(1) if l.item is not None and l.address is not None and id(l) not in got]
+            new = [l for l in st.reachable_locations(1) if l.item is not None and l.address is not None
+                   and l.item.advancement and id(l) not in got]
             if not new:
-                return st
+                return st, owned
             for l in new:
                 got.add(id(l)); owned.append(l.item)
 
@@ -61,7 +60,7 @@ def assumed_fill(mw, seed):
     swapped = {}      # item name -> times swapped back into the pool (Archipelago limits this too)
     while prog:
         item = prog.pop()
-        state = sweep(prog + precol)
+        state, _ = sweep(prog + precol)
         reach = set(map(id, state.reachable_locations(1)))
         spots = [l for l in empty if id(l) in reach and l.item_rule(item)]
         if not spots:
@@ -75,10 +74,10 @@ def assumed_fill(mw, seed):
                     if swapped.get(old.name, 0) > 1 or not loc.item_rule(item):
                         continue
                     loc.item = None
-                    sw = sweep(([old] if unsafe else []) + prog + precol)
+                    sw, sw_items = sweep(([old] if unsafe else []) + prog + precol)
                     if loc in sw.reachable_locations(1):
                         before = len(sw.reachable_locations(1))
-                        after = len(ap_stubs.CollectionState(mw, list(sw_owned(sw)) + [item]).reachable_locations(1))
+                        after = len(ap_stubs.CollectionState(mw, sw_items + [item]).reachable_locations(1))
                         if after >= before:
                             spot = placements.pop(i)
                             swapped[old.name] = swapped.get(old.name, 0) + 1

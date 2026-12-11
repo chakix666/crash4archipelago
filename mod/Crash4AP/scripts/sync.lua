@@ -17,6 +17,7 @@ local D = require("generated_data")
 
 local Sync = {}
 Sync.write = true -- false = dry run (only log what would change)
+Sync.max_tries = 5 -- re-sync passes with an unread level or a failed change before carrying on anyway
 
 -- location kind -> how it is stored in the save (FLevelCompletionData field)
 local Kinds = require("kinds")
@@ -28,12 +29,24 @@ local NG = Kinds.gem_count      -- 6 gems; gem kinds are 1..NG
 local NV = D.nv_gem_offset      -- N. Verted gem kind = NV + gem kind
 local function is_relic(kind) return kind >= K.relic_base and kind < K.relic_base + Kinds.RELIC_TIERS end
 
--- id -> { level = level table, key = save key, kind = number }
+-- id -> { level = level table, key = save key, kind = number }: only the 20 check kinds a level can have (it used
+-- to hold all 100 numbers per level, 4,300 entries for about 860 real ones; code review A 3.7)
 local by_id = {}
 for _, lv in ipairs(D.levels) do
-  for kind = 0, 99 do
-    by_id[D.location_base + lv.index * 100 + kind] = { level = lv, key = D.game_keys[lv.name], kind = kind }
+  for _, ck in ipairs(Kinds.check_kinds) do
+    by_id[D.location_base + lv.index * 100 + ck[2]] = { level = lv, key = D.game_keys[lv.name], kind = ck[2] }
   end
+end
+Sync.by_id = by_id -- (for the tests)
+
+-- A level's save row, read once per pass (shared by the re-sync and enforce; code review A 3.7).
+-- nil = could not be read (the save manager answered with an error or nothing).
+local function level_data(sm, cache, key)
+  if cache[key] == nil then
+    local ok, r = pcall(function() return sm:GetLevelCompletionData(key) end)
+    cache[key] = (ok and r) or false
+  end
+  return cache[key] or nil
 end
 
 -- Describe a location and read its current state from a FLevelCompletionData.
@@ -48,7 +61,7 @@ local function read(r, kind)
   if is_relic(kind) then
     local t = kind - K.relic_base + 1
     -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
-    -- 3 Developer (confirmed 2026-11-27). Progressive: a Gold relic also shows the Sapphire one.
+    -- 3 Developer. Progressive: a Gold relic also shows the Sapphire one.
     return RELIC_NAMES[t] .. " relic", (tonumber(r.TimeTrialRelic) or -1) >= t - 1
   end
   return nil
@@ -125,11 +138,7 @@ function Sync.enforce(AP)
   for id, should in pairs(want) do
     local e = by_id[id]
     if e and e.key and item_backed(e.kind) and e.kind < K.relic_base then -- relic tiers: not written yet
-      if cache[e.key] == nil then
-        local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
-        cache[e.key] = ok and r or false
-      end
-      local r = cache[e.key]
+      local r = level_data(sm, cache, e.key)
       if r then
         local label, have = read(r, e.kind)
         if label and have ~= should and pcall(write, sm, e, should) then
@@ -140,8 +149,8 @@ function Sync.enforce(AP)
     end
   end
   for key, t in pairs(relic_targets(want)) do
-    local ok, r = pcall(function() return sm:GetLevelCompletionData(key) end)
-    local have = ok and r and tonumber(r.TimeTrialRelic) or nil
+    local r = level_data(sm, cache, key)
+    local have = r and tonumber(r.TimeTrialRelic) or nil
     if have and have ~= t.value and pcall(write_relic, sm, key, t.value) then
       local list = t.value > have and added or removed
       list[#list + 1] = t.level.name .. " (time trial: " .. relic_label(have) .. " -> " .. relic_label(t.value) .. ")"
@@ -171,17 +180,14 @@ function Sync.tick(AP)
   local cache = {}
   local to_set, to_clear, skipped = 0, 0, 0
   local lines, changes = {}, {}
+  local unread = {} -- levels whose save row could not be read (level name -> true)
   local function consider(id)
     local e = by_id[id]
     if not (e and e.key) then skipped = skipped + 1; return end
     -- the two intro levels always stay "completed" in the save (the game needs that); never change that flag
     if e.kind == K.clear and AP.intro_levels and AP.intro_levels[e.level.name] then skipped = skipped + 1; return end
-    if not cache[e.key] then
-      local ok, r = pcall(function() return sm:GetLevelCompletionData(e.key) end)
-      cache[e.key] = ok and r or false
-    end
-    local r = cache[e.key]
-    if not r then skipped = skipped + 1; return end
+    local r = level_data(sm, cache, e.key)
+    if not r then unread[e.level.name] = true; return end
     local label, have = read(r, e.kind)
     if not label then skipped = skipped + 1; return end
     local should = want[id] == true
@@ -197,13 +203,9 @@ function Sync.tick(AP)
   for id in pairs(AP.server.missing) do consider(id) end
   -- time-trial relics: one save number per level
   for key, t in pairs(relic_targets(want)) do
-    local r = cache[key]
-    if r == nil then
-      local ok, rr = pcall(function() return sm:GetLevelCompletionData(key) end)
-      r = ok and rr or false
-      cache[key] = r
-    end
+    local r = level_data(sm, cache, key)
     local have = r and tonumber(r.TimeTrialRelic) or nil
+    if not have then unread[t.level.name] = true end
     if have and have ~= t.value then
       if t.value > have then to_set = to_set + 1 else to_clear = to_clear + 1 end
       changes[#changes + 1] = { relic_key = key, value = t.value, e = { level = t.level }, label = "time trial relic" }
@@ -227,6 +229,24 @@ function Sync.tick(AP)
       else fail_n = fail_n + 1; AP.log("[sync]   FAILED " .. c.e.level.name .. " (" .. c.label .. "): " .. tostring(res)) end
     end
     AP.log(string.format("[sync] wrote %d changes into the save (%d failed, %d not written)", ok_n, fail_n, notyet))
+    -- CR4-001: a level that could not be read, or a change that failed, may leave progress in the save that is not
+    -- this seed's (and the scan below would then send it as a check). So: keep sending paused and try the whole
+    -- compare again on the next tick (2 s), up to Sync.max_tries times. After that carry on anyway, so a level the
+    -- game never answers for cannot stop every check for good.
+    local names = {}
+    for n in pairs(unread) do names[#names + 1] = n end
+    table.sort(names)
+    if #names > 0 or fail_n > 0 then
+      if Sync.tries_session ~= session then Sync.tries_session, Sync.tries = session, 0 end
+      Sync.tries = Sync.tries + 1
+      local what = string.format("%d level(s) not read%s, %d change(s) failed", #names,
+        #names > 0 and (" (" .. table.concat(names, ", ") .. ")") or "", fail_n)
+      if Sync.tries < Sync.max_tries then
+        AP.log(string.format("[sync] %s: trying again in 2 s (try %d of %d)", what, Sync.tries, Sync.max_tries))
+        return
+      end
+      AP.log(string.format("[sync] %s after %d tries: carrying on so checks are not stopped", what, Sync.tries))
+    end
     -- Read the save again with sending still paused, then switch sending back on. From now on only NEW
     -- progress differs from Archipelago, so only new progress is sent.
     if AP.scan then pcall(AP.scan) end

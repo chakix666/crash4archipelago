@@ -1,9 +1,9 @@
 """The client's side of the file bridge, as plain functions with no Archipelago imports (so tests can run them).
 
-Three things here, each fixing a problem found in the code reviews of 2026-11-28:
+Three things here, each fixing a problem found in the code reviews of:
 
-1. bridge_folder_name(): the seed folder name. The seed name comes from the server, so it is cleaned before it
-   becomes part of a file path (only letters, digits, "_" and "-"), and is_inside() checks the result stays in the
+1. bridge_folder_name: the seed folder name. The seed name comes from the server, so it is cleaned before it
+   becomes part of a file path (only letters, digits, "_" and "-"), and is_inside checks the result stays in the
    bridge folder.
 
 2. ClientState: what the client must remember between runs, kept in <seed folder>/client_state.txt:
@@ -13,7 +13,7 @@ Three things here, each fixing a problem found in the code reviews of 2026-11-28
    death to the other players, and a client restart started the DeathLink count at 0 again, so the game ignored
    new DeathLinks until the count caught up with what it had already applied.
 
-3. read_outbox(): reads outbox.txt (written by the game, which only appends). Only COMPLETE lines (ending in a
+3. read_outbox: reads outbox.txt (written by the game, which only appends). Only COMPLETE lines (ending in a
    newline) are used: a line the game is still writing is left for the next read, so a half-written "LOC 49412"
    can never be sent as a wrong location.
      - LOC lines: all of them, every time. Sending a location twice is harmless (the server ignores checks it

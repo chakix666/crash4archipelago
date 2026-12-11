@@ -32,10 +32,11 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
-  (below), each tested in game. Next: the release plan below (Branch 1: Traps and Extras).
+  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04. Next:
+Branch 2 (Archipelago updates).
 
-Merged into `main` on 2026-11-28 (pull request #3) and 2026-11-30 (pull request #5). New work: the release plan
-below, one branch per feature.
+Merged into `main` on 2026-11-28 (pull request #3), 2026-11-30 (pull request #5) and 2026-12-04 (pull request #7,
+Branch 1). New work: the release plan below, one branch per feature.
 
 ---
 
@@ -46,29 +47,30 @@ Every branch follows the same steps, and keeps its own working file `docs/branch
 branch and links to that file; lasting facts about the game go into `docs/FINDING_HOOKS.md` when it is merged.
 1. **Brainstorm** the exact scope with the owner (what is in, what is out) and write it into the branch file.
 2. Build and test one piece at a time (anything in `mod/` tested in game by the owner, one risky change per round).
-3. **Code review** of the whole branch.
-4. Fix what the review finds.
-5. **Merge** into `main` (pull request, owner reviews, GitHub checks green).
+3. **Polish** (owner, 2026-12-04: every branch from Branch 2 on): anything that came up on the way.
+4. **Code review** of the whole branch.
+5. Fix what the review finds.
+6. **Merge** into `main` (pull request, owner reviews, GitHub checks green).
 
 ### Release 1.0
 
 #### Branch 1: Traps and Extras ([`docs/branches/traps-and-extras.md`](branches/traps-and-extras.md))
 - [x] Brainstorm and research round (2026-11-30).
-- [ ] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
-      N. Verted Unlock.
-- [ ] Code review, fixes, merge.
+- [x] Build: counters (issue #1), the generator's new items, the new effects, the Nitro countdown, Triple Spin and
+      N. Verted Pass; then ten polish items.
+- [x] Code review (two agent reports), fixes in four rounds, merged 2026-12-04 (pull request #7).
 
 #### Branch 2: Archipelago updates
-- [ ] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
+Current branch: `feature/archipelago-updates`, working file `docs/branches/archipelago-updates.md`.
+- [x] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
-- [ ] A newer Archipelago version: check whether we can and should move past 0.6.7.
+- [x] A newer Archipelago version: moved to 0.6.8 (2026-12-04).
 - [ ] Submission requirements, technical side: what the world, the apworld and its tests must do to be accepted.
 - [ ] Generation and locks:
   - N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5,
     early ones at 2; e.g. up to 25%).
   - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
-  - Lock ideas: a second lock per level (e.g. for its N. Verted or relic checks, like CTR's two-stage pads), locks
-    that mix kinds.
+  - (Lock ideas moved to Branch 5, owner 2026-12-04.)
   - The early-progress plan counts a level's N. Verted checks as playable at the start (room for early items, the
     "about 30 open checks" target), but they need the N. Verted Pass: leave them out of both counts unless the
     pass is early (Branch 1 code review, #12; does not break generation).
@@ -81,6 +83,7 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
       bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
       the dimensions that open first).
+- [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
 - [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
@@ -96,8 +99,19 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
       are not in the rich-text icon table, which Lua cannot change. Options: separate Image widgets next to the line
       (the items panel shows this works), or a patch pak with extra icon rows (breaks on game updates).
 - [ ] N. Verted gem outlines on the level panel look dimmer than the normal six: our recolour, or the game's look?
-- [ ] Trim `debug_probes.lua` (finished research probes; only used in developer mode now).
+- [ ] Trim `debug_probes.lua` (finished research probes). Careful: `island_probe` (every map load) and
+      `outline_probe` (level panel) still run in normal play, so move them out before loading the file only in
+      developer mode (Branch 2 code review).
+- [ ] Split the mod's shared `Diag` table (about 520 names, every file reads and writes it), gradually: when a file
+      is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
+      `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
 - [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
+- [ ] The first extra or trap in a level can freeze the game for ~150 ms (`[time] item check took 156 ms`,
+      `effect Extra Life took 172 ms`): most of it is finding the level's lives rules (`FindAllOf`). Cache them per
+      level, or look them up once at level start (owner's test, 2026-12-11).
+- [ ] Skip the story cutscene when an alternate-character level (Tawna, Dingodile, Cortex) is entered from the map:
+      now the game jumps to where that level starts in story mode and plays the cutscene first (owner, 2026-12-11,
+      seen on The Crate Escape).
 - [ ] Move the F11 test key (F11 also leaves fullscreen).
 
 #### Branch 4: Admin
@@ -132,6 +146,36 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [ ] Colour gems as checks.
 - [ ] Flashback levels as checks.
 - [ ] Shuffle bosses between the boss nodes.
+- [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
+      like CTR's two-stage pads), locks that mix kinds.
+- [ ] A client icon in the Launcher (from Branch 2, owner 2026-12-11): none for now (Archipelago's default). No
+      AI-made art and no game art shipped in the apworld; an icon the owner makes, or a human-made free-licence one
+      (credited). Wiring it in: a PNG in the apworld, `icon_paths` and the Component's `icon=`.
+- [ ] Token counts on the Tab tracker (from Branch 2, owner 2026-12-10): a "Tokens" section listing gems, N. Verted
+      gems and each relic tier, tapes, N. Sane relics.
+- [ ] Lock share as a player setting (from Branch 2, owner 2026-12-10): Branch 2 fixes it at 65% (research: 65% had
+      the most seeds in 3-5 h and still left room to skip; 40-95% sweep in docs/branches/archipelago-updates.md).
+- [ ] Other goal modes (from Branch 2, owner 2026-12-10): Branch 2's goal is Final Boss Keys (4 of 8 by default);
+      the old goals (gems / relics / passes, the Final Boss Pass) are removed. Look into other modes later.
+- [ ] Progressive N. Verted power-ups (from Branch 2, owner 2026-12-10): replace the single N. Verted Pass with
+      progressive N. Verted items. The first one opens the N. Verted levels; later ones make them easier (ideas
+      to find: e.g. fewer mirror / visual effects, extra checkpoints or lives in N. Verted). Branch 2 keeps the
+      N. Verted Pass as an early item (placed in the starting levels) for now: one item gating half the map made
+      34 of 200 research seeds fail to generate (2 with the early pass); the owner doesn't like the early pass long
+      term (docs/branches/archipelago-updates.md, round 2: failures).
+- [ ] Masks and characters back (from Branch 2, owner 2026-12-05): taken out of the new design because they made too
+      many seeds fail (Branch 2 research: 8 / 22 / 70 of 200 with characters / masks / both; the start has to hold a
+      pass, the first tokens and the mask or character the first dimension needs). Keep all the code that exists for
+      them (options Shuffle Masks / Shuffle Characters, the rules, the Tab tracker rows, the level panel's
+      "Requires"); when Branch 2 builds the new design, only switch them off and keep them out of the tracker UI (the
+      tracker already hides those rows when the seed doesn't shuffle them). To bring them back: try "the first
+      dimension always has a level that needs nothing new" (docs/branches/archipelago-updates.md, round 2).
+- [ ] Boss locks (from Branch 2, owner 2026-12-05): bosses stay on their own nodes and are locked like any level
+      in their dimension's last wave. Look again once more checks / items are added (a boss holds one check today,
+      so a special lock is rarely worth it). Options from the Branch 2 research: "clear the dimension first" (sized
+      on everything before plus its own dimension, a final step after the waves), a two-kind lock, or the boss
+      holding the next progressive pass. If bosses leave the waves, still count them when picking the "by size"
+      pattern, or almost every dimension drops to 1>1>2 (docs/branches/archipelago-updates.md, round 2).
 - [ ] Review the game's own triple spin unlock (`LavaOverlandMapGameFlow:TripleSpinUnlockLevel`): beating the final
       boss still turns it on (the mod takes it out again at the next level visit without the Triple Spin item).
       Accepted for 1.0 because that is the goal; look again if a harder win condition comes (Branch 1 code review,

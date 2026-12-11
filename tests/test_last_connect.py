@@ -11,11 +11,8 @@ lc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lc)
 
 
-def check(cond, msg):
-    if not cond:
-        print("FAIL:", msg)
-        sys.exit(1)
-    print("ok  :", msg)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
 
 
 text = lc.last_connect_text("wss://archipelago.gg:38281", "Chaki", "my pass")
@@ -28,4 +25,4 @@ check(lc.last_connect_text("s", "a\nb", "x\r\ny").count("\n") == 3, "line breaks
 check(lc.parse_last_connect("") is None and lc.parse_last_connect("SERVER s\nSLOT \n") is None
       and lc.parse_last_connect(None) is None, "no server or no slot: nothing to connect with")
 
-print("\nall good")
+done()

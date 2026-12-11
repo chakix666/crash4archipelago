@@ -1,4 +1,4 @@
--- SAFE FILE WRITES for the bridge files (code review 2026-11-29, round 5). Plain Lua, no game calls: main.lua and the
+-- SAFE FILE WRITES for the bridge files. Plain Lua, no game calls: main.lua and the
 -- UI files use it, and the tests run it as it is.
 --
 -- Before, the mod opened a file, wrote, closed it and said "done" without checking that the write or the close

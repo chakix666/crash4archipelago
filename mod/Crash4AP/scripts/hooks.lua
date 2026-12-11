@@ -8,7 +8,7 @@
 --     (testing), also sends gems and tapes from it.
 --   * Deaths: the death rule's OnPlayerDied (effects.lua). Item effects and DeathLink kills: effects.lua.
 --
--- Removed 2026-11-28 (code review D2): hooks on the save manager's Set* functions (SetLevelComplete,
+-- Removed (code review D2): hooks on the save manager's Set* functions (SetLevelComplete,
 -- SetHasGem, SetLevelCompletionData, ...), "learn mode" (observed_keys.txt), the setter probes and the
 -- GameEvent_PlayerDied hook. None of them ever fired: the game writes its save through C++ calls that
 -- UE4SS cannot see. See docs/FINDING_HOOKS.md for what does work.
@@ -68,11 +68,6 @@ function Hooks.register(AP)
     for _, lv in ipairs(D.levels) do
       local key = D.game_keys[lv.name]
       local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
-      local alt = D.game_keys_alt and D.game_keys_alt[lv.name]
-      if alt and ok and r and not (r.bUnlocked or r.bCompleted) then
-        local ok2, r2 = pcall(function() return sm_cache:GetLevelCompletionData(alt) end)
-        if ok2 and r2 and (r2.bUnlocked or r2.bCompleted) then r = r2 end
-      end
       if ok and r then
         pcall(function()
           -- Log every change per save key (used to see which key the game marks after a shuffled level).
@@ -88,7 +83,7 @@ function Hooks.register(AP)
             clears = clears + 1
             -- intro levels: the flag is set by the mod (see AP.intro_levels in main.lua), not by playing
             if not (AP.slot and AP.intro_levels and AP.intro_levels[lv.name]) then AP.check_clear(lv.name, false, true) end
-            if lv.name == "The Past Unmasked" then AP.goal(true) end -- from the save: waits for the re-sync
+            if lv.name == D.final_level then AP.goal(true) end -- from the save: waits for the re-sync
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true, true) end
           -- With a seed, gems / tapes in the save show RECEIVED items, so they never send checks: those come
@@ -96,7 +91,7 @@ function Hooks.register(AP)
           local collect_ok = not AP.slot
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name, true) end end
           -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
-          -- 3 Developer (confirmed 2026-11-27: a Gold save showed 1). Relics are progressive: Gold also counts Sapphire.
+          -- 3 Developer (a Gold save showed 1). Relics are progressive: Gold also counts Sapphire.
           local tt = tonumber(r.TimeTrialRelic) or -1
           if tt >= 0 then relics = relics + 1 end
           for t = 1, 4 do if tt >= t - 1 then tiers[t] = tiers[t] + 1 end end
@@ -140,7 +135,6 @@ function Hooks.register(AP)
 
 end
 
--- Effects for received filler / traps. Runs on the game thread.
 -- Effects for received filler / traps, and DeathLink deaths. Run on the game thread. The work is done in
 -- diagnostics.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
 function Hooks.apply_effect(item, AP)

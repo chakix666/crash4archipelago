@@ -79,7 +79,7 @@ function Diag.apply_top_text(AP)
   local text = Diag.top_text
   if not text then
     -- nothing left to do on an open level: keep the top line empty. Without this, coming back to the map on such a
-    -- level showed the game's placeholder "Island Name" (2026-11-28, Stage Dive).
+    -- level showed the game's placeholder "Island Name" (Stage Dive).
     if Diag.top_empty then pcall(Diag.hide_top, AP) end
     return
   end
@@ -123,12 +123,13 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
+  sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_cache). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
-  -- the shown outlines untouched (bug found 2026-11-27). So: a different shown panel = rebuild the cache.
+  -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
   local shown = Diag.panel_cache
   local shown_ok = false
   if shown then pcall(function() shown_ok = shown:IsValid() end) end
@@ -217,10 +218,8 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   end
   local parts = {}
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
-  -- polish 2026-11-30: N. Verted checks still to do here, but N. Verted is closed until its item arrives
-  if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
-    parts[#parts + 1] = "Requires: N. Verted Pass"
-  end
+  local needs = Diag.level_requires(key)
+  if needs then parts[#parts + 1] = "Requires: " .. needs end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
   local text = #parts > 0 and table.concat(parts, "   ") or nil
@@ -236,6 +235,26 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
+-- The items still missing for this level's checks: "N. Brio's Potion" when N. Verted is closed and has a check
+-- left here, "Triple Spin" when a Platinum / Developer relic is left here without it. nil = nothing missing.
+function Diag.level_requires(key)
+  local needs = {}
+  if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
+    needs[#needs + 1] = "N. Brio's Potion"
+  end
+  if Diag.triple_spin_needed and Diag.triple_spin_needed() and Diag.level_has_tough_relic_todo(key) then
+    needs[#needs + 1] = "Triple Spin"
+  end
+  return #needs > 0 and table.concat(needs, ", ") or nil
+end
+-- Does this level have a Platinum or Developer relic check still to do (looking past the Triple Spin)?
+function Diag.level_has_tough_relic_todo(key)
+  if not Diag.level_has_relic(key) then return false end
+  for t = 3, 4 do
+    if Diag.check_state(key, Diag.check_kind["r" .. t], true) == "todo" then return true end
+  end
+  return false
+end
 -- Does this level have an N. Verted check (clear or gem) still to do?
 function Diag.level_has_nverted_todo(key)
   for _, ck in ipairs(Diag.check_kinds) do
@@ -251,15 +270,15 @@ end
 Diag.show_items = true -- from slot data (show_level_items); default on
 -- Display groups, in this order. icon = rich-text image id (nil = word). One entry per group, counted.
 local ITEM_GROUPS = {
-  { id = "pass", word = { "Pass", "Passes" } },
-  { id = "finalpass", word = { "Boss Pass", "Boss Passes" } },
+  -- Branch 2: Progressive Dimension Pass and Progressive Final Boss Key (no rich-text icons for them: words)
+  { id = "progpass", word = { "Pass", "Passes" } }, { id = "bosskey", word = { "Key", "Keys" } },
   { id = "mask", word = { "Mask", "Masks" } },
   { id = "char_Tawna", icon = "Tawna" }, { id = "char_Dingodile", icon = "Dingo" }, { id = "char_Cortex", icon = "Cortex" },
-  { id = "gem", icon = "Gem" },
+  { id = "gem", icon = "Gem" }, { id = "nvgem", icon = "GemNverted" }, -- (Branch 2: N. Verted gems told apart)
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
-  -- the Branch 1 unlocks (code review 2026-11-30, #9: they showed as "Item"): the N. Verted Pass with the N. Verted
+  -- the Branch 1 unlocks (they showed as "Item"): N. Brio's Potion with the N. Verted
   -- Clear's Wumpa Berry, the Triple Spin as words (no rich-text icon for it)
   { id = "nvunlock", icon = "BERRY" }, { id = "triplespin", word = { "Triple Spin", "Triple Spins" } },
   { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type
@@ -271,7 +290,9 @@ local function item_group(it)
   local k = it.kind
   if k == "character" then return "char_" .. tostring(it.name) end
   if k == "relic" then return "relic" .. tostring((it.loc_kind or 40) - 39) end
-  if k == "pass" or k == "finalpass" or k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
+  if k == "gem" and (it.loc_kind or 0) > D.nv_gem_offset then return "nvgem" end
+  if k == "progpass" or k == "bosskey" then return k end
+  if k == "mask" or k == "gem" or k == "nsane" or k == "tape" or k == "trap"
      or k == "filler" or k == "nvunlock" or k == "triplespin" then
     return k
   end
