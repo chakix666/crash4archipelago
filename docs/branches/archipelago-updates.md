@@ -46,7 +46,8 @@ shown. No custom Launcher icon (owner).
 - New `tests/test_real_ap.py`: the real `test/general` plus real seeds.
 - New `tools/multiworld_check.py`.
 - Results: 360 real seeds, 780 multiworld seeds and Archipelago's general tests, no failures.
-- The research tools of the old design are kept under the git tag `research-round2`.
+- The nine research tools of the old design were removed (owner, 2026-12-11); they are kept under the git tag
+  `research-round2`.
 
 **Docs.** The game page, `README.md` and `docs/DESIGN.md` (v5) describe the new design.
 
@@ -54,7 +55,7 @@ shown. No custom Launcher icon (owner).
 - B1 (passes, keys, locks);
 - B2 (tracker, key picture);
 - the slot link;
-- the mod without old-seed support: waiting.
+- the mod without old-seed support.
 
 **Moved to Branch 5:**
 - masks and characters back;
