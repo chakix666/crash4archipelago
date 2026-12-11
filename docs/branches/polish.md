@@ -420,3 +420,12 @@ Locked) after 2-3B (entered from node 1-2): WRONG NODE` and `[return] back on no
 own node, finished or not; it does not look for the node holding the level (node 2-3B held "Locked" at that moment,
 not 2-3B). Class dump options: `LavaOverlandMapGameFlow:PathToLocation(node)` (walk the player to a node) and
 `LavaSaveManager:DebugSetLastLevel(row)` (the save's last level, which may decide the return spot).
+Owner's test of option B (21:29-21:31): `[return] last level set to 1-2 (in the level / map created) FAILED: function:
+...` (the debug function does not work from Lua: UE4SS gave back an error object); Truck Stopped from node 1-2 came
+back on node 8-1B, a node in dimension 9, the node the start-up hold swap had given Truck Stopped (`it holds 1-2`
+afterwards); and the game CRASHED leaving 3-1B (entered from node 10-2) just after the "map created" call. Option B
+undone (reverted).
+What it shows: during the start-up hold the game DID put the player on a node holding the level played, but only
+when that node was itself an alternate-character node (8-1B). With the plain hold (only normal node 1-2 holds 2-3B)
+the game used the level's own node. Likely rule: back from an alternate-character level, the game looks only among
+the alternate-character nodes, and falls back on the level's own node. Next: option A (walk the player back).
