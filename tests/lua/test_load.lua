@@ -301,6 +301,30 @@ do
     "F3: '/report' goes to the client (chat.txt) and the feed says a report is being made")
   Diag.chat_write, Diag.feed_local = o_write, o_local
 end
+-- Branch 3, item 8: a time trial that ties a goal time counts it as earned (<=) and says so in the log
+do
+  local GD = require("generated_data")
+  local goals = GD.relic_times["A Real Grind"]
+  local o_run, o_key, o_enabled = Diag.tt_run_time, Diag.tt_level_key, Diag.relic_enabled
+  local sent, lines = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, check_relic = function(_, tier) sent[#sent + 1] = tier end }
+  Diag.tt_level_key = function() return GD.game_keys["A Real Grind"] end
+  Diag.relic_enabled = { true, true, true, true }
+  Diag.tt_run_time = function() return goals[2] end -- exactly the Gold time
+  Diag.tt_reported = false
+  Diag.time_trial_result(ap, "test")
+  local tie = false
+  for _, l in ipairs(lines) do if l:find("tied the Gold time", 1, true) then tie = true end end
+  check(tie and #sent == 2 and sent[2] == 2, "time trial: a time equal to the Gold time earns Gold, logged as a tie")
+  sent, lines = {}, {}
+  Diag.tt_run_time = function() return goals[2] + 0.01 end -- a hundredth slower
+  Diag.tt_reported = false
+  Diag.time_trial_result(ap, "test")
+  tie = false
+  for _, l in ipairs(lines) do if l:find("tied", 1, true) then tie = true end end
+  check(not tie and #sent == 1, "...a hundredth slower: Sapphire only, no tie line")
+  Diag.tt_run_time, Diag.tt_level_key, Diag.relic_enabled, Diag.tt_reported = o_run, o_key, o_enabled, false
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do

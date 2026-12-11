@@ -358,3 +358,10 @@ there are none. Tests: test_bridge_io (START_SHOWN), test_client_bridge (names, 
 
 Owner's test (2026-12-11, 18:10): "it works" (a seed with start_inventory Progressive Dimension Pass 2, Triple Spin 1).
 Item 7 done.
+
+### Item 8 (P7): a time equal to a goal time (2026-12-11)
+
+Not testable in play (a run would have to land on a goal time to the hundredth; the game measures finer than that)
+and harmless either way in a randomiser. Owner: keep `<=`, and log a tie: `[relic] <level> time trial: N s tied the
+<tier> time (N s): counted as earned` (within 0.005 s), so a report would show it at once. Log only; Lua test (a time
+equal to the Gold time earns Gold with the tie line; a hundredth slower: Sapphire, no line).

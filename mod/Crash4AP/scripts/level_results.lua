@@ -130,10 +130,17 @@ function Diag.time_trial_result(AP, why)
     return true
   end
   local earned = 0
-  -- a time EQUAL to a goal time earns that relic here (<=). Not confirmed in game (code review L14): the game shows
-  -- hundredths of a second, so an exact tie is rare; if the game turns out to need a faster time, make it <.
-  for i = 1, 4 do if t <= goals[i] then earned = i end end
+  -- a time EQUAL to a goal time earns that relic here (<=). Not confirmed in game (code review L14) and not
+  -- testable in play: a run would have to land on the goal time to the hundredth. Owner (Branch 3, item 8): keep
+  -- <=, and write a clear line when a run ties a goal time (within 0.005 s), so a report would show it at once.
   local NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
+  for i = 1, 4 do
+    if t <= goals[i] then earned = i end
+    if math.abs(t - goals[i]) < 0.005 then
+      AP.log(string.format("[relic] %s time trial: %.3f s tied the %s time (%.2f s): counted as earned", tostring(name),
+        t, NAMES[i], goals[i]))
+    end
+  end
   local sent = {}
   for i = 1, earned do
     if Diag.relic_enabled[i] and AP.check_relic then AP.check_relic(name, i); sent[#sent + 1] = NAMES[i] end
