@@ -109,7 +109,7 @@ function Diag.feed_mark_seen(now)
   if not (host and valid(host.overlay)) then return end
   if host.kind == "level" and Diag.feed_level_over then return end
   for _, m in ipairs(Diag.feed_msgs) do
-    if m.born == nil and valid(m.widget) then m.born = now end
+    if m.born == nil and U.find(m.widget_path) then m.born = now end
   end
 end
 
@@ -138,7 +138,7 @@ function Diag.feed_find_host(AP)
         local full = o:GetFullName()
         if full:find(spath, 1, true) and full:sub(-27) == ".Overlay_Button_Bottom_Left" then found = o end
       end)
-      if found then return { overlay = found, tree = screen.WidgetTree, kind = "map" } end
+      if found then return U.host(found, screen.WidgetTree, "map") end -- (names only: util.lua)
     end
     return nil
   end
@@ -160,14 +160,18 @@ function Diag.feed_find_host(AP)
     if ok then
       local root
       pcall(function() root = h.WidgetTree.RootWidget end)
-      if valid(root) then return { overlay = root, tree = h.WidgetTree, kind = "level" } end
+      if valid(root) then return U.host(root, h.WidgetTree, "level") end
     end
   end
   return nil
 end
 
+-- (Diag.feed_widgets and m.widget_path hold NAMES of our line widgets, looked up for each use: util.lua)
 local function clear_widgets()
-  for _, w in ipairs(Diag.feed_widgets) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
+  for _, path in ipairs(Diag.feed_widgets) do
+    local w = U.find(path)
+    if w then pcall(function() w:RemoveFromParent() end) end
+  end
   Diag.feed_widgets = {}
 end
 
@@ -199,8 +203,8 @@ function Diag.feed_render(AP)
           pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
             Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h + (Diag.feed_lift or 0) }) end)
         end
-        m.widget = box
-        Diag.feed_widgets[#Diag.feed_widgets + 1] = box
+        m.widget_path = U.path_of(box)
+        Diag.feed_widgets[#Diag.feed_widgets + 1] = m.widget_path
       end
     end
   end
@@ -227,7 +231,7 @@ function Diag.feed_tick(AP)
      or (Diag.leaving_map and Diag.feed_host and Diag.feed_host.kind == "map") then -- (leaving the map, too)
     Diag.feed_host = nil
     Diag.feed_widgets = {}
-    for _, m in ipairs(Diag.feed_msgs) do m.widget = nil end
+    for _, m in ipairs(Diag.feed_msgs) do m.widget_path = nil end
   end
   -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
   local host = Diag.feed_host
@@ -252,9 +256,10 @@ function Diag.feed_tick(AP)
   -- fade
   for _, m in ipairs(Diag.feed_msgs) do
     local age = m.born and (now - m.born) or 0
-    if valid(m.widget) and age > Diag.feed_show_ms then
+    local w = age > Diag.feed_show_ms and U.find(m.widget_path)
+    if w then
       local a = 1 - (age - Diag.feed_show_ms) / Diag.feed_fade_ms
-      pcall(function() m.widget:SetRenderOpacity(math.max(0, a)) end)
+      pcall(function() w:SetRenderOpacity(math.max(0, a)) end)
     end
   end
 end

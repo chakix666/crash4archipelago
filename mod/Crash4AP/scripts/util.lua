@@ -40,4 +40,32 @@ local function valid(o)
   return ok
 end
 
-return { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name }
+-- GAME OBJECTS BY NAME (the crash rule in docs/FINDING_HOOKS.md: never keep a game object between uses, keep its
+-- name and look it up again; StaticFindObject finds nothing once the game has deleted it).
+local function path_of(o)
+  local p
+  pcall(function() p = o:GetFullName():match("^%S+%s+(.+)$") end)
+  return p
+end
+local function find(path)
+  if not path then return nil end
+  local o
+  pcall(function() o = StaticFindObject(path) end)
+  if valid(o) then return o end
+  return nil
+end
+-- A drawing place (the feed, the status marker, the chat / connect boxes, the items panel): only the NAMES of its
+-- overlay and widget tree are kept; host.overlay / host.tree look them up on every read and are nil once the game
+-- has deleted the screen. Kept widgets crashed the game when a level was quit (owner's tests 2026-12-11,
+-- UE4SS+87a0d4: the feed checked its kept level-screen widget every 250 ms while the game took the screen down).
+local HOST_MT = { __index = function(t, k)
+  if k == "overlay" then return find(rawget(t, "overlay_path")) end
+  if k == "tree" then return find(rawget(t, "tree_path")) end
+  return nil
+end }
+local function host(overlay, tree, kind, gen)
+  return setmetatable({ overlay_path = path_of(overlay), tree_path = path_of(tree), kind = kind, gen = gen }, HOST_MT)
+end
+
+return { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
+  path_of = path_of, find = find, host = host }

@@ -52,7 +52,8 @@ Safety:
 
 Clean-up (no change in play):
 10. **P10 + P15** Keep names, not objects (the crash rule): the level panel widget (`Diag.panel_cache`, found in
-    item 2) and the end-of-level rules (`Diag.eol_rules`, found in item 3).
+    item 2), the end-of-level rules (`Diag.eol_rules`, found in item 3), the chat / connect boxes' and items
+    panel's own widgets (item 3's crash round).
     Remove finished experiments: about 12 always-off switches and their code (`probe_results`,
     `probe_timetrial`, `no_culling`, `reload_after_arrival`, `unlock_node`, `arrive_node`, `cull_activate`,
     `lock_controls_test`, `lock_active_test`, `level_end_hooks`, `log_signal_hook`, `death_probe`), map_shuffle's
@@ -173,3 +174,25 @@ move-player, map / level, and the level last entered.
 
 Found on the way: `Diag.eol_rules = self:get()` (level_results.lua) keeps the end-of-level rules object and reads it
 later: the same crash rule. Added to the clean-up item (10).
+
+Owner's test (2026-12-11, 16:32-16:35): hooks loaded (`GameFlowCinematicStart` could not be hooked);
+`BP_OnCinematicStarted` NEVER fired, only `BP_EndCinematic` and the player's skip. Every level entered from the map:
+1. On the map: `Start_9-3` / `Start_5-2` (`OLMap_BuddyStartCinematic_C`) for The Crate Escape and Home Cookin'
+   (Dingodile), `Generic_LevelStart` (`OLMap_LevelStartCinematic_C`) for Dino Dash (Crash). All skippable,
+   `move_player=false`. The owner skipped two of them on the map.
+2. In the level: `LevelIntroCinematicSequenceController_C_0` or `LevelIntroCinematicMovieController_C_0` (5-2): the
+   level's intro, skippable; the owner skipped each one.
+So the "jump to the story spot" is the map-side `OLMap_BuddyStartCinematic_C` (character levels only).
+
+**Crash again** on the last quit (Home Cookin', 16:35:27, ~19 s into the level): the same crash report as 16:16
+(`UE4SS+87a0d4`, the same game frames), now with the save manager found by name. So another kept object. UE4SS runs
+`ExecuteInGameThread` jobs from inside the game's ProcessEvent, so any game-thread job fits the crash report. The
+feed checks its kept level-screen widget every 250 ms (`valid(host.overlay)`), and only forgets it when the next game
+flow is made, after the screen is gone. The status marker and the level-screen watcher keep level-screen widgets too.
+
+Fix (crash round 2, `util.lua`): `U.host(overlay, tree, kind, gen)` makes a drawing place that keeps only NAMES;
+`host.overlay` / `host.tree` look the widgets up by name on every read (nil once deleted), so the feed, status
+marker, chat and connect boxes and the items panel are all covered without changing how they use a host. The
+feed's line widgets (`m.widget_path`, `Diag.feed_widgets`) and the status marker keep names too (`U.find`).
+Lua tests. Still keeping objects (clean-up item 10): the chat / connect boxes' own widgets, the items panel's, the
+level panel (`Diag.panel_cache`), the end-of-level rules (`Diag.eol_rules`).

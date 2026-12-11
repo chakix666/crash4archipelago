@@ -187,6 +187,21 @@ do
   check(ap.synced_session == nil and Diag.sync.dry_done == nil,
     "back at the main menu: the save re-sync runs again for the next save loaded")
 end
+-- 2026-12-11 (crashes quitting a level, UE4SS+87a0d4): a drawing place keeps only NAMES; its overlay is looked up on
+-- every read and is nil once the game deleted the screen, so a deleted widget is never read
+do
+  local U = require("util")
+  local read_dead = false
+  local ov = test_object("/Test/HUD.WidgetTree.Overlay_1", { IsValid = function() return true end })
+  local tr = test_object("/Test/HUD.WidgetTree", { IsValid = function() return true end })
+  local h = U.host(ov, tr, "level", 7)
+  check(rawget(h, "overlay") == nil and h.overlay_path == "/Test/HUD.WidgetTree.Overlay_1" and h.overlay == ov
+    and h.tree == tr and h.kind == "level" and h.gen == 7, "drawing place: only names kept, widgets looked up")
+  test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil -- the game deleted the level screen
+  ov.IsValid = function() read_dead = true; return false end
+  check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
+  test_objects["/Test/HUD.WidgetTree"] = nil
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do
@@ -194,7 +209,8 @@ do
   Diag.feed_add({ { "", "check sent at the finish line" } }, 1000)
   Diag.feed_expire(60000)
   check(#Diag.feed_msgs == 1 and Diag.feed_msgs[1].born == nil, "an unseen line never times out (no screen yet)")
-  Diag.feed_msgs[1].widget = alive
+  test_object("/Test/FeedLine_1", alive) -- (the feed keeps the line's NAME and looks it up: util.lua)
+  Diag.feed_msgs[1].widget_path = "/Test/FeedLine_1"
   Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "level" }, true
   Diag.feed_mark_seen(60000)
   check(Diag.feed_msgs[1].born == nil, "drawn on a finished level's screen (results / loading): still unseen")
@@ -310,7 +326,7 @@ do
     local stale = setmetatable({}, { __index = function() touched = true; return function() return true end end })
     Diag.status_level = { widget = stale, sig = "x", host = { overlay = stale }, gen = Diag.ui_level_gen }
     Diag.feed_host = { overlay = stale, kind = "level" }
-    Diag.feed_msgs = { { segs = {}, born = 0, widget = stale } }
+    Diag.feed_msgs = { { segs = {}, born = 0, widget_path = "/Test/StaleLine" } }
     local gen0 = Diag.ui_level_gen
     local function widget_of(class) return { GetClass = function() return { GetFName = function() return
       { ToString = function() return class end } end } end } end
@@ -319,7 +335,7 @@ do
     local d0 = #delayed
     watch(widget_of("UI_SP_HUD_Screen_PC_C"))
     check(Diag.ui_level_gen == gen0 + 1 and Diag.status_level == nil and Diag.feed_host == nil
-      and Diag.feed_msgs[1].widget == nil and not touched,
+      and Diag.feed_msgs[1].widget_path == nil and not touched,
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
     -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be

@@ -136,7 +136,8 @@ end
 
 local function level_clear()
   local m = Diag.status_level
-  if m and m.widget then pcall(function() if m.widget:IsValid() then m.widget:RemoveFromParent() end end) end
+  local w = m and U.find(m.widget_path) -- (the marker's NAME, looked up: util.lua)
+  if w then pcall(function() w:RemoveFromParent() end) end
   Diag.status_level = nil
 end
 
@@ -193,7 +194,7 @@ function Diag.status_level_tick(AP)
     slot:SetVerticalAlignment(3)   -- bottom
     slot:SetPadding({ Left = 0, Top = 0, Right = Diag.status_level_pad.right, Bottom = Diag.status_level_pad.bottom })
   end)
-  Diag.status_level = { widget = box, sig = sig, host = host, gen = Diag.ui_level_gen }
+  Diag.status_level = { widget_path = U.path_of(box), sig = sig, host = host, gen = Diag.ui_level_gen }
   AP.log("[status] level marker shown: " .. sig)
 end
 

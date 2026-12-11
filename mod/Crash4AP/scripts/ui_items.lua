@@ -285,7 +285,7 @@ function Diag.items_find_host()
       local full = o:GetFullName()
       if full:find(spath, 1, true) and full:sub(-28) == ".Overlay_Button_Bottom_Right" then found = o end
     end)
-    if found then return { overlay = found, tree = screen.WidgetTree } end
+    if found then return U.host(found, screen.WidgetTree) end -- (names only: util.lua)
   end
   return nil
 end

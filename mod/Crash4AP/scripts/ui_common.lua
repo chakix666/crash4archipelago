@@ -52,7 +52,7 @@ function Diag.ui_level_forget()
   if Diag.feed_host and Diag.feed_host.kind == "level" then
     Diag.feed_host = nil
     Diag.feed_widgets = {}
-    for _, m in ipairs(Diag.feed_msgs or {}) do m.widget = nil end -- (faded lines point at the old screen)
+    for _, m in ipairs(Diag.feed_msgs or {}) do m.widget_path = nil end -- (faded lines point at the old screen)
   end
 end
 
@@ -81,7 +81,7 @@ function Diag.ui_level_screen_ready(AP, hud, gen)
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
   local U = require("util")
   if not (root and U.valid(root)) then return end
-  Diag.ui_hud_host = { overlay = root, tree = tree, kind = "level", gen = gen }
+  Diag.ui_hud_host = U.host(root, tree, "level", gen) -- (names only: util.lua)
   Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
   if AP then AP.log("[ui] new level screen #" .. gen .. ": drawing there") end
 end
