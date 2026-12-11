@@ -1000,3 +1000,13 @@ Done, all tests passing:
 
 Still to do: the mod rounds in the plan above (comments and dead branches; effects queue; logs for A 1.4 and
 CR4-004; re-sync retries; safe effects queue).
+
+### Mod round 1 (2026-12-11): comments, final level, two flags
+
+Done:
+- A 2.6 / B 4.5: comments fixed.
+- A 3.6: `D.final_level` comes from data.py.
+- A 2.4: `nverted_item` / `triple_spin_item` removed.
+
+Installed on the owner's PC: the mod files and the apworld. Proof: the `loaded.` log line ends with
+`; goal: The Past Unmasked (10-BOSS)`. In-game check: waiting for the owner.
