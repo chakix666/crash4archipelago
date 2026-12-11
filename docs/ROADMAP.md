@@ -87,34 +87,22 @@ are brought up to date in Branch 4 (Admin).
 - [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
-Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md).
-- [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
-      and its "B" level) and their mask pickups cannot be split from the files, so the generator asks for no mask
-      there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error, Seeing Double. Play or
-      load each one with mask logging on and record the masks in `data.py` (`LEVEL_MASK_REQUIREMENTS`). (Owner: check
-      in game, no guessed data.)
-- [ ] Game update safety: check at start-up that the game build and the classes the mod needs are the ones it was
-      made for, and say so clearly if not.
-- [ ] Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
-- [ ] Show the starting items to the player (e.g. "You start with: Lani-Loli Mask" on the first map load).
-- [ ] Mask pictures on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
-      are not in the rich-text icon table, which Lua cannot change. Options: separate Image widgets next to the line
-      (the items panel shows this works), or a patch pak with extra icon rows (breaks on game updates).
-- [ ] N. Verted gem outlines on the level panel look dimmer than the normal six: our recolour, or the game's look?
-- [ ] Trim `debug_probes.lua` (finished research probes). Careful: `island_probe` (every map load) and
-      `outline_probe` (level panel) still run in normal play, so move them out before loading the file only in
-      developer mode (Branch 2 code review).
-- [ ] Split the mod's shared `Diag` table (about 520 names, every file reads and writes it), gradually: when a file
-      is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
-      `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
-- [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
-- [ ] The first extra or trap in a level can freeze the game for ~150 ms (`[time] item check took 156 ms`,
-      `effect Extra Life took 172 ms`): most of it is finding the level's lives rules (`FindAllOf`). Cache them per
-      level, or look them up once at level start (owner's test, 2026-12-11).
-- [ ] Skip the story cutscene when an alternate-character level (Tawna, Dingodile, Cortex) is entered from the map:
-      now the game jumps to where that level starts in story mode and plays the cutscene first (owner, 2026-12-11,
-      seen on The Crate Escape).
-- [ ] Move the F11 test key (F11 also leaves fullscreen).
+Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md). Scope agreed with
+the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
+- [ ] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
+- [ ] 2. The hitch when coming back to the map after a level (106-172 ms in one step).
+- [ ] 3. Skip the story cutscene when an alternate-character level is entered from the map.
+- [ ] 4. Move the F11 test key (F11 also leaves fullscreen).
+- [ ] 5. A quieter log: timing traces only in developer mode, real warnings always.
+- [ ] 6. `/report`: a bug report zip for players (in-game chat and client window, optional note).
+- [ ] 7. Show the starting items to the player on the first map load.
+- [ ] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
+- [ ] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.
+- [ ] 10. Clean-up: finished experiments and their always-off switches, `debug_probes.lua` (move `island_probe` /
+      `outline_probe` out first), map_shuffle's test modes.
+- [ ] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`).
+- [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).
+- [ ] 13. Optional: read only the new inbox lines (if item 2's measuring shows it matters).
 
 #### Branch 4: Admin
 - [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.
@@ -172,6 +160,11 @@ Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branc
       "Requires"); when Branch 2 builds the new design, only switch them off and keep them out of the tracker UI (the
       tracker already hides those rows when the seed doesn't shuffle them). To bring them back: try "the first
       dimension always has a level that needs nothing new" (docs/branches/archipelago-updates.md, round 2).
+- [ ] Mask data for the six shared-map levels (from Branch 3, owner 2026-12-11: only needed once masks unlock
+      things again). Six map folders hold two levels each (a Crash level and its "B" level) and their mask pickups
+      cannot be split from the files: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
+      Seeing Double. Play or load each one with mask logging on and record the masks in `data.py`
+      (`LEVEL_MASK_REQUIREMENTS`). (Owner: check in game, no guessed data.)
 - [ ] Boss locks (from Branch 2, owner 2026-12-05): bosses stay on their own nodes and are locked like any level
       in their dimension's last wave. Look again once more checks / items are added (a boss holds one check today,
       so a special lock is rarely worth it). Options from the Branch 2 research: "clear the dimension first" (sized
@@ -192,6 +185,9 @@ Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branc
 ### Release 2.0
 
 #### Branch 7: Client inside the game
+- [ ] Mask pictures on the "Requires:" line (from Branch 3, owner 2026-12-11). Masks are plain names now; their
+      pictures (`UI_OptionsMasks_001..004`) are not in the rich-text icon table, which Lua cannot change. Options:
+      separate Image widgets next to the line, or a patch pak with extra icon rows (breaks on game updates).
 - [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
       (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
       bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
