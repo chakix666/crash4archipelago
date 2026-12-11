@@ -343,3 +343,6 @@ moved to developer-only Ctrl+M; **F3 is the bug report key for every player**.
   flaky "no items yet: still waiting" test: two connects in one millisecond got the same session number; a new
   connect's session is now always higher (`max(now_ms, session + 1)`), with a test.
 - Tests: `tests/test_report.py` (new), client `/report` from the game and from the window, Lua F3 and mod_info.
+
+Owner's test (2026-12-11, 18:02): "it all looks fine". The chat box's help line (shown in the feed the first time F2
+is opened) now lists `/report <what happened> (or F3)` too. Item 6 done.
