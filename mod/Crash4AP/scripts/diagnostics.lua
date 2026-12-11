@@ -96,7 +96,10 @@ function Diag.cinematic_hooks(AP)
   local fns = { "BP_OnCinematicStarted", "BP_OnCinematicSkipped", "BP_EndCinematic", "OnPlayerGotoCompleted" }
   for _, fn in ipairs(fns) do
     local ok = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:" .. fn, function(self)
-      AP.log("[cinematic] " .. fn .. ": " .. describe(self))
+      local text = describe(self)
+      AP.log("[cinematic] " .. fn .. ": " .. text)
+      -- the entered level's map cinematic has ended: no more skip tries (Diag.skip_map_cinematic)
+      if fn == "BP_EndCinematic" and text:find("^Start_") then Diag.map_cinematic_skipped = true end
     end)
     res[#res + 1] = fn .. "=" .. tostring(ok)
   end
@@ -120,16 +123,33 @@ end
 Diag.skip_map_cinematic_on = true
 Diag.map_cinematic_class = "OLMap_BuddyStartCinematic_C"
 Diag.map_cinematic_tries_ms = { 200, 500, 900, 1500 }
+-- The cinematic of the level entered: named "Start_" + its save key, without the B of a hub's second level
+-- (The Crate Escape 9-3B -> "Start_9-3"; owner's test). Every controller answered IsInCinematic() true, so the first
+-- running one was the wrong one (Start_5-3B skipped while Start_9-3 played, owner's test 2026-12-11).
+function Diag.map_cinematic_names(key)
+  key = tostring(key or "")
+  local names = { "Start_" .. key }
+  local plain = key:gsub("B$", "")
+  if plain ~= key then names[#names + 1] = "Start_" .. plain end
+  return names
+end
 function Diag.skip_map_cinematic(AP)
-  if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped then return end
+  if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
+  local wanted = Diag.map_cinematic_names(Diag.entered_level)
+  local by_name = {}
   for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
-    local running, name = false, "?"
-    pcall(function() running = c:IsValid() and c:IsInCinematic() == true end)
+    local name
+    pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
+    if name then by_name[name] = c end
+  end
+  for _, name in ipairs(wanted) do
+    local c = by_name[name]
+    local running = false
+    if c then pcall(function() running = c:IsInCinematic() == true end) end
     if running then
-      pcall(function() name = c.FriendlyName:ToString() end)
+      -- (tried again at each look until the game says it ended: a skip sent before it really started does nothing)
       local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
-      Diag.map_cinematic_skipped = true
-      AP.log("[cinematic] skipped the map cinematic " .. name .. " (character level) " ..
+      AP.log("[cinematic] skipped the map cinematic " .. name .. " (" .. tostring(Diag.entered_level) .. ") " ..
         (ok and "ok" or ("FAILED: " .. tostring(err))))
       return
     end

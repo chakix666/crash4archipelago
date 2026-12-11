@@ -215,18 +215,28 @@ do
   FindAllOf = function(cls) asked = cls; return { ctrl("Start_9-2", false), ctrl("Start_9-3", true) } end
   local lines = {}
   local ap = { log = function(m) lines[#lines + 1] = m end }
+  local o_entered = Diag.entered_level
+  Diag.entered_level = "9-3B" -- The Crate Escape
   Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped = true, false
-  Diag.skip_map_cinematic(ap)
+  FindAllOf = function(cls) asked = cls
+    return { ctrl("Start_5-3B", true), ctrl("Start_9-2", true), ctrl("Start_9-3", true) } end
   Diag.skip_map_cinematic(ap)
   check(asked == "OLMap_BuddyStartCinematic_C" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
-    and lines[1]:find("skipped the map cinematic Start_9-3", 1, true),
-    "map cinematic: only the running character-level one is skipped, once (logged)")
+    and lines[1]:find("skipped the map cinematic Start_9-3 (9-3B)", 1, true),
+    "map cinematic: the entered level's one (9-3B -> Start_9-3) is skipped, not the first running one")
+  Diag.skip_map_cinematic(ap)
+  check(#skipped == 2, "...tried again at the next look (a skip sent too early does nothing)")
+  Diag.map_cinematic_skipped = true -- the game said it ended (BP_EndCinematic)
+  Diag.skip_map_cinematic(ap)
+  check(#skipped == 2, "...once it has ended: no more tries")
+  check(table.concat(Diag.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3"
+    and table.concat(Diag.map_cinematic_names("5-2"), ",") == "Start_5-2", "...names: exact key first, then without B")
   skipped = {}
   Diag.map_cinematic_skipped = false
   FindAllOf = function() return { ctrl("Start_9-3", false) } end
   Diag.skip_map_cinematic(ap)
   check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
-  FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped = o_all, o_on, nil
+  FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
 end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)

@@ -209,3 +209,10 @@ Round 2: `Diag.skip_map_cinematic_soon` runs when a level is picked on the map (
 and 1500 ms later it looks for a running `OLMap_BuddyStartCinematic_C` (`FindAllOf` on the map, `IsInCinematic()`)
 and calls its own `BP_SkipCinematic` (once). Nothing is kept between looks. Proof:
 `[cinematic] skipped the map cinematic Start_9-3 (character level) ok`. The research hooks stay in for this test.
+
+Owner's test (2026-12-11, 16:57): "the cutscene still played". The log: `[cinematic] skipped the map cinematic
+Start_5-3B ... ok` one second after entering The Crate Escape, then `BP_EndCinematic: Start_9-3`: the WRONG one was
+skipped. Every controller answers `IsInCinematic()` true, so the first in the list was taken. Round 3: the entered
+level's own controller, by name: `"Start_" .. save key`, then without a trailing B (9-3B -> `Start_9-3`, 5-2 ->
+`Start_5-2`); tried at each of the four looks until `BP_EndCinematic` reports a `Start_...` one ended (a skip sent
+before it really started may do nothing). Skipping the wrong one did nothing visible.
