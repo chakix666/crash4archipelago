@@ -236,7 +236,21 @@ do
   FindAllOf = function() return { ctrl("Start_9-3", false) } end
   Diag.skip_map_cinematic(ap)
   check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
+  -- round 4: the entered level's controller is renamed before the game handles the pick
+  local c93 = ctrl("Start_9-3", false)
+  c93.FriendlyName = { ToString = function() return "Start_9-3" end }
+  local o_fname = FName
+  FName = function(x) return { ToString = function() return x end } end
+  FindAllOf = function() return { ctrl("Start_9-2", false), c93 } end
+  lines = {}
+  Diag.rename_map_cinematic_on = true
+  Diag.rename_map_cinematic(ap, "9-3B")
+  check(c93.FriendlyName:ToString() == "Start_9-3_skip" and Diag.map_cinematic_renamed == "Start_9-3_skip"
+    and lines[1]:find("renamed Start_9-3 -> Start_9-3_skip", 1, true),
+    "map cinematic: the entered level's one is renamed so the game does not start it (logged)")
+  FName = o_fname
   FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
+  Diag.map_cinematic_renamed = nil
 end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)

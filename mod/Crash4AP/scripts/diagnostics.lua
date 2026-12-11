@@ -136,6 +136,7 @@ end
 function Diag.skip_map_cinematic(AP)
   if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
   local wanted = Diag.map_cinematic_names(Diag.entered_level)
+  if Diag.map_cinematic_renamed then table.insert(wanted, 1, Diag.map_cinematic_renamed) end
   local by_name = {}
   for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
     local name
@@ -150,6 +151,32 @@ function Diag.skip_map_cinematic(AP)
       -- (tried again at each look until the game says it ended: a skip sent before it really started does nothing)
       local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
       AP.log("[cinematic] skipped the map cinematic " .. name .. " (" .. tostring(Diag.entered_level) .. ") " ..
+        (ok and "ok" or ("FAILED: " .. tostring(err))))
+      return
+    end
+  end
+end
+-- ROUND 4 (experiment, owner 2026-12-11: the camera still jumped to the cinematic's first frame before the skip):
+-- the game asks for a level's map cinematic BY NAME when a level is picked. Just before the game handles the pick
+-- (the LevelSelect hook runs first), the entered level's controller gets another name, so the game should not find
+-- it and play nothing. The skip above stays as the fallback (it also looks for the new name). The map is made again
+-- when it next loads, so the rename does not last.
+Diag.rename_map_cinematic_on = true
+function Diag.rename_map_cinematic(AP, key)
+  Diag.map_cinematic_renamed = nil
+  if not Diag.rename_map_cinematic_on then return end
+  local wanted = {}
+  for _, n in ipairs(Diag.map_cinematic_names(key)) do wanted[n] = true end
+  for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
+    local name
+    pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
+    if name and wanted[name] then
+      local new = name .. "_skip"
+      local ok, err = pcall(function() c.FriendlyName = FName(new) end)
+      local now = "?"
+      pcall(function() now = c.FriendlyName:ToString() end)
+      if ok and now == new then Diag.map_cinematic_renamed = new end
+      AP.log("[cinematic] renamed " .. name .. " -> " .. tostring(now) .. " so the game does not start it " ..
         (ok and "ok" or ("FAILED: " .. tostring(err))))
       return
     end

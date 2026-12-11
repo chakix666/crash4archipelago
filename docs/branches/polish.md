@@ -216,3 +216,13 @@ skipped. Every controller answers `IsInCinematic()` true, so the first in the li
 level's own controller, by name: `"Start_" .. save key`, then without a trailing B (9-3B -> `Start_9-3`, 5-2 ->
 `Start_5-2`); tried at each of the four looks until `BP_EndCinematic` reports a `Start_...` one ended (a skip sent
 before it really started may do nothing). Skipping the wrong one did nothing visible.
+
+Owner's test (2026-12-11, 17:01-17:03): "all worked" (`skipped the map cinematic Start_9-3 (9-3B) ok`, `Start_5-2`
+too, each ~1 s after the pick; the Crash level's `Generic_LevelStart` untouched), "though the camera did jump for the
+cutscene to start". The skip can only come once the cinematic has started; its first frame is the camera cut.
+
+Round 4, experiment (owner: yes): `Diag.rename_map_cinematic` runs in the LevelSelect hook, before the game handles
+the pick: the entered level's controller gets `FriendlyName` `<name>_skip`, so the game's request by name should find
+nothing. The skip stays as the fallback (it also looks for the new name). Unknown: what the game does when the
+cinematic is not found (the class dump has a "cinematic failed" path). Proof: `[cinematic] renamed Start_9-3 ->
+Start_9-3_skip ...`; then either no `BP_EndCinematic: Start_9-3...` and the level loads, or the map gets stuck.

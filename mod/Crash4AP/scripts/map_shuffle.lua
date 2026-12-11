@@ -916,6 +916,7 @@ function Diag.hook_map_events(AP)
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then
         -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
+        if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end
         if Diag.skip_map_cinematic_soon then pcall(Diag.skip_map_cinematic_soon, AP) end
         pcall(Diag.prepare_level_tape, AP, Diag.entered_level)
         pcall(Diag.prepare_level_nsane, AP, Diag.entered_level)
