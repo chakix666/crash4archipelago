@@ -107,3 +107,13 @@ effects done in 37 ms`, the controller's first call 50 ms of it, during the leve
 Life's step took 35 ms (was 120-156 ms) and the Wumpa Bundle's 62 ms (effect 28 ms). What is left is the effect
 itself (~25-30 ms: the game's own counter update) plus reading the inbox (~8 ms) and, for the first Wumpa Bundle,
 ~30 ms more (likely the first `AddWumpa` / Wumpa `UpdateUI` call). A dip of 2-4 frames, which feels like the old one.
+
+Item 1 closed by the owner (2026-12-11): stop here. The large freeze is gone; what is left is the game's own work for
+an effect (~25-30 ms) plus reading the inbox. Splitting the step over two frames was offered and not needed.
+
+### Item 2 (P14): the hitch when coming back to the map (2026-12-11)
+
+Logs: one 2 s step on the map took 164-182 ms right after a level. Round 1 measures only: the
+`[time] background check took N ms` line now names every part of the step that took 2 ms or more
+(`hooks`, `level end`, `top line`, `panel`, `unlocks`, `re-sync`, `N. Verted`, `save scan`, `save items`,
+`level watch`), e.g. `[save scan 31, panel 74]`. Nothing changes in play.

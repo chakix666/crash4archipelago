@@ -89,7 +89,7 @@ are brought up to date in Branch 4 (Admin).
 #### Branch 3: Polish
 Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md). Scope agreed with
 the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
-- [ ] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
+- [x] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
 - [ ] 2. The hitch when coming back to the map after a level (106-172 ms in one step).
 - [ ] 3. Skip the story cutscene when an alternate-character level is entered from the map.
 - [ ] 4. Move the F11 test key (F11 also leaves fullscreen).

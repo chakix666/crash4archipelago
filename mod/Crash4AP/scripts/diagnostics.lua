@@ -319,6 +319,14 @@ function Diag.install(AP)
     ExecuteInGameThread(function()
       local t0 = Diag.now_ms()
       Diag.tick = (Diag.tick or 0) + 1
+      -- (Polish item 2) where the time goes: each part taking 2 ms or more is named in the "[time] background
+      -- check took" line, e.g. "[save scan 31, panel 74]"
+      local laps, last = {}, t0
+      local function lap(name)
+        local now = Diag.now_ms()
+        if now - last >= 2 then laps[#laps + 1] = string.format("%s %.0f", name, now - last) end
+        last = now
+      end
       -- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
       -- map, or every 10 s as a fallback. The map notification also triggers them at once.
       -- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
@@ -329,13 +337,16 @@ function Diag.install(AP)
         pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
         if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
       end
+      lap("hooks")
       if Diag.dev_mode then pcall(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
       pcall(Diag.poll_level_end, AP)
+      lap("level end")
       -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
       -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
       local on_map = Diag.on_map()
       if on_map and Diag.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only
+      lap("top line")
       -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
       -- Cheap: apply_level_overlay returns at once when nothing changed.
       -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
@@ -357,16 +368,21 @@ function Diag.install(AP)
         if pc then pcall(function() alive = pc:IsValid() end) end
         if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
+      lap("panel")
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
       pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
       pcall(Diag.log_progress, AP)        -- Branch 2: logs passes / keys / open dimensions when they change
+      lap("unlocks")
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
+      lap("re-sync")
       pcall(Diag.poll_bz, AP)
+      lap("N. Verted")
 
       -- Save scan (43 save reads): on the map only. Level results are picked up as soon as you are back on the map.
       if on_map and (Diag.tick % 5 == 0 or Diag.scan_on_map_return) and AP.scan then
         Diag.scan_on_map_return = false
         pcall(AP.scan)
+        lap("save scan")
         -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks).
         -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
         local nrec = 0
@@ -376,6 +392,7 @@ function Diag.install(AP)
           Diag.enforced_count = nrec
           Diag.after_level = false
         end
+        lap("save items")
       end
       if not on_map then Diag.scan_on_map_return = true; Diag.after_level = true end
       if not on_map and Diag.death_probe then pcall(Diag.death_poll, AP) end
@@ -386,9 +403,11 @@ function Diag.install(AP)
         local okd, e = pcall(Diag.check_deaths, AP)
         if not okd and not Diag.werr then Diag.werr = true; AP.log("[diag] death watcher error: " .. tostring(e)) end
       end
+      lap("level watch")
       local dt = Diag.now_ms() - t0
       if Diag.timing_on and dt >= 4 then
-        AP.log(string.format("[time] background check took %.1f ms (%s)", dt, on_map and "on map" or "in a level"))
+        AP.log(string.format("[time] background check took %.1f ms (%s)%s", dt, on_map and "on map" or "in a level",
+          #laps > 0 and (" [" .. table.concat(laps, ", ") .. "]") or ""))
       end
     end)
     return false
