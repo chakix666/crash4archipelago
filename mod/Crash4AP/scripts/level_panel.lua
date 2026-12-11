@@ -123,6 +123,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
+  sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
   local c = Diag.ov_cache
   local valid = false
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
@@ -217,10 +218,8 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   end
   local parts = {}
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
-  -- polish: N. Verted checks still to do here, but N. Verted is closed until its item arrives
-  if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
-    parts[#parts + 1] = "Requires: N. Brio's Potion"
-  end
+  local needs = Diag.level_requires(key)
+  if needs then parts[#parts + 1] = "Requires: " .. needs end
   local items = Diag.show_items and Diag.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
   local text = #parts > 0 and table.concat(parts, "   ") or nil
@@ -236,6 +235,26 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
+-- The items still missing for this level's checks: "N. Brio's Potion" when N. Verted is closed and has a check
+-- left here, "Triple Spin" when a Platinum / Developer relic is left here without it. nil = nothing missing.
+function Diag.level_requires(key)
+  local needs = {}
+  if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
+    needs[#needs + 1] = "N. Brio's Potion"
+  end
+  if Diag.triple_spin_needed and Diag.triple_spin_needed() and Diag.level_has_tough_relic_todo(key) then
+    needs[#needs + 1] = "Triple Spin"
+  end
+  return #needs > 0 and table.concat(needs, ", ") or nil
+end
+-- Does this level have a Platinum or Developer relic check still to do (looking past the Triple Spin)?
+function Diag.level_has_tough_relic_todo(key)
+  if not Diag.level_has_relic(key) then return false end
+  for t = 3, 4 do
+    if Diag.check_state(key, Diag.check_kind["r" .. t], true) == "todo" then return true end
+  end
+  return false
+end
 -- Does this level have an N. Verted check (clear or gem) still to do?
 function Diag.level_has_nverted_todo(key)
   for _, ck in ipairs(Diag.check_kinds) do

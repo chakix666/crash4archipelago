@@ -40,7 +40,8 @@ class RelicChecks(Choice):
     """Which time-trial relic tiers become locations on every normal level (all 38 levels that are not bosses,
     the Tawna / Dingodile / Cortex levels included). Each tier includes the ones below it.
     With Platinum or Developer on, the generator counts on those two only after you have the Triple Spin (an item,
-    then placed among the first checks you can reach); you may still try them without it."""
+    then placed among the first checks you can reach). Until it arrives the level panel does not list them (it says
+    "Requires: Triple Spin"); you may still try them without it."""
     display_name = "Time Trial Relic Checks"
     option_none = 0
     option_sapphire = 1

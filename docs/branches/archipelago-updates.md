@@ -1009,4 +1009,15 @@ Done:
 - A 2.4: `nverted_item` / `triple_spin_item` removed.
 
 Installed on the owner's PC: the mod files and the apworld. Proof: the `loaded.` log line ends with
-`; goal: The Past Unmasked (10-BOSS)`. In-game check: waiting for the owner.
+`; goal: The Past Unmasked (10-BOSS)`. In-game check: OK (owner, 2026-12-11; the log showed the goal line, Triple Spin
+and N. Brio's Potion arriving and switching on, and no errors).
+
+### Platinum / Developer hidden until the Triple Spin (2026-12-11, owner's design note)
+
+The owner saw Platinum and Developer listed as checks on the level panel before the Triple Spin arrived. The generator
+already counted on them only after the Triple Spin (`set_rules`), so only the mod's display changed:
+- `Diag.check_state` answers "off" for r3 / r4 with a seed and no Triple Spin (like N. Verted before its potion).
+  Earning one anyway still sends the check.
+- `Diag.level_requires` builds the "Requires:" text: "N. Brio's Potion", "Triple Spin" or both.
+- Lua test in `test_load.lua`. Proof: the level panel shows `Requires: Triple Spin` and no Platinum / Developer
+  pictures until the item arrives; the `[mapready] level panel redrawn` log line shows the same text.

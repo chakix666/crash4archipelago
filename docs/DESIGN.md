@@ -50,7 +50,7 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
 | **Progressive Final Boss Key** | `final_boss_keys` (default 8) | the goal: `final_boss_keys_needed` open the final boss | [built, tested] |
 | **Tokens**: one item per gem / relic / N. Sane relic / tape location, named after it, e.g. "Gem (Rude Awakening - Hidden)", "N. Verted Gem (Level - Hidden)", "Gold Relic (Level)", "N. Sane Relic (Level)", "Flashback Tape (Level)" | one per such location | fills that collectible in the game's save; counted by locks | [built, tested] |
 | **N. Brio's Potion** | 1, with N. Verted checks on | opens N. Verted (progression, early item) | [built, tested] |
-| **Triple Spin** | 1 | the faster spin from the final boss; the save follows the item. With Platinum / Developer relic checks on: progression and an early item, and those relics need it **in logic only** (the game never blocks a trial) | [built, tested] |
+| **Triple Spin** | 1 | the faster spin from the final boss; the save follows the item. With Platinum / Developer relic checks on: progression and an early item, and those relics need it in logic, and the level panel lists them only once it has arrived ("Requires: Triple Spin"; the game never blocks a trial) | [built, tested] |
 | **Quantum Mask** (Lani-Loli, Akano, Kupuna-Wa, Ika-Ika) and **Character** (Tawna, Dingodile, Cortex) | 4 / 3 | levels that need them need the item | code kept, **hidden options, off** (Branch 5) |
 | **Skins** (cosmetic) | one per unlockable skin | received skins become wearable | **stretch** (Branch 5) |
 | Extras: Extra Life, Wumpa Bundle, Aku Aku (one mask level), Invincibility, Shrink | rest of pool, `extra_weights` | | [built, tested] |

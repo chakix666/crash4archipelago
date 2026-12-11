@@ -423,6 +423,11 @@ end
 -- save from normal play, or one where the final boss was beaten, has it). LavaSaveManager:Get /
 -- SetTripleSpinUnlockStatus (works at once). Checked every 2 s but only touched once per level and value (no search
 -- or save call every 2 s).
+-- With a seed and no Triple Spin yet: Platinum / Developer time trials are not in logic (the level panel hides them
+-- and says "Requires: Triple Spin").
+function Diag.triple_spin_needed()
+  return Diag.seed_mode() and not (Diag.AP.received and Diag.AP.received.triplespin)
+end
 function Diag.triple_spin_wanted()
   if not Diag.seed_mode() then return nil end
   return (Diag.AP.received and Diag.AP.received.triplespin) == true
@@ -454,14 +459,14 @@ function Diag.nverted_unlocked()
   return Diag.check_state(Diag.nverted_unlock_key, Diag.check_kind.clear) == "done"
 end
 -- returns "todo", "done" or "off" (check not in this seed: shown as nothing left)
--- past_nv_lock: answer for N. Verted checks as if N. Verted were open (the level panel's "Requires: N. Verted
--- Unlock" asks whether there is one still to do behind the lock; normally a closed N. Verted shows them "off")
-function Diag.check_state(key, ck, past_nv_lock)
+-- past_lock: answer as if N. Verted were open and the Triple Spin were here (the level panel's "Requires: ..."
+-- asks whether there is a check still to do behind those; normally they show "off")
+function Diag.check_state(key, ck, past_lock)
   local p = Diag.panel_checks[key]
   if p and p[ck[1]] then return p[ck[1]] end
   local name = Diag.key_to_name[key]
   local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_nv_lock
+  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_lock
     and not Diag.nverted_unlocked() then return "off" end
   if ck[1] == "nvclear" and not Diag.nverted_enabled and not (p and p.nvclear) then return "off" end
   if ck[1] == "nsane" and not Diag.nsane_enabled and not (p and p.nsane) then return "off" end
@@ -483,6 +488,9 @@ function Diag.check_state(key, ck, past_nv_lock)
     -- in seeds made before)
     if srv and (next(srv.missing) or next(srv.checked)) and not srv.missing[id] then return "off" end
   end
+  -- Platinum / Developer: the generator counts on them only after the Triple Spin, so before it they are not shown
+  -- as checks (owner's call). Earning one anyway still sends it.
+  if rt and tonumber(rt) >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
   return "todo"
 end
 

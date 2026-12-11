@@ -878,6 +878,32 @@ do
     check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
     Diag.nverted_unlocked = o_unl
   end
+  -- owner 2026-12-11: Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
+  do
+    local o_enabled, o_nv = Diag.relic_enabled, Diag.nverted_enabled
+    Diag.relic_enabled = { true, true, true, true }
+    Diag.nverted_enabled = false
+    ap.slot = {}
+    ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
+    local r3, r4, r2 = Diag.check_kind.r3, Diag.check_kind.r4, Diag.check_kind.r2
+    check(Diag.check_state("1-1", r3) == "off" and Diag.check_state("1-1", r4) == "off",
+      "triple spin: no Triple Spin yet, Platinum and Developer are not shown as checks")
+    check(Diag.check_state("1-1", r2) == "todo", "...Gold still is")
+    check(Diag.check_state("1-1", r3, true) == "todo", "...but the requirement looks past it")
+    check(Diag.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
+    check(Diag.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
+    Diag.nverted_enabled = true
+    local o_unl = Diag.nverted_unlocked
+    Diag.nverted_unlocked = function() return false end
+    check(Diag.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
+    Diag.nverted_unlocked = o_unl
+    ap.received.triplespin = true
+    ap.received.nvunlock = true
+    check(Diag.check_state("1-1", r3) == "todo" and Diag.check_state("1-1", r4) == "todo",
+      "...once the Triple Spin arrives they are checks again")
+    check(Diag.level_requires("1-1") == nil, "...and nothing is required")
+    Diag.relic_enabled, Diag.nverted_enabled = o_enabled, o_nv
+  end
   -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
   do
     local status, fail_next = false, true
