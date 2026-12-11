@@ -1032,3 +1032,12 @@ Now:
 - A new level (`LavaSPGameFlow`) calls `Diag.reset_effect_queue()`: a run number (`Diag.effect_gen`) goes up, so a
   delayed step left over from the last level stops by itself and two runs never go at once.
 - Lua tests in `test_load.lua`. Proof: normally nothing new in the log; effects still arrive one every 4 s.
+
+### Mod round 3 (2026-12-11): two checks in the log only (review A 1.4 and CR4-004)
+
+Nothing changes in play; two log lines answer open questions while the owner plays:
+- A 1.4: `save_state` notes who is saving. A second call while one is running logs
+  `[state] save overlap #N: <file:line> while <file:line> was saving` (the first 5). No line = no overlap seen.
+- CR4-004: when The Crate Escape is read from the spare key 9-3 (9-3B empty), `[altkey] ...` is logged once.
+- Lua test for the overlap line in `test_main.lua`.
+Results decide round 5 (a safe effects queue) and whether the spare key can go.

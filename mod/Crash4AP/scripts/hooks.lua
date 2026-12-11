@@ -71,7 +71,15 @@ function Hooks.register(AP)
       local alt = D.game_keys_alt and D.game_keys_alt[lv.name]
       if alt and ok and r and not (r.bUnlocked or r.bCompleted) then
         local ok2, r2 = pcall(function() return sm_cache:GetLevelCompletionData(alt) end)
-        if ok2 and r2 and (r2.bUnlocked or r2.bCompleted) then r = r2 end
+        if ok2 and r2 and (r2.bUnlocked or r2.bCompleted) then
+          r = r2
+          -- CHECK ONLY (code review CR4-004): is the spare key ever the one the game fills in? Logged once.
+          AP.alt_key_logged = AP.alt_key_logged or {}
+          if not AP.alt_key_logged[lv.name] then
+            AP.alt_key_logged[lv.name] = true
+            AP.log("[altkey] " .. lv.name .. ": read from the spare key " .. alt .. " (" .. key .. " was empty)")
+          end
+        end
       end
       if ok and r then
         pcall(function()

@@ -122,7 +122,7 @@ end
 
 -- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
 -- disk can no longer leave an empty or half state file.
-local function save_state()
+local function save_state_body()
   if not AP.dir then return end
   local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
   if AP.lives_reset then out[#out + 1] = "LIVES_RESET 1" end
@@ -137,6 +137,25 @@ local function save_state()
   out[#out + 1] = "END"
   local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
   if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
+end
+-- CHECK ONLY (code review A 1.4): can two save_state calls run at the same time (the 2 s loop and the game thread)?
+-- Nothing changes in what is saved; an overlap is only written to the log (the first 5), with both callers.
+AP.state_overlaps = 0
+local function save_state()
+  local here = debug.getinfo(2, "Sl")
+  local file = here and (tostring(here.short_src):match("[^/\\]+$") or "?")
+  local caller = here and (file .. ":" .. tostring(here.currentline)) or "?"
+  if AP.saving_by then
+    AP.state_overlaps = AP.state_overlaps + 1
+    if AP.state_overlaps <= 5 then
+      log("[state] save overlap #" .. AP.state_overlaps .. ": " .. caller .. " while " .. AP.saving_by .. " was saving")
+    end
+  end
+  local outer = AP.saving_by
+  AP.saving_by = caller
+  local ok, err = pcall(save_state_body)
+  AP.saving_by = outer
+  if not ok then error(err, 0) end
 end
 AP.save_state = save_state
 
