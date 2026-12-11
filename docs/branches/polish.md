@@ -281,3 +281,11 @@ Owner's test (2026-12-11, ~17:30): the arrival cinematics fix works ("Seems to b
    steps, L loaded)` and `[items] panel drawn: 6 rows (N ms in K steps)`. Lua tests.
 2. The player's controller at level start (`PlayerController: from the level's game flow` 17-283 ms): log only for
    now, the line splits the time into "flow by name" and "call".
+
+Owner's test (2026-12-11, 17:37-17:38; "looks better"): `[items] panel drawn: 6 rows (2 / 114 / 209 ms in 3 steps)`;
+`[items] pictures (621-673 ms in 4-5 steps, 7-9 loaded)`: ~75 ms per picture, ~150 ms per step. The pictures finish
+about 1 s after the map's game flow is made (while the map appears), so there is little room to load them earlier.
+`PlayerController` split: once "flow by name 0 ms, call 21 ms", once "flow by name 28 ms, call 0", once "flow by
+name 188 ms, call 0": the slow part moves around, so it is the game being busy at that moment of level start, not
+one slow call. (`[camfix] PreArrive on FBNode_01` at map load is the camera fix's first node, not where the player
+stands: the `[where]` lines showed node 1-1.)
