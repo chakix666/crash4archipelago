@@ -101,7 +101,6 @@ D.dimensions = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tra
 D.masks = { "Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika" }
 D.characters = { "Tawna", "Dingodile", "Cortex" }
 D.game_keys = { ["Rude Awakening"] = "1-1", ["N. Sanity Peak"] = "1-2", ["A Real Grind"] = "2-1", ["Crash Compactor"] = "2-2", ["Hit the Road"] = "2-3", ["Truck Stopped"] = "2-3B", ["Stage Dive"] = "2-BOSS", ["Booty Calls"] = "3-1", ["Thar He Blows!"] = "3-1B", ["Hook, Line, and Sinker"] = "3-2", ["Jetboard Jetty"] = "3-3", ["Give It a Spin"] = "4-1", ["Potion Commotion"] = "4-1B", ["Draggin' On"] = "4-2", ["Off-Balance"] = "4-3", ["Trouble Brewing"] = "4-BOSS", ["Off Beat"] = "5-1", ["Home Cookin'"] = "5-2", ["Run It Bayou"] = "5-3", ["No Dillo Dallying"] = "5-3B", ["Snow Way Out"] = "6-1", ["Ship Happens"] = "6-1B", ["Stay Frosty"] = "6-2", ["Bears Repeating"] = "6-3", ["Building Bridges"] = "6-3B", ["4th Time's a Charm"] = "6-BOSS", ["Blast to the Past"] = "7-1", ["Fossil Fueled"] = "7-2", ["Dino Dash"] = "7-3", ["Rock Blocked"] = "7-3B", ["Out for Launch"] = "8-1", ["Shipping Error"] = "8-1B", ["Stowing Away"] = "8-2", ["Crash Landed"] = "8-3", ["A Hole in Space"] = "8-BOSS", ["Food Run"] = "9-1", ["Rush Hour"] = "9-2", ["The Crate Escape"] = "9-3B", ["Nitro Processing"] = "10-1", ["Toxic Tunnels"] = "10-2", ["Cortex Castle"] = "10-3", ["Seeing Double"] = "10-3B", ["The Past Unmasked"] = "10-BOSS" }
-D.game_keys_alt = { ["The Crate Escape"] = "9-3" }
 
 -- item id -> { kind, name }
 D.items = {

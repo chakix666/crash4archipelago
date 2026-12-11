@@ -312,9 +312,6 @@ def tape_for_level(level_name: str) -> Optional[int]:
     return None
 
 
-# Spellings to try if the primary key reads back empty.
-GAME_KEYS_ALT: Dict[str, str] = {"The Crate Escape": "9-3"}
-
 
 def collectible_item_id(level: Level, kind: int) -> int:
     """Item id for the gem / relic / N. Sane relic / tape item that belongs to this level and kind

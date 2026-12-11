@@ -56,8 +56,6 @@ def render() -> str:
     lines.append("D.characters = { " + ", ".join(q(c) for c in data.CHARACTERS) + " }")
     lines.append("D.game_keys = { " + ", ".join(
         f"[{q(n)}] = {q(k)}" for n, k in data.GAME_KEYS.items()) + " }")
-    lines.append("D.game_keys_alt = { " + ", ".join(
-        f"[{q(n)}] = {q(k)}" for n, k in data.GAME_KEYS_ALT.items()) + " }")
     lines.append("")
 
     lines.append("-- item id -> { kind, name }")

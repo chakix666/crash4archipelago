@@ -1047,3 +1047,16 @@ Results (owner's session 2026-12-11, 13:58 to 14:16; The Crate Escape played and
   levels entered and left. (Not proof it can never happen; the check stays in.)
 - No `[altkey]` line: The Crate Escape was read from 9-3B (`[scan] CHANGE 9-3B`), and its checks were sent. The spare
   key 9-3 was never used, which matches the save research in `data.py`.
+
+### Mod round 4 (2026-12-11): re-sync retries (CR4-001), A 3.7, spare key removed
+
+- CR4-001: the save re-sync used to switch check sending back on even when a level's save row could not be read or
+  a change failed, so an old clear left in the save could later be sent as a check. Now it logs
+  `[sync] N level(s) not read (...), M change(s) failed: trying again in 2 s (try k of 5)` and compares again on the
+  next 2 s tick. After 5 tries it logs `... after 5 tries: carrying on so checks are not stopped` and goes on.
+- A 3.7: one helper (`level_data`) reads a level's save row for both the re-sync and `Sync.enforce`; `by_id` holds
+  the 20 real check kinds per level (860 entries instead of 4,300).
+- The spare key 9-3 for The Crate Escape is gone (`GAME_KEYS_ALT`, `D.game_keys_alt`, the scan's fallback and the
+  round 3 `[altkey]` line): round 3 showed the game only uses 9-3B.
+- Lua tests in `test_main.lua`. Proof in normal play: the usual `[sync] RE-SYNC ...` and `save is in sync` lines;
+  a `trying again` line only shows if the game fails to answer for a level.

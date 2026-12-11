@@ -143,7 +143,6 @@ Diag.dim_names = D.dimensions -- from data.py through generated_data.lua (no han
 local GD = require("generated_data")
 Diag.key_to_name = {}
 for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
-for name, key in pairs(GD.game_keys_alt or {}) do if not Diag.key_to_name[key] then Diag.key_to_name[key] = name end end
 -- Sets the two lines written on the info panel of a locked node:
 --   top (dimension line):  "Requires: <what is missing>"
 --   name (level name line): "Locked: <name of the locked level>"

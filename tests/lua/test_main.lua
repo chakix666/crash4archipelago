@@ -328,4 +328,48 @@ do
   AP5.saving_by = nil
 end
 
+-- code review CR4-001: a level the re-sync could not read (or a change that failed) is tried again, up to a limit
+do
+  local Sync = require("sync")
+  local D = require("generated_data")
+  local n = 0
+  for _ in pairs(Sync.by_id) do n = n + 1 end
+  check(n == #D.levels * 20, "re-sync: one entry per level and check kind (" .. n .. "), not 100 per level")
+  local fail_reads = 2 -- the save manager fails for Rude Awakening this many times, then answers
+  local row = { bCompleted = true } -- an old clear in the save that this seed has not checked
+  local writes = 0
+  local sm = { IsValid = function() return true end,
+    GetLevelCompletionData = function(_, key)
+      if key == "1-1" and fail_reads > 0 then fail_reads = fail_reads - 1; error("not ready") end
+      return key == "1-1" and row or {}
+    end,
+    SetLevelComplete = function(_, key, v) writes = writes + 1; if key == "1-1" then row.bCompleted = v end end }
+  local o_find = FindFirstOf
+  FindFirstOf = function(cls)
+    if cls == "LavaSaveManager" then return sm end
+    return { IsValid = function() return true end } -- the map is loaded
+  end
+  local logs = {}
+  local fake = { slot = {}, received = { collect = {} }, sent = {}, held = {},
+    server = { session = 77, checked = {}, missing = { [4941100] = true } },
+    sync_pending = function() return true end, log = function(m) logs[#logs + 1] = m end }
+  local base_tries = Sync.max_tries
+  Sync.tick(fake)
+  check(fake.synced_session == nil and logs[#logs]:find("trying again in 2 s (try 1 of " .. base_tries, 1, true),
+    "re-sync: Rude Awakening could not be read: sending stays paused and it tries again")
+  Sync.tick(fake)
+  check(fake.synced_session == nil, "...still not readable on the second try: still paused")
+  Sync.tick(fake)
+  check(fake.synced_session == 77 and row.bCompleted == false and writes == 1,
+    "...the third try reads it: the old clear is taken out of the save and sending starts again")
+  -- a level that never answers: after the limit the re-sync carries on, so checks are not stopped for good
+  fail_reads, logs = 1000, {}
+  fake.server.session = 78
+  for _ = 1, base_tries do Sync.tick(fake) end
+  local gave_up = table.concat(logs, "\n"):find("after " .. base_tries .. " tries: carrying on", 1, true)
+  check(fake.synced_session == 78 and gave_up,
+    "...a level that never answers: after " .. base_tries .. " tries it carries on (logged)")
+  FindFirstOf = o_find
+end
+
 os.exit(fails == 0 and 0 or 1)
