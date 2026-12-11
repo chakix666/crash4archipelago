@@ -7,7 +7,7 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
--- LEVEL GENERATION (code review D4, 2026-11-28): Diag.level_gen goes up by one each time a level is entered
+-- LEVEL GENERATION (code review D4): Diag.level_gen goes up by one each time a level is entered
 -- (diagnostics.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
 -- the results, the N. Sane relic) remembers the number it started with; if a NEW level has started by the time it
 -- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
@@ -82,7 +82,7 @@ function Diag.hook_level_end(AP)
   end
 end
 
--- TIME TRIAL PROBE (read-only, relic detection research, 2026-11-27). Logs lines starting with [tt]. It changes
+-- TIME TRIAL PROBE (read-only, relic detection research). Logs lines starting with [tt]. It changes
 -- nothing. What we want to learn:
 --   1. how the save stores a relic: FLevelCompletionData.TimeTrialRelic / TimeTrialTime, before and after a run
 --      (the game's tier enum ELavaMedalType is Sapphire 0, Gold 1, Platinum 2, Developer 3; is the save 0-based
@@ -103,7 +103,7 @@ end
 -- TIME-TRIAL RELICS (checks). When a Time Trial is finished, the Time Trial rules object holds the run's final time
 -- (GetTimeTrialSaveTime: crate freezes already taken off; it matched the time the game saved). The relic earned is
 -- the best tier whose goal time the run beats (D.relic_times, same table as the apworld). Relics are progressive, so
--- a Gold run sends the Sapphire and Gold checks (only tiers that are checks in this seed). Confirmed 2026-11-27 on
+-- a Gold run sends the Sapphire and Gold checks (only tiers that are checks in this seed). Confirmed on
 -- A Real Grind: 66.63 s = Gold, 98.18 s = Sapphire.
 function Diag.tt_run_time()
   local best = 0
@@ -161,7 +161,7 @@ function Diag.relic_hooks(AP)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
--- LEVEL WATCH (2026-11-28): a clear seen happening DURING this visit, from the save's completed flags. Bosses have no
+-- LEVEL WATCH: a clear seen happening DURING this visit, from the save's completed flags. Bosses have no
 -- finish-line object and their end-of-level code does not fire, so their clear was only read from the save on the
 -- map, and after a reconnect the re-sync took it back out (seen with Stage Dive). At the level start the level's
 -- bCompleted / bBizarroCompleted are noted; every 2 s in the level (one save read, objects cached) and once when the
@@ -227,7 +227,7 @@ function Diag.read_result_gems()
   end
   return found == #Diag.result_gems and out or nil
 end
--- END-OF-LEVEL HOOKS (2026-11-27): the level-start reset of the results cannot be written (UpdateData fails), so
+-- END-OF-LEVEL HOOKS: the level-start reset of the results cannot be written (UpdateData fails), so
 -- instead the mod watches the game's own end-of-level code. When one of these runs in a level, that level's results
 -- are being worked out (Diag.eol_fresh). The end-of-level object also answers "which gems?" itself; that answer is
 -- logged next to the results screen's, to see whether it can be used directly.
@@ -393,7 +393,7 @@ function Diag.level_tape(AP, name)
   end
 end
 
--- (crash reports 2026-11-30 11:57 / 17:35, 2026-12-01 16:28: all crashed inside UE4SS reading a deleted game
+-- (crash reports 11:57 / 17:35 16:28: all crashed inside UE4SS reading a deleted game
 --  object while going between a level and the map. The finish-line object used to be KEPT and read every 2 s, also
 --  after Quit to Map, on the loading screen and on the map. Now only its name is kept, looked up for each read.)
 function Diag.poll_level_end(AP)
@@ -428,14 +428,14 @@ function Diag.poll_level_end(AP)
   end)
   AP.log("[levelend] finished " .. tostring(key) .. " (" .. tostring(name) .. ")" .. (bz and " in N. Verted" or ""))
   Diag.feed_level_over = true -- results screen and loading from here: new feed lines wait for the map (ui_feed.lua)
-  -- LEVEL CLEAR from the finish line (2026-11-28; before, only the two intro levels: other clears were read from the
+  -- LEVEL CLEAR from the finish line (before, only the two intro levels: other clears were read from the
   -- save on the map). Reading the save failed after a reconnect in the middle of a level: during the pending re-sync
   -- save-read checks are dropped (old-save protection) and the re-sync then took the new clear out of the save.
   -- From here it counts as played, so it is held if the re-sync is still waiting. The save scan still finds clears
   -- too (bosses, and anything missed here); a check is only ever sent once. Not after a completed Time Trial run.
   if name and AP.check_clear and not Diag.tt_completed then AP.check_clear(name, bz) end
   -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed on
---  2026-11-27: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
+--: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
   if name then
     pcall(Diag.level_tape, AP, name)
     Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)

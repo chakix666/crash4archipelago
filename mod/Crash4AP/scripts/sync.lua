@@ -48,7 +48,7 @@ local function read(r, kind)
   if is_relic(kind) then
     local t = kind - K.relic_base + 1
     -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
-    -- 3 Developer (confirmed 2026-11-27). Progressive: a Gold relic also shows the Sapphire one.
+    -- 3 Developer. Progressive: a Gold relic also shows the Sapphire one.
     return RELIC_NAMES[t] .. " relic", (tonumber(r.TimeTrialRelic) or -1) >= t - 1
   end
   return nil

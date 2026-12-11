@@ -130,7 +130,7 @@ def default_bridge_root() -> str:
     return os.path.join(base, "Crash4AP")
 
 
-# Code review 2026-11-29 (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
+# Code review (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
 # right after "Connected" (in the same message batch, and only when there ARE items). An inbox written at Connected
 # had the new SESSION but no ITEM lines; a game that read that version re-synced the save as if nothing had been
 # received (every gem, relic and tape taken out until the next inbox). Now the inbox waits for the items, or this
@@ -138,7 +138,7 @@ def default_bridge_root() -> str:
 INBOX_WAIT_S = 1.0
 
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
-REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up (code review 2026-11-29)
+REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up
 
 
 def _atomic_write(path: str, text: str) -> None:
@@ -210,8 +210,7 @@ class Crash4Context(CommonContext):
 
     def _spawn(self, coro) -> None:
         """Start a background job (e.g. a message to the server). The job is kept in self._tasks until it ends, so
-        Python cannot throw it away half-way, and an error inside it is written to the log instead of vanishing
-        (code review 2026-12-11)."""
+        Python cannot throw it away half-way, and an error inside it is written to the log instead of vanishing."""
         try:
             task = asyncio.get_running_loop().create_task(coro)
         except RuntimeError:  # no event loop running (only in tests): nothing can run it
@@ -237,7 +236,7 @@ class Crash4Context(CommonContext):
 
     def on_package(self, cmd: str, args: dict) -> None:
         # Archipelago treats an error here as a lost connection: a bridge file the game holds open for a moment must
-        # not cost the connection (code review 2026-11-29). The next package (or the 2 s loop) writes it again.
+        # not cost the connection. The next package (or the 2 s loop) writes it again.
         try:
             self._on_package(cmd, args)
         except Exception:
@@ -309,7 +308,7 @@ class Crash4Context(CommonContext):
         )
 
     def hidden(self) -> bool:
-        """No window: a client the game started runs without one (owner's wish 2026-11-29), or /hide put it away."""
+        """No window: a client the game started runs without one, or /hide put it away."""
         return self.from_game and (getattr(self, "ui", None) is None or self.window_hidden)
 
     def write_status(self, force_state: Optional[str] = None, now: Optional[float] = None) -> None:
@@ -379,7 +378,7 @@ class Crash4Context(CommonContext):
     def take_connect_request(self) -> Optional[dict]:
         """A connect request from the game's connect box (connect.txt): take it, return it (or None).
 
-        Taken like chat.txt (code review 2026-11-29): first renamed to connect.txt.taking, then read and deleted. A
+        Taken like chat.txt: first renamed to connect.txt.taking, then read and deleted. A
         newer request the game writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and
         deleting after could delete that newer request unread."""
         path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
@@ -482,7 +481,7 @@ class Crash4Context(CommonContext):
 
     def close_client(self) -> None:
         """Close the whole client, window included, like Archipelago's own /exit. Only setting exit_event is not
-        enough: the shutdown then waits for the window, which stays open (found in game 2026-11-29)."""
+        enough: the shutdown then waits for the window, which stays open."""
         if getattr(self, "ui", None):
             self.ui.stop()
         self.exit_event.set()
@@ -557,7 +556,7 @@ class Crash4Context(CommonContext):
     def on_deathlink(self, data: dict) -> None:
         # The server sends every DeathLink to everyone with the DeathLink tag, the sender too. Archipelago's
         # client only recognises the LAST death it sent (by its time), so when two deaths went out together (e.g.
-        # both saved up during a reconnect) the first came back and killed Crash again (seen 2026-11-28).
+        # both saved up during a reconnect) the first came back and killed Crash again.
         # A death that comes from this slot is never applied.
         if data.get("source") is not None and data.get("source") == self.own_name():
             return
@@ -633,7 +632,7 @@ class Crash4Context(CommonContext):
     async def poll_outbox(self) -> None:
         """Send what the game wrote to outbox.txt (only complete lines; see bridge_io.read_outbox)."""
         # Only while logged in to the slot. Between a disconnect and the next login (e.g. waiting at "Enter slot
-        # name") there is no slot: sending a death failed (KeyError in send_death, seen 2026-11-28) and the death was
+        # name") there is no slot: sending a death failed (KeyError in send_death, seen) and the death was
         # lost. Whatever the game writes meanwhile stays in outbox.txt and is sent after the login.
         if not self.bridge_dir or self.slot is None or self.server is None:
             return

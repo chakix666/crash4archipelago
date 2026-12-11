@@ -13,7 +13,7 @@ Ingredients (each scaled 0..1 across the levels, then weighted):
               about difficulty there)
 Bosses have no relic times or boxes, so their rating uses the other ingredients.
 
-Sources (read 2026-11-27):
+Sources (read):
   Box counts and relic times: Bandipedia level pages (crashbandicoot.fandom.com), "boxes", "relictimes", "developertime"
   WhatCulture, "Crash Bandicoot 4: 10 Hardest Levels Ranked"
   GamingBolt, "Crash Bandicoot 4: It's About Time - 15 Hardest Levels"
@@ -85,7 +85,7 @@ def ratings():
         "masks": {lv.name: len(d.LEVEL_MASK_REQUIREMENTS.get(lv.name, [])) / 4 for lv in d.LEVELS},
         "length": scaled({n: t["gold"] for n, t in times.items()}),
         "tightness": scaled({n: (t["dev"] / t["gold"] + t["dev"] / t["plat"]) / 2 for n, t in times.items()}),
-        # scaled across ALL levels (as in the table agreed on 2026-11-27), then left out for Dingodile levels
+        # scaled across ALL levels (as in the table agreed), then left out for Dingodile levels
         "boxes": {n: v for n, v in scaled(BOXES).items() if n not in dingo},
     }
     score = {}

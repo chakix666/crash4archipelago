@@ -340,8 +340,11 @@ with tempfile.TemporaryDirectory() as root:
     text = open(inbox_path, encoding="utf-8").read()
     check("SESSION 111" not in text and "ITEM 0 4940200" in text,
           "once the items arrived: the new session WITH its items")
-    # a connect with no items at all (the server then sends no ReceivedItems): written after INBOX_WAIT_S
+    # a connect with no items at all (the server then sends no ReceivedItems): written after INBOX_WAIT_S. The wait
+    # is made long here, so a slow or busy computer cannot run past it before the check (a flaky failure seen once)
+    saved_wait, client.INBOX_WAIT_S = client.INBOX_WAIT_S, 60.0
     rc.on_package("Connected", {"slot_data": {}})  # (no DeathLink: no task to start outside a loop)
+    client.INBOX_WAIT_S = saved_wait
     new_session = rc.session
     rc.items_received = []
     rc.inbox_catch_up()

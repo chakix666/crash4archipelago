@@ -4,7 +4,7 @@
 2. UNDEFINED NAMES: every global name a file uses (read from texluac's bytecode listing: GETTABUP/SETTABUP on _ENV)
    must be a Lua built-in or a UE4SS function. In Lua a name that is not a local is silently a global, so a helper
    that was moved to another file, or a typo, does not fail when the file loads: it fails in game, only when that
-   line runs. This catches it here instead. (Needed for the phase D split of diagnostics.lua, 2026-11-28.)
+   line runs. This catches it here instead. (Needed for the phase D split of diagnostics.lua.)
 3. LOAD TEST: tests/lua/test_load.lua loads every module and runs the mod's set-up with stand-ins for UE4SS.
 
 Exit code 1 on any problem.

@@ -36,7 +36,7 @@ end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
 -- The n-th Progressive Dimension Pass opens the n-th dimension of the seed's order (slot data dimension_order);
 -- dimension_passes = 0 means every dimension is open. (Seeds from before Branch 2 are not supported: owner
--- 2026-12-11.)
+--.)
 function Diag.dim_rank(d)
   local order = Diag.AP and Diag.AP.slot and Diag.AP.slot.dimension_order
   if type(order) ~= "table" then return nil end
@@ -224,8 +224,8 @@ function Diag.lock_message(node_key, shown_level)
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
--- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed 2026-11-28.)
--- (N. Sane relics since 2026-11-30: the owner's new lock kind, option "Lock Weight: N. Sane Relics")
+-- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed.)
+-- (the owner's new lock kind, option "Lock Weight: N. Sane Relics")
 -- (the seed's lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are the
 -- debug panel's and developer mode's)
 Diag.count_kinds = { "gems", "nvgems", "anygems", "relics", "sapphire", "gold", "relics_sapphire", "relics_gold",
@@ -361,10 +361,10 @@ end
 -- level that unlocks N. Verted (BZUnlockLevel, normally N. Brio / 4-BOSS). Pointing it at a level that does
 -- not exist should make the game treat N. Verted as never unlocked. Restored when the seed uses N. Verted.
 Diag.nverted_block_row = "AP_NVerted_Off"
--- Which unlock level N. Verted should have (Branch 1 step 5, 2026-11-30). nil = the game's own (N. Brio).
+-- Which unlock level N. Verted should have. nil = the game's own (N. Brio).
 --   no seed: the game's own;  N. Verted checks off: blocked (a missing row: never unlocks)
 --   a seed with the N. Verted Pass ITEM (N. Brio's Potion since Branch 2; slot data nverted_item): open once the item arrived (unlock level =
---     Rude Awakening, which a seed always marks done: research 2026-11-30, the game then says N. Verted is open),
+--     Rude Awakening, which a seed always marks done: research, the game then says N. Verted is open),
 --     blocked until then;  older seeds: the game's own (N. Brio).
 Diag.nverted_open_row = "1-1"
 function Diag.nverted_wanted_row()
@@ -375,7 +375,7 @@ function Diag.nverted_wanted_row()
   end
   return nil
 end
--- Say it in the feed when Triple Spin / N. Brio's Potion arrives while playing (polish 2026-11-30). The first look
+-- Say it in the feed when Triple Spin / N. Brio's Potion arrives while playing. The first look
 -- after the game starts only notes what is already there (no message every game start).
 function Diag.item_arrival_say(key, have, text)
   Diag.items_seen = Diag.items_seen or {}
@@ -425,7 +425,7 @@ function Diag.apply_nverted_block(AP)
 end
 -- TRIPLE SPIN (Branch 1 step 5): with a seed that has the Triple Spin item (slot data triple_spin_item), the save's
 -- triple spin follows the item: on once it arrived, OFF before (a save from normal play, or one where the final boss
--- was beaten, has it). LavaSaveManager:Get / SetTripleSpinUnlockStatus (research 2026-11-30: works at once). Checked
+-- was beaten, has it). LavaSaveManager:Get / SetTripleSpinUnlockStatus (works at once). Checked
 -- every 2 s but only touched once per level and value (no search or save call every 2 s).
 function Diag.triple_spin_wanted()
   if not (Diag.seed_mode() and Diag.AP.slot.triple_spin_item) then return nil end
@@ -446,8 +446,8 @@ function Diag.apply_triple_spin(AP)
     AP.log("[triplespin] " .. tostring(have) .. " -> " .. tostring(want) ..
       (want and " (Triple Spin received)" or " (not received yet: taken out of the save)") ..
       (ok and "" or (" FAILED (" .. tostring(err) .. "), will try again")))
-    -- an error is tried again (code review 2026-11-30, CR4-003). (Reading the value back right after does NOT
-    -- work: the game still reads the old value while the change has worked, owner's test 2026-12-01.)
+    -- an error is tried again. (Reading the value back right after does NOT
+    -- work: the game still reads the old value while the change has worked, owner's test.)
     if not ok then return end
   end
   Diag.triple_spin_done = key
@@ -484,7 +484,7 @@ function Diag.check_state(key, ck, past_nv_lock)
     local srv = Diag.AP.server
     if srv and srv.checked[id] then return "done" end -- checked on the server
     -- the server lists this seed's locations: one it doesn't list is not in this seed (e.g. relics on the B levels
-    -- in seeds made before 2026-11-27)
+    -- in seeds made before)
     if srv and (next(srv.missing) or next(srv.checked)) and not srv.missing[id] then return "off" end
   end
   return "todo"

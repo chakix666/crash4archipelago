@@ -63,7 +63,7 @@ WAVES_BY_SIZE = {1: [1], 2: [1, 1], 3: [1, 1, 2], 4: [1, 1, 2], 5: [1, 2, 2], 6:
 # seed has both gem kinds, "any relic" only with two or more relic tiers, so no kind is the same as another).
 LOCK_KINDS = ("gems", "nvgems", "anygems", "sapphire", "gold", "relics", "tapes", "nsane")
 # Running counts kept in the CollectionState (see collect / remove): a lock asking for 30 gems used to add up
-# hundreds of item counts every time Archipelago checked it (code review 2026-11-29, M5).
+# hundreds of item counts every time Archipelago checked it.
 COUNTER = {kind: f"_crash4_count_{kind}" for kind in LOCK_KINDS}
 # Difficulty curve: random spread added to each level's rating (1.0..10.0) before sorting (2 easy, 3 balanced).
 CURVE_SPREAD = {2: 2.0, 3: 20.0}
@@ -110,7 +110,7 @@ class Crash4WebWorld(WebWorld):
 
 
 def _location_groups() -> Dict[str, Set[str]]:
-    """Location groups (owner, 2026-12-10): one per level, one per kind of check, and the bosses."""
+    """Location groups: one per level, one per kind of check, and the bosses."""
     groups: Dict[str, Set[str]] = {}
     for name, data in ALL_LOCATIONS.items():
         groups.setdefault(data.level, set()).add(name)
@@ -337,7 +337,7 @@ class Crash4World(World):
         self.keys_total = int(self.options.final_boss_keys.value)
         self.keys_needed = min(int(self.options.final_boss_keys_needed.value), self.keys_total)
 
-        # 5. EARLY ITEMS (owner, 2026-12-10): one item gating many checks made seeds fail to generate, so N. Brio's
+        # 5. EARLY ITEMS: one item gating many checks made seeds fail to generate, so N. Brio's
         #    Potion (all N. Verted checks) and, when Platinum / Developer relics are on, the Triple Spin are
         #    Archipelago "early items": placed among the first checks you can reach (with locks on: the two starting
         #    levels).
@@ -389,7 +389,7 @@ class Crash4World(World):
         if name == TRIPLE_SPIN and self._triple_spin_logic():
             classification = ItemClassification.progression
         # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code review
-        # 2026-11-29, M6).
+        #, M6).
         if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
             classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)
@@ -414,7 +414,7 @@ class Crash4World(World):
         return cached
 
     def get_filler_item_name(self) -> str:
-        """Trap Percentage decides extra or trap; Extra Weights / Trap Weights decide which one (owner 2026-11-30).
+        """Trap Percentage decides extra or trap; Extra Weights / Trap Weights decide which one.
         All weights 0: the plain Wumpa Bundle / Wumpa Drain Trap, so a seed never fails over the weights."""
         if self.random.randrange(100) < self.options.trap_percentage.value:
             names, weights, fallback = ACTIVE_TRAPS, self.options.trap_weights.value, "Wumpa Drain Trap"
@@ -465,7 +465,7 @@ class Crash4World(World):
             mw.regions.append(region)
             self.level_regions[lv.name] = region
             if lv.name == FINAL_LEVEL:
-                # the final boss opens with the keys, whichever dimensions are open (owner, 2026-12-05)
+                # the final boss opens with the keys, whichever dimensions are open
                 menu.connect(region, f"Menu -> {lv.name}", self._level_rule(lv))
             else:
                 node = self.level_to_node[GAME_KEYS[lv.name]]
@@ -485,7 +485,7 @@ class Crash4World(World):
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.has(NVERTED_PASS, player))
                 if self._triple_spin_logic() and data.check in tough:
-                    # logic only: the game never blocks the trial (owner, 2026-12-10)
+                    # logic only: the game never blocks the trial
                     add_rule(self.multiworld.get_location(loc_name, player),
                              lambda state: state.has(TRIPLE_SPIN, player))
         self.multiworld.completion_condition[player] = lambda state: state.has("Victory", player)
@@ -542,7 +542,7 @@ class Crash4World(World):
 
     # -------------------------------------------------------- spoiler log
     def write_spoiler(self, spoiler_handle) -> None:
-        """Our own spoiler sections (owner, 2026-12-10): the pass order, the map, every lock, the early items."""
+        """Our own spoiler sections: the pass order, the map, every lock, the early items."""
         name = self.multiworld.get_player_name(self.player)
         w = spoiler_handle.write
         w(f"\n\nCrash Bandicoot 4 ({name})\n")

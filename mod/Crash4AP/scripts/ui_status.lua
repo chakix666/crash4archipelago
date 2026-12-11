@@ -9,11 +9,11 @@
 --   * on the world map: a short line under the collected-items panel ("Archipelago: Connected"), then the key hints
 --     "[F1] Connect  [F2] Chat" (ui_items.lua adds Diag.status_row and Diag.status_hint_row);
 --   * on the map and in levels: a fuller message-feed line whenever the status changes (e.g. "Refused: wrong slot
---     name. Press F1 to change it."). Owner's design 2026-11-29: short on the map, the wordy part in the feed;
---   * in levels: the same short line, with the F1 / F2 hints, at the bottom right of the level screen at all times
---     (owner 2026-11-29), so a lost connection is not missed once its feed line faded.
+--     name. Press F1 to change it."). Owner's design: short on the map, the wordy part in the feed;
+--   * in levels: the same short line, with the F1 / F2 hints, at the bottom right of the level screen at all times,
+--     so a lost connection is not missed once its feed line faded.
 --
--- STARTING THE CLIENT (2026-11-29, "option 1": the Python client keeps the networking, the game starts it):
+-- STARTING THE CLIENT (the Python client keeps the networking, the game starts it):
 --   * once, at game start, if no client is running: run ArchipelagoLauncher.exe "Crash Bandicoot 4 Client"
 --     -- --from-game. The launcher path comes from the client's own LAUNCHER line in status.txt (so any install
 --     works once the client ran once), else Diag.client_launcher_default.
@@ -59,7 +59,7 @@ local function cut(text)
   return text
 end
 
--- What to show for a status at time now_s (seconds). Pure, so it can be tested. Owner's design 2026-11-29: a short
+-- What to show for a status at time now_s (seconds). Pure, so it can be tested. Owner's design: a short
 -- line on the map ("Archipelago:" in orange, then one or two words in the status colour) and the wordy part in the
 -- feed, once per change (orange "Archipelago:", then white words). Returns key, map segments, feed segments (nil:
 -- no feed line, e.g. for "Connecting..." which is usually followed by "Connected" a moment later).
@@ -128,7 +128,7 @@ Diag.status_level_pad = { right = 60, bottom = 40 }
 Diag.status_level_retry_ms = 10000 -- looking for the level screen costs: at most this often, and only when needed
 Diag.status_level = nil            -- { widget, sig, host }
 
--- Should the status line show? (pure, tested) In every level, connected or not (owner 2026-11-29: at all times; at
+-- Should the status line show? (pure, tested) In every level, connected or not (owner: at all times; at
 -- first it showed only while not connected). Not on the map, the title screen or the menus.
 function Diag.status_level_wanted(on_map, map_segs, in_level)
   return in_level and not on_map and map_segs ~= nil and map_segs[2] ~= nil
@@ -144,9 +144,9 @@ function Diag.status_level_tick(AP)
   if not Diag.status_level_on then return end
   local on_map = Diag.on_map and Diag.on_map()
   -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
-  -- crashes the game, see the items panel crash of 2026-11-29)
+  -- crashes the game, see the items panel crash of)
   if on_map then Diag.status_level = nil; return end
-  -- a finished level: its screen is on its way out; forget the marker, never touch it (crash 2026-11-30)
+  -- a finished level: its screen is on its way out; forget the marker, never touch it (crash)
   if Diag.feed_level_over then Diag.status_level = nil; return end
   if not Diag.status_level_wanted(on_map, Diag.status_row, Diag.ui_in_level) then level_clear(); return end
   local m = Diag.status_level
@@ -222,7 +222,7 @@ function Diag.client_running(st, now_s)
   return st ~= nil and st.state ~= "closed" and st.time ~= nil and now_s - st.time <= Diag.status_stale_s
 end
 
--- Only a launcher path that looks like Archipelago's own launcher is used (code review 2026-11-29, M7): the path
+-- Only a launcher path that looks like Archipelago's own launcher is used: the path
 -- comes from status.txt in a folder anyone can write to, and it goes into a Windows command. A path with a quote or
 -- one of & | < > ^ % could break that command or run something else. Pure, so it can be tested.
 function Diag.launcher_ok(path)
@@ -231,7 +231,7 @@ function Diag.launcher_ok(path)
   return path:lower():sub(-#"archipelagolauncher.exe") == "archipelagolauncher.exe"
 end
 
--- What os.execute's answer means (code review 2026-11-29, CR4-005): Lua 5.4 gives true / nil (+ "exit", code),
+-- What os.execute's answer means: Lua 5.4 gives true / nil (+ "exit", code),
 -- older Lua a number (0 = worked). Before, only "did it throw an error" was looked at, so a command that ran and
 -- FAILED still said "Starting the client...". Pure, so it can be tested.
 function Diag.command_worked(a)

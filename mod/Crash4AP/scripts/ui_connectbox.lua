@@ -1,5 +1,5 @@
 -- CONNECT BOX (in-game UI step 4b): F1 on the world map opens a small form to connect to another Archipelago
--- server, without the client window. The owner's design (2026-11-29): on a hotkey, for switching servers; day to
+-- server, without the client window. The owner's design: on a hotkey, for switching servers; day to
 -- day the client connects by itself with the remembered details (step 4a).
 --
 --   Connect to Archipelago
@@ -11,7 +11,7 @@
 -- * Filled in with the last details that worked (<bridge root>\last_connect.txt, written by the client).
 -- * Enter or Tab moves to the next field (Enter on the password connects); the mouse pointer is shown while the form
 --   is open, so a click also picks a field; the text boxes' own shortcuts work (Ctrl+V paste, Ctrl+A, Ctrl+Z ...).
--- * The Connect button (owner's wish 2026-11-29, instead of a line of instructions) does what Enter on the password
+-- * The Connect button (owner's wish, instead of a line of instructions) does what Enter on the password
 --   does: connect with what is in the form. (A Connect / Disconnect button was tried the same day; the owner wants
 --   Connect only.) Lua cannot receive the button's own "clicked" event, so the form watches it 20 times a second: a
 --   click is the button being pressed then let go, or the button taking the keyboard focus (a click gives it the
@@ -20,11 +20,11 @@
 --   it and connects (worlds/crash4/client.py). No client running: the mod starts one, and it uses connect.txt.
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
 --   (Diag.typing).
--- * In levels too (owner 2026-11-29, for a lost connection mid-level): at the right of the level screen, and the
+-- * In levels too (owner, for a lost connection mid-level): at the right of the level screen, and the
 --   level keeps running (a freeze was tried and removed: the relic timer kept going). A screen change forgets the
 --   form (Diag.ui_boxes_forget).
 --
--- EXPERIMENT 1 (2026-11-29, F11, then moved to F1 as F11 also leaves fullscreen): every step worked. A UMG
+-- EXPERIMENT 1 (F11, then moved to F1 as F11 also leaves fullscreen): every step worked. A UMG
 -- EditableTextBox added to a map Overlay got keyboard focus at once and all typing (letters, w a s d, Backspace)
 -- while "UI only" input kept Crash and the menus still; closing gave game input back. Enter did NOT start a level:
 -- the box kept its text and gave up keyboard focus.
@@ -37,7 +37,7 @@ Diag.cbox_top = -350       -- position when the items panel's end is not known (
                            -- bottom-right prompt overlay); normally just below the panel (Diag.items_bottom)
 Diag.cbox_gap = 10
 Diag.cbox_level_right = 80 -- in levels: distance from the right edge
--- size: the same text size as the items panel above (Diag.items_size, 22) and narrower (owner 2026-11-29)
+-- size: the same text size as the items panel above (Diag.items_size, 22) and narrower
 Diag.cbox_width = 360
 Diag.cbox_label_size = 22
 Diag.cbox_text_size = 22
@@ -100,7 +100,7 @@ function Diag.cbox_saved(AP)
 end
 
 -- Should the form open by itself? (pure, tested) Once per game session, for a new player: on the map with the items
--- panel drawn, not connected, and no saved details to connect with (owner's polish list 2026-11-29).
+-- panel drawn, not connected, and no saved details to connect with.
 function Diag.cbox_should_auto_open(saved, st, on_map, panel_drawn, already)
   if already or not on_map or not panel_drawn then return false end
   if st and st.state == "connected" then return false end
@@ -233,7 +233,7 @@ function Diag.cbox_open(AP)
   local last = Diag.cbox_saved(AP)
   local values = { last.server, last.slot, last.password }
   local names = { "Server", "Slot name", "Password" }
-  -- grey hints in empty fields (owner's polish list 2026-11-29). No port: Archipelago itself uses 38281.
+  -- grey hints in empty fields. No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
   local c = { root = root, fields = {}, focus = 1, where = where }
   add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
@@ -315,7 +315,7 @@ function Diag.cbox_submit(AP)
   local ok = Diag.cbox_write_request(AP, text)
   AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. trim(server) .. (ok and " written" or " NOT written"))
   if not ok then
-    -- keep the form and everything typed in it: Connect again to retry (code review 2026-11-29, round 5)
+    -- keep the form and everything typed in it: Connect again to retry
     if Diag.ap_say then Diag.ap_say("Could not pass the details to the client. Press Connect to try again") end
     focus_field(3)
     return

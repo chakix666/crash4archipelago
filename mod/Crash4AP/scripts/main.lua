@@ -9,7 +9,7 @@
 
 local D = require("generated_data")
 local Hooks = require("hooks")
-local SafeFile = require("safefile") -- checked writes (code review 2026-11-29, round 5)
+local SafeFile = require("safefile") -- checked writes
 
 local AP = {}
 -- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
@@ -81,7 +81,7 @@ end
 -- ---------------------------------------------------------------- state --
 local function state_path() return AP.dir .. "lua_state.txt" end
 
--- lua_state.txt ends with an END line (since 2026-11-30): a file without it was cut short. Then the backup
+-- lua_state.txt ends with an END line : a file without it was cut short. Then the backup
 -- (lua_state.txt.bak, the snapshot before the last one) is used if it is whole. Files from before END existed are
 -- still read as they are.
 local function state_lines()
@@ -121,7 +121,7 @@ local function load_state()
 end
 
 -- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
--- disk can no longer leave an empty or half state file (code review 2026-11-29, round 5).
+-- disk can no longer leave an empty or half state file.
 local function save_state()
   if not AP.dir then return end
   local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
@@ -150,7 +150,7 @@ for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
--- Code review 2026-11-29 (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
+-- Code review (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
 -- been read yet also counts as pending. That used to read as "not pending", and a save scan in that gap (one 2 s
 -- poll at most) could send the save's old progress unfiltered.
 function AP.sync_pending()
@@ -159,7 +159,7 @@ function AP.sync_pending()
   return AP.server.session ~= AP.synced_session
 end
 
--- Write one check to the outbox. Fixed 2026-11-28 (code review):
+-- Write one check to the outbox. Fixed :
 --   * a check made while the save re-sync is still waiting (connected while already in a level) used to be
 --     dropped: it is now HELD and written once the re-sync is done (see AP.flush_held)
 --   * a check was marked "sent" even when writing the outbox failed, so it was never tried again: it is now held
@@ -238,7 +238,7 @@ function AP.check_relic(level, tier)
 end
 
 -- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
--- from_save = true: found by reading the save. Code review 2026-11-29 (H1): like a check from the save, it waits
+-- from_save = true: found by reading the save. Code review (H1): like a check from the save, it waits
 -- for the save re-sync. Before, a save where the final boss was beaten (normal play, or an older seed) could send
 -- GOAL to a new seed the moment it connected, and the server cannot take that back. After the re-sync the save's
 -- final boss clear is only still there if the server (or this game) has that clear, so it is a real one.
@@ -260,8 +260,8 @@ function AP.goal(from_save)
 end
 
 -- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
--- written by the 2 s loop (AP.flush_deaths), instead of being lost (code review 2026-11-29, round 5).
--- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review 2026-11-29 (M2): this was a flag set before
+-- written by the 2 s loop (AP.flush_deaths), instead of being lost.
+-- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review (M2): this was a flag set before
 -- the kill and cleared by the next death; if the kill did not happen (a cutscene, an invulnerable moment) the flag
 -- stayed on and the player's next REAL death was never sent. Now it is a window of a few seconds.
 AP.SUPPRESS_DEATH_S = 4
@@ -300,7 +300,7 @@ function AP.flush_deaths()
     log("[deathlink] " .. AP.deaths_pending .. " death(s) could not be written yet: will try again")
     save_state() -- kept over a game restart too
   elseif before > 1 or AP.deaths_pending_saved then
-    -- a death that had to wait is out now (owner's test 2026-11-30: the log did not say so)
+    -- a death that had to wait is out now (the log did not say so)
     log("[deathlink] " .. before .. " waiting death(s) written to the outbox: sent to the others now")
     save_state()
   end
@@ -319,7 +319,7 @@ local function own_item(owned, code)
   if not item then return end
   local set = owned[item.kind]
   -- (only the kinds kept as lists: masks and characters, hidden options; owned.triplespin / nvunlock are plain
-  --  flags: a second copy of one of those indexed a boolean and stopped every item after it, owner's test 2026-12-01)
+  --  flags: a second copy of one of those indexed a boolean and stopped every item after it, owner's test)
   if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
   if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
   if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted (N. Brio's Potion)
@@ -375,7 +375,7 @@ local function apply_item(code)
   if not item then return log("unknown item id " .. tostring(code)) end
   log("received " .. item_label(item))
   -- Only extras (filler) and traps are effects. Every other kind (pass, mask, character, collectible, final boss
-  -- pass, Triple Spin, N. Brio's Potion, progressive pass, key) is something you own: own_item handles it. (Code review 2026-11-30: this used
+  -- pass, Triple Spin, N. Brio's Potion, progressive pass, key) is something you own: own_item handles it. (Code review: this used
   -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
   if item.kind == "filler" or item.kind == "trap" then
     -- touches live game state, so it runs on the game thread
@@ -429,7 +429,7 @@ local function poll()
   load_slot()
 
   -- 3. apply new inbox lines. Only when the inbox file CHANGED: rebuilding everything from ~700 lines every 2 s made
-  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s, 2026-11-27).
+  --    a lot of throw-away data for Lua to clean up (suspected cause of a small hitch every ~10 s).
   local f = io.open(AP.dir .. "inbox.txt", "r")
   if not f then return end
   local text = f:read("*a")
@@ -459,7 +459,7 @@ local function poll()
       changed = true
     end
     -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
-    -- dies ONCE: deaths that arrive together are one event (owner's decision, code review 2026-12-11, B CR4-003).
+    -- dies ONCE: deaths that arrive together are one event (owner's decision, code review, B CR4-003).
     local n = line:match("^DEATHS (%d+)$")
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)

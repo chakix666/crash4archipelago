@@ -79,7 +79,7 @@ function Diag.apply_top_text(AP)
   local text = Diag.top_text
   if not text then
     -- nothing left to do on an open level: keep the top line empty. Without this, coming back to the map on such a
-    -- level showed the game's placeholder "Island Name" (2026-11-28, Stage Dive).
+    -- level showed the game's placeholder "Island Name" (Stage Dive).
     if Diag.top_empty then pcall(Diag.hide_top, AP) end
     return
   end
@@ -128,7 +128,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_cache). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
-  -- the shown outlines untouched (bug found 2026-11-27). So: a different shown panel = rebuild the cache.
+  -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
   local shown = Diag.panel_cache
   local shown_ok = false
   if shown then pcall(function() shown_ok = shown:IsValid() end) end
@@ -217,7 +217,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   end
   local parts = {}
   if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
-  -- polish 2026-11-30: N. Verted checks still to do here, but N. Verted is closed until its item arrives
+  -- polish: N. Verted checks still to do here, but N. Verted is closed until its item arrives
   if Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and Diag.level_has_nverted_todo(key) then
     parts[#parts + 1] = "Requires: N. Brio's Potion"
   end
@@ -259,7 +259,7 @@ local ITEM_GROUPS = {
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
-  -- the Branch 1 unlocks (code review 2026-11-30, #9: they showed as "Item"): N. Brio's Potion with the N. Verted
+  -- the Branch 1 unlocks (they showed as "Item"): N. Brio's Potion with the N. Verted
   -- Clear's Wumpa Berry, the Triple Spin as words (no rich-text icon for it)
   { id = "nvunlock", icon = "BERRY" }, { id = "triplespin", word = { "Triple Spin", "Triple Spins" } },
   { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type

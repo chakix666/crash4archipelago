@@ -5,13 +5,13 @@ Run from the repo root:
 The file is written to dist/crash4.apworld. Double-click it to install it into Archipelago.
 
 The apworld also gets crash4/build_info.py with the commit and its date, so the client can say which build it is
-(a stale apworld in custom_worlds is then easy to spot: found 2026-11-29). Building the same commit twice gives the
+(a stale apworld in custom_worlds is then easy to spot). Building the same commit twice gives the
 same bytes (sorted files, fixed zip dates).
 
 The manifest (crash4/archipelago.json) is written the way Archipelago's own build does it (setup.py, 0.6.8): the
 folder's archipelago.json (game, world_version, minimum_ap_version, authors) plus "version" and
 "compatible_version" 7. Without "compatible_version" Archipelago 0.6.7 / 0.6.8 said "Invalid or missing manifest
-file ... This apworld will stop working with Archipelago 0.7.0" (Branch 2, 2026-12-04).
+file ... This apworld will stop working with Archipelago 0.7.0".
 """
 import json
 import os
@@ -23,7 +23,7 @@ SRC = os.path.join(ROOT, "worlds")
 OUT_DIR = os.path.join(ROOT, "dist")
 OUT = os.path.join(OUT_DIR, "crash4.apworld")
 # Every file in the zip gets this date, so building the same commit twice gives the same bytes (code review
-# 2026-12-11, B 4.2). The build's real date is in build_info.py (the commit's date).
+#, B 4.2). The build's real date is in build_info.py (the commit's date).
 FIXED_DATE = (2020, 1, 1, 0, 0, 0)
 
 

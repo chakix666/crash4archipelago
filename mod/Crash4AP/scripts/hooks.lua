@@ -8,7 +8,7 @@
 --     (testing), also sends gems and tapes from it.
 --   * Deaths: the death rule's OnPlayerDied (effects.lua). Item effects and DeathLink kills: effects.lua.
 --
--- Removed 2026-11-28 (code review D2): hooks on the save manager's Set* functions (SetLevelComplete,
+-- Removed (code review D2): hooks on the save manager's Set* functions (SetLevelComplete,
 -- SetHasGem, SetLevelCompletionData, ...), "learn mode" (observed_keys.txt), the setter probes and the
 -- GameEvent_PlayerDied hook. None of them ever fired: the game writes its save through C++ calls that
 -- UE4SS cannot see. See docs/FINDING_HOOKS.md for what does work.
@@ -96,7 +96,7 @@ function Hooks.register(AP)
           local collect_ok = not AP.slot
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name, true) end end
           -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
-          -- 3 Developer (confirmed 2026-11-27: a Gold save showed 1). Relics are progressive: Gold also counts Sapphire.
+          -- 3 Developer (a Gold save showed 1). Relics are progressive: Gold also counts Sapphire.
           local tt = tonumber(r.TimeTrialRelic) or -1
           if tt >= 0 then relics = relics + 1 end
           for t = 1, 4 do if tt >= t - 1 then tiers[t] = tiers[t] + 1 end end

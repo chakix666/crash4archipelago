@@ -226,7 +226,7 @@ end
 -- show N gems. Sets the first N flags (normal levels, normal-mode gems first, then Bizarro) to true and the rest to
 -- false. Sending of Archipelago checks is paused for the rest of this game session so these are not reported.
 function Diag.sync_gems(AP, n)
-  -- never with a seed: it pauses check sending for the whole game session (code review 2026-11-29)
+  -- never with a seed: it pauses check sending for the whole game session
   if AP.slot ~= nil then AP.log("[sync] sync gems refused: a seed is loaded (it would stop checks being sent)"); return end
   local sm = FindFirstOf("LavaSaveManager")
   if not (sm and sm:IsValid()) then AP.log("[sync] no LavaSaveManager"); return end
@@ -440,7 +440,7 @@ function Diag.outline_probe(AP, gem)
   end)
 end
 
--- (outline_test and text_test, finished UI experiments that ran a file's contents as code, were deleted 2026-11-29
+-- (outline_test and text_test, finished UI experiments that ran a file's contents as code, were deleted
 --  after the code review; they are in the git history)
 
 -- DECORATOR PROBE (one-shot, risky: reads TArray of classes). Logs before each step so a crash shows where.
@@ -640,7 +640,7 @@ local function hook_map(AP)
 end
 -- PROBE (dimensions 3 and 4 do not load): once, list for every node which islands ("worlds") it asks the
 -- game to load, and its neighbouring world. Read-only.
-Diag.island_probed = true -- probe done (2026-11-25: the TMap could not be read; not needed any more)
+Diag.island_probed = true -- probe done (the TMap could not be read; not needed any more)
 function Diag.island_probe(AP, nodes)
   if Diag.island_probed then return end
   Diag.island_probed = true
@@ -1154,7 +1154,7 @@ function Diag.try_wumpa(AP)
     return out
   end
   local before = counts()
-  -- (the game mode's GameEvent_WumpaCollected changed nothing, 2026-11-28; AddWumpa raises the count but the
+  -- (the game mode's GameEvent_WumpaCollected changed nothing; AddWumpa raises the count but the
   --  counter on screen is only redrawn when real fruit is picked up: does it then show the added fruit too?)
   local ok, err = pcall(function() ps:AddWumpa(10) end)
   AP.log("[death] Ctrl+W: AddWumpa(10): " .. tostring(ok) .. (ok and "" or (" " .. tostring(err))) ..
@@ -1163,7 +1163,7 @@ end
 -- When a level STARTS, mark the results as "not known yet" (-1), so the previous level's results can never be
 -- read by mistake. Values 0 / 1 only appear once this level's results screen has worked them out.
 -- How: read each value (the game hands back a complete result struct), set its number to -1 and write that back.
--- (Until 2026-11-27 the mod built the struct itself from 3 of its 5 fields and every write failed.) Then read it
+-- (Until the mod built the struct itself from 3 of its 5 fields and every write failed.) Then read it
 -- again to make sure. Diag.results_reset_ok says whether this level's reset worked.
 local function bb_get(b, key)
   local data = {}

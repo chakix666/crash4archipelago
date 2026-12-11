@@ -1,4 +1,4 @@
-"""Check that a built crash4.apworld has a manifest Archipelago accepts (Branch 2, 2026-12-04).
+"""Check that a built crash4.apworld has a manifest Archipelago accepts.
 
     python tools/check_apworld.py <archipelago folder> dist/crash4.apworld
 

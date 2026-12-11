@@ -19,7 +19,7 @@ class ItemData(NamedTuple):
 
 
 def mask_item_name(mask: str) -> str:
-    return mask  # "Akano" (owner, 2026-12-10: no "Mask" after it)
+    return mask  # "Akano" (no "Mask" after it)
 
 
 def character_item_name(character: str) -> str:
@@ -35,7 +35,7 @@ NVERTED_PASS = "N. Brio's Potion"    # opens N. Verted (was "N. Verted Pass"; th
 # ------------------------------------------------------------- tokens (collectibles)
 # Every gem / relic / N. Sane relic / tape LOCATION has its own ITEM ("token"), tied to the same level, so the mod
 # can tick that exact gem / relic / tape in the game's save when it arrives. The name starts with the kind of token
-# (owner, 2026-12-10: "Token (Location - type of check, if any)"):
+# (owner: "Token (Location - type of check, if any)"):
 #   location "Rude Awakening - Hidden Gem"     <->  item "Gem (Rude Awakening - Hidden)"
 #   location "Rude Awakening - Sapphire Relic" <->  item "Sapphire Relic (Rude Awakening)"
 def _gem_type(objective: str) -> str:
@@ -133,7 +133,7 @@ def _tokens(*groups: str) -> set:
     return {n for n, c in COLLECTIBLES.items() if c.group in groups}
 
 
-# Item groups (owner, 2026-12-10): a player can use these names in place of item names in their options and hints.
+# Item groups: a player can use these names in place of item names in their options and hints.
 ITEM_GROUPS: Dict[str, set] = {
     "Tokens": _tokens("gem", "nvgem", "relic", "tape", "nsane"),
     "Gems": _tokens("gem"),

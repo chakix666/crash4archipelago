@@ -177,7 +177,7 @@ class Crash4Options(PerGameCommonOptions):
     death_link: DeathLink
 
 
-# The website's options page and the YAML template group the options like this (owner, 2026-12-10).
+# The website's options page and the YAML template group the options like this.
 OPTION_GROUPS = [
     OptionGroup("Checks", [IncludeGems, IncludeWumpaGems, IncludeNVerted, IncludeTapes, RelicChecks,
                            IncludeNSaneRelics]),
@@ -187,7 +187,7 @@ OPTION_GROUPS = [
     OptionGroup("Display", [ShowLevelItems]),
 ]
 
-# Ready-made option sets on the website (owner, 2026-12-10). Anything not listed keeps its default.
+# Ready-made option sets on the website. Anything not listed keeps its default.
 OPTION_PRESETS = {
     "Easy": {"difficulty_curve": "easy", "final_boss_keys": 8, "final_boss_keys_needed": 3,
              "relic_checks": "sapphire", "include_nsane": False, "include_nverted": False, "trap_percentage": 5},
