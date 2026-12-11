@@ -150,33 +150,6 @@ do
   check(Diag.check_return(ap) == false and lines[2]:find("back on node 2-3", 1, true)
     and lines[2]:find("WRONG NODE", 1, true), "...another node: WRONG NODE in the log")
   check(Diag.check_return(ap) == nil and #lines == 2, "...nothing more until the next level")
-  -- option B: after an alternate-character level the save's last level is set to the entry node's own level
-  local o_sfo, o_fname = StaticFindObject, FName
-  local sent
-  local lib = { DebugSetLastLevel = function(_, h) sent = h end, IsValid = function() return true end }
-  local tbl = { IsValid = function() return true end }
-  StaticFindObject = function(p) if p:find("Default__LavaLevelTableFunctions", 1, true) then return lib end
-    if p == "/Game/Levels.Levels" then return tbl end end
-  FName = function(n) return { name = n } end
-  lines = {}
-  Diag.return_home = nil
-  Diag.set_last_level(ap, "in the level")
-  check(sent == nil and #lines == 0, "last level: nothing done after a normal level")
-  Diag.return_home = { key = "1-2", table = "/Game/Levels.Levels" }
-  Diag.set_last_level(ap, "map created")
-  check(sent and sent.DataTable == tbl and sent.RowName.name == "1-2"
-    and lines[1]:find("last level set to 1-2 (map created) ok", 1, true),
-    "...after an alternate-character level: set to the entry node's own level, with the level table (logged)")
-  Diag.return_home = { key = "1-2", table = "/Game/Gone.Gone" }
-  sent = nil
-  Diag.set_last_level(ap, "map created")
-  check(sent == nil and lines[2]:find("NOT set (map created): level table not found", 1, true),
-    "...the level table gone: nothing called, said in the log")
-  Diag.return_expected = { node = "1-2", level = "2-3B" }
-  stood = "1-2"
-  Diag.check_return(ap)
-  check(Diag.return_home == nil, "...cleared once the player is back on the map")
-  StaticFindObject, FName = o_sfo, o_fname
   Diag.current_node, Diag.node_keys, Diag.on_map = o_cur, o_keys, o_on
 end
 local ran = 0

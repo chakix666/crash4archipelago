@@ -63,22 +63,6 @@ function Diag.shuffle_apply(AP, startup)
         AP.log("[newsave] start on node 1-1 (Rude Awakening is on node " .. holder.orig .. " in this seed)")
       end
     end
-    -- BACK FROM AN ALTERNATE-CHARACTER LEVEL (see Diag.set_last_level): the save's last level was set to the key of
-    -- the node entered from, so for this start-up hold that node holds its own key (and the node the seed put that
-    -- level on holds the entry node's level instead), and the game finds the node entered from.
-    local rh = startup and Diag.return_home
-    if rh then
-      local home, holder
-      for _, e in ipairs(list) do
-        if e.orig == rh.key then home = e end
-        if e.new == rh.key then holder = e end
-      end
-      if home and holder and home ~= holder then
-        pcall(function() home.node.TargetLevel.RowName = FName(rh.key) end)
-        pcall(function() holder.node.TargetLevel.RowName = FName(home.new) end)
-      end
-      AP.log("[return] start-up hold: node " .. rh.key .. " holds " .. rh.key .. (home and "" or " (node not found)"))
-    end
   end
   for _, w in ipairs(order) do
     local g = groups[w]
@@ -658,31 +642,10 @@ end
 -- came back on another node than the one the level was entered from). Once the player is back on the map and placed,
 -- one line says where the game put the player and where they should be. Always written (also for players' bug
 -- reports): "[return] back on node X after <level> (entered from node Y): OK / WRONG NODE".
--- TEST (owner chose option B, 2026-12-11): after an alternate-character level the game puts the player on that level's
--- own node. Tell the save that the last level played is the ENTRY node's own level (the game's debug function
--- LavaLevelTableFunctions:DebugSetLastLevel), so the game places the player as after a normal level: on the node that
--- holds it during the start-up hold (shuffle_apply makes that the entry node). Called in the level and again when
--- the map is created, as we do not know when the game writes its own last level.
-function Diag.set_last_level(AP, why)
-  local rh = Diag.return_home
-  if not rh then return end
-  local lib, tbl
-  pcall(function() lib = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions") end)
-  tbl = U.find(rh.table)
-  if not (lib and tbl) then
-    AP.log("[return] last level NOT set (" .. why .. "): " .. (lib and "level table" or "function library") ..
-      " not found")
-    return
-  end
-  local ok, err = pcall(function() lib:DebugSetLastLevel({ DataTable = tbl, RowName = FName(rh.key) }) end)
-  AP.log("[return] last level set to " .. rh.key .. " (" .. why .. ") " ..
-    (ok and "ok" or ("FAILED: " .. tostring(err))))
-end
 function Diag.check_return(AP)
   local want = Diag.return_expected
   if not want or not Diag.on_map() then return end
   Diag.return_expected = nil
-  Diag.return_home = nil
   local node = Diag.current_node()
   local here = node and Diag.node_keys(node) or nil
   local row = "?"
@@ -756,14 +719,6 @@ function Diag.hook_map_events(AP)
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then Diag.return_expected = { node = orig, level = Diag.entered_level } end
-      -- an alternate-character level ("...B") returns the player to its own node, not the node holding it: remember
-      -- the node entered from and the game's level table (its name), for Diag.set_last_level
-      Diag.return_home = nil
-      if key ~= "Locked" and orig and tostring(Diag.entered_level):match("B$") and orig ~= Diag.entered_level then
-        local tbl
-        pcall(function() tbl = U.path_of(cur.TargetLevel.DataTable) end)
-        if tbl then Diag.return_home = { key = orig, table = tbl } end
-      end
       if key ~= "Locked" then
         -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
         if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end

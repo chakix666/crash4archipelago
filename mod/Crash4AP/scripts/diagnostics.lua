@@ -232,7 +232,6 @@ function Diag.install(AP)
   local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
     Diag.leaving_map = nil -- a new map: we are on it again
     Diag.gameflow = obj
-    if Diag.return_home then ExecuteInGameThread(function() pcall(Diag.set_last_level, AP, "map created") end) end
     local map_t = Diag.now_ms()
     -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
     -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
@@ -364,9 +363,6 @@ function Diag.install(AP)
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         -- the effects' lookups, done now so the first extra or trap of the level does not stall play (Polish item 1)
         ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
-        ExecuteWithDelay(5000, function() ExecuteInGameThread(function()
-          pcall(Diag.set_last_level, AP, "in the level")
-        end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
