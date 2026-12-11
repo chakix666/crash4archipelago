@@ -51,7 +51,8 @@ Safety:
    if they are not the ones it was made for.
 
 Clean-up (no change in play):
-10. **P10 + P15** Remove finished experiments: about 12 always-off switches and their code (`probe_results`,
+10. **P10 + P15** Keep the level panel's name, not the widget (`Diag.panel_cache`, the crash rule; found in item 2).
+    Remove finished experiments: about 12 always-off switches and their code (`probe_results`,
     `probe_timetrial`, `no_culling`, `reload_after_arrival`, `unlock_node`, `arrive_node`, `cull_activate`,
     `lock_controls_test`, `lock_active_test`, `level_end_hooks`, `log_signal_hook`, `death_probe`), map_shuffle's
     test rotation and "strategy" modes, and the finished probes in `debug_probes.lua` (move `island_probe` and
@@ -145,3 +146,14 @@ Fix (round 3): `Diag.save_manager()` keeps only the save manager's path and look
 the same kind) goes through it too. Lua test: only the name is kept; a deleted one is never read.
 Before the next test, round 2's measurements (same session): returns to the map 11 ms (first, with the re-sync 6 ms)
 and 49 ms (`panel 46`); `unlocks` gone, `save items 2`.
+
+Owner's test (2026-12-11, 16:21-16:28; five levels, finished, quit to map and quit right after entering): **no
+crash**. `[save] save manager found by a search: /Engine/Transient.GameEngine_...:BP_GameInstance_Crash_C_...
+.LavaSaveManager...` only twice, both at game start (the main menu forgets the name once): the save manager belongs
+to the game instance, so the name stays good all session. Returns to the map: 41, 44, 42, 49 ms (were 61-164),
+`[panel 37-46, save items 2-3]`; the first after connecting 9 ms. `level end` ~20 ms at each level start / exit
+(loading screens) and 97 ms once at a finish (the results).
+
+Left: `panel` (37-46 ms) is the level panel found with `FindAllOf("UI_SP_Map_Level_Info_C")` while the map fades
+in. Found on the way: `Diag.panel_cache` KEEPS the panel widget object between uses (the rule above). Moved to the
+clean-up item (10), to switch it to its name.

@@ -90,7 +90,7 @@ are brought up to date in Branch 4 (Admin).
 Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md). Scope agreed with
 the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
 - [x] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
-- [ ] 2. The hitch when coming back to the map after a level (106-172 ms in one step).
+- [x] 2. The hitch when coming back to the map after a level (106-172 ms in one step; now 41-49 ms).
 - [ ] 3. Skip the story cutscene when an alternate-character level is entered from the map.
 - [ ] 4. Move the F11 test key (F11 also leaves fullscreen).
 - [ ] 5. A quieter log: timing traces only in developer mode, real warnings always.
@@ -98,7 +98,8 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [ ] 7. Show the starting items to the player on the first map load.
 - [ ] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
 - [ ] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.
-- [ ] 10. Clean-up: finished experiments and their always-off switches, `debug_probes.lua` (move `island_probe` /
+- [ ] 10. Clean-up: the level panel widget kept as an object (`Diag.panel_cache`: keep its name instead, the
+      crash rule), finished experiments and their always-off switches, `debug_probes.lua` (move `island_probe` /
       `outline_probe` out first), map_shuffle's test modes.
 - [ ] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`).
 - [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).
