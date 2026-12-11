@@ -87,7 +87,8 @@ function Diag.cinematic_hooks(AP)
     pcall(function() skip = tostring(c.bCanBeSkipped) end)
     pcall(function() move = tostring(c.bMovePlayerIntoPosition) end)
     local where = "other"
-    if Diag.on_map and Diag.on_map() then where = "map" elseif Diag.in_level and Diag.in_level() then where = "level" end
+    if Diag.on_map and Diag.on_map() then where = "map"
+    elseif Diag.in_level and Diag.in_level() then where = "level" end
     return string.format("%s (%s) skippable=%s move_player=%s | %s, flow=%s, entered=%s", name, cls, skip, move,
       where, tostring(Diag.ui_flow_class), tostring(Diag.entered_level))
   end
