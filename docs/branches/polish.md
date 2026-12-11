@@ -420,3 +420,15 @@ Locked) after 2-3B (entered from node 1-2): WRONG NODE` and `[return] back on no
 own node, finished or not; it does not look for the node holding the level (node 2-3B held "Locked" at that moment,
 not 2-3B). Class dump options: `LavaOverlandMapGameFlow:PathToLocation(node)` (walk the player to a node) and
 `LavaSaveManager:DebugSetLastLevel(row)` (the save's last level, which may decide the return spot).
+
+### The return spot, option B (owner's choice, 2026-12-11 21:24): one test round
+
+Idea: after a normal level the game puts the player on the node that HOLDS the save's last level (the start-up hold
+makes that the entry node). Alternate-character levels skip that search. So when such a level is entered from
+another node, the save's last level is set to the ENTRY node's own level with the game's debug function
+`LavaLevelTableFunctions:DebugSetLastLevel` (row handle: the level table taken by name from the node's TargetLevel,
+the row = the entry node's key), and during the start-up hold that node holds its own key (its seed level goes to
+the node that held the key: the new-save trick). Called 5 s into the level and again when the map is created (when
+the game writes its own last level is not known). Log: `[return] last level set to 1-2 (in the level / map created)
+ok`, `[return] start-up hold: node 1-2 holds 1-2`, then the `[return] back on node ...: OK / WRONG NODE` line.
+If it stays WRONG NODE, option A (walk the player back with `PathToLocation`). Lua tests.
