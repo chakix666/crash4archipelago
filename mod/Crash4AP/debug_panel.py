@@ -19,10 +19,14 @@ import re
 import sys
 import time
 
-COUNT_KINDS = ["gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes", "nsane"]  # "relics" = any relic
-CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape", "nsane", "r1", "r2", "r3", "r4"]
+# "relics" = any relic
+COUNT_KINDS = ["gems", "relics", "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer", "tapes",
+               "nsane"]
+CHECK_KEYS = ["clear", "nvclear", "g1", "g2", "g3", "g4", "g5", "g6", "n1", "n2", "n3", "n4", "n5", "n6", "tape",
+              "nsane", "r1", "r2", "r3", "r4"]
 CHECK_LABELS = ["Clear", "NV clear", "G1 40%", "G2 60%", "G3 80%", "G4 crates", "G5 deaths", "G6 hidden",
-                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic", "Sapphire", "Gold", "Platinum", "Developer"]
+                "NV1", "NV2", "NV3", "NV4", "NV5", "NV6", "Tape", "N.Sane relic", "Sapphire", "Gold", "Platinum",
+                "Developer"]
 
 
 def parse_name_list(generated_data_text, field):
@@ -85,7 +89,8 @@ def parse_requirements(text):
         entry = reqs.setdefault(key, {})
         for s in re.finditer(r'(mask|character)\s*=\s*"([^"]+)"', body):
             entry[s.group(1)] = s.group(2)
-        for n in re.finditer(r"(gems|relics_sapphire|relics_gold|relics_platinum|relics_developer|relics|tapes|clears)\s*=\s*(\d+)", body):
+        for n in re.finditer(r"(gems|relics_sapphire|relics_gold|relics_platinum|relics_developer|relics|tapes|clears)"
+                             r"\s*=\s*(\d+)", body):
             entry[n.group(1)] = int(n.group(2))
     return {k: v for k, v in reqs.items() if v}
 
@@ -125,7 +130,8 @@ def to_lua(state):
     if checks:
         lines.append("  checks = {")
         for k, e in sorted(checks.items()):
-            lines.append("    [%s] = { %s }," % (_q(k), ", ".join("%s = %s" % (c, _q(v)) for c, v in sorted(e.items()))))
+            fields = ", ".join("%s = %s" % (c, _q(v)) for c, v in sorted(e.items()))
+            lines.append("    [%s] = { %s }," % (_q(k), fields))
         lines.append("  },")
     iconprobe = state.get("iconprobe")
     if iconprobe:
@@ -230,7 +236,8 @@ def run_window(scripts_dir):
     for i, m in enumerate(MASKS):
         ttk.Checkbutton(own, text=m + " mask", variable=mask_vars[m], command=save).grid(row=i, column=0, sticky="w")
     for i, c in enumerate(CHARACTERS):
-        ttk.Checkbutton(own, text=c, variable=char_vars[c], command=save).grid(row=i, column=1, sticky="w", padx=(16, 0))
+        ttk.Checkbutton(own, text=c, variable=char_vars[c], command=save).grid(row=i, column=1, sticky="w",
+                                                                              padx=(16, 0))
 
     # --- dimension locks -----------------------------------------------------------------
     dimf = ttk.LabelFrame(top, text="Dimensions LOCKED (tick = locked until you have the pass)", padding=6)
@@ -258,7 +265,8 @@ def run_window(scripts_dir):
         sb.bind("<KeyRelease>", save)
 
     # --- save sync experiment ------------------------------------------------------------
-    syn = ttk.LabelFrame(root, text="Save sync experiment - USE A SPARE SAVE SLOT (changes the real save's gem flags)", padding=6)
+    syn = ttk.LabelFrame(root, text="Save sync experiment - USE A SPARE SAVE SLOT (changes the real save's gem flags)",
+                         padding=6)
     syn.pack(fill="x", padx=8, pady=(0, 4))
     sync_gems = tk.StringVar(value="12")
     ttk.Label(syn, text="Make the save hold exactly").grid(row=0, column=0)
@@ -273,7 +281,8 @@ def run_window(scripts_dir):
     ttk.Button(syn, text="Apply to save", command=do_sync).grid(row=0, column=3, padx=10)
 
     # --- info panel probe ----------------------------------------------------------------
-    prb = ttk.LabelFrame(root, text="Info panel probe (read-only): hover a map node in the game first, then press", padding=6)
+    prb = ttk.LabelFrame(root, text="Info panel probe (read-only): hover a map node in the game first, then press",
+                         padding=6)
     prb.pack(fill="x", padx=8, pady=(0, 4))
 
     def do_probe():
@@ -288,7 +297,8 @@ def run_window(scripts_dir):
         save()
         status.set("Icon probe requested. Look for [icons] lines in the UE4SS log.")
 
-    ttk.Button(prb, text="Probe text icons (can the text hold pictures?)", command=do_icon_probe).grid(row=0, column=1, padx=8)
+    ttk.Button(prb, text="Probe text icons (can the text hold pictures?)", command=do_icon_probe).grid(
+        row=0, column=1, padx=8)
 
     # --- per-level requirements ----------------------------------------------------------
     mid = ttk.Frame(root, padding=8)
@@ -325,7 +335,8 @@ def run_window(scripts_dir):
         sb.configure(command=lambda: apply_edit())
     ttk.Label(edit, text="(0 / blank = no requirement)").grid(row=1, column=0, columnspan=6, sticky="w", pady=(4, 0))
 
-    chk = ttk.LabelFrame(root, text="Archipelago checks of the selected level (blank = still to do, done = already sent, off = not in the seed)", padding=6)
+    chk = ttk.LabelFrame(root, text="Archipelago checks of the selected level "
+                         "(blank = still to do, done = already sent, off = not in the seed)", padding=6)
     chk.pack(fill="x", padx=8, pady=(0, 4))
     chk_vars = {}
     for i, (ck, label) in enumerate(zip(CHECK_KEYS, CHECK_LABELS)):

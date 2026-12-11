@@ -90,7 +90,9 @@ Archipelago's `custom_worlds` folder, then start the Crash 4 client from the Arc
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
 python -I tests/test_ap_rules.py        Archipelago's own world checks (test/general), copied for our world
-python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests and real seeds (skips without a folder)
+python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, our world tests (worlds/crash4/test) and
+                                        real seeds (skips without a folder)
+ruff check                              the linter (ruff.toml): unused imports, undefined names, long lines
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names

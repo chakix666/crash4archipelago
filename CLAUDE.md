@@ -14,7 +14,9 @@ works for reading and changing the game.
   plain Lua can reach it.
 - The stand-in Archipelago (`tests/ap_stubs.py`) must count and sweep like the real one: only progression items change
   the state. `tests/test_ap_rules.py` copies Archipelago's own world checks (`test/general`); when the apworld changes,
-  also run the real ones with `python -I tests/test_real_ap.py <archipelago folder>` (skips without a folder).
+  also run the real ones with `python -I tests/test_real_ap.py <archipelago folder>` (skips without a folder; it also
+  runs the world's own Archipelago-style tests in `worlds/crash4/test/`).
+- Run `ruff check` before committing Python (rules in `ruff.toml`: real mistakes and 120-character lines).
 - Never edit `mod/Crash4AP/scripts/generated_data.lua` by hand: change `worlds/crash4/data.py`, run
   `python tools/gen_lua_data.py`, commit both (`test_world.py` checks they match).
 - Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per

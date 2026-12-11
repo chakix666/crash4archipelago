@@ -1,6 +1,7 @@
 """Run with: python -I tests/test_real_ap.py [archipelago folder]   (or set C4_AP_DIR to the folder)
 
-Runs the REAL Archipelago against this world: its own general tests (test/general) and a few real seeds
+Runs the REAL Archipelago against this world: its own general tests (test/general), our world's Archipelago-style
+tests (worlds/crash4/test) and a few real seeds
 (tools/real_generate.py). Without an Archipelago folder it prints "skipped" and passes, so the normal test run still
 works without an install; tests/test_ap_rules.py covers the same rules on the stand-in.
 
@@ -47,6 +48,13 @@ load_errors = [l for l in out.splitlines() if l.startswith("ERROR ")]
 for l in load_errors:
     print("note: could not load (missing package?):", l[6:])
 check(not failed and summary, f"Archipelago's general tests: {summary[-1] if summary else 'no result'}", out)
+
+# our world's own Archipelago-style tests (worlds/crash4/test), run by Archipelago's pytest
+r = subprocess.run([sys.executable, "-m", "pytest", "worlds/crash4/test", "-q", "-p", "no:cacheprovider", "-rfE"],
+                   cwd=ap, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)
+out = r.stdout + r.stderr
+summary = [line for line in out.splitlines() if " passed" in line or " failed" in line]
+check(r.returncode == 0 and summary, f"Crash 4 world tests: {summary[-1] if summary else 'no result'}", out)
 
 r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "real_generate.py"), ap, "2"], cwd=ap, env=env,
                    capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=1800)

@@ -40,7 +40,8 @@ def luac() -> str:
     exe = shutil.which("texluac") or shutil.which("luac") or shutil.which("luac5.3") or shutil.which("luac5.4")
     if not exe:
         print("skipped: no texluac / luac found")
-        sys.exit(1 if os.environ.get("C4_REQUIRE_LUA") else 0)  # the GitHub checks set C4_REQUIRE_LUA: no skipping there
+        # the GitHub checks set C4_REQUIRE_LUA: no skipping there
+        sys.exit(1 if os.environ.get("C4_REQUIRE_LUA") else 0)
     return exe
 
 

@@ -42,6 +42,7 @@ client_state.txt (the client's own memory for this seed, see bridge_io.py):
     OUTBOX_DONE <bytes>             how much of outbox.txt is handled (old deaths are never sent again)
     DEATHS <n>                      DeathLinks received so far (kept over client restarts)
 """
+import argparse
 import asyncio
 import logging
 import os

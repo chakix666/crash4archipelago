@@ -35,14 +35,20 @@ WHATCULTURE_TOP10 = ["Toxic Tunnels", "Rush Hour", "Bears Repeating", "The Crate
 GAMINGBOLT_TOP15 = ["Cortex Castle", "Food Run", "Nitro Processing", "Dino Dash", "Fossil Fueled", "A Hole in Space",
                     "Stowing Away", "Toxic Tunnels", "Snow Way Out", "Rush Hour", "The Crate Escape", "Draggin' On",
                     "Jetboard Jetty", "Give It a Spin", "Off Beat"]
-MENTIONS = {"Rush Hour": 5, "The Crate Escape": 10, "Toxic Tunnels": 10, "Cortex Castle": 8}  # Game Rant, WatchMojo, Fandom
+# Game Rant, WatchMojo, Fandom
+MENTIONS = {"Rush Hour": 5, "The Crate Escape": 10, "Toxic Tunnels": 10, "Cortex Castle": 8}
 
-BOXES = {"Rude Awakening":104,"N. Sanity Peak":86,"A Real Grind":153,"Crash Compactor":136,"Hit the Road":168,"Truck Stopped":193,
-"Booty Calls":173,"Thar He Blows!":283,"Hook, Line, and Sinker":100,"Jetboard Jetty":196,"Give It a Spin":212,"Potion Commotion":175,
-"Draggin' On":139,"Off-Balance":187,"Off Beat":215,"Home Cookin'":398,"Run It Bayou":272,"No Dillo Dallying":502,"Snow Way Out":153,
-"Ship Happens":176,"Stay Frosty":137,"Bears Repeating":227,"Building Bridges":228,"Blast to the Past":110,"Fossil Fueled":101,
-"Dino Dash":159,"Rock Blocked":317,"Out for Launch":189,"Shipping Error":230,"Stowing Away":152,"Crash Landed":234,"Food Run":171,
-"Rush Hour":441,"The Crate Escape":122,"Nitro Processing":135,"Toxic Tunnels":273,"Cortex Castle":170,"Seeing Double":129}
+BOXES = {
+    "Rude Awakening": 104, "N. Sanity Peak": 86, "A Real Grind": 153, "Crash Compactor": 136, "Hit the Road": 168,
+    "Truck Stopped": 193, "Booty Calls": 173, "Thar He Blows!": 283, "Hook, Line, and Sinker": 100,
+    "Jetboard Jetty": 196, "Give It a Spin": 212, "Potion Commotion": 175, "Draggin' On": 139, "Off-Balance": 187,
+    "Off Beat": 215, "Home Cookin'": 398, "Run It Bayou": 272, "No Dillo Dallying": 502, "Snow Way Out": 153,
+    "Ship Happens": 176, "Stay Frosty": 137, "Bears Repeating": 227, "Building Bridges": 228,
+    "Blast to the Past": 110, "Fossil Fueled": 101, "Dino Dash": 159, "Rock Blocked": 317, "Out for Launch": 189,
+    "Shipping Error": 230, "Stowing Away": 152, "Crash Landed": 234, "Food Run": 171, "Rush Hour": 441,
+    "The Crate Escape": 122, "Nitro Processing": 135, "Toxic Tunnels": 273, "Cortex Castle": 170,
+    "Seeing Double": 129
+}
 
 RELIC_TIMES = d.RELIC_TIMES_TEXT  # level | Sapphire | Gold | Platinum | Developer (see data.py)
 def secs(t: str) -> float:

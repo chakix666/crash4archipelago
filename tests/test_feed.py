@@ -64,7 +64,8 @@ segs = feed.segments([{"type": "player_id", "text": "9"}, {"text": " ok"}], me,
                      lambda p: NAMES[p], lambda i, p: "", lambda l, p: "")
 check(segs == [("yellow", "9"), ("", " ok")], "an unknown player id keeps its number instead of failing")
 # hint status colours as in Archipelago's own client (code review L10)
-hs = [feed.segments([{"type": "hint_status", "hint_status": st, "text": "(x)"}], *names)[0][0] for st in (0, 10, 20, 30, 40, 99)]
+hs = [feed.segments([{"type": "hint_status", "hint_status": st, "text": "(x)"}], *names)[0][0]
+      for st in (0, 10, 20, 30, 40, 99)]
 check(hs == ["white", "slateblue", "salmon", "plum", "green", "red"],
       "hint status colours: unspecified white, no priority slate blue, avoid salmon, priority plum, found green")
 segs = feed.segments([{"type": "color", "color": "red;bold", "text": "Alert"}, {"type": "color", "color": "nope",

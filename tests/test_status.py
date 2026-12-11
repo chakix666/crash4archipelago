@@ -31,7 +31,8 @@ check(state(waiting_for_input=True, refused="wrong password")[1].startswith("wro
       "a wrong password asks to type it again")
 check(state(reconnecting=True, error="lost the connection to the server") ==
       ("reconnecting", "lost the connection to the server"), "connection lost = reconnecting, with the reason")
-check(state(reconnecting=True) == ("reconnecting", "lost the connection to the server"), "reconnecting: a default reason")
+check(state(reconnecting=True) == ("reconnecting", "lost the connection to the server"),
+      "reconnecting: a default reason")
 check(state(address=None) == ("not_connected", "no server chosen yet"), "no server yet = not connected")
 check(state(error="Failed to connect to the multiworld server") ==
       ("not_connected", "Failed to connect to the multiworld server"), "a failed first connect = not connected")
