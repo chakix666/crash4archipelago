@@ -848,3 +848,18 @@ B2, changed by the owner (2026-12-11):
 
 B2 tested in game by the owner (2026-12-11): everything works. Key picture: **A**, the final boss's world-map icon
 `UI_Map_Icon_Boss_Neo2`. The count comes first ("4/4 [key]"). The trial row and the other candidates are removed.
+
+## Stage C
+
+### 1. Client icon and slot links (2026-12-11)
+
+- **Slot links: done.**
+  - The client Component says `supports_uri=True` and `game_name="Crash Bandicoot 4"`, so the website's
+    `archipelago://` links open it through the Launcher.
+  - The client reads the link and keeps only `host:port` as the server, so the password is never shown.
+  - Checked with the real 0.6.8 Launcher's `handle_uri`; the link reading has tests.
+- **Client icon: none for now (owner).** The Launcher shows Archipelago's default icon.
+  - AI-made art is out (owner).
+  - The game's art isn't shipped inside the apworld.
+  - Later options: an icon the owner makes, or a human-made icon with a free licence (game-icons.net, CC BY 3.0
+    with credit; OpenGameArt CC0). Adding one is a PNG in the apworld plus `icon_paths` and the Component's `icon=`.

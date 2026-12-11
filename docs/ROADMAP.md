@@ -137,6 +137,9 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Shuffle bosses between the boss nodes.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
+- [ ] A client icon in the Launcher (from Branch 2, owner 2026-12-11): none for now (Archipelago's default). No
+      AI-made art and no game art shipped in the apworld; an icon the owner makes, or a human-made free-licence one
+      (credited). Wiring it in: a PNG in the apworld, `icon_paths` and the Component's `icon=`.
 - [ ] Token counts on the Tab tracker (from Branch 2, owner 2026-12-10): a "Tokens" section listing gems, N. Verted
       gems and each relic tier, tapes, N. Sane relics.
 - [ ] Lock share as a player setting (from Branch 2, owner 2026-12-10): Branch 2 fixes it at 65% (research: 65% had
