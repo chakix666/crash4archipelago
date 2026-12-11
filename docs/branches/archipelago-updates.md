@@ -927,3 +927,57 @@ B2 tested in game by the owner (2026-12-11): everything works. Key picture: **A*
   - The game's art isn't shipped inside the apworld.
   - Later options: an icon the owner makes, or a human-made icon with a free licence (game-icons.net, CC BY 3.0
     with credit; OpenGameArt CC0). Adding one is a PNG in the apworld plus `icon_paths` and the Component's `icon=`.
+
+## Code review (2026-12-11): two external reports, verified
+
+Report A: "Crash4AP code review — handoff for a fixing agent". Report B: "Crash4Archipelago — Code Review and
+Engineering Handoff" (CR4-xxx). Each finding was checked against the code.
+
+### Verdicts
+
+| Finding | Verdict |
+|---|---|
+| A 1.1 effects queue stuck after an error | **confirmed**: `step()` has no `pcall`, and nothing else resets `Diag.flushing` |
+| A 1.2 kind numbers typed by hand | **confirmed**: `gen_lua_data.py` writes `D.kind` / `nv_gem_offset` as fixed text; literals in `items.py`, `__init__.py` |
+| A 1.3 untracked asyncio tasks | **confirmed** (client.py: death link and LocationScouts) |
+| A 1.4 `save_state` on two threads | **uncertain**: depends on how UE4SS runs Lua; worth a log-only check |
+| A 2.1 `Diag` table is huge | **confirmed**; plan only, no code now |
+| A 2.2 misleading names | **confirmed** (`diagnostics.lua` is the core, `lock_invalid_test` / `lock_text_test` are live) |
+| A 2.3 / B 4.3 / B 4.4 debug code ships | **partly right**: the switches are off, but `debug_probes.lua` cannot just be skipped, because `island_probe` (every map load) and `outline_probe` (level panel, no `pcall`) run in normal play |
+| A 2.4 compatibility flags | **partly right**: `nverted_item` / `triple_spin_item` are always true now and can go; the `relics_*` count names are still used by the debug panel and developer mode, so keep them and fix the comment |
+| A 2.5 dated notes in code | confirmed; lowest priority, opportunistic |
+| A 2.6 / B 4.5 wrong comments | **confirmed**, all four (main.lua header, hooks.lua double line, locks.lua "B levels have no N. Sane relic", main.lua "final boss pass") |
+| A 3.1 unused imports / functions | **confirmed** (also `time` in real_generate.py) |
+| A 3.2 meaning read from location names | confirmed; optional tidy-up |
+| A 3.3 `fill_slot_data` repeats `SLOT_OPTIONS` | confirmed; `as_dict(..., toggles_as_bools=True)` exists in 0.6.7 and 0.6.8 |
+| A 3.4 `hasattr` for the stand-ins | confirmed |
+| A 3.5 client tidy-ups (`room_seed`, `colorama`) | confirmed |
+| A 3.6 hard-coded final level name in hooks.lua | confirmed |
+| A 3.7 repeated compare loop in sync.lua | confirmed (also 4,300 `by_id` entries for ~20 kinds); do it together with CR4-001 |
+| A 4.1 `check()` stops at the first failure | confirmed |
+| A 4.2 WorldTestBase tests in the apworld | owner's decision |
+| B CR4-001 save re-sync marks failures as synced | **confirmed**, and it matters: a failed CLEAR could later be sent as a check. Needs retries with a limit (endless retries would stop checks forever) |
+| B CR4-002 effect lost between cursor and queue | **confirmed, narrow window** (milliseconds); the fix depends on A 1.4 |
+| B CR4-003 DeathLink burst gives one death | **code accurate; design question**: several DeathLinks within 2 s become one death. Many games do that on purpose |
+| B CR4-004 alternate save key (The Crate Escape) | **partly right**: the inconsistency is real; whether the game ever uses `9-3` is unknown (a log will tell) |
+| B CR4-005 bad link port / IPv6 | **confirmed** (new code from Stage C): a bad port gives a traceback, `[::1]` loses its brackets |
+| B CR4-006 password stored in plain text | confirmed, deliberate feature; owner's decision |
+| B CR4-007 outgoing DeathLink at most once | confirmed, deliberate; document only |
+| B 4.1 build scripts run on import | confirmed; small |
+| B 4.2 reproducible builds | confirmed; low value |
+| B 4.6 Ruff lint in CI | suggestion; owner's decision |
+| B "test_world.py did not finish in 5 min" | not a failure: about 1 minute here (the slowest test) |
+
+### Plan
+
+1. **Python round (no game test):** A 1.3, A 3.1, A 3.4, A 3.5, B CR4-005, A 1.2 (generated data stays identical),
+   A 3.2, A 3.3, B 4.1, A 4.1.
+2. **Mod round 1, text and dead branches:** A 2.6 / B 4.5 comments, A 3.6 `D.final_level`, A 2.4 flags.
+3. **Mod round 2:** A 1.1 effects queue reset, with a log line.
+4. **Mod round 3, logs only, while the owner plays:** A 1.4 (do two saves overlap?) and B CR4-004 (is `9-3` ever
+   used?).
+5. **Mod round 4:** B CR4-001 re-sync with retries and a limit, plus A 3.7's shared helper.
+6. **Mod round 5:** B CR4-002 safe effect queue, shaped by round 3's answer.
+7. **Later mod rounds:** debug-code clean-up (A 2.3, B 4.3, B 4.4; move `island_probe` / `outline_probe` first) and
+   renames (A 2.2).
+8. **Owner decides:** B CR4-003, B CR4-006, A 4.2, B 4.6, B 4.2, A 2.1, A 2.5.
