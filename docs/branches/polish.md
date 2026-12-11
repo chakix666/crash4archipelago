@@ -315,3 +315,31 @@ entered and finished, results, save scans, re-syncs, unlocks, progress, status, 
 own actions (cinematics renamed / marked, save manager found), errors. Developer mode (`dev_mode.txt`) writes it all
 (`AP.dev_log`, set in hooks.lua). The old quiet tags (`[cam]`, `[lock]`, ...) stay off, as before.
 The owner's 17:37 session through the same rules: 201 lines -> 65 (12 of them `[slow]`). Lua tests with real lines.
+
+Owner (2026-12-11): item 5 installed; on to item 6. Owner's addition: a hotkey that works with developer mode off,
+preferably a free F key.
+
+### Item 6 (P17): `/report`, bug reports for players (2026-12-11)
+
+No F key was free (F1 connect, F2 chat, F3-F9 developer test keys, F10 the console mod, F11 the game's fullscreen,
+F12 Steam's screenshot). F3's test (load the world map from a level, a finished experiment for the new-save skip)
+moved to developer-only Ctrl+M; **F3 is the bug report key for every player**.
+
+- Mod: F3 (`Diag.report_key`, ui_chat.lua) writes `/report (F3 in the game)` to chat.txt like the chat box, nothing
+  while typing in a box; the feed says "Making a bug report...". At start-up main.lua writes `<bridge>/mod_info.txt`:
+  `MOD_DIR` (the scripts folder, from `debug.getinfo`) and `UE4SS_LOG` (three folders up: `Win64\UE4SS.log`).
+- Client: `/report [note]` (`_cmd_report`, client window or chat box; chat-box "/" lines already reach the client's
+  commands and answer in the feed) -> `ctx.make_report` -> `report.py` `build_report`:
+  `<bridge>/reports/Crash4AP_report_<date>_<time>.zip` with `report.txt` (note, time, apworld build, Archipelago
+  version, seed folder, slot, server, connected, a fingerprint of every mod script: name, bytes, SHA-256 start; the
+  mod has no version number yet: Branch 4 packaging), `UE4SS.log`, `UE4SS.previous.log`, `client.log`, `seed/`
+  (slot_data, inbox, outbox, lua_state, client_state, feed), `bridge/` (status, active, game, mod_info,
+  last_connect WITHOUT its PASSWORD line). Never: connect.txt (may hold a password), crash dumps. Files over 20 MB
+  keep their last part. From the game the answer goes to the feed and no folder opens (it would pull the player out
+  of a fullscreen game); typed in the client window the folder opens (`os.startfile`).
+- When the game closes (the client started by the game sees it gone), the client first copies the game's log to
+  `<bridge>/logs/UE4SS.previous.log` (`keep_previous_log`), so a report made after a crash and a restart has it.
+- Found on the way: `self.auth` (the slot name) does not exist before a login: the report uses `getattr`. And the
+  flaky "no items yet: still waiting" test: two connects in one millisecond got the same session number; a new
+  connect's session is now always higher (`max(now_ms, session + 1)`), with a test.
+- Tests: `tests/test_report.py` (new), client `/report` from the game and from the window, Lua F3 and mod_info.

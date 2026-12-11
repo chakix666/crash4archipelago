@@ -214,6 +214,24 @@ function Diag.chat_install(AP)
     if not okc then AP.log("[chat] error: " .. tostring(err)) end
   end) end)
   AP.log("[chat] chat box: F2 on the map " .. (ok and "ready" or "could NOT be bound"))
+  -- F3 (Branch 3, item 6; owner: a key that works for every player): a bug report, as if "/report" were typed in
+  -- the chat box. The client makes the zip and answers in the feed. Nothing while the player types in a box.
+  local okr = pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function()
+    pcall(Diag.report_key, AP)
+  end) end)
+  AP.log("[report] bug report key: F3 " .. (okr and "ready" or "could NOT be bound"))
+end
+
+-- F3: ask the client for a bug report. Returns true when the request reached chat.txt.
+function Diag.report_key(AP)
+  if Diag.typing or Diag.cbox or Diag.chat then return false end -- (typing: F3 is a letter key's neighbour)
+  local ok = Diag.chat_write(AP, "/report (F3 in the game)")
+  AP.log("[report] F3: bug report asked" .. (ok and "" or " (could NOT write chat.txt)"))
+  if Diag.feed_local then
+    Diag.feed_local({ { "white", ok and "Making a bug report... (the Archipelago client saves it)"
+      or "Could not ask for a bug report" } })
+  end
+  return ok
 end
 
 return Diag

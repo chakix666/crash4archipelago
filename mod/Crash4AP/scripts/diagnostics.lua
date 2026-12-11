@@ -446,9 +446,10 @@ function Diag.install(AP)
   -- (the F2 intro-levels test was removed: F2 is the chat box, and the automatic intro skip it tested
   --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):
-  -- F3: EXPERIMENT (new-save skip): from inside a level, ask the level's game flow to load the world map.
-  -- Each press tries the next way of naming the map.
-  pcall(Diag.test_key, Key.F3, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end)
+  -- Ctrl+M (was F3, now the bug report key for everyone): EXPERIMENT (new-save skip): from inside a level, ask the
+  -- level's game flow to load the world map. Each press tries the next way of naming the map. Developer mode only.
+  pcall(Diag.test_key, Key.M, function() ExecuteInGameThread(function() pcall(Diag.try_load_map, AP) end) end,
+    { ModifierKey.CONTROL })
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
   pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
     Diag.locks_off = not Diag.locks_off

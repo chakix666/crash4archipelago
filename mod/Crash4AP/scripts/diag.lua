@@ -3,7 +3,7 @@
 -- every file that asks for it.)
 local Diag = {}
 
--- DEVELOPER MODE: off for players. The test keys (F3..F9, Ctrl+O), the debug panel file and
+-- DEVELOPER MODE: off for players. The test keys (F4..F9, Ctrl+M, Ctrl+O), the debug panel file and
 -- the made-up test locks only work when %LOCALAPPDATA%\Crash4AP\dev_mode.txt exists when the game starts (any
 -- content; delete it and restart the game to switch back). F1 (connect) and F2 (chat) always work.
 Diag.dev_mode = false

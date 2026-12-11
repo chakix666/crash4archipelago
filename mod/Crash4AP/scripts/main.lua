@@ -560,3 +560,22 @@ end)
 Hooks.register(AP)
 log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
   tostring(D.game_keys[D.final_level]) .. ")")
+
+-- BUG REPORTS (Branch 3, item 6): tell the client where the mod and the game's log are (mod_info.txt; the client's
+-- /report puts the log in the zip and keeps a copy when the game closes). The scripts folder comes from this file's
+-- own path: ...\Win64\Mods\Crash4AP\scripts\main.lua, so the log is three folders up: ...\Win64\UE4SS.log.
+function AP.mod_info_text(source)
+  local dir = tostring(source or ""):gsub("^@", ""):match("^(.*)[/\\][^/\\]+$")
+  if not dir then return nil end
+  local win64 = dir:match("^(.*)[/\\][^/\\]+[/\\][^/\\]+[/\\][^/\\]+$")
+  local sep = dir:find("/", 1, true) and "/" or "\\"
+  return "MOD_DIR " .. dir .. "\n" .. (win64 and ("UE4SS_LOG " .. win64 .. sep .. "UE4SS.log\n") or "")
+end
+do
+  local here = debug.getinfo(1, "S")
+  local text = AP.mod_info_text(here and here.source)
+  if text then
+    local ok = SafeFile.write_whole(AP.root .. "mod_info.txt", text, false)
+    log("[report] mod_info.txt " .. (ok and "written" or "could NOT be written") .. ": " .. text:gsub("\n", "; "))
+  end
+end

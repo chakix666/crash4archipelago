@@ -1,0 +1,2 @@
+MOD_DIR /home/claude/c4ap-repo/mod/Crash4AP/scripts
+UE4SS_LOG /home/claude/c4ap-repo/UE4SS.log

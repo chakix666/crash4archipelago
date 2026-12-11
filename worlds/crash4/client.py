@@ -32,6 +32,9 @@ outbox.txt lines:
 <bridge_root>/connect.txt (game -> client): a connect request from the game's connect box (F1): read, deleted, used.
 <bridge_root>/chat.txt (game -> client): lines typed in the game's chat box (F2), handled like lines typed in this
     client's window (chat, !commands, /commands); see chat.py.
+<bridge_root>/mod_info.txt (game -> client, at start-up): MOD_DIR / UE4SS_LOG, for bug reports (see report.py).
+<bridge_root>/reports/ (client): bug report zips (/report, F3 in the game); logs/UE4SS.previous.log: the game's log,
+    copied when the game closes.
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
     (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
@@ -60,6 +63,7 @@ from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
+from .report import build_report, keep_previous_log
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
@@ -98,6 +102,24 @@ def build_name() -> str:
         return BUILD
     except Exception:
         return "from source"
+
+
+def _apworld_build() -> str:
+    """The apworld's build name (build_info.py is added by tools/build_apworld.py; absent when run from source)."""
+    try:
+        from .build_info import BUILD  # type: ignore
+        return BUILD
+    except Exception:
+        return "(run from source)"
+
+
+def _client_log_path() -> Optional[str]:
+    """This client's log file (Archipelago's file handler), if there is one."""
+    for h in logging.getLogger().handlers:
+        name = getattr(h, "baseFilename", None)
+        if name:
+            return name
+    return None
 
 
 def launcher_path() -> Optional[str]:
@@ -178,6 +200,10 @@ class Crash4CommandProcessor(ClientCommandProcessor):
         """Close this client so the game starts a fresh one (typed in the game's chat box, F2)."""
         self.ctx.restart_for_game()
 
+    def _cmd_report(self, *note: str) -> None:
+        """Make a bug report: /report what happened (F3 in the game does the same)."""
+        self.ctx.make_report(" ".join(note))
+
 
 class Crash4Context(CommonContext):
     game = "Crash Bandicoot 4"
@@ -200,6 +226,7 @@ class Crash4Context(CommonContext):
         self.last_error = ""  # the last connection problem (cleared once connected)
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
         self.from_game = False  # started by the game mod: close when the game is closed
+        self.command_from_game = False  # a /command typed in the game's chat box is running now
         self.game_seen = False  # Windows has shown the game's process running at least once
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
@@ -250,7 +277,9 @@ class Crash4Context(CommonContext):
             self.refused, self.last_error = "", ""
             self.save_last_connect()
             self.slot_data = args.get("slot_data", {})
-            self.session = int(time.time() * 1000)  # unique per connect, even after a client restart
+            # unique per connect, even after a client restart; always higher than the last one (two connects in one
+            # millisecond got the same number: a flaky test, 2026-12-11)
+            self.session = max(int(time.time() * 1000), self.session + 1)
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
             self._open_bridge()
             if self.slot_data.get("death_link"):
@@ -443,9 +472,11 @@ class Crash4Context(CommonContext):
         if line.startswith("/"):
             answer = _Collect()
             logger.addHandler(answer)
+            self.command_from_game = True  # (/report: no folder opens over the game)
             try:
                 self.command_processor(self)(line)
             finally:
+                self.command_from_game = False
                 logger.removeHandler(answer)
             for text in answer.lines:
                 self.feed_text(text)
@@ -473,6 +504,42 @@ class Crash4Context(CommonContext):
         _window_visible(False)
         self.window_hidden = True
         return "Client window hidden; the client keeps running (/show brings it back)."
+
+    # ------------------------------------------------- bug reports (/report, F3 in the game; see report.py)
+    def make_report(self, note: str) -> Optional[str]:
+        """Build the bug report zip. From the game the answer goes to the feed; typed in this window, its folder
+        opens too."""
+        facts = {
+            "Crash 4 apworld build": _apworld_build(),
+            "Archipelago version": getattr(Utils, "__version__", "?"),
+            "Seed folder": self.bridge_dir or "(not logged in to a slot)",
+            "Slot": str(getattr(self, "auth", None) or "?"),
+            "Server": str(getattr(self, "server_address", None) or "?"),
+            "Connected": "yes" if self.slot is not None else "no",
+            "Started by the game": "yes" if self.from_game else "no",
+        }
+        try:
+            path = build_report(self.bridge_root, self.bridge_dir, _client_log_path(), note, facts)
+        except Exception as e:
+            logger.error(f"Could not make the bug report: {e}")
+            return None
+        logger.info(f"Bug report saved: {path} (send this file with your bug report)")
+        if not getattr(self, "command_from_game", False) and hasattr(os, "startfile"):
+            try:
+                os.startfile(os.path.dirname(path))  # the folder, in Windows Explorer
+            except OSError:
+                pass
+        return path
+
+    def keep_game_log(self) -> None:
+        """The game is gone (closed or crashed): keep a copy of its log before it starts again and writes a new
+        one, so a report made after a crash still has it."""
+        try:
+            copy = keep_previous_log(self.bridge_root)
+            if copy:
+                logger.info(f"Kept the game's log of this session for bug reports: {copy}")
+        except OSError as e:
+            logger.info(f"Could not keep a copy of the game's log: {e}")
 
     def restart_for_game(self) -> None:
         """/restart: close this client; the game starts a fresh one once it sees it closed."""
@@ -691,6 +758,7 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         # (at most tasklist's 5 s timeout) before its next round
         running = await asyncio.to_thread(game_process_running) if check_game else None
         if check_game and ctx.game_closed(running=running):
+            ctx.keep_game_log()
             logger.info("The game was closed: closing this client too (it was started by the game).")
             ctx.close_client()
             break

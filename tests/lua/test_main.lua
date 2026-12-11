@@ -436,4 +436,15 @@ do
     "...the cost of a line: the largest time it reports; time since arrival is not a cost")
 end
 
+-- Branch 3, item 6: mod_info.txt tells the client where the mod and the game's log are
+do
+  local A = new_main()
+  local t = A.mod_info_text("@C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\\main.lua")
+  -- (new_main swaps the "\\" separator for "/" in main.lua, so the log's separator may be either here)
+  check(t:find("^MOD_DIR C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\n") ~= nil
+    and t:find("\nUE4SS_LOG C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64[\\/]UE4SS%.log\n$") ~= nil,
+    "mod_info.txt: the scripts folder, and the game's log three folders up (Win64\\UE4SS.log)")
+  check(A.mod_info_text(nil) == nil, "...no path known: nothing written")
+end
+
 os.exit(fails == 0 and 0 or 1)

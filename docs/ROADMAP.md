@@ -95,7 +95,7 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
       cinematics of map nodes).
 - [x] 4. Move the F11 test key (F11 also leaves fullscreen): now Ctrl+O.
 - [x] 5. A quieter log: timing traces only in developer mode, real warnings always ([slow], 50 ms or more).
-- [ ] 6. `/report`: a bug report zip for players (in-game chat and client window, optional note).
+- [~] 6. `/report`: a bug report zip for players (in-game chat, client window, F3; optional note). Built, owner test due.
 - [ ] 7. Show the starting items to the player on the first map load.
 - [ ] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
 - [ ] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.

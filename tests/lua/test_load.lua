@@ -77,11 +77,12 @@ do
   for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
   local list = " " .. table.concat(bound_keys, " ") .. " "
   local test_keys = false
-  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O" }) do
+  for _, k in ipairs({ "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O", "M" }) do
     if list:find(" " .. k .. " ", 1, true) then test_keys = true end
   end
   check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
-  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true), "player mode: F1 and F2 are still bound")
+  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true) and list:find(" F3 ", 1, true),
+    "player mode: F1, F2 and F3 (bug report) are bound")
 end
 local D = require("generated_data")
 check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
@@ -285,6 +286,20 @@ do
   check(#set == 1, "...once per game session: the next map load calls nothing")
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
   Diag.arrival_marked = {}
+end
+-- Branch 3, item 6: F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
+do
+  local written, fed = {}, {}
+  local o_write, o_local = Diag.chat_write, Diag.feed_local
+  Diag.chat_write = function(_, line) written[#written + 1] = line; return true end
+  Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
+  local ap = { log = function() end }
+  Diag.typing = true
+  check(Diag.report_key(ap) == false and #written == 0, "F3 while typing in a box: nothing (no report)")
+  Diag.typing = false
+  check(Diag.report_key(ap) == true and written[1]:find("^/report") and fed[1]:find("bug report", 1, true),
+    "F3: '/report' goes to the client (chat.txt) and the feed says a report is being made")
+  Diag.chat_write, Diag.feed_local = o_write, o_local
 end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)

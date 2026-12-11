@@ -1,0 +1,157 @@
+"""Bug reports for players (Branch 3, item 6): one zip with what is needed to look into a problem.
+
+/report [note] in the client window or the game's chat box (F2), or F3 in the game, makes
+<bridge_root>/reports/Crash4AP_report_<date-time>.zip with:
+    report.txt                  the player's note, the time, versions, seed / slot / server (never the password),
+                                a fingerprint of every mod file
+    UE4SS.log                   the game's log of this session
+    UE4SS.previous.log          the log of the session before (the client copies it when the game closes: the game
+                                writes a new log on every start, so after a crash the useful one would be gone)
+    client.log                  this client's log
+    seed/<file>                 the seed folder's bridge files (settings, items, checks, the mod's state, status)
+    bridge/<file>               the bridge folder's own small files (status, active seed, last connect WITHOUT the
+                                password)
+Never in it: the room password (last_connect.txt is copied without its PASSWORD line; connect.txt, which can hold
+one, is left out), crash dumps (too big; asked for by hand when needed).
+
+<bridge_root>/mod_info.txt (written by the mod at start-up) says where the mod and the game's log are:
+    MOD_DIR <the mod's scripts folder>
+    UE4SS_LOG <the game's UE4SS.log>
+"""
+import hashlib
+import os
+import time
+import zipfile
+from typing import Dict, List, Optional, Tuple
+
+MOD_INFO_FILE = "mod_info.txt"
+REPORTS_DIR = "reports"
+LOGS_DIR = "logs"
+PREVIOUS_LOG = "UE4SS.previous.log"
+SEED_FILES = ("slot_data.lua", "inbox.txt", "outbox.txt", "lua_state.txt", "client_state.txt", "feed.txt")
+BRIDGE_FILES = ("status.txt", "active.txt", "game.txt", "mod_info.txt", "last_connect.txt")
+NEVER = ("connect.txt", "connect.txt.taking")  # (may hold a password)
+MAX_FILE_BYTES = 20 * 1024 * 1024  # a file bigger than this is cut to its last part (logs can grow)
+
+
+def read_mod_info(bridge_root: str) -> Dict[str, str]:
+    """MOD_DIR / UE4SS_LOG from mod_info.txt ({} when the game has not written it)."""
+    info: Dict[str, str] = {}
+    try:
+        with open(os.path.join(bridge_root, MOD_INFO_FILE), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, _, value = line.rstrip("\r\n").partition(" ")
+                if key and value:
+                    info[key] = value
+    except OSError:
+        pass
+    return info
+
+
+def without_password(text: str) -> str:
+    """last_connect.txt without its PASSWORD line (server and slot stay: they help)."""
+    return "".join(line for line in text.splitlines(keepends=True) if not line.startswith("PASSWORD"))
+
+
+def mod_fingerprint(mod_dir: Optional[str]) -> List[str]:
+    """One line per mod script: name, size, the first 12 characters of its SHA-256. Shows exactly which version of
+    every file the player has (the mod has no version number of its own yet)."""
+    if not mod_dir or not os.path.isdir(mod_dir):
+        return ["(mod folder not known: the game has not written mod_info.txt yet)"]
+    out = []
+    for name in sorted(os.listdir(mod_dir)):
+        path = os.path.join(mod_dir, name)
+        if not os.path.isfile(path) or not name.endswith(".lua"):
+            continue
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+            out.append(f"{name} {len(data)} {hashlib.sha256(data).hexdigest()[:12]}")
+        except OSError as e:
+            out.append(f"{name} (cannot read: {e})")
+    return out
+
+
+def report_name(now: float) -> str:
+    return time.strftime("Crash4AP_report_%Y-%m-%d_%H-%M-%S.zip", time.localtime(now))
+
+
+def gather(bridge_root: str, seed_dir: Optional[str], client_log: Optional[str]) -> List[Tuple[str, str]]:
+    """(name in the zip, path on disk) for every file to put in, in a fixed order; missing files are skipped."""
+    files: List[Tuple[str, str]] = []
+    info = read_mod_info(bridge_root)
+    ue4ss = info.get("UE4SS_LOG")
+    if ue4ss:
+        files.append(("UE4SS.log", ue4ss))
+    files.append((PREVIOUS_LOG, os.path.join(bridge_root, LOGS_DIR, PREVIOUS_LOG)))
+    if client_log:
+        files.append(("client.log", client_log))
+    if seed_dir:
+        for name in SEED_FILES:
+            files.append(("seed/" + name, os.path.join(seed_dir, name)))
+    for name in BRIDGE_FILES:
+        files.append(("bridge/" + name, os.path.join(bridge_root, name)))
+    return [(arc, path) for arc, path in files if os.path.isfile(path) and os.path.basename(path) not in NEVER]
+
+
+def summary(note: str, now: float, facts: Dict[str, str], fingerprint: List[str],
+            files: List[Tuple[str, str]]) -> str:
+    lines = ["Crash Bandicoot 4 Archipelago: bug report", "",
+             "Note from the player: " + (note.strip() or "(none)"),
+             "Made: " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), ""]
+    for key in sorted(facts):
+        lines.append(f"{key}: {facts[key]}")
+    lines += ["", "Mod files (name, bytes, SHA-256 start):"] + ["  " + f for f in fingerprint]
+    lines += ["", "Files in this report:"] + ["  " + arc for arc, _ in files]
+    return "\n".join(lines) + "\n"
+
+
+def _read_for_zip(arc: str, path: str) -> bytes:
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        if size > MAX_FILE_BYTES:
+            f.seek(size - MAX_FILE_BYTES)
+            data = b"(... cut: only the last part of this file is kept ...)\n" + f.read()
+        else:
+            data = f.read()
+    if arc == "bridge/last_connect.txt":
+        data = without_password(data.decode("utf-8", "replace")).encode("utf-8")
+    return data
+
+
+def build_report(bridge_root: str, seed_dir: Optional[str], client_log: Optional[str], note: str,
+                 facts: Dict[str, str], now: Optional[float] = None) -> str:
+    """Write the zip; returns its path."""
+    now = time.time() if now is None else now
+    files = gather(bridge_root, seed_dir, client_log)
+    info = read_mod_info(bridge_root)
+    text = summary(note, now, facts, mod_fingerprint(info.get("MOD_DIR")), files)
+    out_dir = os.path.join(bridge_root, REPORTS_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, report_name(now))
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("report.txt", text)
+        for arc, path in files:
+            try:
+                z.writestr(arc, _read_for_zip(arc, path))
+            except OSError as e:
+                z.writestr(arc + ".unreadable.txt", f"could not read {path}: {e}\n")
+    return out
+
+
+def keep_previous_log(bridge_root: str) -> Optional[str]:
+    """Copy the game's log to <bridge_root>/logs/UE4SS.previous.log (when the game closes). Returns the copy's path,
+    or None when there is no log to copy."""
+    src = read_mod_info(bridge_root).get("UE4SS_LOG")
+    if not src or not os.path.isfile(src):
+        return None
+    dst_dir = os.path.join(bridge_root, LOGS_DIR)
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, PREVIOUS_LOG)
+    with open(src, "rb") as f:
+        data = f.read()
+    tmp = dst + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, dst)
+    return dst

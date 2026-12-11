@@ -5,6 +5,7 @@ deaths, a client restart must keep counting DeathLinks, checks are sent once and
 import asyncio
 import importlib
 import os
+import shutil
 import sys
 import tempfile
 import types
@@ -473,6 +474,50 @@ with tempfile.TemporaryDirectory() as root:
     after_lines = open(feed_file, encoding="utf-8").read().splitlines()
     check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
           "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
+
+    # two connects in the same millisecond still get different sessions (the old flaky "still waiting" check)
+    sess = connect(root)
+    s1 = sess.session
+    sess.on_package("Connected", {"slot_data": {}})
+    s2 = sess.session
+    sess.on_package("Connected", {"slot_data": {}})
+    check(s2 > s1 and sess.session > s2, "a connect right after another (same millisecond) gets a new, higher session")
+
+    # /report (Branch 3, item 6): from the game's chat box (or F3) the zip is made and the answer goes to the feed;
+    # no folder opens over the game. Typed in the client window, the folder opens.
+    rp = connect(root)
+    def report_processor(ctx):  # (like Archipelago's: "/report a b" -> _cmd_report("a", "b"))
+        return lambda line: client.Crash4CommandProcessor._cmd_report(types.SimpleNamespace(ctx=ctx),
+                                                                      *line.split()[1:])
+    rp.command_processor = report_processor
+    opened_dirs = []
+    had_startfile = hasattr(client.os, "startfile")
+    real_startfile = getattr(client.os, "startfile", None)
+    client.os.startfile = lambda path: opened_dirs.append(path)
+    try:
+        feed_file = os.path.join(rp.bridge_dir, "feed.txt")
+        before_lines = open(feed_file, encoding="utf-8").read().splitlines() if os.path.exists(feed_file) else []
+        rp.chat_from_game("/report the gate did not open")
+        reports = os.path.join(root, "reports")
+        zips = sorted(os.listdir(reports)) if os.path.isdir(reports) else []
+        after_lines = open(feed_file, encoding="utf-8").read().splitlines()
+        check(len(zips) == 1 and any("Bug report saved" in x for x in after_lines[len(before_lines):]),
+              "/report from the game: the zip is made and the feed says where")
+        check(opened_dirs == [], "...no folder opens over the game")
+        import zipfile
+        with zipfile.ZipFile(os.path.join(reports, zips[0])) as z:
+            txt = z.read("report.txt").decode()
+        check("Note from the player: the gate did not open" in txt and "Crash 4 apworld build" in txt,
+              "...with the player's note and the versions")
+        rp.make_report("typed in the window")
+        check(len(opened_dirs) == 1 and opened_dirs[0] == reports,
+              "/report typed in the client window opens the folder")
+    finally:
+        if had_startfile:
+            client.os.startfile = real_startfile
+        else:
+            del client.os.startfile
+        shutil.rmtree(os.path.join(root, "reports"), ignore_errors=True)
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)
