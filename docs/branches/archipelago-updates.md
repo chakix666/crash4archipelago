@@ -858,6 +858,7 @@ B2 tested in game by the owner (2026-12-11): everything works. Key picture: **A*
     `archipelago://` links open it through the Launcher.
   - The client reads the link and keeps only `host:port` as the server, so the password is never shown.
   - Checked with the real 0.6.8 Launcher's `handle_uri`; the link reading has tests.
+  - Tested by the owner on his PC (2026-12-11): the link opens the Launcher, which offers our client and connects.
 - **Client icon: none for now (owner).** The Launcher shows Archipelago's default icon.
   - AI-made art is out (owner).
   - The game's art isn't shipped inside the apworld.
