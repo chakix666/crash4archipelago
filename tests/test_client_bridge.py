@@ -475,6 +475,35 @@ with tempfile.TemporaryDirectory() as root:
     check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
           "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
 
+    # Branch 3, item 7: "You start with: ..." once per seed, from the items Archipelago sends with location -2
+    def it(code, loc):
+        return types.SimpleNamespace(item=code, location=loc, player=1)
+    names = {4940070: "Progressive Dimension Pass", 4940060: "Triple Spin", 4940200: "Extra Life"}
+    got = client.starting_item_names([it(4940070, -2), it(4940060, -2), it(4940070, -2), it(4940200, 4941100)], 1,
+                                     lambda code, slot: names[code])
+    check(got == ["Progressive Dimension Pass x2", "Triple Spin"],
+          "starting items: only location -2, a repeated one counted (" + ", ".join(got) + ")")
+    st_ctx = connect(root)
+    st_ctx.state.start_shown = False
+    st_ctx.item_names = types.SimpleNamespace(lookup_in_slot=lambda code, slot=None: names.get(code, "?"))
+    feed_file = os.path.join(st_ctx.bridge_dir, "feed.txt")
+    before = open(feed_file, encoding="utf-8").read() if os.path.exists(feed_file) else ""
+    st_ctx.items_received = [it(4940060, -2), it(4940200, 4941100)]
+    st_ctx.on_package("ReceivedItems", {"index": 0, "items": []})
+    st_ctx.on_package("ReceivedItems", {"index": 0, "items": []})  # (a reconnect sends index 0 again)
+    after = open(feed_file, encoding="utf-8").read()
+    added = after[len(before):]
+    check(added.count("You start with: Triple Spin") == 1 and st_ctx.state.start_shown,
+          "the feed says \"You start with: Triple Spin\" once, also after a reconnect")
+    none_ctx = connect(root)
+    none_ctx.state.start_shown = False
+    none_ctx.item_names = st_ctx.item_names
+    before = open(feed_file, encoding="utf-8").read()
+    none_ctx.items_received = [it(4940200, 4941100)]
+    none_ctx.on_package("ReceivedItems", {"index": 0, "items": []})
+    check("You start with" not in open(feed_file, encoding="utf-8").read()[len(before):],
+          "no starting items: nothing is shown")
+
     # two connects in the same millisecond still get different sessions (the old flaky "still waiting" check)
     sess = connect(root)
     s1 = sess.session

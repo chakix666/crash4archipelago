@@ -346,3 +346,12 @@ moved to developer-only Ctrl+M; **F3 is the bug report key for every player**.
 
 Owner's test (2026-12-11, 18:02): "it all looks fine". The chat box's help line (shown in the feed the first time F2
 is opened) now lists `/report <what happened> (or F3)` too. Item 6 done.
+
+### Item 7 (P4): show the starting items (2026-12-11)
+
+Starting items today: the YAML's `start_inventory` (Archipelago's common option) and what the generator gives at the
+start (only with the hidden mask / character options). Archipelago sends them with location -2. Client only, no mod
+change: on the first `ReceivedItems` (index 0) of a seed, `starting_item_names` (location -2, a repeated item as
+"x2") -> one feed line `You start with: ...` (the game shows it when the map appears) and the client log. Once per
+seed: `START_SHOWN 1` in client_state.txt (bridge_io.py), kept over reconnects and client restarts. Nothing when
+there are none. Tests: test_bridge_io (START_SHOWN), test_client_bridge (names, once, nothing when none).

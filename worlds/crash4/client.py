@@ -104,6 +104,17 @@ def build_name() -> str:
         return "from source"
 
 
+def starting_item_names(items, slot, name_of) -> List[str]:
+    """The starting items (Archipelago sends them with location -2) as names, a repeated item counted once with
+    "x2" ("Progressive Dimension Pass x2"), in the order they came."""
+    counts: dict = {}
+    for item in items:
+        if getattr(item, "location", None) == -2:
+            name = name_of(item.item, slot)
+            counts[name] = counts.get(name, 0) + 1
+    return [name if n == 1 else f"{name} x{n}" for name, n in counts.items()]
+
+
 def _apworld_build() -> str:
     """The apworld's build name (build_info.py is added by tools/build_apworld.py; absent when run from source)."""
     try:
@@ -289,9 +300,26 @@ class Crash4Context(CommonContext):
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
             if cmd == "ReceivedItems":
                 self.inbox_wait_until = 0.0  # the item list is complete again
+                if args.get("index") == 0:
+                    self._show_starting_items()
             if cmd == "RoomUpdate":
                 self._scout_missing()
             self._write_inbox()
+
+    def _show_starting_items(self) -> None:
+        """Once per seed: "You start with: ..." in the game's feed (shown when the map appears). Starting items are
+        the ones Archipelago sends with location -2 (the YAML's start_inventory, and anything the generator gives at
+        the start). Nothing is shown when there are none (Branch 3, item 7)."""
+        if self.state.start_shown or not self.bridge_dir:
+            return
+        names = starting_item_names(self.items_received, self.slot,
+                                    lambda item, slot: self.item_names.lookup_in_slot(item, slot))
+        self.state.start_shown = True
+        self._save_state()
+        if names:
+            text = "You start with: " + ", ".join(names)
+            logger.info(text)
+            self.feed_text(text)
 
     def _scout_missing(self) -> None:
         """Ask what is behind every location still to do that has no answer yet and was not asked this connection
