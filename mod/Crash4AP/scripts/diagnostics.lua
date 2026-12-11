@@ -111,6 +111,37 @@ function Diag.cinematic_hooks(AP)
   AP.log("[cinematic] research hooks: " .. table.concat(res, " "))
 end
 
+-- POLISH ITEM 3: entering a Tawna / Dingodile / Cortex level from the map plays its map cinematic first: the game
+-- moves the camera to where the level happens in the story ("Start_9-3", class OLMap_BuddyStartCinematic_C; owner's
+-- test 2026-12-11). The owner's choice: skip that one only (the level's own intro stays). The game never told us when
+-- one starts (BP_OnCinematicStarted did not fire), so after a level is picked the mod looks a few times over 1.5 s for
+-- a running one and calls its own skip (BP_SkipCinematic, what the skip button does). A short search on the map,
+-- only after picking a level. Nothing is kept between looks (the crash rule).
+Diag.skip_map_cinematic_on = true
+Diag.map_cinematic_class = "OLMap_BuddyStartCinematic_C"
+Diag.map_cinematic_tries_ms = { 200, 500, 900, 1500 }
+function Diag.skip_map_cinematic(AP)
+  if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped then return end
+  for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
+    local running, name = false, "?"
+    pcall(function() running = c:IsValid() and c:IsInCinematic() == true end)
+    if running then
+      pcall(function() name = c.FriendlyName:ToString() end)
+      local ok, err = pcall(function() c:BP_SkipCinematic("Archipelago: skipped") end)
+      Diag.map_cinematic_skipped = true
+      AP.log("[cinematic] skipped the map cinematic " .. name .. " (character level) " ..
+        (ok and "ok" or ("FAILED: " .. tostring(err))))
+      return
+    end
+  end
+end
+function Diag.skip_map_cinematic_soon(AP)
+  Diag.map_cinematic_skipped = false
+  for _, ms in ipairs(Diag.map_cinematic_tries_ms) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.skip_map_cinematic, AP) end) end)
+  end
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)

@@ -202,6 +202,32 @@ do
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
   test_objects["/Test/HUD.WidgetTree"] = nil
 end
+-- Polish item 3: a character level's running map cinematic is skipped once (owner: the map jump only)
+do
+  local skipped = {}
+  local function ctrl(name, running)
+    return { IsValid = function() return true end, IsInCinematic = function() return running end,
+      FriendlyName = { ToString = function() return name end },
+      BP_SkipCinematic = function(_, why) skipped[#skipped + 1] = name .. ":" .. why end }
+  end
+  local o_all, o_on = FindAllOf, Diag.skip_map_cinematic_on
+  local asked
+  FindAllOf = function(cls) asked = cls; return { ctrl("Start_9-2", false), ctrl("Start_9-3", true) } end
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped = true, false
+  Diag.skip_map_cinematic(ap)
+  Diag.skip_map_cinematic(ap)
+  check(asked == "OLMap_BuddyStartCinematic_C" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
+    and lines[1]:find("skipped the map cinematic Start_9-3", 1, true),
+    "map cinematic: only the running character-level one is skipped, once (logged)")
+  skipped = {}
+  Diag.map_cinematic_skipped = false
+  FindAllOf = function() return { ctrl("Start_9-3", false) } end
+  Diag.skip_map_cinematic(ap)
+  check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
+  FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped = o_all, o_on, nil
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do

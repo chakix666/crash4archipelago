@@ -201,3 +201,11 @@ Owner's test of the crash fix (2026-12-11, 16:46-16:50): **no crash** in 5 level
 feed was drawing on the level screen (the case that crashed). Seen on the way: `item check took 105 ms` (three Extra
 Lives at once, one applied) and 231 ms (received while a level loaded: behind the loading screen);
 `PlayerController: from the level's game flow` 17 ms once, 174 ms once (level start, during the intro).
+
+Owner's choice (2026-12-11): skip the map jump only (the character levels' map cinematic); every level's own intro
+stays as in the game.
+
+Round 2: `Diag.skip_map_cinematic_soon` runs when a level is picked on the map (the `[enter]` line): 200, 500, 900
+and 1500 ms later it looks for a running `OLMap_BuddyStartCinematic_C` (`FindAllOf` on the map, `IsInCinematic()`)
+and calls its own `BP_SkipCinematic` (once). Nothing is kept between looks. Proof:
+`[cinematic] skipped the map cinematic Start_9-3 (character level) ok`. The research hooks stay in for this test.
