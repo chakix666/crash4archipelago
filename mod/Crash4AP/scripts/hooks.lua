@@ -58,11 +58,9 @@ function Hooks.register(AP)
   local sm_cache, last_summary = nil, ""
 
   local function scan()
-    if not (sm_cache and sm_cache:IsValid()) then
-      sm_cache = FindFirstOf("LavaSaveManager")
-      if not (sm_cache and sm_cache:IsValid()) then once("no LavaSaveManager found yet"); return end
-      once("LavaSaveManager found")
-    end
+    sm_cache = Diag.save_manager() -- (found once and kept; forgotten at the main menu)
+    if not sm_cache then once("no LavaSaveManager found yet"); return end
+    once("LavaSaveManager found")
     local clears, gems, tapes, relics = 0, 0, 0, 0
     local tiers = { 0, 0, 0, 0 } -- time-trial relics per tier: Sapphire, Gold, Platinum, Developer
     for _, lv in ipairs(D.levels) do

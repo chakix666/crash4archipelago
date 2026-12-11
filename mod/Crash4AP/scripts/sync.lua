@@ -14,6 +14,7 @@
 --      Time-trial relics: the save holds ONE number per level (the best tier: -1 none, 0 Sapphire .. 3 Developer), so
 --      the mod writes the highest tier whose relic ITEM was received (relics are progressive in game anyway).
 local D = require("generated_data")
+local Diag = require("diag") -- (Diag.save_manager: the save manager, found once)
 
 local Sync = {}
 Sync.write = true -- false = dry run (only log what would change)
@@ -101,6 +102,8 @@ local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); ret
 local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
 
 local function map_loaded()
+  -- the mod already knows (the game tells it when the map is created): no search (Branch 3, item 2)
+  if Diag.on_map then return Diag.on_map() == true end
   local gf = FindFirstOf("LavaOverlandMapGameFlow")
   local ok = false
   pcall(function() ok = gf ~= nil and gf:IsValid() end)
@@ -131,7 +134,7 @@ end
 -- item was received). Checks never come from here: they come from the level's own results (diagnostics.lua).
 function Sync.enforce(AP)
   if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local want = Sync.wanted(AP)
   local cache, removed, added = {}, {}, {}
@@ -167,7 +170,7 @@ function Sync.tick(AP)
   local session = AP.server.session
   if Sync.dry_done == session then return end -- dry run already logged for this session
   if not map_loaded() then return end
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
 
   -- a clear made during the level just left (e.g. a boss, which has no finish-line signal) is noticed first, so it

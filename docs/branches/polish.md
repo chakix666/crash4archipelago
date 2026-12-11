@@ -117,3 +117,15 @@ Logs: one 2 s step on the map took 164-182 ms right after a level. Round 1 measu
 `[time] background check took N ms` line now names every part of the step that took 2 ms or more
 (`hooks`, `level end`, `top line`, `panel`, `unlocks`, `re-sync`, `N. Verted`, `save scan`, `save items`,
 `level watch`), e.g. `[save scan 31, panel 74]`. Nothing changes in play.
+
+Owner's test (2026-12-11, 16:00-16:02), three returns to the map: 164 ms `[unlocks 29, re-sync 103, save scan 2,
+save items 30]` (the first after connecting), 107 ms `[panel 47, unlocks 28, save items 30]`, 61 ms `[unlocks 27,
+save items 30]`; `unlocks` ~28 ms also at every level start. Cause: `FindFirstOf("LavaSaveManager")` (~28 ms a search)
+in 13 places of normal play (the Triple Spin check, `Sync.enforce` / `Sync.tick`, level results, map code, the new-save
+log line), while the save scan already kept the object (`save scan 2`).
+
+Round 2: `Diag.save_manager()` (diag.lua) finds the save manager once and keeps it while it is valid; it is
+forgotten at the main menu (`Diag.save_may_change`, another save may be loaded). All 13 places use it (only the
+research file `debug_probes.lua` still searches). The re-sync's "is the map loaded?" uses `Diag.on_map()` instead of
+a search. Expected: `unlocks` and `save items` near 0, map returns around 50 ms (`panel` once), the first one after
+connecting below 100 ms.

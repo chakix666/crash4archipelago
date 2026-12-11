@@ -69,6 +69,7 @@ function Diag.save_may_change(AP)
   end
   AP.synced_session = nil
   if Diag.sync then Diag.sync.dry_done = nil end
+  Diag.save_mgr = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 
 function Diag.install(AP)
@@ -187,7 +188,7 @@ function Diag.install(AP)
       pcall(function() name = obj:GetFullName() end)
       local st = {}
       pcall(function()
-        local sm = FindFirstOf("LavaSaveManager")
+        local sm = Diag.save_manager()
         for _, k in ipairs({ "1-1", "1-2", "2-1" }) do
           local r = sm:GetLevelCompletionData(k)
           st[#st + 1] = k .. " unlocked=" .. tostring(r.bUnlocked) .. " completed=" .. tostring(r.bCompleted)
@@ -244,7 +245,7 @@ function Diag.install(AP)
       -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
       -- still loading at first, so the map request is repeated every 5 s until the map appears.
       if Diag.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
-        local sm, fresh = FindFirstOf("LavaSaveManager"), false
+        local sm, fresh = Diag.save_manager(), false
         pcall(function()
           fresh = not sm:GetLevelCompletionData("1-1").bCompleted or not sm:GetLevelCompletionData("1-2").bCompleted
         end)

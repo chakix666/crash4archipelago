@@ -357,10 +357,7 @@ function Diag.hook_camera(AP)
             -- Costly (~28 ms): only once per level per session; the save manager is cached.
             Diag.unlocked_rows = Diag.unlocked_rows or {}
             if show ~= "Locked" and not Diag.unlocked_rows[show] then
-              local sm = Diag.save_mgr
-              local okv = false
-              pcall(function() okv = sm ~= nil and sm:IsValid() end)
-              if not okv then sm = FindFirstOf("LavaSaveManager"); Diag.save_mgr = sm end
+              local sm = Diag.save_manager()
               sm:SetLevelUnocked(show, true)
               Diag.unlocked_rows[show] = true
             end
@@ -749,7 +746,7 @@ end
 -- is slow (~28 ms), so it is spread out, one level every 40 ms, and only levels still locked are touched.
 -- Afterwards the island loading and path drawing are run again.
 function Diag.unlock_all_levels(AP)
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local todo = {}
   for _, lv in ipairs(D.levels) do
@@ -838,7 +835,7 @@ local STRATEGY_NAMES = { [0] = "none", [1] = "disable controls", [2] = "redirect
 -- not completed. (The node's own bUnlocked flips to true after you visit it.)
 local function is_locked_node(cur)
   local ok, r = pcall(function()
-    local sm = FindFirstOf("LavaSaveManager")
+    local sm = Diag.save_manager()
     local rec = sm:GetLevelCompletionData(cur.TargetLevel.RowName:ToString())
     return rec.bUnlocked == false and rec.bCompleted == false
   end)
@@ -899,7 +896,7 @@ function Diag.hook_map_events(AP)
       local key = node_name(cur)
       local saved = "?"
       pcall(function()
-        local sm = FindFirstOf("LavaSaveManager")
+        local sm = Diag.save_manager()
         local r = sm:GetLevelCompletionData(key)
         saved = "save.bUnlocked=" .. tostring(r.bUnlocked) .. " save.bCompleted=" .. tostring(r.bCompleted)
       end)

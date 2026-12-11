@@ -171,7 +171,7 @@ function Diag.watch_level_start(AP)
   Diag.level_watch = nil
   local key = Diag.entered_level
   local name = key and Diag.key_to_name[key]
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (name and valid(sm)) then return end
   local done, bz = false, false
   local ok = pcall(function()
@@ -309,7 +309,7 @@ function Diag.prepare_level_tape(AP, key)
   if not idx then return end
   local id = D.location_base + idx * 100 + D.kind.tape
   if not AP.server.missing[id] or (AP.sent and AP.sent[id]) then return end -- no tape check to do here
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local has = false
   pcall(function() has = sm:GetLevelCompletionData(key).bHasVHSFlashbackCollectible == true end)
@@ -332,7 +332,7 @@ function Diag.prepare_level_nsane(AP, key)
   if not key then return end
   local name = Diag.key_to_name[key]
   if not (name and Diag.level_has_relic(key)) then return end
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local has, deaths = false, nil
   pcall(function()
@@ -355,7 +355,7 @@ function Diag.level_nsane(AP, name, bz, gems, try)
   local st = Diag.nsane_start
   if bz or not (st and st.name == name) then return end
   try = try or 1
-  local sm = FindFirstOf("LavaSaveManager")
+  local sm = Diag.save_manager()
   local now, deaths = false, nil
   pcall(function()
     local r = sm:GetLevelCompletionData(st.key)

@@ -30,4 +30,18 @@ function Diag.test_key(key, fn, mods)
   return RegisterKeyBind(key, run)
 end
 
+-- THE SAVE MANAGER (Branch 3, item 2): one game object for the whole game session. Searching for it (FindFirstOf)
+-- costs ~28 ms, and the mod did that in many places on every level and map change (the owner's log: "unlocks 28",
+-- "save items 30" in each return to the map). Found once and kept while it is valid; forgotten at the main menu,
+-- where another save may be loaded (Diag.save_may_change).
+function Diag.save_manager()
+  local sm, ok = Diag.save_mgr, false
+  pcall(function() ok = sm ~= nil and sm:IsValid() end)
+  if ok then return sm end
+  sm = FindFirstOf("LavaSaveManager")
+  pcall(function() ok = sm ~= nil and sm:IsValid() end)
+  Diag.save_mgr = ok and sm or nil
+  return Diag.save_mgr
+end
+
 return Diag

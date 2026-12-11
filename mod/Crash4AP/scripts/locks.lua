@@ -437,7 +437,7 @@ function Diag.apply_triple_spin(AP)
   Diag.item_arrival_say("triplespin", want, "Triple Spin unlocked!")
   local key = tostring(Diag.ui_level_gen) .. ":" .. tostring(want)
   if Diag.triple_spin_done == key then return end
-  local sm = Diag.cached and Diag.cached("savemanager", function() return FindFirstOf("LavaSaveManager") end)
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local have
   pcall(function() have = sm:GetTripleSpinUnlockStatus() end)
