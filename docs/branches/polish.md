@@ -770,3 +770,8 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
 
 - Owner: skip. A full inbox read is ~8 ms (item 1's measuring) and runs only when the file changed; the latest log
   has no read of 5 ms or more. Reading the whole file keeps the mod in step when the client rewrites it.
+
+## Code review (2026-12-12)
+
+- Polish done (items 1-13). Owner: the review is done by outside reports, as for Branch 2; each point is verified
+  against the code before anything is fixed. Pushed for the reviewers: `feature/polish` at the commit with this note.
