@@ -688,3 +688,15 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   (the old crash case); back on the map, F1 again.
 - Result (16:00, owner: "looks good"): F1 now 20-54 ms the first time, 0-3 ms after; the panel update 1-61 ms
   (was ~750 ms); no slow lookups of our own widgets; level entered and quit from the pause menu, no crash.
+
+### Item 10, tidy-up: the slow-starts research removed (2026-12-12)
+
+- Removed (their questions are answered, see the slow-starts findings above):
+  - the observe-only mode (main.lua, `observe_only.txt`);
+  - the test switches (`test_off.txt`: "hold", "widgets");
+  - the save-write counters (`Diag.hook_save_writes`) and their part of the `[mapstart]` line;
+  - the map-events research hooks (`Diag.hook_map_events_research`).
+- Kept: the `[mapstart]` line (slow/normal start, where the player came from) and marking unlock cinematics seen;
+  the slow-lookup log, now in developer mode only.
+- Left as it is: the cinematic index (~90 ms once per map load, during loading): not worth the risk.
+- Test: start the game, load the save, play one level and come back; F1 and F2 once.

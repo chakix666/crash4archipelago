@@ -38,12 +38,6 @@ function Hooks.register(AP)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
     and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9 and Ctrl+O, debug panel, test locks")
     or "off: test keys F4-F9 and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
-  local offs = {}
-  for k in pairs(Diag.test_off or {}) do offs[#offs + 1] = k end
-  if #offs > 0 then
-    table.sort(offs)
-    AP.log("[dev] TEST: switched off by test_off.txt: " .. table.concat(offs, ", "))
-  end
   local okd, diag = pcall(require, "diagnostics")
   if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
 

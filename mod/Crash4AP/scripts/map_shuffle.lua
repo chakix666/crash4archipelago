@@ -86,10 +86,7 @@ function Diag.shuffle_apply(AP, startup)
         if alive then pcall(function() e.node.TargetLevel.RowName = FName(e.orig) end) end
       end
     end
-    if startup and Diag.test_off.hold then
-      rest_all()
-      AP.log("[hold] TEST: start-up hold switched off (test_off.txt): nodes rest on their real levels at once")
-    elseif startup then
+    if startup then
       -- keep the shuffled levels while the game places the player on the node it entered, then rest.
       -- 2026-12-12: the hold was a fixed 1.5 s. After some levels the map starts the slow way (as when a save is
       -- loaded: the player first stands on FBNode_01 and is put on a node 2-4 s later), long after the hold was
@@ -696,38 +693,10 @@ function Diag.unlock_all_levels(AP)
     end) end)
   end
 end
--- SLOW STARTS, test 1 (owner 2026-12-12: find why the map so often starts the slow way after a level; on a slow
--- start the routes are not drawn). Each level row names an "unlock cinematic" the map plays when the level becomes
--- unlocked, and the save remembers which were seen (Get/SetHasSeenUnlockCinematic). The mod unlocks levels in the
--- save itself, so their unlock cinematics may never be marked seen, and the map may set itself up the slow way to
--- (try to) show them every time. Logged at each map start with the kind of start; then all are marked seen. If the
--- slow starts stop from the next level on, that was it.
--- SLOW STARTS TEST 5: with the mod idle every map start was normal (test 3), the hold and the widget watch are not
--- the cause (tests 4a/4b). The save is the next suspect: a save changed by the mod may make the game set the map up
--- again from the save (the slow way). Every write the MOD makes to the save is counted (hooks on the save manager's
--- setters; the mod's calls go through them, the game's own C++ calls do not), and the [mapstart] line lists them.
-Diag.save_writes = {}
-Diag.save_setters = { "SetLevelUnocked", "SetLevelComplete", "SetBizarroLevelComplete", "SetHasGem",
-  "SetHasVHSFlashbackCollectible", "SetHasNSaneSkull", "SetTimeTrialRelic", "SetTripleSpinUnlockStatus",
-  "SetHasSeenCinematic", "SetHasSeenUnlockCinematic" }
-function Diag.hook_save_writes(AP)
-  if Diag.save_writes_hooked then return end
-  Diag.save_writes_hooked = true
-  local ok_n = 0
-  for _, fn in ipairs(Diag.save_setters) do
-    if pcall(RegisterHook, "/Script/Lava.LavaSaveManager:" .. fn, function()
-      Diag.save_writes[fn] = (Diag.save_writes[fn] or 0) + 1
-    end) then ok_n = ok_n + 1 end
-  end
-  AP.log("[mapstart] counting the mod's save writes: " .. ok_n .. " of " .. #Diag.save_setters .. " setters hooked")
-end
-function Diag.save_writes_text()
-  local parts = {}
-  for fn, n in pairs(Diag.save_writes) do parts[#parts + 1] = fn .. " x" .. n end
-  table.sort(parts)
-  Diag.save_writes = {}
-  return #parts > 0 and table.concat(parts, ", ") or "none"
-end
+-- MAP START LINE: one line per map start says whether the game opened the map late (a slow start: the mod then
+-- waits for it, Diag.open_when_game_ready) and where the player came from. Levels the mod unlocked in the save never
+-- had their "unlock cinematic" marked seen (Get/SetHasSeenUnlockCinematic): they are marked seen here, so the map
+-- has nothing to show. (2026-12-12: this was a slow-starts suspect; it was not the cause, but it is harmless.)
 function Diag.unlock_cinematics_check(AP)
   local sm = Diag.save_manager()
   if not sm then return end
@@ -747,7 +716,6 @@ function Diag.unlock_cinematics_check(AP)
     Diag.visit = nil
   end
   AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. after ..
-    "; the mod's save writes since the last map start: " .. Diag.save_writes_text() ..
     "; levels whose unlock cinematic is not seen: " .. #unseen ..
     (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
   if Diag.seed_mode() and #unseen > 0 then
@@ -755,7 +723,7 @@ function Diag.unlock_cinematics_check(AP)
     for _, key in ipairs(unseen) do
       if pcall(function() sm:SetHasSeenUnlockCinematic(FName(key), true) end) then n = n + 1 end
     end
-    AP.log("[mapstart] marked " .. n .. " unlock cinematics as seen (test: do the slow starts stop?)")
+    AP.log("[mapstart] marked " .. n .. " unlock cinematics as seen")
   end
   return slow, unseen
 end

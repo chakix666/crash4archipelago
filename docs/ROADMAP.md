@@ -99,12 +99,15 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [x] 7. Show the starting items to the player on the first map load.
 - [x] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
 - [x] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.
-- [ ] 10. Clean-up, in two rounds.
+- [x] 10. Clean-up, in two rounds (plus the slow-starts research tidy-up).
       - [x] Round A: the finished research code (cinematic research hooks, `[where]` lines, the always-off experiment
         switches and their code, map_shuffle's test modes, the research probes in `debug_probes.lua`).
-      - [ ] Round B: game objects kept between uses, keep their names instead (the crash rule): the level panel
+      - [x] Round B: game objects kept between uses, keep their names instead (the crash rule): the level panel
         `Diag.panel_cache`, the end-of-level rules `Diag.eol_rules`, the chat / connect box widgets, the tracker
-        panel's widgets and pictures; also the map-arrival code that holds a node across delayed calls.
+        panel's widgets and pictures; also the map-arrival code that holds a node across delayed calls. Screen
+        widgets are kept with a "guard" (the screen part they live in): the first lookup of a new name was slow.
+      - [x] Tidy-up: the slow-starts research removed (observe-only mode, `test_off.txt`, the save-write counters,
+        the map-events research hooks); slow lookups by name are logged in developer mode only.
 - [ ] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`).
 - [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).
 - [ ] 13. Optional: read only the new inbox lines (if item 2's measuring shows it matters).

@@ -7,43 +7,6 @@
 -- The parts that DO depend on the game (level results, the map, locks, effects, the save) are in hooks.lua and
 -- diagnostics.lua, which loads one file per feature (see the README's file list).
 
--- SLOW STARTS TEST 3 (Branch 3, 2026-12-12): is the map's slow start the game's own doing, or the mod's? With the file
--- %LOCALAPPDATA%\Crash4AP\observe_only.txt present when the game starts, the mod does NOTHING except write one line
--- per map load: how many map nodes are still closed 1.5 s after the map is created (10 or more = a slow start, the
--- same rule the mod uses). The file must contain the word "on"; delete it (or write "off") to get the mod back.
-do
-  local appdata = os.getenv("LOCALAPPDATA")
-  local f = appdata and io.open(appdata .. "\\Crash4AP\\observe_only.txt", "r")
-  local on = false
-  if f then
-    on = (f:read("a") or ""):lower():find("on", 1, true) == 1
-    f:close()
-  end
-  if on then
-    local function olog(m) print("[Crash4AP] " .. m .. "\n") end
-    olog("[observe] OBSERVE-ONLY MODE (observe_only.txt found): the mod only logs how the map starts")
-    local loads = 0
-    pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function()
-      loads = loads + 1
-      local n = loads
-      ExecuteWithDelay(1500, function() ExecuteInGameThread(function()
-        local closed, total = 0, 0
-        for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
-          pcall(function()
-            if nd:IsValid() then
-              total = total + 1
-              if not nd.bUnlocked then closed = closed + 1 end
-            end
-          end)
-        end
-        olog(string.format("[observe] map load %d: %d of %d nodes closed at 1.5 s -> %s", n, closed, total,
-          closed >= 10 and "SLOW start" or "normal start"))
-      end) end)
-    end)
-    return
-  end
-end
-
 local D = require("generated_data")
 local Hooks = require("hooks")
 local SafeFile = require("safefile") -- checked writes
@@ -134,12 +97,12 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
--- (F1/F2 slowdown research: report slow lookups by name, at most 40 lines per game start)
+-- (developer mode: report slow lookups by name, at most 40 lines per game start; found the F1/F2 slowdown)
 do
   local reported = 0
   pcall(function()
     require("util").set_slow_find(function(path, ms, found)
-      if reported >= 40 then return end
+      if reported >= 40 or not AP.dev_log then return end
       reported = reported + 1
       log(string.format("[time] slow lookup by name: %.0f ms (%s) %s", ms, found and "found" or "not found", path))
     end)

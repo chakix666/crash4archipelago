@@ -8,20 +8,10 @@ local Diag = {}
 -- content; delete it and restart the game to switch back). F1 (connect) and F2 (chat) always work.
 Diag.dev_mode = false
 Diag.DEV_MODE_FILE = "dev_mode.txt"
--- TEST SWITCHES (developer mode only; slow starts research 2026-12-12): %LOCALAPPDATA%\Crash4AP\test_off.txt lists
--- parts of the mod to switch off for a test, one word each: "hold" (the map start-up hold), "widgets" (the mod's
--- watch on every new UI widget). Read when the game starts.
-Diag.test_off = {}
 function Diag.dev_mode_load(root)
   local f = root and io.open(root .. Diag.DEV_MODE_FILE, "r")
   Diag.dev_mode = f ~= nil
   if f then f:close() end
-  Diag.test_off = {}
-  local t = Diag.dev_mode and root and io.open(root .. "test_off.txt", "r")
-  if t then
-    for word in (t:read("a") or ""):gmatch("%a+") do Diag.test_off[word:lower()] = true end
-    t:close()
-  end
   return Diag.dev_mode
 end
 
