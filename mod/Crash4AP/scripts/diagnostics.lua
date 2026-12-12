@@ -41,7 +41,10 @@ Diag.cam_fix = true
 Diag.cam_invert = true
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
-Core.paths_unlock_call = true -- the game's own path Unlock() at the 8 s map pass
+-- the game's own path Unlock() at the 8 s map pass. Polish of the polish, 2026-12-12: off for a test; since the mod
+-- waits for the game to open the map (Diag.open_when_game_ready) the game may draw every route itself, and the call
+-- also moved the camera. Back to true if routes go missing (new save, loaded save, after a level).
+Core.paths_unlock_call = false
 Core.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening, go to the map
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
@@ -427,6 +430,8 @@ function Diag.install(AP)
         AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
       elseif ms == 8000 and Core.paths_unlock_call then
         pcall(Core.unlock_paths, AP, "8 s pass")
+      elseif ms == 8000 then
+        AP.log("[mapready] 8 s pass: the path Unlock() call is switched off (test: do the routes still show?)")
       end
       if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
       AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))

@@ -794,3 +794,7 @@ pass, comes after the owner's test, on its own):
 6. Lines made longer by item 12's renames wrapped (no line added since item 12 is over 121 characters).
 - Game test: load the save (map normal), walk onto nodes (panel, gem outlines, lock text), a level and back (right
   node, panel updated), F1 / F2; the connection marker in a level.
+- Owner's test of the round above (17:41): all works.
+5. The 8 s pass's path `Unlock()` call is switched off (`Core.paths_unlock_call = false`); proof line
+   `[mapready] 8 s pass: the path Unlock() call is switched off`. Test: routes on a NEW save's first map, after
+   LOADING a save (restart the game), and after a level (finished and quit). If any are missing: back to true.

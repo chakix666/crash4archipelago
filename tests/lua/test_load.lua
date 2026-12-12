@@ -206,6 +206,8 @@ do
     and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
     "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
 end
+-- polish of the polish, item 5 (a test in the game): the 8 s pass no longer calls the paths' Unlock() by default
+check(Core.paths_unlock_call == false, "routes: the 8 s pass's path Unlock() call is off (owner's test)")
 -- the routes: the game's own path Unlock() on every path, once per map load (remembered for the 8 s pass)
 do
   local o_all = FindAllOf
