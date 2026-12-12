@@ -223,31 +223,13 @@ function Diag.game_check(AP)
   return missing, size
 end
 
--- THE ROUTES (owner 2026-12-12: not drawn after a level any more): the game draws the map's paths with each path's
--- own Unlock(). It was called only at the 8 s map pass, and skipped once the player had walked (it can move the
--- camera), so after a level the routes often stayed hidden. It is now called once per map load right when the start-up
--- hold has placed the player (before they can walk); the 8 s pass is the fallback.
+-- The game's own path Unlock() on every path (the 8 s pass after a save is loaded from the menu, as before 2026-12-12).
 function Diag.unlock_paths(AP, why)
-  -- 2026-12-12 (owner's test: routes still hidden after slow starts although Unlock() was called): the mod had
-  -- already marked every path unlocked (open_everything), and the game's Unlock() does nothing for a path that is
-  -- already unlocked. So each path is marked locked again first, then unlocked by the game, which then does its whole
-  -- unlock, drawing included. "done" counts the paths the game really unlocked.
-  local n, done = 0, 0
-  Diag.our_map_calls = true
+  local n = 0
   for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
-    pcall(function()
-      if p:IsValid() then
-        p.bUnlocked = false
-        p:Unlock()
-        n = n + 1
-        if p.bUnlocked == true then done = done + 1 end
-      end
-    end)
+    pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
   end
-  Diag.our_map_calls = false
-  Diag.paths_unlocked_gen = Diag.map_gen
-  AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths, " .. done .. " unlocked by the game (" ..
-    tostring(why) .. ")")
+  AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths (" .. tostring(why) .. ")")
   return n
 end
 
@@ -338,7 +320,6 @@ function Diag.install(AP)
     -- checking again every 0.5 s.
     local map_gen = (Diag.map_gen or 0) + 1
     Diag.map_gen = map_gen
-    Diag.paths_unlocked_gen = nil
     local function repeat_pass(ms, tries)
       if Diag.leaving_map then AP.log("[mapready] pass at " .. ms .. " ms skipped: entering a level"); return end
       if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
@@ -350,17 +331,11 @@ function Diag.install(AP)
         ExecuteWithDelay(500, function() ExecuteInGameThread(function() repeat_pass(ms, tries + 1) end) end)
         return
       end
-      pcall(Diag.open_everything, AP, true)
+      -- (not before the game has opened the map itself: Diag.open_when_game_ready)
+      if Diag.map_game_ready_gen == map_gen then pcall(Diag.open_everything, AP, true) end
       -- the paths' own Unlock() also moves the camera: only if you have not walked anywhere since the map loaded
       local moved = Diag.t_left ~= nil and Diag.t_left > map_t
-      if ms == 8000 and Diag.paths_unlock_call and Diag.slow_start_gen == map_gen then
-        -- a slow map start: the game sets the map up again after the player was placed, which hides the routes
-        -- again (at 4 s that was still too early: owner's test 12:36); draw them once more now, also if the player
-        -- walked (this pass waited until they stand still on a node)
-        pcall(Diag.unlock_paths, AP, "8 s pass, after a slow map start")
-      elseif ms == 8000 and Diag.paths_unlock_call and Diag.paths_unlocked_gen == map_gen then
-        -- (already done when the player was placed: Diag.unlock_paths from the start-up hold)
-      elseif ms == 8000 and Diag.paths_unlock_call and moved then
+      if ms == 8000 and Diag.paths_unlock_call and moved then
         AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
       elseif ms == 8000 and Diag.paths_unlock_call then
         pcall(Diag.unlock_paths, AP, "8 s pass")

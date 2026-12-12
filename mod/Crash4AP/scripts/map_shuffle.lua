@@ -148,7 +148,6 @@ function Diag.shuffle_apply(AP, startup)
               -- after a shuffled level the wrong island was loaded. Ask every node to load its island, then
               -- the node you stand on last.
               if Diag.uncull_all then pcall(Diag.load_all_islands, AP) end
-              if Diag.paths_unlock_call then pcall(Diag.unlock_paths, AP, "the player was just placed") end
               local okp, errp = pcall(function() best:PreArrive(false) end)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
@@ -730,12 +729,47 @@ function Diag.unlock_cinematics_check(AP)
   end
   return slow, unseen
 end
+-- SLOW STARTS, the finding (2026-12-12, tests 1-5): with the mod idle the game had opened every node 1.5 s into the
+-- map every time; with the mod, often not yet. A "slow start" is the game opening the map LATE, and the mod then
+-- opened everything itself first (open_everything sets each node's and path's "unlocked" flag), so when the game got
+-- there it found every path already unlocked and drew none (no routes), and placed the player after that. So the mod
+-- now waits until the game has opened the map itself (fewer than 10 nodes still closed), checking every 250 ms, for
+-- at most 10 s, and only then opens what is left.
+function Diag.count_closed_nodes()
+  local closed = 0
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+    pcall(function() if nd:IsValid() and not nd.bUnlocked then closed = closed + 1 end end)
+  end
+  return closed
+end
+function Diag.open_when_game_ready(AP)
+  local gen = Diag.map_gen
+  local first = Diag.count_closed_nodes()
+  if first >= 10 then Diag.slow_start_gen = gen end
+  local function try(waited)
+    if Diag.map_gen ~= gen or Diag.leaving_map or not Diag.on_map() then return end
+    local closed = waited == 0 and first or Diag.count_closed_nodes()
+    if closed >= 10 and waited < (Diag.map_open_wait_max_ms or 10000) then
+      if waited == 0 then
+        AP.log("[mapready] waiting for the game to open the map itself (" .. closed .. " nodes closed)")
+      end
+      ExecuteWithDelay(250, function() ExecuteInGameThread(function() try(waited + 250) end) end)
+      return
+    end
+    if waited > 0 then
+      AP.log("[mapready] the game opened the map after " .. waited .. " more ms (" .. closed .. " nodes still closed)")
+    end
+    Diag.map_game_ready_gen = gen
+    pcall(Diag.open_everything, AP)
+  end
+  try(0)
+end
 function Diag.map_ready(AP)
   if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
   if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
-  if Diag.open_all then pcall(Diag.open_everything, AP) end
+  if Diag.open_all then pcall(Diag.open_when_game_ready, AP) end
   pcall(Diag.unlock_cinematics_check, AP)
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end

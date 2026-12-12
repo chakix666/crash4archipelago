@@ -136,15 +136,35 @@ end
 do
   local o_all = FindAllOf
   local calls = 0
-  local path = { IsValid = function() return true end, bUnlocked = true }
-  path.Unlock = function(self) if not self.bUnlocked then calls = calls + 1; self.bUnlocked = true end end
+  local path = { IsValid = function() return true end, Unlock = function() calls = calls + 1 end }
   FindAllOf = function(cls) if cls == "LavaOverlandMapPath" then return { path, path, path } end return {} end
   local lines = {}
   Diag.map_gen = 7
-  local n = Diag.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "the player was just placed")
-  check(n == 3 and calls == 3 and Diag.paths_unlocked_gen == 7
-    and lines[1]:find("Unlock() on 3 paths, 3 unlocked by the game (the player was just placed)", 1, true),
-    "routes: every path is marked locked, then the game's own Unlock() (it ignores unlocked ones) when placed")
+  Diag.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "8 s pass")
+  check(calls == 3 and lines[1]:find("Unlock() on 3 paths (8 s pass)", 1, true),
+    "routes: the 8 s pass calls every path's own Unlock() (logged)")
+  -- slow starts: the mod waits until the game has opened the map itself before it opens the rest
+  local o_delay, o_on = ExecuteWithDelay, Diag.on_map
+  local queued = {}
+  ExecuteWithDelay = function(_, fn) queued[#queued + 1] = fn end
+  Diag.on_map, Diag.leaving_map = function() return true end, nil
+  local nodes = {}
+  for i = 1, 20 do nodes[i] = { IsValid = function() return true end, bUnlocked = false,
+    GetFullName = function() return "n" .. i end } end
+  FindAllOf = function(cls) if cls == "LavaOverlandMapLocation" then return nodes end return {} end
+  lines = {}
+  Diag.map_gen, Diag.map_game_ready_gen, Diag.slow_start_gen = 30, nil, nil
+  Diag.open_when_game_ready({ log = function(m) lines[#lines + 1] = m end })
+  check(Diag.map_game_ready_gen == nil and Diag.slow_start_gen == 30 and #queued == 1 and nodes[1].bUnlocked == false
+    and lines[1]:find("waiting for the game to open the map itself (20 nodes closed)", 1, true),
+    "slow start: the mod does not open the map before the game has (it waits, and says so)")
+  for i = 1, 15 do nodes[i].bUnlocked = true end -- the game opens the map
+  local fn = table.remove(queued, 1)
+  fn()
+  check(Diag.map_game_ready_gen == 30 and nodes[20].bUnlocked == true
+    and lines[2]:find("the game opened the map after 250 more ms (5 nodes still closed)", 1, true),
+    "...once the game has opened it, the mod opens what is left")
+  ExecuteWithDelay, Diag.on_map = o_delay, o_on
   -- a slow map start (every node closed when the map is ready) is remembered, so the 4 s pass draws the routes again
   local function closed() return { IsValid = function() return true end, bUnlocked = false,
     GetFullName = function() return tostring(math.random()) end } end
@@ -152,7 +172,7 @@ do
     if cls == "LavaOverlandMapLocation" then local t = {} for i = 1, 12 do t[i] = closed() end return t end
     return {}
   end
-  Diag.slow_start_gen = nil
+  Diag.map_gen, Diag.slow_start_gen = 7, nil
   Diag.open_everything({ log = function() end })
   check(Diag.slow_start_gen == 7, "routes: a map that starts with every node closed is noted as a slow start")
   FindAllOf = function() return { { IsValid = function() return true end, bUnlocked = true } } end

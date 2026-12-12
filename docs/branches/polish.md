@@ -555,3 +555,15 @@ screen's widgets, so it read a deleted one (the crash rule): this switch is unsa
 emptied straight away). It also showed the widget watch is not the cause: the menu load was slow without it.
 Test 5 (log only): every save write the MOD makes is counted (hooks on the save manager's setters) and listed in
 the [mapstart] line: "the mod's save writes since the last map start: SetLevelUnocked x2, ..." / "none".
+Test 5 (13:37-13:40): no link to save writes: SLOW after "none", normal after "SetLevelUnocked x1" and the other way
+round. Save writes ruled out.
+THE FINDING (from all tests): a "slow start" is not a different way of starting; it is the game opening the map
+LATE (in observe mode, mod idle, it always had every node open 1.5 s in; with the mod's loading work it sometimes
+had not yet). At 1.5 s the mod then opened every node and path ITSELF (open_everything sets the "unlocked" flags), so
+when the game got there it found every path already unlocked and drew none: the missing routes. (The same for a save
+loaded from the menu in November.) Round: `Diag.open_when_game_ready` waits until the game has opened the map
+itself (fewer than 10 nodes closed; checked every 250 ms, at most 10 s), then opens what is left; the 4 s / 8 s passes
+only open once that happened. Log: `[mapready] waiting for the game to open the map itself (53 nodes closed)` and
+`[mapready] the game opened the map after N more ms (M nodes still closed)`. Today's route attempts (Unlock() at
+placement, the 4 s / 8 s slow-start redraws, marking paths locked) are removed again; the 8 s pass is as before.
+Lua tests.
