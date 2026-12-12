@@ -1,56 +1,44 @@
 # Crash Bandicoot 4: It's About Time
 
+## Where are the options?
+
+Crash 4 is not built into Archipelago, so there is no options page on the website. Use the example YAML from the
+[release](https://github.com/chakix666/crash4archipelago/releases), or let the Archipelago Launcher write one
+("Generate Template Options") once the apworld is installed. There are four presets: Easy, Normal, Hard and Extreme.
+
 ## What does randomization do to this game?
 
-The 38 normal levels are shuffled over the map; the bosses stay where they are. You start on N. Sanity Island with
-its two levels open. The other nine dimensions open one by one with **Progressive Dimension Passes**, in an order
-picked for each seed (or all at once, if you choose "open" dimensions). With the difficulty curve on, easier levels
-go where the map opens first.
+The 38 normal levels are shuffled around the map; the bosses stay where they are. You start on N. Sanity Island
+with two levels open, and the other nine dimensions open one at a time with **Progressive Dimension Passes**.
 
-Checks (locations) are:
+Most levels are **locked** until you have enough items of one kind (gems, relics, Flashback Tapes or N. Sane relics).
+Walk onto a locked level and the map tells you what it needs.
 
-- level clears;
-- the six gems of each level;
-- Flashback Tapes;
-- Time Trial relics (you choose the tiers);
-- optionally N. Sanely Perfect relics;
-- optionally the N. Verted version of every level.
+Checks are level clears, the six gems of each level, Flashback Tapes, Time Trial relics (you choose the tiers), and
+optionally N. Sanely Perfect relics and N. Verted levels.
 
-Every level except the two starting ones and the final boss has a **lock**: a number of tokens of one kind.
-- The kinds are: gems, N. Verted gems, any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes, or N. Sane
-  relics.
-- Locks grow as the map opens.
-- The map tells you what a locked level needs.
-
-## Where are the settings?
-
-Generate a template YAML from the Archipelago Launcher ("Generate Template Options"). There are four presets: Easy,
-Normal, Hard and Extreme.
+With the default settings a game takes about 4.5 hours.
 
 ## What is the goal?
 
-Beat the final boss in The Past Unmasked. It opens once you have enough **Progressive Final Boss Keys** (by
-default 4 of the 8 in the seed). The keys can be anywhere in the multiworld, and the final boss doesn't need its
-dimension to be open.
+Collect enough **Progressive Final Boss Keys** (4 of 8 by default) and beat the final boss in The Past Unmasked.
 
 ## Which items can be in another player's world?
 
-- Progressive Dimension Passes (one for each dimension after N. Sanity Island).
-- Progressive Final Boss Keys.
-- Tokens: the gems, relics, N. Sane relics and Flashback Tapes of every level. They are named after the check they
-  come from, e.g. "Gem (Rude Awakening - Hidden)" or "Gold Relic (Stay Frosty)". They count towards locks.
-- N. Brio's Potion: it opens the N. Verted levels (only when N. Verted checks are on). It is always placed among
-  the first checks you can reach.
-- Triple Spin: the faster spin you normally get from the final boss. It is needed in logic for Platinum and
-  Developer relics, but the game never stops you from trying those without it.
+- Progressive Dimension Passes and Progressive Final Boss Keys.
+- Gems, relics and Flashback Tapes, named after their level, e.g. "Gem (Rude Awakening - Hidden)". They count
+  towards locks.
+- N. Brio's Potion (opens N. Verted) and the Triple Spin (the faster spin).
 - Extras: Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink.
 - Traps: Wumpa Drain, Lose Aku Aku, Nitro Countdown, Lose a Life, Low Gravity, Grow.
 
 ## What happens when I receive an item?
 
-Passes, keys, tokens and the two unlocks are tracked by the mod and shown on the map:
-- the tracker panel lights up the dimensions that are open;
-- it shows Triple Spin, N. Brio's Potion and your keys (for example "2/4").
+A feed in the game says what arrived. Passes, keys and other key items show on the map's tracker; extras and traps
+happen straight away in your level (or in your next level, if you are on the map).
 
-Extras and traps happen in the running game (in your next level if you are on the map), and a message feed says
-what happened.
+## What does the game show?
+
+On the map, standing on a level shows the checks still to do there and what is behind them, with the gem outlines
+coloured (red = to do, green = done, purple = not a check in this seed). More in
+[How it works](https://github.com/chakix666/crash4archipelago/blob/main/docs/HOW_IT_WORKS.md).
