@@ -371,8 +371,8 @@ function Diag.poll_level_end(AP)
   -- From here it counts as played, so it is held if the re-sync is still waiting. The save scan still finds clears
   -- too (bosses, and anything missed here); a check is only ever sent once. Not after a completed Time Trial run.
   if name and AP.check_clear and not Diag.tt_completed then AP.check_clear(name, bz) end
-  -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed on
---: picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
+  -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed:
+  -- picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
   if name then
     pcall(Results.level_tape, AP, name)
     Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)

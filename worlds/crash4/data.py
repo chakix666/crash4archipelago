@@ -5,9 +5,9 @@ rest of the apworld can stay generic. This file has NO Archipelago imports, so
 it can be unit-tested on its own.
 
 Sources: level order / boss positions / tape levels from PowerPyx guides;
-per-level gem objectives from Activision's support article. Items marked
-VERIFY are things I could not confirm from a source and you should check
-while playing.
+per-level gem objectives from Activision's support article. Still open: the
+masks / characters needed on the six levels that share a map (docs/DESIGN.md,
+section 7).
 """
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
@@ -301,7 +301,7 @@ RELIC_TIERS = ["Sapphire", "Gold", "Platinum", "Developer"]
 
 def has_relic(level: Level) -> bool:
     """Time-trial relics (and N. Sanely Perfect relics) exist on all 38 normal levels, including the Tawna / Dingodile /
-    Cortex levels (keys ending in B); only the 5 bosses have none. (Until the B levels were left out.)"""
+    Cortex levels (keys ending in B); only the 5 bosses have none."""
     return not level.is_boss
 
 

@@ -8,7 +8,7 @@ Rule for risky game calls: one new risky change per test round, with a log line 
 
 ---
 
-## Where we are (2026-11-30)
+## Where we are (2026-12-12)
 
 The randomiser is playable end to end, tested in game with a real Archipelago server and a second game
 (Crash Team Racing) in the same multiworld:
@@ -32,8 +32,9 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
-  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04. Next:
-Branch 2 (Archipelago updates).
+  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04, and
+  Branch 2 (Archipelago updates), merged 2026-12-11. Now: Branch 3 (Polish), in its code review and fixes
+  ([`docs/branches/polish.md`](branches/polish.md)).
 
 Merged into `main` on 2026-11-28 (pull request #3), 2026-11-30 (pull request #5) and 2026-12-04 (pull request #7,
 Branch 1). New work: the release plan below, one branch per feature.
@@ -116,6 +117,10 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [x] 13. Optional: read only the new inbox lines. Skipped (owner, 2026-12-12): a full read takes ~8 ms and only
       when the file changed; reading it all keeps the mod in step with the client's rewrites. Revisit if a big seed
       makes `[time] inbox changed` lines appear often.
+- Later (code review 2026-12-12, F2): a level the save re-sync could not read or fix after five tries keeps its
+  save-based checks back until it is fixed, with a feed line (today the re-sync carries on: see DESIGN.md, section 8).
+- Later (code review 2026-12-12, owner's suggestions): move the history out of code comments into the branch files,
+  rename `diagnostics.lua` (it is the core), tests as pytest, smaller Archipelago stand-ins in the tests.
 
 #### Branch 4: Admin
 - [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.

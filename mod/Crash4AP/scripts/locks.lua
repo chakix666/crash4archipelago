@@ -43,8 +43,8 @@ function Locks.has_char(c)
 end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
 -- The n-th Progressive Dimension Pass opens the n-th dimension of the seed's order (slot data dimension_order);
--- dimension_passes = 0 means every dimension is open. (Seeds from before Branch 2 are not supported: owner
---.)
+-- dimension_passes = 0 means every dimension is open. (Seeds from before Branch 2 are not supported: owner's
+-- decision.)
 function Locks.dim_rank(d)
   local order = Diag.AP and Diag.AP.slot and Diag.AP.slot.dimension_order
   if type(order) ~= "table" then return nil end

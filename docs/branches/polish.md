@@ -801,3 +801,24 @@ pass, comes after the owner's test, on its own):
 - Owner's test (17:46): routes fine on a loaded save, after a finished and a quit level (a slow start among them),
   and on a new save's first map; the log shows the 8 s line each time. So the call and `Core.unlock_paths` are
   removed for good. Polish of the polish done.
+
+### Review fixes, rounds 1-4 (2026-12-12): no game test needed
+
+Two reports (A: "Code review: crash4archipelago, branch feature/polish"; B: "Crash 4 Archipelago - Code Review
+Report"). Owner's decisions: F2 = accept and document (b); D1 = keep at-most-once; L8 = also test 0.6.7 in CI;
+L9 = author "Chaki" everywhere (GitHub links keep the account name chakix666); L2 = no "save overlap" line ever seen
+(the detector goes in a mod round). Rounds 1-4 at once (owner), verified by the tests.
+1. Round 1 (A-H2, A-M3, A-L8): the stray file `.\Crash4AP\mod_info.txt` (committed with item 6; Windows cannot check
+   it out) removed; the Lua tests run in a temporary folder; CI fails when a test leaves a file behind, runs the
+   tests on Windows too, and runs real Archipelago 0.6.7 as well as 0.6.8.
+2. Round 2 (A-H1, A-M1 = B-F1, A-M2, B-F4 = A-L7, B-F5): the F1 password at a password prompt (old connection
+   closed first; its prompt sends nothing); the bridge files retried every 0.5 s (DeathLink and scouting first); no
+   login in server addresses (status line, last_connect.txt, reports); unique report names; the privacy sentence
+   (log line, setup guide, which now lists F3 and /report); the previous game log copied in 1 MB pieces.
+3. Round 3 (B-F3, A-L6, A-L5): Universal Tracker rebuilds the trap share and weights; a rebuilt world has its map
+   order; a failed launcher registration is logged.
+4. Round 4 (A-M4, A-L3, D1, F2, A-L9): DESIGN.md / ROADMAP.md / data.py brought up to date; seven broken comments
+   repaired; the two kept trade-offs written down (DESIGN.md section 8) with a test for DeathLink at most once; the
+   F2 follow-up and the reviewer's suggestions on the roadmap; author "Chaki".
+- Still to do, in the game, one round each: A-H3 (the level watch's save manager by name), A-L1 (lua_state.txt
+  written once per tick), A-L2 + A-L4 (the save overlap detector, the double game-thread step, one lookup helper).

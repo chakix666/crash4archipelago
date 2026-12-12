@@ -235,7 +235,10 @@ function Sync.tick(AP)
     -- CR4-001: a level that could not be read, or a change that failed, may leave progress in the save that is not
     -- this seed's (and the scan below would then send it as a check). So: keep sending paused and try the whole
     -- compare again on the next tick (2 s), up to Sync.max_tries times. After that carry on anyway, so a level the
-    -- game never answers for cannot stop every check for good.
+    -- game never answers for cannot stop every check for good. (Code review 2026-12-12, F2: the known cost is that
+    -- old progress left in such a level could later be sent as a check. Owner's decision: accept it for now, as it
+    -- needs a level that fails five times in a row, never seen in testing; blocking only those levels is on the
+    -- roadmap. tests/lua/test_main.lua keeps the carry-on behaviour.)
     local names = {}
     for n in pairs(unread) do names[#names + 1] = n end
     table.sort(names)

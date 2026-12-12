@@ -23,7 +23,7 @@ SRC = os.path.join(ROOT, "worlds")
 OUT_DIR = os.path.join(ROOT, "dist")
 OUT = os.path.join(OUT_DIR, "crash4.apworld")
 # Every file in the zip gets this date, so building the same commit twice gives the same bytes (code review
-#, B 4.2). The build's real date is in build_info.py (the commit's date).
+# B 4.2). The build's real date is in build_info.py (the commit's date).
 FIXED_DATE = (2020, 1, 1, 0, 0, 0)
 
 

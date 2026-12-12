@@ -99,8 +99,8 @@ function Feed.read(AP, now)
   return added
 end
 
--- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. Owner
---: a check made at a level's finish line arrives during the results / loading screen, and its line had
+-- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. (Owner's
+-- find: a check made at a level's finish line arrives during the results / loading screen, and its line had
 -- timed out before the map appeared, so it was never seen.
 function Feed.add(segs, now)
   table.insert(Diag.feed_msgs, { segs = segs, born = nil, added = now })
@@ -147,8 +147,8 @@ function Diag.feed_find_host(AP)
     end
     return nil
   end
-  -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (crash
-  --: lines that arrived after the finish line were drawn on it just as the game freed it)
+  -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (a crash:
+  -- lines that arrived after the finish line were drawn on it just as the game freed it)
   if Diag.feed_level_over then return nil end
   -- in a level: the level screen the watcher handed over (ui_common.lua), never a search while it runs: right after a
   -- restart a search can find the OLD screen still being taken down, and use it once it is freed

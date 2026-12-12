@@ -108,7 +108,7 @@ class Crash4WebWorld(WebWorld):
     tutorials = [Tutorial(
         "Multiworld Setup Guide",
         "How to install the Crash 4 UE4SS mod and connect it to an Archipelago multiworld.",
-        "English", "setup_en.md", "setup/en", ["Marcin"])]
+        "English", "setup_en.md", "setup/en", ["Chaki"])]
     option_groups = OPTION_GROUPS
     options_presets = OPTION_PRESETS
 
@@ -406,8 +406,8 @@ class Crash4World(World):
             classification = ItemClassification.progression
         if name == TRIPLE_SPIN and self._triple_spin_logic():
             classification = ItemClassification.progression
-        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code review
-        #, M6).
+        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code
+        # review M6).
         if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
             classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)

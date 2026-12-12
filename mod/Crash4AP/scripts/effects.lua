@@ -403,8 +403,8 @@ end
 --     freeze the clock for 1-3 s each instead, and the time trial rules add that up (GetTotalTimeTrialPauseTime:
 --     0 -> 2 -> 5 -> 7 ... while crates were broken). So in a time trial the goal is to freeze the clock for
 --     NITRO.freeze seconds (owner, about 5 crates); a second countdown adds NITRO.freeze more.
--- timer_format: the HUD timer's style (research round 4: 1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS). Owner
---: 4 (the 3rd option of the Ctrl+H test) "works well".
+-- timer_format: the HUD timer's style (research round 4: 1 = M:SS.t, 2 = M:SS.tt, 4 = S.t, 0 = M:SS). Owner's
+-- choice: 4 (the 3rd option of the Ctrl+H test) "works well".
 Effects.NITRO_TEXT_EVERY = 5
 Effects.NITRO = { seconds = 30, crates = 10, freeze = 10, timer_format = 4 }
 Effects.nitro = nil

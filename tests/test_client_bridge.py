@@ -192,6 +192,26 @@ with tempfile.TemporaryDirectory() as root:
     poll(ctx)
     check(ctx.deaths_sent == 3, "...and only once")
 
+    # code review 2026-12-12 (D1, owner: keep it): a death goes out AT MOST once. The outbox position is saved
+    # before sending, so a send that fails (or a client that stops right there) loses that one death; it is never
+    # sent twice (a DeathLink sent twice would kill everyone twice).
+    real_send = ctx.send_death
+    async def failing_send(text=""):
+        raise ConnectionError("the server went away mid-send")
+    ctx.send_death = failing_send
+    append(ctx, "DEATH\n")
+    try:
+        poll(ctx)
+    except ConnectionError:
+        pass
+    ctx.send_death = real_send
+    poll(ctx)
+    ctx2b = client.Crash4Context(None, None, root)  # a restarted client reads the saved position
+    ctx2b.seed_name, ctx2b.slot, ctx2b.slot_data = ctx.seed_name, ctx.slot, ctx.slot_data
+    ctx2b._open_bridge()
+    check(ctx.deaths_sent == 3 and ctx2b.state.outbox_done == ctx.state.outbox_done,
+          "DeathLink at most once: a death whose send failed is not sent again (the decided trade-off)")
+
     # DeathLinks received: the game applies DEATHS n when n grows
     ctx.on_deathlink({})
     ctx.on_deathlink({})
