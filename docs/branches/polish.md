@@ -798,3 +798,6 @@ pass, comes after the owner's test, on its own):
 5. The 8 s pass's path `Unlock()` call is switched off (`Core.paths_unlock_call = false`); proof line
    `[mapready] 8 s pass: the path Unlock() call is switched off`. Test: routes on a NEW save's first map, after
    LOADING a save (restart the game), and after a level (finished and quit). If any are missing: back to true.
+- Owner's test (17:46): routes fine on a loaded save, after a finished and a quit level (a slow start among them),
+  and on a new save's first map; the log shows the 8 s line each time. So the call and `Core.unlock_paths` are
+  removed for good. Polish of the polish done.

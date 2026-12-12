@@ -206,19 +206,11 @@ do
     and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
     "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
 end
--- polish of the polish, item 5 (a test in the game): the 8 s pass no longer calls the paths' Unlock() by default
-check(Core.paths_unlock_call == false, "routes: the 8 s pass's path Unlock() call is off (owner's test)")
--- the routes: the game's own path Unlock() on every path, once per map load (remembered for the 8 s pass)
+-- polish of the polish, item 5 (owner's test 2026-12-12: routes fine without it): the 8 s pass's path Unlock() is gone
+check(Core.unlock_paths == nil and Core.paths_unlock_call == nil, "routes: no path Unlock() call of the mod's own")
 do
   local o_all = FindAllOf
-  local calls = 0
-  local path = { IsValid = function() return true end, Unlock = function() calls = calls + 1 end }
-  FindAllOf = function(cls) if cls == "LavaOverlandMapPath" then return { path, path, path } end return {} end
-  local lines = {}
   Diag.map_gen = 7
-  Core.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "8 s pass")
-  check(calls == 3 and lines[1]:find("Unlock() on 3 paths (8 s pass)", 1, true),
-    "routes: the 8 s pass calls every path's own Unlock() (logged)")
   -- slow starts: the mod waits until the game has opened the map itself before it opens the rest
   local o_delay, o_on = ExecuteWithDelay, Diag.on_map
   local queued = {}
