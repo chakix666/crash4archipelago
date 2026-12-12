@@ -546,3 +546,6 @@ owner's PC no longer switches the mod off).
 Test 4 (bisect): developer-mode switch file `test_off.txt` (words): "hold" = no start-up hold (nodes rest on their
 real levels at once; the wrong returns will come back during this test), "widgets" = no watch on every new UI widget.
 First run: "hold" off. Log: `[dev] TEST: switched off by test_off.txt: hold`, `[hold] TEST: ...`, `[mapstart] ...`.
+Test 4a (13:25-13:28, "hold" off): still slow starts: 2 of 6 (2-1 from 1-2, 3-1 from 7-1); normal after 1-1, 7-3,
+9-3B and the menu load. So the hold is not (the only) cause. Every return was a wrong node, as expected without the
+hold. Test 4b: "widgets" off (hold back on).
