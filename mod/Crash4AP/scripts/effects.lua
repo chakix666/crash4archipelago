@@ -34,7 +34,7 @@ function Diag.death_hooks(AP)
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
         Diag.death_count = (Diag.death_count or 0) + 1
-        -- dying cancels a time trial (ROADMAP "Time-trial relics"); owner: a Nitro Countdown after that
+        -- dying cancels a time trial (docs/FINDING_HOOKS.md, "Levels and checks"); owner: a Nitro Countdown after that
         -- went to the feed as if the time trial still ran
         Diag.tt_active = false
         -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)

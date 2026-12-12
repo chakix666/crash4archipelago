@@ -6,7 +6,7 @@
 --     Overlay. Widgets added to a CanvasPanel never show, nor does a screen of our own.
 --   * Colours: write the numbers into the widget's own colour struct (a new table arrives as zeros), in Unreal's
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
--- More in docs/FINDING_HOOKS.md ("Drawing on screen") and docs/ROADMAP.md (Findings).
+-- More in docs/FINDING_HOOKS.md ("Drawing on screen" and "UI from Lua").
 local Diag = require("diag")
 -- (Branch 3 item 12: this file's own names live in its own table, Common; only the names other files use stay on the
 -- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,

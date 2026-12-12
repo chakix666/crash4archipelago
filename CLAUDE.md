@@ -4,9 +4,9 @@ An Archipelago multiworld randomiser for Crash Bandicoot 4 (PC): an **apworld** 
 generation logic), a **client** (`worlds/crash4/client.py`, talks to the Archipelago server) and a **UE4SS Lua mod**
 (`mod/Crash4AP/scripts/`, runs inside the game). Client and mod talk through files in `%LOCALAPPDATA%\Crash4AP\`
 (see the top of `client.py`). Start with `docs/DEVELOPMENT.md` (how it fits together, the layout, the tests;
-`README.md` is for players); `docs/DESIGN.md` (what and why) and `docs/ROADMAP.md`
-(progress, test history, how each game part works) are the source of truth; `docs/FINDING_HOOKS.md` sums up what
-works for reading and changing the game.
+`README.md` is for players); `docs/DESIGN.md` (what and why) and `docs/ROADMAP.md` (what is done and what comes
+next) are the source of truth; `docs/FINDING_HOOKS.md` says how the mod reads and changes the game, with the
+findings and dead ends; `docs/branches/` holds each branch's full story.
 
 ## Rules
 

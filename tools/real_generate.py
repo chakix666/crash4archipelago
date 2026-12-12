@@ -2,7 +2,7 @@
 
 Needs a copy of Archipelago's source (git clone https://github.com/ArchipelagoMW/Archipelago) with this repo's
 worlds/crash4 copied into its worlds/ folder, and Archipelago's requirements installed (or pure-Python copies of
-schema and jellyfish on PYTHONPATH, see docs/ROADMAP.md "E2").
+schema and jellyfish on PYTHONPATH; SKIP_REQUIREMENTS_UPDATE=1 stops Generate.py asking to install packages).
 
     python tools/real_generate.py <archipelago folder> [seeds per option set, default 5]
 

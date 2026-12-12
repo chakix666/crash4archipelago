@@ -81,6 +81,89 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 
 1. Search the header dump (`...\Win64\CXXHeaderDump\`, made by UE4SS) for the class or function name.
 2. For asset paths (damage types, Blueprints), press Ctrl+J in game and search `UE4SS_ObjectDump.txt`. For
-   textures that are not loaded yet, look in the FModel export instead (see ROADMAP "Finding game pictures").
+   textures that are not loaded yet, look in the FModel export instead (see "Tools" below).
 3. Add a read-only probe that logs what it finds (see the `*_probe` functions in `diagnostics.lua`), play, read
    `UE4SS.log`, then build the real thing.
+
+## More findings (moved from the roadmap; to be merged into the sections above)
+
+**The world map**
+- All 53 map spots are `BP_MapLocation_C`: 28 normal levels, 5 bosses, the B levels and 10 flashback spots
+  (`FBNode_01..10`, which open the tape menu and are left alone).
+- Walking while locked: set `bUnlocked = true` on every `LavaOverlandMapPath`. The game has no lock check on Enter.
+- **Blocking a locked level (the blank-target trick):** the map reads the spot's `TargetLevel` once on arrival.
+  Pointing it at a missing row (`"Locked"`) makes Enter do nothing; walking is unaffected. Works on bosses and B
+  levels too. Did not work: `bUnlocked = false` or `bActive = false` on the spot, the save's `bUnlocked`,
+  `SetPlayerControlsEnabled(false)`, cancelling `LevelSelect` from a hook (hooks before a call cannot cancel it).
+- **The shuffle:** writing `node.TargetLevel.RowName` changes the level shown and loaded, but only if written before
+  you arrive. Spots rest on their real levels; on `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its
+  shuffled level and about 600 ms later its real one back, so the panel and the loader see the shuffled level and the
+  camera the real one. Did not work: hooking `LavaGameFlow:LoadLevel` (never called; calling it crashes), the
+  engine's `OpenLevel` / `LoadStreamLevel` (crash), changing a Blueprint hook's return value.
+- `PreArrive(false)` reveals the island of a spot being arrived at; `SetLevelUnocked(level, true)` (sic) marks a level
+  unlocked in the save (about 28 ms).
+- **The map camera:** after a map load the mod tells the camera which spot you stand on; it must search all spots
+  (bosses are not shuffled). The paths' "unlocked" event moves the camera, so passes that redraw the paths wait until
+  you stand still.
+
+**The level panel**
+- The live panel is `UI_SP_Map_Level_Info_C` with `Crash_C_` in its path; other characters' levels use another
+  panel, so draw on the panel the game's `DataUpdate` hands over.
+- Big title: the `levelName` wrapper; top line: the `WorldName` wrapper (rich text, can draw icons); both through
+  `SetTextAndRebuild(FText(..))`. Always pass an FText: a plain Lua string crashed the game.
+- Icons in rich text: `<img id="Gem"/>`. Known ids: Gem, GemNverted, RelicT1/T2/T3, TFB, VHS, Nsane, WUMPA, Crash,
+  Coco, Cortex, Dingo, Tawna, BERRY, Crate, TimeTrials, Death. Masks have none.
+- Useful panel hooks: `DataUpdate`, `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle`, `PlayOutro`. Do not hook
+  functions with FText parameters (e.g. `ScrambleToNewTextIfDifferent`): slow and noisy.
+- Compare with the widget's real text before writing (the game overwrites it); delayed callbacks check
+  `Diag.node_gen` so old text does not come back after you moved on. Finished levels keep the top line empty
+  (otherwise the game's placeholder "Island Name" shows).
+
+**Levels and checks**
+- The save's `TimeTrialRelic` is ELavaMedalType (-1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer),
+  `TimeTrialTime` the best time. A Gold run sends Sapphire and Gold. Picking up the clock and dying cancels the Time
+  Trial, so there is no level-end fallback. The save shows the highest tier received.
+- The results screen's values cannot be written from Lua, so there is no reset at level start; they are only read
+  once `OnEndTriggered` ran in this level. Bosses have no finish line: the level watch reads the save's completed flag
+  switching on during the visit.
+- A tape or N. Sane relic already received but whose check is still to do is hidden in the save for the run, then put
+  back on the map. N. Sane: `bHasNSaneSkull` off at Enter, on after the finish.
+- **Never draw on a finished level's screen.** From the finish line on, the level's screen is on its way out; feed
+  lines drawn on it as the game freed it crashed the game. The finish line marks the level as over: the feed, the
+  status marker and the F1 / F2 boxes let go of that screen untouched, and the lines wait for the map.
+- **Level restarts** build a new level screen (`UI_SP_HUD_Screen_PC_C`) with no "game flow created" event, and free
+  what was drawn on the old one. A restart makes a new game flow first and the new screen seconds later: the old
+  screen is forgotten the moment any game flow is made, and the mod watches new widgets
+  (`NotifyOnNewObject("/Script/UMG.UserWidget")`) to draw on the new screen. Level-style screens exist on the title
+  screen too: only a level's game flow (`LavaSPGameFlow`) counts.
+
+**Deaths, lives, effects**
+- The server sends a DeathLink to its sender too: the client ignores deaths from its own slot.
+- Killing Crash: only `KillPlayer` with `DT_NitroDamage_C` works. Did not work: the console's `KillMe` (not in the
+  release build), the cheat object's KillMe, `ApplyMaxDamage` / `SetActorHealth(0)` (Crash has no health),
+  `DT_FallToDeath`.
+- `SetPlayerLivesToDefault` changes the value but never the counter; Modern mode has no lives.
+
+**UI from Lua**
+- Lua cannot receive a UMG Button's OnClicked event; watch it instead (every 50 ms): `IsPressed()` going from true to
+  false, or the button taking the keyboard focus. Count a click once (500 ms), as Enter on a focused button also
+  triggers it.
+- Searching for screen parts (`FindAllOf("Overlay")` and similar) on every UI change is felt as a hitch: find a
+  screen place once per map or level and keep its name. UI work over 15 ms is logged as `[time] ...`.
+- Too many widgets (an 8-copy outline per picture, about 150 pictures) made the map's paths disappear.
+
+**Speed**
+- The costs to avoid: log lines, `FindAllOf`, `GetFullName` in loops, `SetLevelUnocked` (about 28 ms), the first lookup
+  of a new name. The inbox is only read again when it changed. The mod's own work is about 1-2 ms per map move.
+
+**Never**
+- Call `DataTableFunctionLibrary:GetDataTableRowNames` (crash); hook functions that Blueprint menus call (the skins
+  menu crash was found by switching hooks off one group at a time); bind F10 (a Windows system key).
+
+**Tools**
+- Game pictures: the FModel export has every texture as a `.json` file; the asset path is
+  `/<Plugin>/<folder under Content>/<name>.<name>` (e.g. `Plugins/UserInterfaceArtProduction/Content/Textures/ICONS/
+  UI_OptionsMasks_001` -> `/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_001.UI_OptionsMasks_001`);
+  its size is in the `.json` (`SizeX`, `SizeY`). Windows search does not index the export: list the folders.
+- `UE4SS.log` is wiped when the game starts again: read it before restarting after a crash.
+- Clicking inside the Archipelago server's Windows console pauses the server until Esc.
