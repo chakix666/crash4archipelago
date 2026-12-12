@@ -831,3 +831,17 @@ L9 = author "Chaki" everywhere (GitHub links keep the account name chakix666); L
   (`Diag.save_manager`). Proof line, once per visit: `[levelwatch] save manager looked up by name (not kept)`.
 - Lua test: no game object kept; each poll looks it up; a boss beaten now is sent; none found = nothing read.
 - Game test: finish a normal level; quit a level from the pause menu; restart a level; beat a boss (e.g. Stage Dive).
+- Round 5 tested OK by the owner (18:50; the proof line each visit, no crash).
+
+### Review fix round 6 (2026-12-12): A-L1, lua_state.txt saved once per tick
+
+- Every check rewrote lua_state.txt (the whole file, ~750 SENT lines) on the game thread; checks sent together
+  (held ones after a re-sync, a level's gems at the finish) meant one rewrite each in one frame. Now a sent check
+  only marks the state "dirty"; `AP.save_if_dirty()` saves once at the end of the 2 s tick and of `AP.flush_held`.
+  Kept immediate: held checks, effects, deaths, GOAL. Safe: a check in the outbox but not yet saved as SENT is
+  written again after a crash, and the server ignores repeats. Proof line when several are saved together:
+  `[state] lua_state.txt saved once for N checks`.
+- The owner's report (A-L2): no `[state] save overlap` line was ever seen; the detector goes in the next round.
+- Lua test: 20 held checks, one tick, one save, all 20 SENT.
+- Game test: finish a level with a few gems: the checks arrive, then the proof line; restart the game: nothing sent
+  twice in the feed, the checks still shown as done.

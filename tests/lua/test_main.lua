@@ -214,6 +214,31 @@ local before = AP.dir
 loop()
 check(AP.dir == before, "active.txt holding a path is ignored")
 
+-- code review 2026-12-12 (L1): 20 checks held during the re-sync are written in one tick with ONE save of
+-- lua_state.txt (it was a whole-file rewrite per check, in one game frame), and all 20 are in it as SENT
+do
+  local SF = require("safefile")
+  local real_write, saves = SF.write_whole, 0
+  SF.write_whole = function(path, ...)
+    if path:find("lua_state.txt", 1, true) then saves = saves + 1 end
+    return real_write(path, ...)
+  end
+  local ids = {}
+  for i = 0, 19 do
+    local id = 4942000 + i
+    ids[#ids + 1] = id
+    AP.server.missing[id] = true
+    AP.held[id] = true
+  end
+  AP.synced_session = AP.server.session
+  loop()
+  SF.write_whole = real_write
+  local state = read(dir .. "lua_state.txt")
+  local all = true
+  for _, id in ipairs(ids) do if not (AP.sent[id] and state:find("SENT " .. id, 1, true)) then all = false end end
+  check(saves == 1 and all, "20 held checks sent in one tick: lua_state.txt saved once (" .. saves .. "), all 20 SENT")
+end
+
 -- the save re-sync treats a held check as done (it must not take a level just finished out of the save)
 FindFirstOf = function() return nil end
 local Sync = require("sync")

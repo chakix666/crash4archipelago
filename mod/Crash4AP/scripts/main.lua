@@ -201,6 +201,7 @@ local function save_state()
   end
   local outer = AP.saving_by
   AP.saving_by = caller
+  AP.state_dirty = 0 -- (whatever was waiting for the tick's save is in this one)
   local ok, err = pcall(save_state_body)
   AP.saving_by = outer
   if not ok then error(err, 0) end
@@ -255,7 +256,10 @@ local function send_location(id, from_save)
   end
   AP.sent[id] = true
   AP.held[id] = nil
-  save_state()
+  -- (code review 2026-12-12, L1) saved once at the end of the tick, not once per check: held checks sent together
+  -- after a re-sync meant a whole-file rewrite for each one, in one game frame. Safe: a check written to the outbox
+  -- but not yet saved as SENT is written again after a crash, and the server ignores repeats.
+  AP.state_dirty = (AP.state_dirty or 0) + 1
   log("check " .. id)
 end
 
@@ -266,6 +270,7 @@ function AP.flush_held()
   for id in pairs(AP.held) do ids[#ids + 1] = id end
   table.sort(ids)
   for _, id in ipairs(ids) do send_location(id) end
+  if AP.save_if_dirty then AP.save_if_dirty() end -- (one save for all of them: review L1)
 end
 
 -- Called by hooks.lua. level = level name exactly as in data.py.
@@ -547,6 +552,16 @@ local function poll()
   if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
 end
 
+-- Checks sent since the last save (AP.state_dirty, send_location): one save for all of them, at the end of every
+-- tick (so at most 2 s after a check; any other save in between takes them along).
+function AP.save_if_dirty()
+  local n = AP.state_dirty or 0
+  if n == 0 then return end
+  local ok, err = pcall(save_state)
+  if not ok then log("saving lua_state.txt failed: " .. tostring(err)); return end
+  if n > 1 then log("[state] lua_state.txt saved once for " .. n .. " checks") end
+end
+
 -- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod: LoopAsync's own thread ran it
 -- at the same time as the game thread's effects queue, and round 3's check caught two saves of lua_state.txt at
 -- once (owner's test, 2026-12-11). One thread = the effects list and the state file are never changed twice at once.
@@ -559,6 +574,7 @@ local function tick()
   pcall(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
+  AP.save_if_dirty()
   local ms = (os.clock() - t0) * 1000
   if ms >= 15 then log(string.format("[time] item check took %.0f ms (game thread)", ms)) end
 end
