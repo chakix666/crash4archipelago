@@ -636,3 +636,4 @@ island a second time; `feed redraw took 144 ms` (NOTE: Diag.now_ms is os.clock, 
 threads, so right after a load every number is inflated by the game's loading threads). Round: (1) after the movie:
 a request 1.5 s later, then every 2.5 s while the level is still there; (2) a start counts as slow only if 20+ nodes
 are closed at first (no 10 s wait and no second island load on a new save's first map). Lua tests.
+Owner's test 15:14 (new save): "all works great" (movie skipped, map soon after, no long wait, FPS fine).
