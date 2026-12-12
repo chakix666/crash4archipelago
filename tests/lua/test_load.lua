@@ -117,6 +117,10 @@ run_delayed(6)
 local Diag = require("diag")
 local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
 local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
+local Probes = require("debug_probes") -- (item 12: debug_probes.lua's own names)
+local Feed = require("ui_feed") -- (item 12: ui_feed.lua's own names)
+local Status = require("ui_status") -- (item 12: ui_status.lua's own names)
+local Items = require("ui_items") -- (item 12: ui_items.lua's own names)
 -- item 12: the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
 do
   local left = {}
@@ -135,6 +139,17 @@ do
   end
   check(#left == 0 and Box.open and Box.key and Diag.cbox_install and Diag.cbox_auto_open,
     "item 12: the connect box's own names are in its file (" .. table.concat(left, " ") .. "), the shared on Diag")
+end
+-- item 12, round 3: the tracker panel, the status line, the feed and the developer probes keep their own names
+do
+  local left = {}
+  for _, name in ipairs({ "items_draw", "items_current_rows", "client_autostart", "client_command", "feed_add",
+      "feed_expire", "sync_gems" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Items.draw and Status.client_command and Feed.add and Probes.sync_gems
+    and Diag.items_tick and Diag.status_tick and Diag.feed_install and Diag.load_debug_state,
+    "item 12 round 3: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
 do
@@ -274,10 +289,10 @@ check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
   "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
 
 -- ---------------------------------------------------------------- message feed (ui_feed.lua)
-local num, segs = Diag.feed_parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
+local num, segs = Feed.parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
 check(num == 17 and #segs == 3 and segs[1][1] == "magenta" and segs[2][1] == "" and segs[3][2] == "Gem",
   "a feed.txt line reads as number + coloured pieces (empty colour = plain)")
-check(Diag.feed_parse("x\ty\tz") == nil and Diag.feed_parse("5\tonly") == nil, "broken feed lines are skipped")
+check(Feed.parse("x\ty\tz") == nil and Feed.parse("5\tonly") == nil, "broken feed lines are skipped")
 local tmp = os.tmpname()
 os.remove(tmp)
 local dir = tmp .. "_feed/"
@@ -285,17 +300,17 @@ make_dir(dir)
 local function write_feed(text) local f = assert(io.open(dir .. "feed.txt", "w")); f:write(text); f:close() end
 write_feed("5\t\told message\n")
 local fake_ap = { dir = dir }
-Diag.feed_last, Diag.feed_msgs = nil, {}
-Diag.feed_read(fake_ap, 0)
-check(#Diag.feed_msgs == 0 and Diag.feed_last == 5, "at start-up the feed skips the messages already in the file")
+Feed.last, Diag.feed_msgs = nil, {}
+Feed.read(fake_ap, 0)
+check(#Diag.feed_msgs == 0 and Feed.last == 5, "at start-up the feed skips the messages already in the file")
 write_feed("5\t\told message\n6\tyellow\tChaki2\t\t sent you\n7\t\tsecond\n")
-check(Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2 and Diag.feed_last == 7, "new lines are added once")
-check(not Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
+check(Feed.read(fake_ap, 0) and #Diag.feed_msgs == 2 and Feed.last == 7, "new lines are added once")
+check(not Feed.read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
 write_feed("8\t\tafter the client cut the file\n")
-Diag.feed_read(fake_ap, 0)
+Feed.read(fake_ap, 0)
 check(#Diag.feed_msgs == 3, "after the file was cut back, a newer number is still shown")
-for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
-check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
+for i = 1, 10 do Feed.add({ { "", "m" .. i } }, 0) end
+check(#Diag.feed_msgs == Feed.max, "at most " .. Feed.max .. " lines are kept")
 os.remove(dir .. "feed.txt")
 
 local kept_host = { overlay = {}, kind = "map" }
@@ -639,20 +654,20 @@ end
 -- results / loading screen and used to time out before the map appeared)
 do
   local alive = { IsValid = function() return true end }
-  Diag.feed_add({ { "", "check sent at the finish line" } }, 1000)
-  Diag.feed_expire(60000)
+  Feed.add({ { "", "check sent at the finish line" } }, 1000)
+  Feed.expire(60000)
   check(#Diag.feed_msgs == 1 and Diag.feed_msgs[1].born == nil, "an unseen line never times out (no screen yet)")
   test_object("/Test/FeedLine_1", alive) -- (the feed keeps the line's NAME and looks it up: util.lua)
   Diag.feed_msgs[1].widget_path = "/Test/FeedLine_1"
   Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "level" }, true
-  Diag.feed_mark_seen(60000)
+  Feed.mark_seen(60000)
   check(Diag.feed_msgs[1].born == nil, "drawn on a finished level's screen (results / loading): still unseen")
   Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "map" }, false
-  Diag.feed_mark_seen(70000)
+  Feed.mark_seen(70000)
   check(Diag.feed_msgs[1].born == 70000, "drawn on the map: its 10 s start now")
-  Diag.feed_expire(70000 + Diag.feed_show_ms)
+  Feed.expire(70000 + Feed.show_ms)
   check(#Diag.feed_msgs == 1, "...so it is still shown 10 s after the map appeared")
-  Diag.feed_expire(70000 + Diag.feed_show_ms + Diag.feed_fade_ms + 1)
+  Feed.expire(70000 + Feed.show_ms + Feed.fade_ms + 1)
   check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
   Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
 end
@@ -672,31 +687,31 @@ do
   Diag.feed_host = { overlay = hud, tree = {}, kind = "level" }
   Diag.feed_widgets = { line_widget }
   Diag.feed_msgs = { { segs = { { "", "old" } }, born = 0, widget = line_widget } }
-  Diag.feed_add({ { "", "received after the finish line" } }, 1)
-  Diag.feed_tick(Diag.AP)
+  Feed.add({ { "", "received after the finish line" } }, 1)
+  Feed.tick(Diag.AP)
   check(touched == 0 and Diag.feed_host == nil and Diag.feed_msgs[2] and Diag.feed_msgs[2].born == nil,
     "...the feed lets go of that screen without touching it, and the new line waits (unseen) for the map")
   Diag.status_level = { sig = "x", gen = Diag.ui_level_gen }
-  Diag.status_level_tick(Diag.AP)
+  Status.level_tick(Diag.AP)
   check(Diag.status_level == nil and touched == 0, "...the level status marker is forgotten, not touched")
   Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host = o_onmap, o_gen, o_inlvl, o_hud
   Diag.feed_host, Diag.feed_msgs, Diag.feed_widgets, Diag.feed_level_over, Diag.status_level = nil, {}, {}, false, nil
 end
 
 -- ---------------------------------------------------------------- connection status (ui_status.lua)
-local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
+local st = Status.parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
 check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
   "status.txt reads as state, server, slot, reason and time")
-check(Diag.status_parse({}) == nil and Diag.status_parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
+check(Status.parse({}) == nil and Status.parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
 local function segs_text(sg) if not sg then return nil end local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return table.concat(t, "|") end
-local function view(stt, now) local k, m, f = Diag.status_view(stt, now) return k, segs_text(m), segs_text(f) end
+local function view(stt, now) local k, m, f = Status.view(stt, now) return k, segs_text(m), segs_text(f) end
 local key, map, feed = view(st, 1005)
 check(key == "connected|" and map == "orange:Archipelago: |green:Connected"
   and feed == "orange:Archipelago: |white:Connected as Chaki (archipelago.gg:38281)",
   "connected: short map line (orange label, green word), the feed says as whom and where")
 key, map, feed = view({ state = "connected", slot = "Chaki", server = "ws://localhost", time = 1000 }, 1001)
 check(feed:find("(localhost)", 1, true) ~= nil, "the server is shown without ws://")
-key, map, feed = view(st, 1000 + Diag.status_stale_s + 1)
+key, map, feed = view(st, 1000 + Status.stale_s + 1)
 check(key == "no_client" and map == "orange:Archipelago: |red:Offline" and feed:find("isn't running", 1, true),
   "an old TIME: Offline on the map, 'the client isn't running' in the feed")
 key = view(nil, 0)
@@ -720,10 +735,10 @@ check(map == "orange:Archipelago: |red:Not connected" and feed:find("Not connect
   "not connected: short on the map, the plain reason in the feed")
 key, map = view({ state = "closed", time = 1 }, 99999)
 check(key == "closed|" and map == "orange:Archipelago: |red:Offline", "closed: Offline however old (the feed says 'was closed')")
-local _, red_map = Diag.status_view({ state = "refused", reason = "x", time = 1 }, 2)
-local _, ok_map = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(segs_text(Diag.status_hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
-  and segs_text(Diag.status_hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
+local _, red_map = Status.view({ state = "refused", reason = "x", time = 1 }, 2)
+local _, ok_map = Status.view({ state = "connected", time = 1 }, 2)
+check(segs_text(Status.hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
+  and segs_text(Status.hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
   "key hints under the status: [F1] Connect stands out (amber) while the connection needs the player")
 local logged, fed = {}, 0
 local old_local = Diag.feed_local
@@ -732,7 +747,7 @@ local sdir = tmp .. "_status/"
 make_dir(sdir)
 local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
 local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
-Diag.status_key = nil
+Status.key = nil
 Diag.client_start_tried = true -- the status ticks below must never start a real client
 write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
 Diag.status_tick(sap); Diag.status_tick(sap)
@@ -744,11 +759,11 @@ Diag.status_tick(sap)
 check(fed == 2 and Diag.status_row[2][1] == "amber", "a change of status gives a new feed line")
 os.remove(sdir .. "status.txt")
 Diag.status_tick(sap)
-check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
-local _, off_map = Diag.status_view(nil, 0)
-local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(Diag.status_level_wanted(false, off_map, true) and Diag.status_level_wanted(false, on_map_ok, true)
-  and not Diag.status_level_wanted(true, off_map, true) and not Diag.status_level_wanted(false, on_map_ok, false),
+check(fed == 3 and Status.key == "no_client", "status.txt gone: client not running")
+local _, off_map = Status.view(nil, 0)
+local _, on_map_ok = Status.view({ state = "connected", time = 1 }, 2)
+check(Status.level_wanted(false, off_map, true) and Status.level_wanted(false, on_map_ok, true)
+  and not Status.level_wanted(true, off_map, true) and not Status.level_wanted(false, on_map_ok, false),
   "level status line: in every level, connected or not; not on the map, the title screen or menus")
 -- a level restart builds a new level screen: everything on the old one is forgotten, never touched
 do
@@ -799,7 +814,7 @@ check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
   not Diag.client_running({ state = "closed", time = now_s }, now_s) and
   not Diag.client_running({ state = "connected", time = now_s - 60 }, now_s) and not Diag.client_running(nil, now_s),
   "client running = fresh status that is not 'closed'")
-check(Diag.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
+check(Status.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
   'start "" "C:\\AP\\ArchipelagoLauncher.exe" "Crash Bandicoot 4 Client" -- --from-game',
   "the start command: the launcher, our client, --from-game")
 local ran = {}
@@ -831,11 +846,11 @@ Diag.client_start_tried = false
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() error("no shell") end) == "failed", "a start command that throws: failed")
 -- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
-check(Diag.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
-  and Diag.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
-check(not Diag.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
-  and not Diag.launcher_ok("C:\\AP\\evil.exe") and not Diag.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
-  and not Diag.launcher_ok("") and not Diag.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
+check(Status.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
+  and Status.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
+check(not Status.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
+  and not Status.launcher_ok("C:\\AP\\evil.exe") and not Status.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
+  and not Status.launcher_ok("") and not Status.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
 Diag.client_start_tried = false
 local before_ran = #ran
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
@@ -1348,7 +1363,7 @@ do
   check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
   -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
   ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
-  local rows = Diag.items_current_rows(ap)
+  local rows = Items.current_rows(ap)
   local seen, white = {}, {}
   for _, r in ipairs(rows) do
     for _, seg in ipairs(r) do
@@ -1362,10 +1377,10 @@ do
     "tracker: the 9 passes in story order, no Final Boss portrait (" .. table.concat(seen, ", ") .. ")")
   check(#white == 2 and white[1] == names[2] and white[2] == names[10],
     "...only the open dimensions are white: " .. table.concat(white, ", "))
-  check(Diag.items_summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
-    "the [items] log line: " .. tostring(Diag.items_summary_text(ap)))
+  check(Items.summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
+    "the [items] log line: " .. tostring(Items.summary_text(ap)))
   ap.slot.dimension_passes = 0
-  rows = Diag.items_current_rows(ap)
+  rows = Items.current_rows(ap)
   local any = false
   for _, r in ipairs(rows) do
     for _, seg in ipairs(r) do if seg.pic and seg.pic:match("^pass:") then any = true end end
@@ -1395,24 +1410,24 @@ do
   -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
     local slot = { include_nverted = true }
-    local row = Diag.items_unlock_row(slot, { triplespin = true })
+    local row = Items.unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
       and row[2].pic == "unlock:Triple Spin", "items panel: Progression row with the Triple Spin (Aku Aku picture)")
     check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
       "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
-    check(#Diag.items_unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
+    check(#Items.unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
     -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
     local b2 = { include_nverted = true, final_boss_keys = { in_seed = 8, needed = 4 } }
-    row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
+    row = Items.unlock_row(b2, { triplespin = true, bosskeys = 2 })
     check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
       and row[7].pic == "key:Final Boss Key" and row[7].owned == false,
       "items panel: Progression row ends with the keys: 2/4 then the key picture (owner: count first)")
-    row = Diag.items_unlock_row(b2, { bosskeys = 5 })
+    row = Items.unlock_row(b2, { bosskeys = 5 })
     check(row[7].owned == true and row[6][2] == "5/4 " and row[6][1] == "white", "...white once there are enough keys")
-    row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
+    row = Items.unlock_row({ final_boss_keys = { needed = 3 } }, {})
     check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[4][2] == "0/3 ",
       "...without N. Verted: Triple Spin, then the keys")
-    check(Diag.items_key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
+    check(Items.key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
       "...the key picture is the final boss's map icon (owner's pick A)")
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
@@ -1556,9 +1571,9 @@ do
   Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
   Diag.leaving_map_start(ap2)
   check(not Diag.on_map() and logs[#logs]:find("leaves the map alone", 1, true), "...after Enter: not on the map any more")
-  Diag.feed_on = true
+  Feed.on = true
   Diag.feed_msgs = Diag.feed_msgs or {}
-  pcall(Diag.feed_tick, ap2)
+  pcall(Feed.tick, ap2)
   check(Diag.feed_host == nil, "...the feed lets go of the map screen without touching it")
   Diag.map_ready(ap2)
   check(logs[#logs]:find("map set-up skipped", 1, true), "...the map set-up is skipped")
@@ -1569,7 +1584,7 @@ do
   check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
   Diag.now_ms = o_now
   ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow = o_delay, o_gt, o_gf
-  Diag.feed_host, Diag.feed_on, Diag.leaving_map = nil, nil, nil
+  Diag.feed_host, Feed.on, Diag.leaving_map = nil, nil, nil
 end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
@@ -1689,7 +1704,7 @@ do
   -- "sync gems" (debug panel) is refused with a seed: it would stop checks being sent for the whole session
   Diag.AP.slot = slot or {}
   Diag.AP.suppress_checks = nil
-  Diag.sync_gems(Diag.AP, 3)
+  Probes.sync_gems(Diag.AP, 3)
   check(Diag.AP.suppress_checks == nil, "sync gems is refused while a seed is loaded (checks keep being sent)")
   Diag.AP.slot = slot
 end
@@ -1750,9 +1765,9 @@ do
   check(started == 1 and #written == 0, "/restart with no client: starts one at once")
   running, started = true, 0
   Diag.client_restart({ log = function() end })
-  check(started == 0 and written[1] == "/restart" and Diag.client_restart_wanted, "/restart with a client: asks it to close first")
+  check(started == 0 and written[1] == "/restart" and Status.client_restart_wanted, "/restart with a client: asks it to close first")
   Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say = o_status, o_run, o_auto, o_write, o_say
-  Diag.client_restart_wanted = false
+  Status.client_restart_wanted = false
 end
 -- a screen change with a box open: forgotten, never touched
 do
@@ -1797,7 +1812,7 @@ FText, Diag.chat, Chat.history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
-local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
+local rows = Items.rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
 local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
 check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
   "items panel: masks you have are white, missing ones grey")
@@ -1807,26 +1822,26 @@ for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
 check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Cortex Island", 1, true)
   and not all:find("Final Boss", 1, true) and #rows == 6,
   "items panel: 9 passes in rows of 2 (white = have), no Final Boss portrait, " .. #rows .. " rows in all")
-local saved_tex = Diag.items_tex
-Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
-local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
-Diag.items_tex = saved_tex
-check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
+local saved_tex = Items.tex
+Items.tex = { Akano = {} } -- pretend the Akano picture was found
+local pic_h, text_h = Items.row_height(rows[1]), Items.row_height(rows[2])
+Items.tex = saved_tex
+check(pic_h == Items.icon_size + Items.row_gap and text_h == Items.line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
-local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
+local prow = Items.rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
 check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].pic == "pass:Cortex Island",
   "items panel: pass pictures go 5 per row (" .. #prow .. " rows), story order, Cortex Island last")
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
-  if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
+  if seg.pic then check(Items.pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end
-Diag.items_tex = { Akano = {} }
+Items.tex = { Akano = {} }
 Diag.items_new_screen()
-check(Diag.items_tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
+check(Items.tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
 local old_on_map = Diag.on_map
 Diag.on_map = function() return false end
-Diag.items_tex = { Akano = {} }
+Items.tex = { Akano = {} }
 Diag.items_tick({ slot = {}, received = {} }, 0)
-check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
+check(Items.tex == nil, "items panel: off the map the pictures are forgotten too")
 Diag.on_map = old_on_map
 -- Polish (2026-12-11): the map-return freeze. Pictures are loaded a few per step, and the panel is drawn a few rows
 -- per step, never all in one frame
@@ -1835,15 +1850,15 @@ do
   LoadAsset = function(path) loads = loads + 1; return { IsValid = function() return true end } end
   local lines = {}
   local ap = { log = function(m) lines[#lines + 1] = m end }
-  Diag.items_tex, Diag.items_tex_job = nil, nil
+  Items.tex, Items.tex_job = nil, nil
   local steps, per_step_max = 0, 0
   repeat
     local before = loads
-    local done = Diag.items_load_textures_step(ap, 2)
+    local done = Items.load_textures_step(ap, 2)
     steps = steps + 1
     per_step_max = math.max(per_step_max, loads - before)
   until done or steps > 50
-  check(per_step_max == 2 and steps > 1 and Diag.items_tex and Diag.items_tex.Akano ~= nil
+  check(per_step_max == 2 and steps > 1 and Items.tex and Items.tex.Akano ~= nil
     and lines[#lines]:find("in " .. steps .. " steps", 1, true),
     "items panel: pictures loaded 2 per step (" .. steps .. " steps), all found in the end")
   LoadAsset = o_load
@@ -1854,42 +1869,42 @@ do
     return { IsValid = function() return true end, SetHorizontalAlignment = function() end,
       SetVerticalAlignment = function() end, SetPadding = function() end } end }
   Diag.items_host = { overlay = fake, tree = fake }
-  Diag.items_render(ap, { {}, {}, {}, {}, {} })
+  Items.render(ap, { {}, {}, {}, {}, {} })
   local first = drawn
   local guard = 0
-  while Diag.items_draw and guard < 10 do Diag.items_draw_step(ap); guard = guard + 1 end
-  check(Diag.items_draw == nil and lines[#lines - 1]:find("panel drawn: 5 rows", 1, true) or
+  while Items.draw and guard < 10 do Items.draw_step(ap); guard = guard + 1 end
+  check(Items.draw == nil and lines[#lines - 1]:find("panel drawn: 5 rows", 1, true) or
     lines[#lines]:find("panel drawn: 5 rows", 1, true),
     "items panel: drawn over steps (" .. (guard + 1) .. " steps for 5 rows), then logged")
-  Diag.items_host, Diag.items_tex = o_host, nil
+  Diag.items_host, Items.tex = o_host, nil
 end
 -- a status change redraws only the status lines, a change in what you own the whole panel
 do
   local full, status_only = 0, 0
-  local o_render, o_srender, o_rows, o_onmap = Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map
+  local o_render, o_srender, o_rows, o_onmap = Items.render, Items.status_render, Items.current_rows, Diag.on_map
   local o_host, o_srow, o_hrow = Diag.items_host, Diag.status_row, Diag.status_hint_row
-  Diag.items_render = function() full = full + 1 end
-  Diag.items_status_render = function() status_only = status_only + 1; Diag.items_status_sig = "drawn" end
+  Items.render = function() full = full + 1 end
+  Items.status_render = function() status_only = status_only + 1; Items.status_sig = "drawn" end
   Diag.on_map = function() return true end
   local owned = { { { "white", "Akano" } } }
-  Diag.items_current_rows = function() return owned end
+  Items.current_rows = function() return owned end
   Diag.items_host = { overlay = { IsValid = function() return true end } }
-  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Items.sig, Items.status_sig = nil, nil
   Diag.status_row = { { "orange", "Archipelago: " }, { "green", "Connected" } }
   Diag.items_tick({}, 0)
   check(full == 1, "items panel: first tick draws the whole panel")
-  Diag.items_status_sig = "drawn"
+  Items.status_sig = "drawn"
   Diag.status_row = { { "orange", "Archipelago: " }, { "red", "Offline" } }
   Diag.items_tick({}, 0)
   check(full == 1 and status_only == 1, "items panel: a status change redraws only the status lines")
   owned = { { { "white", "Akano" }, { "white", "Ika-Ika" } } }
   Diag.items_tick({}, 0)
   check(full == 2, "items panel: a new item redraws the whole panel")
-  Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
+  Items.render, Items.status_render, Items.current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
   Diag.items_host, Diag.status_row, Diag.status_hint_row = o_host, o_srow, o_hrow
-  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Items.sig, Items.status_sig = nil, nil
 end
-local mt = Diag.items_mask_tex["Ika-Ika"]
+local mt = Items.mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")
 

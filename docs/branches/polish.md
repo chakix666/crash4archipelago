@@ -728,3 +728,13 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
 - A test checks the moved names are off Diag.
 - Game test: F1 on the map opens the box filled in; Tab moves between fields; clicking Connect (or Enter on the
   password) connects; F1 or Esc closes.
+
+### Item 12, round 3: four low-risk files at once (2026-12-12)
+
+- Round 2 tested by the owner (F1). Owner: do every file, and several low-risk ones together.
+- A helper (`split.py`, not in the repo) moves the names a file defines and only it uses into the file's own table,
+  and rewrites the tests the same way. Names other files use stay on Diag (listed at the top of each file).
+- Moved: `ui_items.lua` 42 names to `Items` (7 stay), `ui_status.lua` 24 to `Status` (8 stay), `ui_feed.lua` 16 to
+  `Feed` (10 stay), `debug_probes.lua` 4 to `Probes` (5 stay). A test checks samples of each.
+- Game test: the tracker panel on the map (items, pictures); the connection status line; messages in the feed
+  (send one with F2); in developer mode F9 still dumps.

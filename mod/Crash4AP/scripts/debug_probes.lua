@@ -5,6 +5,10 @@
 -- docs/FINDING_HOOKS.md and the branch notes; their code is in the git history. diagnostics.lua loads this file.
 local D = require("generated_data")
 local Diag = require("diag")
+-- (Branch 3 item 12: this file's own names live in its own table, Probes; only the names other files use stay on the
+-- shared Diag table: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan, Diag.reset_arrival_cutscenes.
+-- Tests reach the rest through require("debug_probes").)
+local Probes = {}
 local U = require("util")
 local try, text_of, node_name = U.try, U.text_of, U.node_name
 local Req = require("requirements") -- the debug panel's test requirements
@@ -35,29 +39,29 @@ end
 
 -- DEBUG PANEL: debug_panel.py writes %LOCALAPPDATA%\Crash4AP\debug_state.lua. We re-read it every 2 s and,
 -- when its text changed, replace the test values (owned items, locked dimensions, fake counts, requirements).
-Diag.debug_last_text = nil
+Probes.debug_last_text = nil
 function Diag.load_debug_state(AP)
   local f = io.open(AP.root .. "debug_state.lua", "r")
   if not f then return end
   local text = f:read("*a")
   f:close()
-  if not text or text == "" or text == Diag.debug_last_text then return end
+  if not text or text == "" or text == Probes.debug_last_text then return end
   local chunk, err = load(text, "debug_state", "t", {})
   if not chunk then AP.log("[debug] debug_state.lua does not parse: " .. tostring(err)); return end
   local ok, st = pcall(chunk)
   if not ok or type(st) ~= "table" then AP.log("[debug] debug_state.lua did not return a table"); return end
-  Diag.debug_last_text = text
+  Probes.debug_last_text = text
   -- A sync request is carried out only when its id CHANGES while the game runs (never from an old file at start-up).
   local sid = st.sync and st.sync.id
-  if Diag.debug_loaded_once and sid and sid ~= Diag.sync_done_id then
-    Diag.sync_done_id = sid
+  if Probes.debug_loaded_once and sid and sid ~= Probes.sync_done_id then
+    Probes.sync_done_id = sid
     local n = tonumber(st.sync.gems) or 0
     AP.log("[sync] request: " .. n .. " gems")
-    Diag.sync_gems(AP, n)
+    Probes.sync_gems(AP, n)
   else
-    Diag.sync_done_id = sid or Diag.sync_done_id
+    Probes.sync_done_id = sid or Probes.sync_done_id
   end
-  Diag.debug_loaded_once = true
+  Probes.debug_loaded_once = true
   local function set_of(list, num)
     local out = {}
     for _, v in ipairs(list or {}) do out[num and tonumber(v) or v] = true end
@@ -89,7 +93,7 @@ end
 -- SAVE SYNC EXPERIMENT (debug panel button): make the save hold exactly N gem flags, so the game's own screens
 -- show N gems. Sets the first N flags (normal levels, normal-mode gems first, then Bizarro) to true and the rest to
 -- false. Sending of Archipelago checks is paused for the rest of this game session so these are not reported.
-function Diag.sync_gems(AP, n)
+function Probes.sync_gems(AP, n)
   -- never with a seed: it pauses check sending for the whole game session
   if AP.slot ~= nil then AP.log("[sync] sync gems refused: a seed is loaded (it would stop checks being sent)"); return end
   local sm = Diag.save_manager()
@@ -197,4 +201,4 @@ function Diag.reset_arrival_cutscenes(AP)
   AP.log("[keys] F5: unlock cutscenes reset (" .. #unl .. "): " .. table.concat(unl, ", "))
 end
 
-return Diag
+return Probes
