@@ -267,7 +267,8 @@ function Diag.cbox_open(AP)
   end)
   Diag.cbox = c
   Diag.typing = true
-  c.pc = FindFirstOf("LavaPlayerController") or FindFirstOf("PlayerController")
+  -- (the controller from the game flow by name, no object search; the search only as a fallback)
+  c.pc = (Diag.find_player_controller and Diag.find_player_controller()) or FindFirstOf("PlayerController")
   local mouse = false
   if valid(c.pc) then
     mouse = pcall(function() c.cursor_was = c.pc.bShowMouseCursor; c.pc.bShowMouseCursor = true end)
@@ -350,27 +351,44 @@ function Diag.cbox_tick(AP)
   local c = Diag.cbox
   if not c then return end
   local t0 = Diag.now_ms()
+  -- (owner 2026-12-12: a big slowdown after F1 on the map; one check took 200-230 ms. The parts are timed to find it.)
+  local laps, last = {}, t0
+  local function lap(name)
+    local now = Diag.now_ms()
+    if now - last >= 2 then laps[#laps + 1] = string.format("%s %.0f", name, now - last) end
+    last = now
+  end
   c.ticks = (c.ticks or 0) + 1
   if c.ticks % 4 == 0 then
     -- the screen changed under the form: forget it, never touch it (Diag.ui_boxes_forget)
     if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
-    if not valid(c.root) then Diag.cbox_close(AP, "form gone"); return end
-    for i, f in ipairs(c.fields) do
+    lap("where")
+    if not c.root then Diag.cbox_close(AP, "form gone"); return end
+    lap("form")
+    for i = 1, 3 do
+      local f = c.fields[i]
       local has = false
-      pcall(function() has = f:HasKeyboardFocus() end)
+      if f then pcall(function() has = f:HasKeyboardFocus() end) end
       if has then c.focus = i; break end
     end
+    lap("fields")
   end
   if c.button then Diag.cbox_watch_button(AP) end
+  lap("button")
   local ms = Diag.now_ms() - t0
-  if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] connect box check took %.0f ms", ms)) end
+  if ms >= (Diag.ui_slow_ms or 15) then
+    AP.log(string.format("[time] connect box check took %.0f ms [%s]", ms, table.concat(laps, ", ")))
+  end
 end
 
 function Diag.cbox_watch_button(AP)
   local c = Diag.cbox
   local pressed, focused = false, false
-  pcall(function() pressed = c.button:IsPressed() end)
-  pcall(function() focused = c.button:HasKeyboardFocus() end)
+  local b = c.button -- (one lookup by name)
+  if b then
+    pcall(function() pressed = b:IsPressed() end)
+    pcall(function() focused = b:HasKeyboardFocus() end)
+  end
   local now = Diag.now_ms()
   local got_focus = focused and c.focus ~= 4
   if Diag.cbox_is_click(c.was_pressed, pressed, got_focus, now, c.clicked_at) then
@@ -396,7 +414,9 @@ function Diag.cbox_install(AP)
   end
   local ok = bind(Key.F1, function()
     if Diag.chat then return end -- one box at a time
+    local t0 = Diag.now_ms()
     if Diag.cbox then Diag.cbox_close(AP, "F1") else Diag.cbox_open(AP) end
+    AP.log(string.format("[time] F1 connect box: our code took %.0f ms", Diag.now_ms() - t0))
   end)
   -- Enter / Tab / Esc go to whichever box is open (the chat box, ui_chat.lua, or this one)
   local function key(k)

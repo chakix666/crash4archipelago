@@ -120,7 +120,8 @@ function Diag.chat_open(AP)
   Diag.chat = c
   Diag.typing = true
   Diag.feed_lift, Diag.feed_dirty = Diag.chat_h, true -- the feed moves up to make room
-  c.pc = FindFirstOf("LavaPlayerController") or FindFirstOf("PlayerController")
+  -- (the controller from the game flow by name, no object search; the search only as a fallback)
+  c.pc = (Diag.find_player_controller and Diag.find_player_controller()) or FindFirstOf("PlayerController")
   if valid(c.pc) then pcall(function() Diag.ui_input_lib():SetInputMode_UIOnlyEx(c.pc, box, 0) end) end
   pcall(function() box:SetKeyboardFocus() end)
   if valid(c.pc) then pcall(function() box:SetUserFocus(c.pc) end) end

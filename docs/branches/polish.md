@@ -660,3 +660,14 @@ Owner's test of B1 (15:20-15:28): "all works great"; arrivals now 2-6 ms (the 95
   the lock timer stop (touch nothing) when the map is being left (a level entered during the hold).
 Left as objects on purpose: the shuffle list's nodes, used only while on the map and dropped untouched when a level
 or menu starts (`Diag.forget_map_objects`). Lua tests.
+
+### Item 10, Round B follow-up: the F1 slowdown on the map (2026-12-12)
+
+- Owner: "on the map there is a big slowdown if you press f1".
+- The log showed one connect box check of 200-230 ms right after each F1 (the check runs every 0.05 s while the box is open).
+- Changes:
+  - the player controller for the box (F1) and the chat (F2) now comes from the game flow by name
+    (`Diag.find_player_controller`), with the object search only as a fallback;
+  - the check now times its parts and names the slow one: `[time] connect box check took N ms [where X, form Y, ...]`;
+  - opening/closing is timed: `[time] F1 connect box: our code took N ms`.
+- Test: on the map press F1, wait 2 s, press F1 again (3 times). Send UE4SS.log.
