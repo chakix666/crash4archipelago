@@ -746,3 +746,11 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   `ui_common.lua` 1 to `Common` (13 stay: it is mostly shared helpers). A test checks samples.
 - Game test: receive an item and a trap (or use the debug keys) in a level; finish a level: the gems and the
   checks are sent; a time trial relic if handy.
+
+### Item 12, round 5: locks and the level panel (2026-12-12)
+
+- Round 4 tested OK by the owner (17:16: an item, a trap, a finished level).
+- Moved: `locks.lua` 33 names to `Locks` (30 stay: the map and the panel ask the locks a lot), `level_panel.lua`
+  19 to `Panel` (12 stay). A test checks samples.
+- Game test: a locked node shows what it needs and cannot be entered; an open node's panel shows the checks left
+  (gem outlines, the "Checks:" line); a boss / final boss node's lock text; enter and finish a level.

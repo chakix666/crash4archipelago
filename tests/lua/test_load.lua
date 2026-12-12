@@ -117,6 +117,8 @@ run_delayed(6)
 local Diag = require("diag")
 local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
 local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
+local Panel = require("level_panel") -- (item 12: level_panel.lua's own names)
+local Locks = require("locks") -- (item 12: locks.lua's own names)
 local Common = require("ui_common") -- (item 12: ui_common.lua's own names)
 local Results = require("level_results") -- (item 12: level_results.lua's own names)
 local Effects = require("effects") -- (item 12: effects.lua's own names)
@@ -163,6 +165,16 @@ do
   check(#left == 0 and Effects.lives_rules and Results.level_nsane and Common.level_screen_ready
     and Diag.apply_effect and Diag.level_results and Diag.ui_boxes_forget,
     "item 12 round 4: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+-- item 12, round 5: the locks and the level panel keep their own names
+do
+  local left = {}
+  for _, name in ipairs({ "final_boss_missing", "dim_rank", "items_summary", "level_has_nverted_todo" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Locks.final_boss_missing and Locks.dim_rank and Panel.items_summary
+    and Panel.level_has_nverted_todo and Diag.is_node_locked and Diag.lock_message and Diag.apply_level_overlay,
+    "item 12 round 5: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
 do
@@ -1356,7 +1368,7 @@ do
     "4 keys: the final boss opens even with its dimension still locked")
   local said
   ap.log = function(t) said = t end
-  Diag.progress_logged = nil
+  Locks.progress_logged = nil
   Diag.log_progress(ap)
   check(said and said:find("passes 0 (open: " .. names[1] .. ")", 1, true) and said:find("keys 4/4 (final boss OPEN)", 1, true),
     "the [progress] log line says the passes, open dimensions and keys: " .. tostring(said))
@@ -1400,7 +1412,7 @@ do
   end
   check(not any, "...no passes row when every dimension is open")
   ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
-  check(Diag.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
+  check(Locks.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
   ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
 end
 -- Branch 1 step 5: N. Verted and the triple spin follow their items
@@ -1408,18 +1420,18 @@ do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = nil
-  check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
+  check(Locks.nverted_wanted_row() == nil and Locks.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
   ap.slot = { include_nverted = false }
   ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
-  Diag.nverted_enabled = false
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
-  Diag.nverted_enabled = true
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
+  Locks.nverted_enabled = false
+  check(Locks.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
+  Locks.nverted_enabled = true
+  check(Locks.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
   ap.received.nvunlock = true
-  check(Diag.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
-  check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
+  check(Locks.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
+  check(Locks.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
-  check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
+  check(Locks.triple_spin_wanted() == true, "...received: it is turned on")
   -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
     local slot = { include_nverted = true }
@@ -1444,29 +1456,29 @@ do
       "...the key picture is the final boss's map icon (owner's pick A)")
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
-    Diag.nverted_enabled = true
+    Locks.nverted_enabled = true
     check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
     ap.received.nvunlock = true
     check(Diag.nverted_needs_unlock() == false, "...and not once received")
     local o_state = Diag.check_state
     Diag.check_state = function(_, ck) return ck[1] == "n3" and "todo" or "done" end
-    check(Diag.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
+    check(Panel.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
     Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
-    check(not Diag.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
+    check(not Panel.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
     Diag.check_state = o_state
     -- (owner's test 2026-11-30: N. Verted closed = its checks show "off", so the requirement must look past that)
-    local o_unl = Diag.nverted_unlocked
-    Diag.nverted_unlocked = function() return false end
+    local o_unl = Locks.nverted_unlocked
+    Locks.nverted_unlocked = function() return false end
     check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
       "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
-    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
-    Diag.nverted_unlocked = o_unl
+    check(Panel.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
+    Locks.nverted_unlocked = o_unl
   end
   -- owner 2026-12-11: Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
   do
-    local o_enabled, o_nv = Diag.relic_enabled, Diag.nverted_enabled
+    local o_enabled, o_nv = Diag.relic_enabled, Locks.nverted_enabled
     Diag.relic_enabled = { true, true, true, true }
-    Diag.nverted_enabled = false
+    Locks.nverted_enabled = false
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     local r3, r4, r2 = Diag.check_kind.r3, Diag.check_kind.r4, Diag.check_kind.r2
@@ -1474,19 +1486,19 @@ do
       "triple spin: no Triple Spin yet, Platinum and Developer are not shown as checks")
     check(Diag.check_state("1-1", r2) == "todo", "...Gold still is")
     check(Diag.check_state("1-1", r3, true) == "todo", "...but the requirement looks past it")
-    check(Diag.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
-    check(Diag.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
-    Diag.nverted_enabled = true
-    local o_unl = Diag.nverted_unlocked
-    Diag.nverted_unlocked = function() return false end
-    check(Diag.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
-    Diag.nverted_unlocked = o_unl
+    check(Panel.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
+    check(Panel.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
+    Locks.nverted_enabled = true
+    local o_unl = Locks.nverted_unlocked
+    Locks.nverted_unlocked = function() return false end
+    check(Panel.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
+    Locks.nverted_unlocked = o_unl
     ap.received.triplespin = true
     ap.received.nvunlock = true
     check(Diag.check_state("1-1", r3) == "todo" and Diag.check_state("1-1", r4) == "todo",
       "...once the Triple Spin arrives they are checks again")
-    check(Diag.level_requires("1-1") == nil, "...and nothing is required")
-    Diag.relic_enabled, Diag.nverted_enabled = o_enabled, o_nv
+    check(Panel.level_requires("1-1") == nil, "...and nothing is required")
+    Diag.relic_enabled, Locks.nverted_enabled = o_enabled, o_nv
   end
   -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
   do
@@ -1502,12 +1514,12 @@ do
     ap.log = function() end
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
-    Diag.triple_spin_done = nil
+    Locks.triple_spin_done = nil
     Diag.apply_triple_spin(ap)
-    check(status == false and Diag.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
+    check(status == false and Locks.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
     Diag.apply_triple_spin(ap)
-    check(status == true and Diag.triple_spin_done ~= nil, "...the next check tries again and it works")
-    Effects.level_cache, Diag.ui_level_gen, ap.log, Diag.triple_spin_done = o_cache, o_gen, o_log, nil
+    check(status == true and Locks.triple_spin_done ~= nil, "...the next check tries again and it works")
+    Effects.level_cache, Diag.ui_level_gen, ap.log, Locks.triple_spin_done = o_cache, o_gen, o_log, nil
     Diag.save_manager = o_sm
   end
   -- Branch 3, item 2: the save manager is found by a search once, then looked up by its NAME (never kept itself:
@@ -1541,7 +1553,7 @@ do
     local base = require("generated_data").location_base
     ap.server = { scouts = { [base + idx * 100 + 0] = { own = true, item = 4940061 },
                              [base + idx * 100 + 30] = { own = true, item = 4940060 } } }
-    local txt = Diag.items_summary("1-1") or ""
+    local txt = Panel.items_summary("1-1") or ""
     check(txt:find('<img id="BERRY"/>', 1, true) and txt:find("Triple Spin", 1, true) and not txt:find("Item", 1, true),
       "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")
     ap.server, Diag.check_state = o_server, o_state
@@ -1550,14 +1562,14 @@ do
   local said = {}
   local o_say = Diag.ap_say
   Diag.ap_say = function(text) said[#said + 1] = text end
-  Diag.items_seen = nil
-  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
-  Diag.items_seen = nil
-  Diag.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
-  check(Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
+  Locks.items_seen = nil
+  check(not Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
+  Locks.items_seen = nil
+  Locks.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
+  check(Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
     "...received while playing: 'Triple Spin unlocked!'")
-  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
-  Diag.ap_say, Diag.items_seen = o_say, nil
+  check(not Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
+  Diag.ap_say, Locks.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
 -- crash reports 2026-12-01: the finish line is kept by name; once the game deletes it, nothing of it is read
@@ -1706,12 +1718,12 @@ do
   local slot = Diag.AP.slot
   Diag.AP.slot = nil
   Diag.dev_mode = false
-  local masks = Diag.level_reqs("1-2")
-  check(#masks == 0 and Diag.level_counts("1-2") == nil and Diag.has_mask("Ika-Ika") and Diag.has_char("Cortex")
+  local masks = Locks.level_reqs("1-2")
+  check(#masks == 0 and Locks.level_counts("1-2") == nil and Locks.has_mask("Ika-Ika") and Locks.has_char("Cortex")
     and not Diag.dim_locked(3), "player mode, no seed: no test locks (nothing needed, nothing locked)")
   Diag.dev_mode = true
-  masks = Diag.level_reqs("1-2")
-  check(#masks == 1 and Diag.level_counts("1-2") ~= nil and not Diag.has_mask("Ika-Ika"),
+  masks = Locks.level_reqs("1-2")
+  check(#masks == 1 and Locks.level_counts("1-2") ~= nil and not Locks.has_mask("Ika-Ika"),
     "developer mode, no seed: the test locks from requirements.lua are back")
   Diag.dev_mode = false
   -- "sync gems" (debug panel) is refused with a seed: it would stop checks being sent for the whole session
