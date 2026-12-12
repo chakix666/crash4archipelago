@@ -765,3 +765,8 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
 - Item 12 done: 13 files have their own tables; about 300 names left the shared table.
 - Game test: start the game (the map opens: routes, islands, green levels); walk around; enter a level and come back
   to the right node; a map cutscene is skipped (e.g. Hook, Line, and Sinker); F1 / F2 once.
+
+### Item 13: skipped (2026-12-12)
+
+- Owner: skip. A full inbox read is ~8 ms (item 1's measuring) and runs only when the file changed; the latest log
+  has no read of 5 ms or more. Reading the whole file keeps the mod in step when the client rewrites it.

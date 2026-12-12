@@ -113,7 +113,9 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
 - [x] 12. Split the shared `Diag` table gradually (tested in game after every round): every file keeps its own
       names in its own table (`Chat`, `Box`, `Items`, `Status`, `Feed`, `Probes`, `Effects`, `Results`, `Common`,
       `Locks`, `Panel`, `Map`, `Core`); only names other files use stay on `Diag`, listed at the top of each file.
-- [ ] 13. Optional: read only the new inbox lines (if item 2's measuring shows it matters).
+- [x] 13. Optional: read only the new inbox lines. Skipped (owner, 2026-12-12): a full read takes ~8 ms and only
+      when the file changed; reading it all keeps the mod in step with the client's rewrites. Revisit if a big seed
+      makes `[time] inbox changed` lines appear often.
 
 #### Branch 4: Admin
 - [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.
