@@ -343,10 +343,16 @@ function Diag.newsave_to_map(AP, flow_path, sm)
       tostring(ok), tostring(err)))
     return true
   end
-  Diag.newsave_request = function(why)
+  -- (owner's test 15:08: a request the moment the movie ended was ignored too; one 6 s later worked. So after the
+  -- movie: a request 1.5 s later, then every 2.5 s until the level is gone, i.e. the map is loading)
+  local function after_movie(i)
+    if i > 6 or not request("after the intro movie, try " .. i, true) then return end
+    ExecuteWithDelay(2500, function() ExecuteInGameThread(function() after_movie(i + 1) end) end)
+  end
+  Diag.newsave_request = function()
     if movie_done then return end
     movie_done = true
-    request(why, true)
+    ExecuteWithDelay(1500, function() ExecuteInGameThread(function() after_movie(1) end) end)
   end
   local function try_map(i)
     if i > 8 then AP.log("[newsave] gave up asking for the map"); Diag.newsave_request = nil; return end
@@ -355,6 +361,7 @@ function Diag.newsave_to_map(AP, flow_path, sm)
   end
   local function watch_movie(i)
     if movie_done or i > 30 or Diag.skip_gen ~= g or Diag.on_map() then return end
+    if not (flow_path and U.find(flow_path)) then return end -- the level is gone
     if not movie_path then
       for _, c in ipairs(FindAllOf("LevelIntroCinematicMovieController_C") or {}) do
         pcall(function() if c:IsValid() then movie_path = U.path_of(c) end end)

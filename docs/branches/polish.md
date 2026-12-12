@@ -628,3 +628,11 @@ nothing was skipped; the movie ended 14 s in and the request right after it was 
 earlier, ignored by the game during the movie); the map came 8 s after the movie. Round: the movie is watched every
 0.5 s (found once by a search, then by name) and skipped as soon as it plays; when it has ended the map is asked for
 at once (tries made while it played do not count for the 6 s rule). Lua tests.
+Owner's test 15:08: the movie was skipped (`intro movie playing (3635 ms in): skipped ok`) but the map did not come
+at once: the request the moment the movie ended was ignored too; try 2 at 10 s worked (map 2 s later). And an FPS dip
+to ~100 on the first map, then stable. Log: the first map waited the full 10 s again (`waiting ... (10 nodes
+closed)`: on a new save the game had ALREADY opened everything but the 10 flashback nodes), and then loaded every
+island a second time; `feed redraw took 144 ms` (NOTE: Diag.now_ms is os.clock, the process's CPU time on all
+threads, so right after a load every number is inflated by the game's loading threads). Round: (1) after the movie:
+a request 1.5 s later, then every 2.5 s while the level is still there; (2) a start counts as slow only if 20+ nodes
+are closed at first (no 10 s wait and no second island load on a new save's first map). Lua tests.

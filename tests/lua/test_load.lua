@@ -338,14 +338,19 @@ do
   tries()
   check(loads == 1, "...a fallback try while it plays")
   playing = false
-  Diag.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
-  check(loads == 2, "...the movie has ended: the map is asked for at once (the try during the movie does not count)")
   queued = {}
-  tries() -- (the next fallback try, 5 s later: inside the 6 s)
-  check(loads == 2, "...and not again while that request loads")
+  Diag.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
+  check(loads == 1 and #queued == 1, "...the movie has ended: a request 1.5 s later is set up")
+  table.remove(queued, 1)()
+  check(loads == 2, "...then the map is asked for (the try during the movie does not count)")
+  table.remove(queued, 1)()
+  check(loads == 3, "...and again 2.5 s later while the level is still there (the game ignored early requests)")
+  queued = {}
+  tries() -- (the next fallback try: inside the 6 s of the last request)
+  check(loads == 3, "...the 5 s fallback tries never add a request inside 6 s")
   test_objects["/Game/L134.Flow"] = nil -- the level is gone: the map is loading
   for _, fn in ipairs(queued) do fn() end
-  check(loads == 2, "...once the level is gone, no more requests")
+  check(loads == 3, "...once the level is gone, no more requests")
   FindAllOf = o_all
   ExecuteWithDelay, Diag.on_map = o_delay, o_on
 end
