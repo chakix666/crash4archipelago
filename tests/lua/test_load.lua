@@ -161,6 +161,23 @@ do
   check(Diag.slow_start_gen == nil, "...a normal return (nodes already open) is not")
   FindAllOf = o_all
 end
+-- slow starts, test 1: the unlock cinematics not seen yet are logged with the kind of map start, then marked seen
+do
+  local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
+  local marked = {}
+  local sm = { GetHasSeenUnlockCinematic = function(_, n) return n.k ~= "2-1" and n.k ~= "5-3B" end,
+    SetHasSeenUnlockCinematic = function(_, n, v) marked[#marked + 1] = n.k .. "=" .. tostring(v) end }
+  Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
+  FName = function(k) return { k = k } end
+  local lines = {}
+  Diag.map_gen, Diag.slow_start_gen = 11, 11
+  local slow, unseen = Diag.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
+  check(slow == true and #unseen == 2
+    and lines[1]:find("SLOW start; levels whose unlock cinematic is not seen: 2", 1, true)
+    and #marked == 2 and lines[2]:find("marked 2 unlock cinematics as seen", 1, true),
+    "slow starts: the unseen unlock cinematics are logged with the kind of start, then marked seen")
+  Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
+end
 -- the return spot: one line says where the player came back after a level, and whether it is the node entered from
 do
   local o_cur, o_keys, o_on = Diag.current_node, Diag.node_keys, Diag.on_map

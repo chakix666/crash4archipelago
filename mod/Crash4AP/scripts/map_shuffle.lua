@@ -664,12 +664,41 @@ function Diag.unlock_all_levels(AP)
     end) end)
   end
 end
+-- SLOW STARTS, test 1 (owner 2026-12-12: find why the map so often starts the slow way after a level; on a slow
+-- start the routes are not drawn). Each level row names an "unlock cinematic" the map plays when the level becomes
+-- unlocked, and the save remembers which were seen (Get/SetHasSeenUnlockCinematic). The mod unlocks levels in the
+-- save itself, so their unlock cinematics may never be marked seen, and the map may set itself up the slow way to
+-- (try to) show them every time. Logged at each map start with the kind of start; then all are marked seen. If the
+-- slow starts stop from the next level on, that was it.
+function Diag.unlock_cinematics_check(AP)
+  local sm = Diag.save_manager()
+  if not sm then return end
+  local unseen = {}
+  for _, lv in ipairs(D.levels) do
+    local key = D.game_keys[lv.name]
+    local seen = true
+    if key then pcall(function() seen = sm:GetHasSeenUnlockCinematic(FName(key)) == true end) end
+    if not seen then unseen[#unseen + 1] = key end
+  end
+  local slow = Diag.slow_start_gen == Diag.map_gen
+  AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. "; levels whose unlock cinematic is not seen: "
+    .. #unseen .. (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
+  if Diag.seed_mode() and #unseen > 0 then
+    local n = 0
+    for _, key in ipairs(unseen) do
+      if pcall(function() sm:SetHasSeenUnlockCinematic(FName(key), true) end) then n = n + 1 end
+    end
+    AP.log("[mapstart] marked " .. n .. " unlock cinematics as seen (test: do the slow starts stop?)")
+  end
+  return slow, unseen
+end
 function Diag.map_ready(AP)
   if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
   if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_everything, AP) end
+  pcall(Diag.unlock_cinematics_check, AP)
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
   if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end

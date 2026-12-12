@@ -517,3 +517,11 @@ for a save loaded from the menu (the same slow start) path OnUnlocked()/Unlock()
 4 s / 8 s repeats were ALL tried without effect; the owner decided then to leave it ("the first level played fixes
 it"). So the routes appear only when the game itself does a normal return; on a slow start nothing found so far
 draws them. Open question: why slow starts now happen after most levels (5 of 5 in this test).
+
+### Slow starts research (owner 2026-12-12 12:58: "let's do more tests on slow starts")
+Test 1: each level row names an unlock cinematic (`OverlandUnlockCinematicName`) that the map plays when a level
+becomes unlocked; the save remembers which were seen (`Get/SetHasSeenUnlockCinematic(LevelID)`). The mod unlocks
+levels in the save itself, so these may never be marked seen and the map may start the slow way to show them. At each
+map start: `[mapstart] SLOW start / normal start; levels whose unlock cinematic is not seen: N (...)`, then (with a
+seed) all are marked seen: `[mapstart] marked N unlock cinematics as seen`. If the slow starts stop from the next
+level on, that was it. The routes' redraw attempts stay in for now (harmless; they show whether a start was slow).
