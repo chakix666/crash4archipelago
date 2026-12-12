@@ -37,6 +37,36 @@ jobs:
             echo "::endgroup::"
           done
 
+      # No test may leave a file behind in the project (code review 2026-12-12, H2: a test once wrote a file named
+      # ".\Crash4AP\mod_info.txt", which Windows cannot check out, like the old "nul" file)
+      - name: The tests left no files behind
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+
+  # 1b. The same tests on Windows: the client and the bridge only ever run there (file replacing while the game
+  #     holds a file, "\" paths, LOCALAPPDATA). Lua is not installed here, so the Lua tests say "skipped".
+  tests-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run every tests/test_*.py
+        shell: bash
+        run: |
+          set -e
+          for t in tests/test_*.py; do
+            echo "::group::$t"
+            python -I "$t"
+            echo "::endgroup::"
+          done
+
+      - name: The tests left no files behind
+        shell: bash
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+
   # 2. Ruff, a linter: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml)
   lint:
     runs-on: ubuntu-latest
@@ -50,11 +80,16 @@ jobs:
       - name: Ruff
         run: ruff check
 
-  # 3. Against real Archipelago 0.6.8 (the latest release, 2026-10-04; Branch 2 moved up from 0.6.7): its own test suite and real Generate.py
-  #    runs. Only the Crash 4 world and the two worlds Archipelago's tests need (generic, APQuest) are kept, so the
-  #    other ~100 games and their extra packages are not needed.
+  # 3. Against real Archipelago: its own test suite and real Generate.py runs. Two versions: 0.6.7, the oldest the
+  #    apworld says it supports (archipelago.json "minimum_ap_version"), and 0.6.8, the latest release (2026-10-04).
+  #    Only the Crash 4 world and the two worlds Archipelago's tests need (generic, APQuest) are kept, so the other
+  #    ~100 games and their extra packages are not needed.
   archipelago:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ap-version: ["0.6.7", "0.6.8"]
     steps:
       - uses: actions/checkout@v4
 
@@ -62,8 +97,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Get Archipelago 0.6.8
-        run: git clone --depth 1 --branch 0.6.8 https://github.com/ArchipelagoMW/Archipelago ap
+      - name: Get Archipelago ${{ matrix.ap-version }}
+        run: git clone --depth 1 --branch ${{ matrix.ap-version }} https://github.com/ArchipelagoMW/Archipelago ap
 
       - name: Keep only the worlds the tests need, add Crash 4
         run: |

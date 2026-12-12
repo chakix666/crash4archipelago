@@ -84,8 +84,11 @@ def main() -> int:
         print("FAIL: no Lua interpreter for the load test (C4_REQUIRE_LUA is set)")
         problems += 1
     if lua:
-        res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_load.lua"), SCRIPTS],
-                             capture_output=True, text=True)
+        # run in a temporary folder: main.lua writes files next to "." when there is no LOCALAPPDATA (Linux), and a
+        # file named ".\\Crash4AP\\mod_info.txt" ended up in the repository that way (code review 2026-12-12, H2)
+        with tempfile.TemporaryDirectory() as tmp:
+            res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_load.lua"), SCRIPTS],
+                                 capture_output=True, text=True, cwd=tmp)
         for line in res.stdout.splitlines():
             if line.startswith(("ok", "FAIL")):
                 print(line)
