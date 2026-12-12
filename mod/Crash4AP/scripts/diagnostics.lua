@@ -64,6 +64,10 @@ end
 -- clean-up, Branch 3 item 10; they are in the git history.)
 function Diag.cinematic_ended(AP, name)
   AP.log("[cinematic] ended: " .. tostring(name))
+  -- a new save's intro movie has ended: the game takes the map request now
+  if Diag.newsave_request and tostring(name):find("LevelIntroCinematic", 1, true) then
+    pcall(Diag.newsave_request, "the intro movie ended")
+  end
   if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Diag.map_cinematic_skipped = true end
 end
 function Diag.cinematic_hooks(AP)
@@ -323,21 +327,42 @@ function Diag.newsave_to_map(AP, flow_path, sm)
     if pcall(function() sm:SetLevelUnocked(k, true) end) then unlocked = unlocked + 1 end
   end
   AP.log("[newsave] unlocked " .. unlocked .. " levels in the save before the first map")
+  -- (owner's test 14:54: requests at 1 s and 7 s did nothing: the game ignores LoadLevel while the intro movie plays,
+  -- which ran 13 s. So at 1 s the intro movie is skipped (its own BP_SkipCinematic), and the map is asked for the
+  -- moment it has ended (Diag.cinematic_ended), with tries every 5 s as the fallback.)
   local last_ok, t_start = nil, Diag.now_ms()
-  local function try_map(i)
-    if Diag.skip_gen ~= g or Diag.on_map() then return end -- map reached (or a newer attempt)
+  local function request(why)
+    if Diag.skip_gen ~= g or Diag.on_map() then return false end -- map reached (or a newer attempt)
     local flow = flow_path and U.find(flow_path)
-    if not flow then return end -- the level is gone: the map is loading
-    if i > 12 then AP.log("[newsave] gave up asking for the map"); return end
-    if not last_ok or Diag.now_ms() - last_ok >= 6000 then
-      local ok, err = pcall(function() flow:LoadLevel(FName("L111_MASTER")) end)
-      if ok then last_ok = Diag.now_ms() end
-      AP.log(string.format("[newsave] try %d (%.0f ms in): LoadLevel('L111_MASTER') ok=%s %s", i,
-        Diag.now_ms() - t_start, tostring(ok), tostring(err)))
-    end
-    ExecuteWithDelay(1000, function() ExecuteInGameThread(function() try_map(i + 1) end) end)
+    if not flow then return false end -- the level is gone: the map is loading
+    if last_ok and Diag.now_ms() - last_ok < 6000 then return true end -- one is loading: never two at once
+    local ok, err = pcall(function() flow:LoadLevel(FName("L111_MASTER")) end)
+    if ok then last_ok = Diag.now_ms() end
+    AP.log(string.format("[newsave] %s (%.0f ms in): LoadLevel('L111_MASTER') ok=%s %s", why, Diag.now_ms() - t_start,
+      tostring(ok), tostring(err)))
+    return true
   end
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() try_map(1) end) end)
+  Diag.newsave_request = request
+  local function try_map(i)
+    if i > 8 then AP.log("[newsave] gave up asking for the map"); Diag.newsave_request = nil; return end
+    if not request("try " .. i) then Diag.newsave_request = nil; return end
+    ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(i + 1) end) end)
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+    local skipped = false
+    for _, c in ipairs(FindAllOf("LevelIntroCinematicMovieController_C") or {}) do
+      pcall(function()
+        if c:IsValid() and c:IsInCinematic() then c:BP_SkipCinematic("Archipelago: new save"); skipped = true end
+      end)
+    end
+    AP.log("[newsave] intro movie " .. (skipped and "skipped: the map is asked for when it has ended" or "not running"))
+    if skipped then
+      -- (a request now would be ignored: the movie is still ending; tries from 5 s on are the fallback)
+      ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
+    else
+      try_map(1)
+    end
+  end) end)
 end
 
 function Diag.install(AP)

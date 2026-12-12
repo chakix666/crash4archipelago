@@ -773,7 +773,9 @@ function Diag.open_when_game_ready(AP)
   local function try(waited)
     if Diag.map_gen ~= gen or Diag.leaving_map or not Diag.on_map() then return end
     local closed = waited == 0 and first or Diag.count_closed_nodes()
-    if closed >= 10 and waited < (Diag.map_open_wait_max_ms or 10000) then
+    -- ready: the game has opened most of the nodes (fewer than 10 closed, or at most half of those closed at first:
+    -- on a new save's first map 10 flashback nodes stay closed; waiting for them took the whole 10 s)
+    if closed >= 10 and closed > first / 2 and waited < (Diag.map_open_wait_max_ms or 10000) then
       if waited == 0 then
         AP.log("[mapready] waiting for the game to open the map itself (" .. closed .. " nodes closed)")
       end

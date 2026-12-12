@@ -322,9 +322,12 @@ do
     true) and loads == 0 and #queued == 1,
     "new save: every level unlocked in the save before the map; the map asked for 1 s later")
   table.remove(queued, 1)()
-  check(loads == 1 and lines[2]:find("try 1", 1, true), "...the first request")
+  check(loads == 1 and lines[2]:find("intro movie not running", 1, true) and lines[3]:find("try 1", 1, true),
+    "...the first request (the intro movie skipped first, if it runs)")
   table.remove(queued, 1)()
   check(loads == 1, "...not asked again while the first request is loading (6 s)")
+  Diag.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
+  check(loads == 1, "...the intro movie ending inside those 6 s asks nothing either")
   test_objects["/Game/L134.Flow"] = nil -- the level is gone: the map is loading
   table.remove(queued, 1)()
   check(loads == 1 and #queued == 0, "...once the level is gone, no more requests")

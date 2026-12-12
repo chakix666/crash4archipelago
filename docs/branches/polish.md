@@ -612,3 +612,13 @@ loads (it used to happen at the map's start-up, too late for the first map, so t
 the level is still there 6 s after a request that worked (the crash at 14:40 had a second request 1 s before the
 map started); (4) the level's flow is kept by name. And after a slow start (the game opened the map late), the
 islands are loaded again once it has (`[mapready] islands loaded again after a slow start`). Lua tests.
+Owner's test 14:54-14:57 (new save): not sent to the map (quit by hand); on the map everything worked (green levels,
+islands, routes), but "couldn't go back to the last island until I played a level", and a few hitches walking.
+Log: LoadLevel at 1 s and 7 s returned ok but did nothing: the intro movie (LevelIntroCinematicMovieController) ran
+13 s and the game ignores the request while it plays. The first map waited the full 10 s for the game ("10 nodes still
+closed": the flashback nodes stay closed on a new save), so the mod opened the rest only 10 s in, after the player had
+walked (the likely cause of the blocked island). The mod's own work while walking: 2-5 ms per arrival, nothing slow
+logged (the hitches look like the game's own first-visit loading on a new save; to watch).
+Round: (1) at 1 s the intro movie is skipped (its BP_SkipCinematic) and the map is asked for the moment it has ended
+(`Diag.cinematic_ended`), tries every 5 s as the fallback, never two within 6 s; (2) the game counts as ready when at
+most half the nodes closed at first are still closed (or fewer than 10). Lua tests.
