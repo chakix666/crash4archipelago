@@ -434,17 +434,3 @@ Owner's test 21:41-21:42, The Crate Escape (9-3B) twice from node 3-2 in one ses
 Tonight so far: 5 wrong, 1 right. The right ones (this and 17:24-17:27) were the same B level played again right
 after; Truck Stopped then 3-1B (different B levels in a row) were both wrong. Next: the same runs in developer mode
 (the [camfix] / [cam] / [mapready] lines show when the game places the player and what the nodes hold).
-Owner's test 21:46-21:48 in developer mode: Truck Stopped twice from node 8-1 (this seed): OK both times; The Crate
-Escape from node 3-2: WRONG. The developer log shows two different map starts. An OK return: the game arrives on the
-entry node the moment the map is created (`ArrivedAtLocation` at once), and at 1.5 s every node and path is already
-open (`opened 0 paths ... and 0 nodes`). The WRONG return looks exactly like loading a save from the menu (21:46:20):
-`opened 106 paths (106 drawn) and 53 nodes`, the player first on `FBNode_01`, then put on the level's own node. (Also
-seen: no `[shuffle]` lines in this seed's log: the start-up hold never runs here, so the normal levels' right returns
-are the game's own doing, not the hold.)
-Pattern in all of today's results: the right returns are a level the save has as FINISHED (Truck Stopped since its
-clear at 21:10) or the same level played again in the same session; the wrong ones are unfinished levels the first
-time in a session (The Crate Escape and 3-1B are not finished). Theory: the game still owes the player the level's
-map cinematic (the mod stops it, so it is never marked as seen; a finished level has it saved as seen) and on the way
-back does its move to the story spot. Round: with a seed, every character level's map cinematic (`Start_...`) is
-marked as seen, like the first-arrival ones. Proof: `[cinematic] character-level map cinematics marked as seen (N):
-... | already seen (M): ...` (Start_9-3 expected unseen, Start_2-3B seen), then `[return] ... OK`.
