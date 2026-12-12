@@ -144,6 +144,20 @@ do
   check(n == 3 and calls == 3 and Diag.paths_unlocked_gen == 7
     and lines[1]:find("Unlock() on 3 paths (the player was just placed)", 1, true),
     "routes: every path's own Unlock() is called when the player is placed (logged, marked done for this map)")
+  -- a slow map start (every node closed when the map is ready) is remembered, so the 4 s pass draws the routes again
+  local function closed() return { IsValid = function() return true end, bUnlocked = false,
+    GetFullName = function() return tostring(math.random()) end } end
+  FindAllOf = function(cls)
+    if cls == "LavaOverlandMapLocation" then local t = {} for i = 1, 12 do t[i] = closed() end return t end
+    return {}
+  end
+  Diag.slow_start_gen = nil
+  Diag.open_everything({ log = function() end })
+  check(Diag.slow_start_gen == 7, "routes: a map that starts with every node closed is noted as a slow start")
+  FindAllOf = function() return { { IsValid = function() return true end, bUnlocked = true } } end
+  Diag.map_gen, Diag.slow_start_gen = 8, nil
+  Diag.open_everything({ log = function() end })
+  check(Diag.slow_start_gen == nil, "...a normal return (nodes already open) is not")
   FindAllOf = o_all
 end
 -- the return spot: one line says where the player came back after a level, and whether it is the node entered from

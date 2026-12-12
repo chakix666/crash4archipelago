@@ -514,6 +514,9 @@ function Diag.open_everything(AP, force_draw)
     end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
+  -- every node closed: the map started the slow way (as when a save is loaded); the game finishes setting the map
+  -- up a few seconds later and that hides the routes again (owner's test 2026-12-12), see the 4 s pass
+  if nn >= 10 then Diag.slow_start_gen = Diag.map_gen end
 end
 -- Polish item 3: the story's FIRST-ARRIVAL cinematics (e.g. "Arrive5-1", played the first time a node is reached)
 -- make no sense on a shuffled map, and the game refilled the level panel after one with the node's REAL level

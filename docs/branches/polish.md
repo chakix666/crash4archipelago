@@ -487,3 +487,9 @@ player had walked (it can move the camera: 2026-11-28), so after a level the rou
 log `[routes] called the game's own path Unlock() on 106 paths (the player was just placed)`; the 8 s pass is the
 fallback (skipped when already done). Lua test. Owner decided (12:27): routes first, then Round B together with
 removing the widget searches at map return.
+Owner's test 12:30-12:32: routes drawn after the first level (a normal return), NOT after the second (Truck Stopped:
+a slow map start, `opened 106 paths ... and 53 nodes`), although the Unlock() call ran at placement (12:31:53). On a
+slow start the game sets the map up again a few seconds later and that hides the routes (the reason the 8 s call
+was first added, for a save loaded from the menu). Round: a slow start (10+ nodes closed when the map is ready) is
+noted (`Diag.slow_start_gen`), and the 4 s pass (it waits until the player stands still) calls Unlock() again:
+`[routes] ... (4 s pass, after a slow map start)`. Lua tests.
