@@ -6,33 +6,36 @@
 -- Drawn like the message feed (ui_feed.lua): new text blocks added to an OVERLAY of the map screen (the only kind of
 -- panel that draws added widgets). The still overlay closest to that corner is Overlay_Button_Bottom_Right (the
 -- Space Bar / SKINS prompt area), so the rows are placed relative to it and pushed up with a negative top margin
--- (Diag.items_top, tuned in game). Rebuilt when what you own changes or a new map screen appears.
+-- (Items.top, tuned in game). Rebuilt when what you own changes or a new map screen appears.
 local D = require("generated_data")
 local Diag = require("diag")
+-- (Branch 3 item 12: this file's own names live in its own table, Items; only the names other files use stay on the
+-- shared Diag table: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host, Diag.items_new_screen,
+-- Diag.items_size, Diag.items_tick. Tests reach the rest through require("ui_items").)
+local Items = {}
 local U = require("util")
 local valid = U.valid
 
-Diag.items_on = true
+Items.on = true
 Diag.items_size = 22     -- font size
-Diag.items_line_h = 32   -- row height (text-only rows)
-Diag.items_row_gap = 8   -- extra space under a row of pictures (they are taller than text)
-Diag.items_top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
-Diag.items_right = 0     -- margin from the right edge of that overlay
-Diag.items_per_row = 2   -- passes per row as names (narrower, taller)
-Diag.items_pass_pics_per_row = 5 -- passes per row when they are pictures (9 passes -> 2 rows)
+Items.line_h = 32   -- row height (text-only rows)
+Items.row_gap = 8   -- extra space under a row of pictures (they are taller than text)
+Items.top = -640    -- first row, relative to the top of the bottom-right prompt overlay (negative = higher)
+Items.right = 0     -- margin from the right edge of that overlay
+Items.per_row = 2   -- passes per row as names (narrower, taller)
+Items.pass_pics_per_row = 5 -- passes per row when they are pictures (9 passes -> 2 rows)
 
-Diag.items_widgets = {}
-Diag.items_status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
-Diag.items_icons = true  -- pictures for masks / characters when the game's textures are found (else names)
-Diag.items_icon_size = 44 -- default picture size
+Items.widgets = {}
+Items.status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
+Items.icons = true  -- pictures for masks / characters when the game's textures are found (else names)
+Items.icon_size = 44 -- default picture size
 -- Per kind, if ever wanted (20:39 tried masks 60 / characters 48; 20:47 owner preferred all at 44).
-Diag.items_icon_sizes = {}
-Diag.items_pic_label_size = 22 -- label on a picture row (20:39 tried 30; owner preferred the normal 22)
-Diag.items_centre_labels = false -- centre labels next to pictures (tried 20:39; owner preferred the old look)
-Diag.items_pic_gap = " " -- space between two pictures (21:02 owner: a bit less than the two spaces between names)
-Diag.items_missing_opacity = 0.3 -- a missing item's picture is drawn see-through
+Items.icon_sizes = {}
+Items.pic_label_size = 22 -- label on a picture row (20:39 tried 30; owner preferred the normal 22)
+Items.pic_gap = " " -- space between two pictures (21:02 owner: a bit less than the two spaces between names)
+Items.missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
-Diag.items_sig = nil
+Items.sig = nil
 
 local made = 0
 local function new_widget(class_path, outer)
@@ -47,8 +50,8 @@ end
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
 -- per_row: passes per row (optional; pictures fit more per row than names).
-function Diag.items_rows(has, shuffled, per_row)
-  per_row = per_row or Diag.items_per_row
+function Items.rows(has, shuffled, per_row)
+  per_row = per_row or Items.per_row
   local rows = {}
   local function list_row(label, names, kind)
     local row = { { "orange", label } }
@@ -80,7 +83,7 @@ function Diag.items_rows(has, shuffled, per_row)
 end
 
 -- What the panel shows for the current seed (nil without a seed).
-function Diag.items_current_rows(AP)
+function Items.current_rows(AP)
   if not (AP and AP.slot and AP.received) then return nil end
   local slot, rec = AP.slot, AP.received
   local function shuffled(kind)
@@ -97,9 +100,9 @@ function Diag.items_current_rows(AP)
     end
     return rec[kind] ~= nil and rec[kind][name] == true
   end
-  local pics = Diag.items_icons and Diag.items_tex and Diag.items_tex["Cortex Island"]
-  local rows = Diag.items_rows(has, shuffled, pics and Diag.items_pass_pics_per_row or Diag.items_per_row)
-  local unlock = Diag.items_unlock_row(slot, rec)
+  local pics = Items.icons and Items.tex and Items.tex["Cortex Island"]
+  local rows = Items.rows(has, shuffled, pics and Items.pass_pics_per_row or Items.per_row)
+  local unlock = Items.unlock_row(slot, rec)
   if unlock then rows[#rows + 1] = unlock end
   return rows
 end
@@ -109,7 +112,7 @@ end
 -- checks on). Branch 2 (round B2): the row is called "Progression" and ends with the Progressive Final Boss Keys:
 -- a count then the key picture, e.g. "2/4 [key]" (owner: a count, not a picture per key; the count
 -- first). The picture is white once you have enough keys.
-function Diag.items_unlock_row(slot, rec)
+function Items.unlock_row(slot, rec)
   local names = {}
   names[#names + 1] = { "Triple Spin", rec.triplespin == true }
   if slot.include_nverted then
@@ -134,7 +137,7 @@ end
 
 -- A line for the log saying what the Progression and Passes rows show (round B2 proof), e.g.
 -- "Progression: Triple Spin no, N. Brio's Potion yes, keys 2/4; Passes: 3 of 9 open".
-function Diag.items_summary_text(AP)
+function Items.summary_text(AP)
   local slot, rec = AP and AP.slot, AP and AP.received
   if not (slot and rec) then return nil end
   local parts = {}
@@ -159,14 +162,14 @@ end
 -- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
 -- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
 -- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
-Diag.items_tex = nil -- name -> Texture2D, for the CURRENT map screen only.
+Items.tex = nil -- item name -> the picture's object NAME (Round B), for the CURRENT map screen only.
 -- Never keep these over a level visit (crash, twice, map loaded after a level): the game frees map
 -- pictures (and the ones we loaded) while in a level, so a kept list points at freed memory and the game crashes
 -- drawing it. Cleared off the map and on every new map screen; found again on the next map.
 local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n .. "." .. n end
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
-Diag.items_mask_tex = MASK_TEX -- (for the tests)
+Items.mask_tex = MASK_TEX -- (for the tests)
 -- Passes: a skin portrait for each dimension (owner's picks 20:53, changed 20:58 and 21:18; Shreddin' the Gnar for
 -- The 11th Dimension confirmed 21:18). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
 local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
@@ -190,8 +193,8 @@ local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
 -- boss's world-map icon. (Also tried: the locked-level padlock UI_GEM_Lock_Base, the boss forcefield, N. Tropy's boss
 -- portrait, Uka Uka's mask skin; there is no flat Uka Uka picture in the UI files.)
 local KEY_TEX = { ["Final Boss Key"] = icon("UI_Map_Icon_Boss_Neo2") }
-Diag.items_key_tex = KEY_TEX -- (for the tests)
-Diag.items_pass_tex = PASS_TEX -- (for the tests)
+Items.key_tex = KEY_TEX -- (for the tests)
+Items.pass_tex = PASS_TEX -- (for the tests)
 local CHAR_TEX = {
   Tawna = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Tawna.RichIcons_Tawna",
   Dingodile = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_Dingo.RichIcons_Dingo",
@@ -210,36 +213,72 @@ local function get_texture(path)
   return nil
 end
 
-function Diag.items_find_textures(AP)
-  if Diag.items_tex then return Diag.items_tex end
-  local tex, report = {}, {}
-  local t0 = Diag.now_ms()
+-- SPREAD OVER STEPS (Polish item 2/3, owner's test 2026-12-11): the game frees some of these pictures during a
+-- level, and loading them all at once took 317-342 ms when the map came back (plus 84-273 ms to draw the panel: one
+-- 400-600 ms freeze). Now at most Items.tex_loads_per_step pictures are LOADED per step (a step every 250 ms
+-- while there is work; pictures the game still has are found at once and cost nothing).
+Items.tex_loads_per_step = 2
+Items.rows_per_step = 2
+local function texture_list()
+  local list = {}
   for _, set in ipairs({ CHAR_TEX, MASK_TEX, PASS_TEX, UNLOCK_TEX, KEY_TEX }) do
-    for name, path in pairs(set) do
-      local t, how = get_texture(path)
-      if t then tex[name] = t end
-      report[#report + 1] = name .. "=" .. (how or "MISSING")
-    end
+    for name, path in pairs(set) do list[#list + 1] = { name, path } end
   end
-  table.sort(report)
-  AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms)",
-    type(LoadAsset) == "function" and "available" or "NOT available", table.concat(report, ", "), Diag.now_ms() - t0))
-  Diag.items_tex = tex
-  return tex
+  table.sort(list, function(x, y) return x[1] < y[1] end)
+  return list
+end
+-- One step: returns true when every picture has been tried.
+function Items.load_textures_step(AP, budget)
+  local job = Items.tex_job
+  if not job then
+    job = { list = texture_list(), i = 1, tex = {}, report = {}, ms = 0, loads = 0, steps = 0 }
+    Items.tex_job = job
+  end
+  local t0 = Diag.now_ms()
+  job.steps = job.steps + 1
+  local loads = 0
+  while job.list[job.i] do
+    local name, path = job.list[job.i][1], job.list[job.i][2]
+    local t = StaticFindObject(path)
+    local how
+    if valid(t) then how = "found"
+    else
+      if loads >= budget then break end -- (the next one needs loading: next step)
+      loads = loads + 1
+      t, how = get_texture(path)
+    end
+    if t then job.tex[name] = path end -- (Round B: the picture's NAME; looked up when drawn)
+    job.report[#job.report + 1] = name .. "=" .. (how or "MISSING")
+    job.i = job.i + 1
+  end
+  job.ms, job.loads = job.ms + (Diag.now_ms() - t0), job.loads + loads
+  if job.list[job.i] then return false end
+  table.sort(job.report)
+  AP.log(string.format("[items] pictures (LoadAsset %s): %s (%.0f ms in %d steps, %d loaded)",
+    type(LoadAsset) == "function" and "available" or "NOT available", table.concat(job.report, ", "), job.ms,
+    job.steps, job.loads))
+  Items.tex, Items.tex_job = job.tex, nil
+  return true
+end
+-- All at once (kept for callers that need the pictures now).
+function Items.find_textures(AP)
+  if Items.tex then return Items.tex end
+  while not Items.load_textures_step(AP, 1000) do end
+  return Items.tex
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
-function Diag.items_icon_size_of(pic)
+function Items.icon_size_of(pic)
   local kind = pic and pic:match("^(.-):")
-  return (kind and Diag.items_icon_sizes[kind]) or Diag.items_icon_size
+  return (kind and Items.icon_sizes[kind]) or Items.icon_size
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
 -- Tried and dropped: an outline made of 8 nudged copies of each picture (20:59; it cannot be
 -- white, as UI colours only multiply, and the ~150 extra pictures made the map's paths disappear) and a white round
 -- badge behind owned pictures (21:11, the map's UI_Map_Icon_Boss_Base; owner did not like the look). Plain it is.
-function Diag.items_image(tree, texture, owned, size)
-  size = size or Diag.items_icon_size
+function Items.image(tree, texture, owned, size)
+  size = size or Items.icon_size
   local img = new_widget("/Script/UMG.Image", tree)
   if not img then return nil end
   pcall(function() img:SetBrushFromTexture(texture, false) end)
@@ -247,26 +286,26 @@ function Diag.items_image(tree, texture, owned, size)
     img.Brush.ImageSize.X = size
     img.Brush.ImageSize.Y = size
   end)
-  if not owned then pcall(function() img:SetRenderOpacity(Diag.items_missing_opacity) end) end
+  if not owned then pcall(function() img:SetRenderOpacity(Items.missing_opacity) end) end
   return img
 end
 
 -- How tall a row is: a text line, or a picture plus a small gap when the row shows pictures.
-function Diag.items_row_has_pics(row)
-  if not (Diag.items_icons and Diag.items_tex) then return false end
+function Items.row_has_pics(row)
+  if not (Items.icons and Items.tex) then return false end
   for _, seg in ipairs(row) do
-    if seg.pic and Diag.items_tex[seg.pic:match(":(.*)$")] then return true end
+    if seg.pic and Items.tex[seg.pic:match(":(.*)$")] then return true end
   end
   return false
 end
 
-function Diag.items_row_height(row)
-  if not Diag.items_row_has_pics(row) then return Diag.items_line_h end
+function Items.row_height(row)
+  if not Items.row_has_pics(row) then return Items.line_h end
   local h = 0
   for _, seg in ipairs(row) do
-    if seg.pic then h = math.max(h, Diag.items_icon_size_of(seg.pic)) end
+    if seg.pic then h = math.max(h, Items.icon_size_of(seg.pic)) end
   end
-  return math.max(Diag.items_line_h, h + Diag.items_row_gap)
+  return math.max(Items.line_h, h + Items.row_gap)
 end
 
 local function sig_of(rows)
@@ -285,13 +324,18 @@ function Diag.items_find_host()
       local full = o:GetFullName()
       if full:find(spath, 1, true) and full:sub(-28) == ".Overlay_Button_Bottom_Right" then found = o end
     end)
-    if found then return { overlay = found, tree = screen.WidgetTree } end
+    if found then return U.host(found, screen.WidgetTree) end -- (names only: util.lua)
   end
   return nil
 end
 
+-- (Round B, the crash rule: the drawn rows are kept by NAME and looked up to be removed)
 local function clear(list)
-  for _, w in ipairs(list) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
+  for _, p in ipairs(list) do
+    local w = U.find(p)
+    if w then pcall(function() w:RemoveFromParent() end) end
+    U.drop(p)
+  end
 end
 
 -- Draw rows into the panel's overlay from `top` down; the boxes go into `list`. Returns where the rows end.
@@ -299,22 +343,23 @@ local function draw_rows(host, rows, top, list)
   local old_size = Diag.feed_size
   for _, row in ipairs(rows) do
     local row_top = top
-    top = top + Diag.items_row_height(row)
+    top = top + Items.row_height(row)
     local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
-    local pics = Diag.items_row_has_pics(row)
-    Diag.feed_size = pics and Diag.items_pic_label_size or Diag.items_size -- Diag.feed_text uses the feed's size
+    local pics = Items.row_has_pics(row)
+    Diag.feed_size = pics and Items.pic_label_size or Diag.items_size -- Diag.feed_text uses the feed's size
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
           local w
-          local tex = seg.pic and Diag.items_icons and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")]
-          if tex then w = Diag.items_image(host.tree, tex, seg.owned, Diag.items_icon_size_of(seg.pic)) end
+          local tex_path = seg.pic and Items.icons and Items.tex
+            and Items.tex[seg.pic:match(":(.*)$")]
+          local tex = tex_path and U.find(tex_path)
+          if tex then w = Items.image(host.tree, tex, seg.owned, Items.icon_size_of(seg.pic)) end
           local text = seg[2]
-          if pics and not seg.pic and text == "  " then text = Diag.items_pic_gap end
+          if pics and not seg.pic and text == "  " then text = Items.pic_gap end
           if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1]) end
           if w then pcall(function()
             local hs = box:AddChildToHorizontalBox(w)
-            if pics and Diag.items_centre_labels then hs:SetVerticalAlignment(2) end -- centre labels by pictures
           end) end
         end
       end
@@ -323,8 +368,8 @@ local function draw_rows(host, rows, top, list)
       if valid(slot) then
         pcall(function() slot:SetHorizontalAlignment(3) end) -- right
         pcall(function() slot:SetVerticalAlignment(1) end)   -- top
-        pcall(function() slot:SetPadding({ Left = 0, Top = row_top, Right = Diag.items_right, Bottom = 0 }) end)
-        list[#list + 1] = box
+        pcall(function() slot:SetPadding({ Left = 0, Top = row_top, Right = Items.right, Bottom = 0 }) end)
+        list[#list + 1] = U.keep(box, host.overlay_path)
       end
     end
   end
@@ -333,69 +378,106 @@ local function draw_rows(host, rows, top, list)
 end
 
 -- The item rows (pictures). The status rows under them are drawn again too, as they start where the items end.
-function Diag.items_render(AP, rows)
-  local t0 = Diag.now_ms()
-  clear(Diag.items_widgets)
-  Diag.items_widgets = {}
+-- Drawn Items.rows_per_step rows per step (Items.draw_step), not all in one frame.
+function Items.render(AP, rows)
+  clear(Items.widgets)
+  Items.widgets = {}
   local host = Diag.items_host
-  if not (host and valid(host.overlay)) then return end
-  Diag.items_rows_end = draw_rows(host, rows, Diag.items_top, Diag.items_widgets)
-  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms)", #rows, Diag.now_ms() - t0))
-  local summary = Diag.items_summary_text(AP)
+  if not (host and valid(host.overlay)) then Items.draw = nil; return end
+  Items.draw = { rows = rows, i = 1, top = Items.top, ms = 0, steps = 0 }
+  Items.draw_step(AP)
+end
+-- One step of the drawing. Returns true when the panel is complete.
+function Items.draw_step(AP)
+  local d = Items.draw
+  if not d then return true end
+  local host = Diag.items_host
+  if not (host and valid(host.overlay)) then Items.draw = nil; return true end
+  local t0 = Diag.now_ms()
+  d.steps = d.steps + 1
+  local n = 0
+  while d.rows[d.i] and n < Items.rows_per_step do
+    d.top = draw_rows(host, { d.rows[d.i] }, d.top, Items.widgets)
+    d.i, n = d.i + 1, n + 1
+  end
+  d.ms = d.ms + (Diag.now_ms() - t0)
+  if d.rows[d.i] then return false end
+  Items.draw = nil
+  Items.rows_end = d.top
+  AP.log(string.format("[items] panel drawn: %d rows (%.0f ms in %d steps)", #d.rows, d.ms, d.steps))
+  local summary = Items.summary_text(AP)
   if summary then AP.log("[items] " .. summary) end
-  Diag.items_status_render(AP)
+  Items.status_render(AP)
+  return true
 end
 
 -- The connection status and key hints under the items (ui_status.lua): on a status change only these two lines are
 -- replaced, not the whole panel with its pictures.
-function Diag.items_status_rows()
+function Items.status_rows()
   local rows = {}
   if Diag.status_row then rows[#rows + 1] = Diag.status_row end
   if Diag.status_hint_row then rows[#rows + 1] = Diag.status_hint_row end
   return rows
 end
 
-function Diag.items_status_render(AP)
-  clear(Diag.items_status_widgets)
-  Diag.items_status_widgets = {}
+function Items.status_render(AP)
+  clear(Items.status_widgets)
+  Items.status_widgets = {}
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then return end
-  local rows = Diag.items_status_rows()
-  Diag.items_status_sig = sig_of(rows)
+  local rows = Items.status_rows()
+  Items.status_sig = sig_of(rows)
   -- where the panel ends (the connect box opens just below it)
-  Diag.items_bottom = draw_rows(host, rows, Diag.items_rows_end or Diag.items_top, Diag.items_status_widgets)
+  Diag.items_bottom = draw_rows(host, rows, Items.rows_end or Items.top, Items.status_widgets)
 end
 
 -- Once a second (from the feed's loop): on the map only. The item rows are drawn again when what you own or the
 -- map screen changed; the status rows alone when only the status changed.
 function Diag.items_tick(AP, now)
-  if not Diag.items_on then return end
-  if not Diag.on_map() then Diag.items_host, Diag.items_tex = nil, nil; return end
-  local rows = Diag.items_current_rows(AP) or {}
-  local status_rows = Diag.items_status_rows()
+  Diag.items_busy = false
+  if not Items.on then return end
+  if not Diag.on_map() then
+    Diag.items_host, Items.tex, Items.tex_job, Items.draw = nil, nil, nil, nil
+    return
+  end
+  -- a panel being drawn: the next rows (then nothing else this step)
+  if Items.draw then
+    if not Items.draw_step(AP) then Diag.items_busy = true end
+    return
+  end
+  local rows = Items.current_rows(AP) or {}
+  local status_rows = Items.status_rows()
   if #rows == 0 and #status_rows == 0 then return end
   local host = Diag.items_host
   if not (host and valid(host.overlay)) then
-    if now < (Diag.items_host_retry or 0) then return end
-    Diag.items_host_retry = now + 2000
+    if now < (Items.host_retry or 0) then return end
+    Items.host_retry = now + 2000
     Diag.items_host = Diag.items_find_host()
     if not Diag.items_host then return end
-    Diag.items_sig = nil -- new screen: draw again
-    if Diag.items_icons then pcall(Diag.items_find_textures, AP) end
+    Items.sig = nil -- new screen: draw again
+    Items.tex_until = now + 4000 -- pictures still loading after 4 s: draw with what there is
+  end
+  -- the pictures, a few per step; the panel waits for them (at most 4 s)
+  if Items.icons and not Items.tex then
+    local ok, done = pcall(Items.load_textures_step, AP, Items.tex_loads_per_step)
+    if ok and not done and now < (Items.tex_until or 0) then Diag.items_busy = true; return end
+    if not (ok and done) then Items.tex, Items.tex_job = (Items.tex_job or {}).tex or {}, nil end
   end
   local sig = sig_of(rows)
-  if sig ~= Diag.items_sig then
-    Diag.items_sig = sig
-    pcall(Diag.items_render, AP, rows)
-  elseif sig_of(status_rows) ~= Diag.items_status_sig then
-    pcall(Diag.items_status_render, AP)
+  if sig ~= Items.sig then
+    Items.sig = sig
+    pcall(Items.render, AP, rows)
+    if Items.draw then Diag.items_busy = true end
+  elseif sig_of(status_rows) ~= Items.status_sig then
+    pcall(Items.status_render, AP)
   end
 end
 
 function Diag.items_new_screen()
-  Diag.items_host, Diag.items_sig, Diag.items_widgets, Diag.items_host_retry = nil, nil, {}, 0
-  Diag.items_status_widgets, Diag.items_status_sig = {}, nil
-  Diag.items_tex = nil -- pictures of an older map may be freed: find them again (see Diag.items_tex)
+  Diag.items_host, Items.sig, Items.widgets, Items.host_retry = nil, nil, {}, 0
+  Items.status_widgets, Items.status_sig = {}, nil
+  Items.tex = nil -- pictures of an older map may be freed: find them again (see Items.tex)
+  Items.tex_job, Items.draw = nil, nil
 end
 
-return Diag
+return Items

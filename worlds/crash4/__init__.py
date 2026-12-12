@@ -46,8 +46,12 @@ try:  # Launcher integration; harmless if the launcher API changes.
     # client through the Launcher (Branch 2, Stage C).
     components.append(Component("Crash Bandicoot 4 Client", func=_launch_client, component_type=Type.CLIENT,
                                 game_name="Crash Bandicoot 4", supports_uri=True))
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover  (no launcher here: the tests' stand-ins, a bare generator)
     pass
+except Exception:  # pragma: no cover
+    # (code review 2026-12-12, L5) said, not hidden: otherwise the client would just be missing from the launcher
+    import logging
+    logging.getLogger(__name__).warning("Crash 4: could not add the client to the launcher", exc_info=True)
 
 
 # --------------------------------------------------------------------------------------------- the design's numbers
@@ -104,7 +108,7 @@ class Crash4WebWorld(WebWorld):
     tutorials = [Tutorial(
         "Multiworld Setup Guide",
         "How to install the Crash 4 UE4SS mod and connect it to an Archipelago multiworld.",
-        "English", "setup_en.md", "setup/en", ["Marcin"])]
+        "English", "setup_en.md", "setup/en", ["Chaki"])]
     option_groups = OPTION_GROUPS
     options_presets = OPTION_PRESETS
 
@@ -152,6 +156,9 @@ class Crash4World(World):
     SLOT_OPTIONS = ("include_gems", "include_wumpa_gems", "include_nverted", "include_tapes", "include_nsane",
                     "relic_checks", "dimension_passes", "difficulty_curve", "level_locks", "shuffle_masks",
                     "shuffle_characters", "death_link", "show_level_items")
+    # (code review 2026-12-12, F3) what decides the extras and traps in the item pool: Universal Tracker rebuilds
+    # the pool with them too. Not read by the mod.
+    FILLER_OPTIONS = ("trap_percentage", "extra_weights", "trap_weights")
 
     @staticmethod
     def interpret_slot_data(slot_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -259,6 +266,11 @@ class Crash4World(World):
         for name in self.SLOT_OPTIONS:
             if name in slot:
                 getattr(self.options, name).value = int(slot[name])
+        for name in self.FILLER_OPTIONS:  # (slot data from before 2026-12-12 has none: the defaults stay)
+            if name in slot:
+                value = slot[name]
+                getattr(self.options, name).value = ({k: int(n) for k, n in value.items()} if isinstance(value, dict)
+                                                     else int(value))
         self.seed_collectibles = self._collectible_items_in_seed()
         if "requirements" in slot:
             self.mask_reqs = {KEY_TO_LEVEL[k].name: list(v.get("masks", [])) for k, v in slot["requirements"].items()}
@@ -269,9 +281,18 @@ class Crash4World(World):
         self.locks = {k: {kind: int(n) for kind, n in v.items()} for k, v in slot.get("locks", {}).items()}
         self.dim_order = [DIMENSIONS.index(d) + 1 for d in slot.get("dimension_order", [])]
         self.dim_rank = {d: i for i, d in enumerate(self.dim_order, start=1)}
+        self.map_order = self._map_order()  # (code review L6: write_spoiler needs it in a rebuilt world too)
         keys = slot.get("final_boss_keys", {})
         self.keys_total = int(keys.get("in_seed", self.options.final_boss_keys.value))
         self.keys_needed = int(keys.get("needed", self.options.final_boss_keys_needed.value))
+
+    def _map_order(self) -> List[str]:
+        """The map's nodes in the order the player reaches them: N. Sanity Island first, then each dimension in the
+        seed's pass order (node keys are level keys in story order)."""
+        story = [GAME_KEYS[lv.name] for lv in LEVELS]
+        return list(START_NODES) + sorted(
+            (n for n in story if n not in START_NODES),
+            key=lambda n: (self.dim_rank.get(dimension_number(n), 0), story.index(n)))
 
     def generate_early(self) -> None:
         rnd = self.random
@@ -292,10 +313,7 @@ class Crash4World(World):
         self.dim_order: List[int] = [i for i, d in enumerate(DIMENSIONS, start=1) if d != STARTING_DIMENSION]
         rnd.shuffle(self.dim_order)
         self.dim_rank: Dict[int, int] = {d: i for i, d in enumerate(self.dim_order, start=1)}
-        story = [GAME_KEYS[lv.name] for lv in LEVELS]      # node keys are level keys in story order
-        self.map_order: List[str] = list(START_NODES) + sorted(
-            (n for n in story if n not in START_NODES),
-            key=lambda n: (self.dim_rank.get(dimension_number(n), 0), story.index(n)))
+        self.map_order: List[str] = self._map_order()
 
         # 2. SHUFFLE: the 38 non-boss levels over the 38 non-boss nodes; bosses stay on their own nodes. With a
         #    difficulty curve the levels are sorted by rating (plus a random spread) and laid over the nodes in map
@@ -388,8 +406,8 @@ class Crash4World(World):
             classification = ItemClassification.progression
         if name == TRIPLE_SPIN and self._triple_spin_logic():
             classification = ItemClassification.progression
-        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code review
-        #, M6).
+        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code
+        # review M6).
         if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
             classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)
@@ -522,7 +540,7 @@ class Crash4World(World):
         # as numbers: relic_checks 0 none .. 4 +developer, dimension_passes 0 open / 1 progressive), then what the
         # world worked out
         return {
-            **self.options.as_dict(*self.SLOT_OPTIONS, toggles_as_bools=True),
+            **self.options.as_dict(*self.SLOT_OPTIONS, *self.FILLER_OPTIONS, toggles_as_bools=True),
             "triple_spin_logic": self._triple_spin_logic(),
             # the dimensions after N. Sanity Island, in the order they open (the n-th pass opens the n-th)
             "dimension_order": [DIMENSIONS[d - 1] for d in self.dim_order],

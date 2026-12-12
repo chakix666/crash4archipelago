@@ -61,6 +61,10 @@ with tempfile.TemporaryDirectory() as d:
 with tempfile.TemporaryDirectory() as d:
     st = bio.ClientState.load(d)
     check((st.outbox_done, st.deaths) == (0, 0), "a brand-new seed folder starts at zero")
+    check(st.start_shown is False and "START_SHOWN" not in st.text(), "...and has not shown its starting items")
+    st.start_shown = True
+    write(d, bio.ClientState.FILE, st.text())
+    check(bio.ClientState.load(d).start_shown is True, "\"You start with\" shown once: remembered over restarts")
 
 # ---------------------------------------------------------------- seed names from the server
 name = bio.bridge_folder_name

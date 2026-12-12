@@ -46,9 +46,10 @@ def is_inside(root: str, path: str) -> bool:
 class ClientState:
     FILE = "client_state.txt"
 
-    def __init__(self, outbox_done: int = 0, deaths: int = 0) -> None:
+    def __init__(self, outbox_done: int = 0, deaths: int = 0, start_shown: bool = False) -> None:
         self.outbox_done = outbox_done
         self.deaths = deaths
+        self.start_shown = start_shown  # "You start with: ..." was put in the feed for this seed (once)
 
     @classmethod
     def load(cls, folder: str) -> "ClientState":
@@ -61,6 +62,7 @@ class ClientState:
             values = _read_pairs(path)
             state.outbox_done = values.get("OUTBOX_DONE", 0)
             state.deaths = values.get("DEATHS", 0)
+            state.start_shown = values.get("START_SHOWN", 0) == 1
         else:
             state.outbox_done = complete_length(_read_bytes(os.path.join(folder, "outbox.txt")))
         # never count below what the game already applied (also covers a lost or older client_state.txt)
@@ -69,7 +71,8 @@ class ClientState:
         return state
 
     def text(self) -> str:
-        return f"OUTBOX_DONE {self.outbox_done}\nDEATHS {self.deaths}\n"
+        return (f"OUTBOX_DONE {self.outbox_done}\nDEATHS {self.deaths}\n"
+                + ("START_SHOWN 1\n" if self.start_shown else ""))
 
 
 class OutboxRead(NamedTuple):

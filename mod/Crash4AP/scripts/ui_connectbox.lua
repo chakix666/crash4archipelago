@@ -30,20 +30,24 @@
 -- the box kept its text and gave up keyboard focus.
 local Diag = require("diag")
 local U = require("util")
+-- (Branch 3 item 12: the connect box's own names live in this file's table, Box; only what other files use stays on
+-- the shared Diag table: Diag.cbox (the open box), Diag.cbox_install, Diag.cbox_auto_open, and the shared helpers
+-- defined here (Diag.ui_input_lib, Diag.ui_text_box). Tests reach the rest through require("ui_connectbox").)
+local Box = {}
 local valid = U.valid
 
-Diag.cbox_on = true
-Diag.cbox_top = -350       -- position when the items panel's end is not known (relative to the top of the
+Box.on = true
+Box.top = -350       -- position when the items panel's end is not known (relative to the top of the
                            -- bottom-right prompt overlay); normally just below the panel (Diag.items_bottom)
-Diag.cbox_gap = 10
-Diag.cbox_level_right = 80 -- in levels: distance from the right edge
+Box.gap = 10
+Box.level_right = 80 -- in levels: distance from the right edge
 -- size: the same text size as the items panel above (Diag.items_size, 22) and narrower
-Diag.cbox_width = 360
-Diag.cbox_label_size = 22
-Diag.cbox_text_size = 22
+Box.width = 360
+Box.label_size = 22
+Box.text_size = 22
 Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button,
                            --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at, ticks }
-Diag.cbox_click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
+Box.click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
 
 local made = 0
 local function new_widget(class_path, outer)
@@ -65,7 +69,7 @@ local function one_line(s) return ((s or ""):gsub("[\r\n]", "")) end
 
 -- ------------------------------------------------------------------ files (pure parts, tested)
 -- last_connect.txt / connect.txt lines -> { server, slot, password } (empty strings when missing).
-function Diag.cbox_parse(lines)
+function Box.parse(lines)
   local d = { server = "", slot = "", password = "" }
   for _, line in ipairs(lines or {}) do
     local key, value = line:match("^(%u+) ?(.*)$")
@@ -78,7 +82,7 @@ function Diag.cbox_parse(lines)
 end
 
 -- What to write to connect.txt, or nil + the number of the field that is missing (1 server, 2 slot).
-function Diag.cbox_request(server, slot, password)
+function Box.request(server, slot, password)
   server, slot = trim(server), one_line(slot)
   if server == "" then return nil, 1 end
   if trim(slot) == "" then return nil, 2 end
@@ -95,42 +99,42 @@ local function read_lines(path)
 end
 
 -- The last details that worked (last_connect.txt), or empty fields.
-function Diag.cbox_saved(AP)
-  return Diag.cbox_parse(read_lines(AP.root .. "last_connect.txt"))
+function Box.saved(AP)
+  return Box.parse(read_lines(AP.root .. "last_connect.txt"))
 end
 
 -- Should the form open by itself? (pure, tested) Once per game session, for a new player: on the map with the items
 -- panel drawn, not connected, and no saved details to connect with.
-function Diag.cbox_should_auto_open(saved, st, on_map, panel_drawn, already)
+function Box.should_auto_open(saved, st, on_map, panel_drawn, already)
   if already or not on_map or not panel_drawn then return false end
   if st and st.state == "connected" then return false end
   return saved.server == "" or trim(saved.slot) == ""
 end
 
 function Diag.cbox_auto_open(AP)
-  if Diag.cbox_auto_done or Diag.cbox or Diag.chat then return end
-  if Diag.status and Diag.status.state == "connected" then Diag.cbox_auto_done = true; return end -- not needed
-  local saved = Diag.cbox_saved(AP)
-  if not Diag.cbox_should_auto_open(saved, Diag.status, Diag.on_map(), Diag.items_bottom ~= nil, false) then
-    if saved.server ~= "" and trim(saved.slot) ~= "" then Diag.cbox_auto_done = true end -- details saved: never
+  if Box.auto_done or Diag.cbox or Diag.chat then return end
+  if Diag.status and Diag.status.state == "connected" then Box.auto_done = true; return end -- not needed
+  local saved = Box.saved(AP)
+  if not Box.should_auto_open(saved, Diag.status, Diag.on_map(), Diag.items_bottom ~= nil, false) then
+    if saved.server ~= "" and trim(saved.slot) ~= "" then Box.auto_done = true end -- details saved: never
     return
   end
-  Diag.cbox_auto_done = true
+  Box.auto_done = true
   AP.log("[cbox] no saved details: opening the connect box for a new player")
-  Diag.cbox_open(AP)
+  Box.open(AP)
   if Diag.cbox and Diag.ap_say then Diag.ap_say("Enter your server and slot name to connect") end
 end
 
 -- Written whole, then renamed into place, so the client never reads half a file.
 -- (safefile.lua: every write and the close checked; no backup kept, the file holds the password)
-function Diag.cbox_write_request(AP, text)
+function Box.write_request(AP, text)
   return (require("safefile").write_whole(AP.root .. "connect.txt", text, false))
 end
 
 -- ------------------------------------------------------------------ the form
 local function label(tree, text, colour, size)
   local old = Diag.feed_size
-  Diag.feed_size = size or Diag.cbox_label_size
+  Diag.feed_size = size or Box.label_size
   local tb = Diag.feed_text(tree, text, colour)
   Diag.feed_size = old
   return tb
@@ -143,13 +147,13 @@ local function text_box(tree, value, password)
     local st = box.WidgetStyle
     local font = StaticFindObject("/UserInterfaceArtProduction/Fonts/UI_Body_Font.UI_Body_Font")
     if valid(font) then st.Font.FontObject = font end
-    st.Font.Size = Diag.cbox_text_size or 22
+    st.Font.Size = Box.text_size or 22
     local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("202030")
     local fc = st.ForegroundColor.SpecifiedColor
     fc.R, fc.G, fc.B, fc.A = w.R, w.G, w.B, 1
     local bc = st.BackgroundColor.SpecifiedColor
     bc.R, bc.G, bc.B, bc.A = k.R, k.G, k.B, 1
-    box.MinimumDesiredWidth = Diag.cbox_width
+    box.MinimumDesiredWidth = Box.width
   end)
   if password then pcall(function() box:SetIsPassword(true) end) end
   if value ~= "" then pcall(function() box:SetText(FText(value)) end) end
@@ -174,8 +178,8 @@ end
 
 -- Was this a click? (pure, tested) was_pressed / pressed: the button's IsPressed at the last and this check;
 -- got_focus: the button has the keyboard but the form did not move it there (a mouse click).
-function Diag.cbox_is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
-  if clicked_at and now_ms - clicked_at < Diag.cbox_click_gap_ms then return false end
+function Box.is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
+  if clicked_at and now_ms - clicked_at < Box.click_gap_ms then return false end
   return (was_pressed and not pressed) or got_focus
 end
 
@@ -194,7 +198,7 @@ local function make_button(tree, word)
     end
   end)
   local old = Diag.feed_size
-  Diag.feed_size = Diag.cbox_text_size or 22
+  Diag.feed_size = Box.text_size or 22
   local text = Diag.feed_text(tree, word, "white")
   Diag.feed_size = old
   if text then
@@ -215,7 +219,7 @@ end
 
 Diag.ui_text_box = text_box -- (shared with the chat box, ui_chat.lua)
 
-function Diag.cbox_open(AP)
+function Box.open(AP)
   if Diag.cbox then return end
   local where = Diag.on_map() and "map" or "level"
   local host
@@ -230,13 +234,15 @@ function Diag.cbox_open(AP)
   local tree = host.tree
   local root = new_widget("/Script/UMG.VerticalBox", tree)
   if not root then AP.log("[cbox] could not make the form"); return end
-  local last = Diag.cbox_saved(AP)
+  local last = Box.saved(AP)
   local values = { last.server, last.slot, last.password }
   local names = { "Server", "Slot name", "Password" }
   -- grey hints in empty fields. No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
-  local c = { root = root, fields = {}, focus = 1, where = where }
-  add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
+  -- (Round B: the form's widgets and the controller are kept by name, U.named)
+  local c = U.named({ root = root, fields = U.named(nil, host.overlay_path), focus = 1, where = where },
+    host.overlay_path) -- (kept with the screen part as guard: U.named in util.lua)
+  add(root, label(tree, "Connect to Archipelago", "orange", Box.label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)
     c.fields[i] = text_box(tree, values[i], i == 3)
@@ -257,16 +263,17 @@ function Diag.cbox_open(AP)
     slot:SetHorizontalAlignment(3) -- right
     if where == "map" then
       slot:SetVerticalAlignment(1) -- top: just below the items panel
-      slot:SetPadding({ Left = 0, Top = Diag.items_bottom and (Diag.items_bottom + Diag.cbox_gap) or Diag.cbox_top,
+      slot:SetPadding({ Left = 0, Top = Diag.items_bottom and (Diag.items_bottom + Box.gap) or Box.top,
         Right = 0, Bottom = 0 })
     else
       slot:SetVerticalAlignment(2) -- centre of the level screen, at the right
-      slot:SetPadding({ Left = 0, Top = 0, Right = Diag.cbox_level_right, Bottom = 0 })
+      slot:SetPadding({ Left = 0, Top = 0, Right = Box.level_right, Bottom = 0 })
     end
   end)
   Diag.cbox = c
   Diag.typing = true
-  c.pc = FindFirstOf("LavaPlayerController") or FindFirstOf("PlayerController")
+  -- (the controller from the game flow by name, no object search; the search only as a fallback)
+  c.pc = (Diag.find_player_controller and Diag.find_player_controller()) or FindFirstOf("PlayerController")
   local mouse = false
   if valid(c.pc) then
     mouse = pcall(function() c.cursor_was = c.pc.bShowMouseCursor; c.pc.bShowMouseCursor = true end)
@@ -278,7 +285,7 @@ function Diag.cbox_open(AP)
     .. "; mouse pointer on: " .. tostring(mouse) .. ")")
 end
 
-function Diag.cbox_close(AP, why)
+function Box.close(AP, why)
   local c = Diag.cbox
   if not c then return end
   Diag.cbox = nil
@@ -288,31 +295,32 @@ function Diag.cbox_close(AP, why)
     pcall(function() c.pc.bShowMouseCursor = c.cursor_was and true or false end)
   end
   pcall(function() c.root:RemoveFromParent() end)
+  U.drop_named(c)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")
 end
 
 -- The Connect button: like Enter on the password.
-function Diag.cbox_press(AP)
+function Box.press(AP)
   local c = Diag.cbox
   if not c then return end
   c.clicked_at = Diag.now_ms() -- (Enter on the button also makes the button itself react: count it once)
   local t0 = Diag.now_ms()
-  Diag.cbox_submit(AP)
+  Box.submit(AP)
   local ms = Diag.now_ms() - t0
   if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] connect button took %.0f ms", ms)) end
 end
 
-function Diag.cbox_submit(AP)
+function Box.submit(AP)
   local c = Diag.cbox
   if not c then return end
   local server, slot, password = field_text(1), field_text(2), field_text(3)
-  local text, missing = Diag.cbox_request(server, slot, password)
+  local text, missing = Box.request(server, slot, password)
   if not text then
     if Diag.ap_say then Diag.ap_say(missing == 1 and "Enter the server first" or "Enter the slot name first") end
     focus_field(missing)
     return
   end
-  local ok = Diag.cbox_write_request(AP, text)
+  local ok = Box.write_request(AP, text)
   AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. trim(server) .. (ok and " written" or " NOT written"))
   if not ok then
     -- keep the form and everything typed in it: Connect again to retry
@@ -320,7 +328,7 @@ function Diag.cbox_submit(AP)
     focus_field(3)
     return
   end
-  Diag.cbox_close(AP, "connect")
+  Box.close(AP, "connect")
   if Diag.ap_say then Diag.ap_say("Connecting to " .. trim(server) .. " as " .. trim(slot) .. "...") end
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then
@@ -330,13 +338,13 @@ function Diag.cbox_submit(AP)
 end
 
 -- Keys while the form is open (UE4SS key binds fire whatever has the keyboard; the game itself gets no input).
-function Diag.cbox_key(AP, key)
+function Box.key(AP, key)
   local c = Diag.cbox
   if not c then return end
-  if key == "escape" then Diag.cbox_close(AP, "Esc"); return end
+  if key == "escape" then Box.close(AP, "Esc"); return end
   if key == "enter" then
-    if c.focus == 4 then Diag.cbox_press(AP)
-    elseif c.focus == 3 then Diag.cbox_submit(AP)
+    if c.focus == 4 then Box.press(AP)
+    elseif c.focus == 3 then Box.submit(AP)
     else focus_field(c.focus + 1) end
   elseif key == "tab" then
     focus_field(c.focus % (c.button and 4 or 3) + 1)
@@ -345,38 +353,55 @@ end
 
 -- Every 0.05 s while open: watch the button for a click; every 0.2 s also remember which field has the keyboard (a
 -- mouse click can move it) and close the form when the map is gone. Slow ticks are logged.
-function Diag.cbox_tick(AP)
+function Box.tick(AP)
   local c = Diag.cbox
   if not c then return end
   local t0 = Diag.now_ms()
+  -- (owner 2026-12-12: a big slowdown after F1 on the map; one check took 200-230 ms. The parts are timed to find it.)
+  local laps, last = {}, t0
+  local function lap(name)
+    local now = Diag.now_ms()
+    if now - last >= 2 then laps[#laps + 1] = string.format("%s %.0f", name, now - last) end
+    last = now
+  end
   c.ticks = (c.ticks or 0) + 1
   if c.ticks % 4 == 0 then
     -- the screen changed under the form: forget it, never touch it (Diag.ui_boxes_forget)
     if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
-    if not valid(c.root) then Diag.cbox_close(AP, "form gone"); return end
-    for i, f in ipairs(c.fields) do
+    lap("where")
+    if not c.root then Box.close(AP, "form gone"); return end
+    lap("form")
+    for i = 1, 3 do
+      local f = c.fields[i]
       local has = false
-      pcall(function() has = f:HasKeyboardFocus() end)
+      if f then pcall(function() has = f:HasKeyboardFocus() end) end
       if has then c.focus = i; break end
     end
+    lap("fields")
   end
-  if c.button then Diag.cbox_watch_button(AP) end
+  if c.button then Box.watch_button(AP) end
+  lap("button")
   local ms = Diag.now_ms() - t0
-  if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] connect box check took %.0f ms", ms)) end
+  if ms >= (Diag.ui_slow_ms or 15) then
+    AP.log(string.format("[time] connect box check took %.0f ms [%s]", ms, table.concat(laps, ", ")))
+  end
 end
 
-function Diag.cbox_watch_button(AP)
+function Box.watch_button(AP)
   local c = Diag.cbox
   local pressed, focused = false, false
-  pcall(function() pressed = c.button:IsPressed() end)
-  pcall(function() focused = c.button:HasKeyboardFocus() end)
+  local b = c.button -- (one lookup by name)
+  if b then
+    pcall(function() pressed = b:IsPressed() end)
+    pcall(function() focused = b:HasKeyboardFocus() end)
+  end
   local now = Diag.now_ms()
   local got_focus = focused and c.focus ~= 4
-  if Diag.cbox_is_click(c.was_pressed, pressed, got_focus, now, c.clicked_at) then
+  if Box.is_click(c.was_pressed, pressed, got_focus, now, c.clicked_at) then
     c.clicked_at = now
     AP.log("[cbox] button clicked (" .. (got_focus and "focus" or "press") .. ")")
     c.focus = 4
-    Diag.cbox_press(AP)
+    Box.press(AP)
     if not Diag.cbox then return end
   elseif focused then
     c.focus = 4
@@ -385,8 +410,8 @@ function Diag.cbox_watch_button(AP)
 end
 
 function Diag.cbox_install(AP)
-  if not Diag.cbox_on or Diag.cbox_installed then return end
-  Diag.cbox_installed = true
+  if not Box.on or Box.installed then return end
+  Box.installed = true
   local function bind(key, fn)
     return pcall(RegisterKeyBind, key, function() ExecuteInGameThread(function()
       local ok, err = pcall(fn)
@@ -395,11 +420,13 @@ function Diag.cbox_install(AP)
   end
   local ok = bind(Key.F1, function()
     if Diag.chat then return end -- one box at a time
-    if Diag.cbox then Diag.cbox_close(AP, "F1") else Diag.cbox_open(AP) end
+    local t0 = Diag.now_ms()
+    if Diag.cbox then Box.close(AP, "F1") else Box.open(AP) end
+    AP.log(string.format("[time] F1 connect box: our code took %.0f ms", Diag.now_ms() - t0))
   end)
   -- Enter / Tab / Esc go to whichever box is open (the chat box, ui_chat.lua, or this one)
   local function key(k)
-    if Diag.chat and Diag.chat_key then Diag.chat_key(AP, k) else Diag.cbox_key(AP, k) end
+    if Diag.chat and Diag.chat_key then Diag.chat_key(AP, k) else Box.key(AP, k) end
   end
   bind(Key.RETURN, function() key("enter") end)
   bind(Key.TAB, function() key("tab") end)
@@ -408,10 +435,10 @@ function Diag.cbox_install(AP)
   bind(Key.UP_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "up") end end)
   bind(Key.DOWN_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "down") end end)
   pcall(LoopAsync, 50, function()
-    if Diag.cbox then ExecuteInGameThread(function() pcall(Diag.cbox_tick, AP) end) end
+    if Diag.cbox then ExecuteInGameThread(function() pcall(Box.tick, AP) end) end
     return false
   end)
   AP.log("[cbox] connect box: F1 on the map " .. (ok and "ready" or "could NOT be bound"))
 end
 
-return Diag
+return Box

@@ -8,7 +8,7 @@ Rule for risky game calls: one new risky change per test round, with a log line 
 
 ---
 
-## Where we are (2026-11-30)
+## Where we are (2026-12-12)
 
 The randomiser is playable end to end, tested in game with a real Archipelago server and a second game
 (Crash Team Racing) in the same multiworld:
@@ -32,8 +32,9 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   hints and the wordy part in the feed, the connect box opening by itself for a new player, chat history (Up /
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
-  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04. Next:
-Branch 2 (Archipelago updates).
+  (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04, and
+  Branch 2 (Archipelago updates), merged 2026-12-11. Now: Branch 3 (Polish), in its code review and fixes
+  ([`docs/branches/polish.md`](branches/polish.md)).
 
 Merged into `main` on 2026-11-28 (pull request #3), 2026-11-30 (pull request #5) and 2026-12-04 (pull request #7,
 Branch 1). New work: the release plan below, one branch per feature.
@@ -61,7 +62,8 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [x] Code review (two agent reports), fixes in four rounds, merged 2026-12-04 (pull request #7).
 
 #### Branch 2: Archipelago updates
-Current branch: `feature/archipelago-updates`, working file `docs/branches/archipelago-updates.md`.
+Merged 2026-12-11 (pull request #8), working file `docs/branches/archipelago-updates.md`. The open items below
+are brought up to date in Branch 4 (Admin).
 - [x] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
 - [x] A newer Archipelago version: moved to 0.6.8 (2026-12-04).
@@ -86,33 +88,44 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
-- [ ] Mask data for the six shared-map levels (needs the game). Six map folders hold two levels each (a Crash level
-      and its "B" level) and their mask pickups cannot be split from the files, so the generator asks for no mask
-      there yet: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error, Seeing Double. Play or
-      load each one with mask logging on and record the masks in `data.py` (`LEVEL_MASK_REQUIREMENTS`). (Owner: check
-      in game, no guessed data.)
-- [ ] Game update safety: check at start-up that the game build and the classes the mod needs are the ones it was
-      made for, and say so clearly if not.
-- [ ] Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
-- [ ] Show the starting items to the player (e.g. "You start with: Lani-Loli Mask" on the first map load).
-- [ ] Mask pictures on the "Requires:" line (masks are plain names now). The mask pictures (`UI_OptionsMasks_001..004`)
-      are not in the rich-text icon table, which Lua cannot change. Options: separate Image widgets next to the line
-      (the items panel shows this works), or a patch pak with extra icon rows (breaks on game updates).
-- [ ] N. Verted gem outlines on the level panel look dimmer than the normal six: our recolour, or the game's look?
-- [ ] Trim `debug_probes.lua` (finished research probes). Careful: `island_probe` (every map load) and
-      `outline_probe` (level panel) still run in normal play, so move them out before loading the file only in
-      developer mode (Branch 2 code review).
-- [ ] Split the mod's shared `Diag` table (about 520 names, every file reads and writes it), gradually: when a file
-      is touched, give it its own module table, and group state into small sub-tables (`Diag.map`, `Diag.level`,
-      `Diag.ui`). One file per round, tested in game (Branch 2 code review, A 2.1; owner: in Polish).
-- [ ] Rename the switches called "..._test" that are real features (`lock_invalid_test`, `lock_text_test`).
-- [ ] The first extra or trap in a level can freeze the game for ~150 ms (`[time] item check took 156 ms`,
-      `effect Extra Life took 172 ms`): most of it is finding the level's lives rules (`FindAllOf`). Cache them per
-      level, or look them up once at level start (owner's test, 2026-12-11).
-- [ ] Skip the story cutscene when an alternate-character level (Tawna, Dingodile, Cortex) is entered from the map:
-      now the game jumps to where that level starts in story mode and plays the cutscene first (owner, 2026-12-11,
-      seen on The Crate Escape).
-- [ ] Move the F11 test key (F11 also leaves fullscreen).
+Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md). Scope agreed with
+the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
+- [x] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
+- [x] 2. The hitch when coming back to the map after a level (106-172 ms in one step; now 41-49 ms).
+- [x] 3. Skip the story cutscene when an alternate-character level is entered from the map (and the first-arrival
+      cinematics of map nodes).
+- [x] 4. Move the F11 test key (F11 also leaves fullscreen): now Ctrl+O.
+- [x] 5. A quieter log: timing traces only in developer mode, real warnings always ([slow], 50 ms or more).
+- [x] 6. `/report`: a bug report zip for players (in-game chat, client window, F3; optional note).
+- [x] 7. Show the starting items to the player on the first map load.
+- [x] 8. Time trial: does a time exactly equal to a goal time earn the relic? (`<=` in level_results.lua now.)
+- [x] 9. Game update safety: check the game build and the classes the mod needs at start-up, say so if not.
+- [x] 10. Clean-up, in two rounds (plus the slow-starts research tidy-up).
+      - [x] Round A: the finished research code (cinematic research hooks, `[where]` lines, the always-off experiment
+        switches and their code, map_shuffle's test modes, the research probes in `debug_probes.lua`).
+      - [x] Round B: game objects kept between uses, keep their names instead (the crash rule): the level panel
+        `Diag.panel_cache`, the end-of-level rules `Diag.eol_rules`, the chat / connect box widgets, the tracker
+        panel's widgets and pictures; also the map-arrival code that holds a node across delayed calls. Screen
+        widgets are kept with a "guard" (the screen part they live in): the first lookup of a new name was slow.
+      - [x] Tidy-up: the slow-starts research removed (observe-only mode, `test_off.txt`, the save-write counters,
+        the map-events research hooks); slow lookups by name are logged in developer mode only.
+- [x] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`): now
+      `lock_nodes` and `lock_text`.
+- [x] 12. Split the shared `Diag` table gradually (tested in game after every round): every file keeps its own
+      names in its own table (`Chat`, `Box`, `Items`, `Status`, `Feed`, `Probes`, `Effects`, `Results`, `Common`,
+      `Locks`, `Panel`, `Map`, `Core`); only names other files use stay on `Diag`, listed at the top of each file.
+- [x] 13. Optional: read only the new inbox lines. Skipped (owner, 2026-12-12): a full read takes ~8 ms and only
+      when the file changed; reading it all keeps the mod in step with the client's rewrites. Revisit if a big seed
+      makes `[time] inbox changed` lines appear often.
+- Later (code review 2026-12-12, F2): a level the save re-sync could not read or fix after five tries keeps its
+  save-based checks back until it is fixed, with a feed line (today the re-sync carries on: see DESIGN.md, section 8).
+- Later (owner, 2026-12-12: released with it): about 1 default seed in 700 cannot be filled (seed 624 in
+  Archipelago's test harness; found by the 0.6.7 GitHub job). Only N. Sanity Island's 18 checks are open at the
+  start, and almost every item is progression. Making the first pass an early item made it worse (5 in 700). Idea:
+  only as many tokens of a kind progression as the biggest lock of that kind needs, plus a margin; measure on
+  hundreds of seeds before and after.
+- Later (code review 2026-12-12, owner's suggestions): move the history out of code comments into the branch files,
+  rename `diagnostics.lua` (it is the core), tests as pytest, smaller Archipelago stand-ins in the tests.
 
 #### Branch 4: Admin
 - [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.
@@ -125,15 +138,21 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 - [ ] A graphic for the README.
 - [ ] Review every document one by one with the owner: keep, change or remove.
 - [ ] Submission requirements, paperwork side (docs, guide, descriptions).
+- [ ] Review with the owner what goes into Branches 5 and 6, and whether they should be one branch (owner,
+      2026-12-11).
 
 #### Release candidate
 - [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1`, play-test from a clean install. Only fixes go into
       `release/1.0` (`rc2`, ...), merged back into `main`. Then tag `v1.0.0` and publish the GitHub release.
 
 ### Release 1.0.1 (optional)
-- [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not
-      played a level in can vanish until you play one. Only if it comes back in play. Fallback idea: load and quit
-      one level automatically on a new save.
+- [x] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not
+      played a level in can vanish until you play one. FIXED in Branch 3 (2026-12-12): the cause was the mod itself.
+      A load from the menu (and many returns after a level) is a "slow start": the game opens the map late, and the
+      mod opened everything and loaded the islands before the game had set the map up, which undid it (and hid the
+      routes). The mod now waits until the game has opened the map, then opens the rest and loads the islands again
+      (`Diag.open_when_game_ready`); a new save also gets every level unlocked before its first map. Owner-tested
+      on new saves (green levels, islands, routes on the first map). See docs/branches/polish.md.
 
 ### Release 1.1
 
@@ -170,6 +189,11 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
       "Requires"); when Branch 2 builds the new design, only switch them off and keep them out of the tracker UI (the
       tracker already hides those rows when the seed doesn't shuffle them). To bring them back: try "the first
       dimension always has a level that needs nothing new" (docs/branches/archipelago-updates.md, round 2).
+- [ ] Mask data for the six shared-map levels (from Branch 3, owner 2026-12-11: only needed once masks unlock
+      things again). Six map folders hold two levels each (a Crash level and its "B" level) and their mask pickups
+      cannot be split from the files: Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked, Shipping Error,
+      Seeing Double. Play or load each one with mask logging on and record the masks in `data.py`
+      (`LEVEL_MASK_REQUIREMENTS`). (Owner: check in game, no guessed data.)
 - [ ] Boss locks (from Branch 2, owner 2026-12-05): bosses stay on their own nodes and are locked like any level
       in their dimension's last wave. Look again once more checks / items are added (a boss holds one check today,
       so a special lock is rarely worth it). Options from the Branch 2 research: "clear the dimension first" (sized
@@ -190,6 +214,9 @@ Current branch: `feature/archipelago-updates`, working file `docs/branches/archi
 ### Release 2.0
 
 #### Branch 7: Client inside the game
+- [ ] Mask pictures on the "Requires:" line (from Branch 3, owner 2026-12-11). Masks are plain names now; their
+      pictures (`UI_OptionsMasks_001..004`) are not in the rich-text icon table, which Lua cannot change. Options:
+      separate Image widgets next to the line, or a patch pak with extra icon rows (breaks on game updates).
 - [ ] A real Archipelago client inside the game: a UE4SS C++ mod using the C++ client library `apclientpp`
       (discussed 2026-11-29). Gains: no Python / Archipelago install for players, instant items and checks (no file
       bridge), hooking native game functions (could fix issue #1 and the results-screen writes), proper typing in
@@ -274,7 +301,7 @@ the item pictures, a pause while F1 / F2 is open, a Disconnect button.
          client that saw the game close while it was still starting closes too. Level restarts crashed twice and are
          fixed (see Findings).
    - [x] **Test keys out of the player's way (Polish, owner 2026-11-29; code review round 2).** Developer mode:
-         F3 to F9 and F11, the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
+         F3 to F9 and Ctrl+O (was F11), the debug panel file and the made-up test locks only with `%LOCALAPPDATA%\Crash4AP\
          dev_mode.txt` at game start. Tested in game 2026-11-29 (both modes).
    - [x] The fixes from the two code reviews of 2026-11-29 (eight rounds, see below), then merged (pull request #5,
          2026-11-30; GitHub checks green).
@@ -298,7 +325,7 @@ risky game change per round):
    heartbeat decides, the client no longer closes while the game runs); "password needed" instead of "wrong
    password" when a server first asks; the launcher path is one clean line in status.txt; the debug panel uses
    the same AppData folder; a clear error when there are more items than locations; README test list complete.
-2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / F11, the debug panel file and the fake
+2. [x] Developer mode (tested in game 2026-11-29): test keys F3-F9 / Ctrl+O (was F11), the debug panel file and the fake
    test locks only with `dev_mode.txt`; "sync gems" refused with a seed loaded; dead experiments that ran file
    contents as code deleted.
 3. [x] GOAL and checks wait for the save re-sync, also before the first inbox is read, and a seed switch

@@ -5,6 +5,7 @@ deaths, a client restart must keep counting DeathLinks, checks are sent once and
 import asyncio
 import importlib
 import os
+import shutil
 import sys
 import tempfile
 import types
@@ -26,6 +27,37 @@ class _CommonContext:
         self.locations_info = {}
         self.sent = []      # every message sent to the "server"
         self.deaths_sent = 0
+        # (code review 2026-12-12, H1) logging in, as Archipelago 0.6.8's CommonClient does it
+        self.password, self.username, self.auth = password, None, None
+        self.input_requests, self.input_queue = 0, asyncio.Queue()
+        self.connects_sent = []  # (slot, password) of every Connect packet
+
+    async def server_auth(self, password_requested=False):  # CommonClient 0.6.8, lines 525-529
+        if password_requested and not self.password:
+            self.password = await self.console_input()
+            return self.password
+
+    async def get_username(self):  # CommonClient 0.6.8, lines 531-536
+        if not self.auth:
+            self.auth = self.username
+            if not self.auth:
+                self.auth = await self.console_input()
+
+    async def console_input(self):  # CommonClient 0.6.8, lines 561-565 (no window here)
+        self.input_requests += 1
+        return await self.input_queue.get()
+
+    async def send_connect(self, **kwargs):
+        self.connects_sent.append((self.auth, self.password))
+
+    async def disconnect(self, allow_autoreconnect=False):
+        for _ in range(3):  # closing the socket and waiting for the server task: other tasks run meanwhile
+            await asyncio.sleep(0)
+        self.auth = None  # (reset_server_state)
+
+    async def connect(self, address=None):  # CommonClient 0.6.8: disconnect first, then the server task
+        await self.disconnect()
+        self.connected_with = (address, self.username, self.password)
 
     async def send_msgs(self, msgs):
         self.sent += msgs
@@ -159,6 +191,26 @@ with tempfile.TemporaryDirectory() as root:
     check(ctx.deaths_sent == 3, "...it is sent once logged in again")
     poll(ctx)
     check(ctx.deaths_sent == 3, "...and only once")
+
+    # code review 2026-12-12 (D1, owner: keep it): a death goes out AT MOST once. The outbox position is saved
+    # before sending, so a send that fails (or a client that stops right there) loses that one death; it is never
+    # sent twice (a DeathLink sent twice would kill everyone twice).
+    real_send = ctx.send_death
+    async def failing_send(text=""):
+        raise ConnectionError("the server went away mid-send")
+    ctx.send_death = failing_send
+    append(ctx, "DEATH\n")
+    try:
+        poll(ctx)
+    except ConnectionError:
+        pass
+    ctx.send_death = real_send
+    poll(ctx)
+    ctx2b = client.Crash4Context(None, None, root)  # a restarted client reads the saved position
+    ctx2b.seed_name, ctx2b.slot, ctx2b.slot_data = ctx.seed_name, ctx.slot, ctx.slot_data
+    ctx2b._open_bridge()
+    check(ctx.deaths_sent == 3 and ctx2b.state.outbox_done == ctx.state.outbox_done,
+          "DeathLink at most once: a death whose send failed is not sent again (the decided trade-off)")
 
     # DeathLinks received: the game applies DEATHS n when n grows
     ctx.on_deathlink({})
@@ -308,6 +360,18 @@ with tempfile.TemporaryDirectory() as root:
     rm.on_package("Connected", {"slot_data": {}})
     check(open(lc_path).read() == "SERVER wss://archipelago.gg:38281\nSLOT Chaki\nPASSWORD \n",
           "a successful login saves the server and slot in last_connect.txt")
+    # code review M2: a slot link pasted as the server: the login never reaches last_connect.txt or status.txt
+    rm2 = connect(root)
+    rm2.server_address, rm2.auth, rm2.password = "ws://Chaki:hunter2@archipelago.gg:38281", "Chaki", "hunter2"
+    rm2.missing_locations = set()
+    rm2.on_package("Connected", {"slot_data": {}})
+    saved = open(lc_path).read()
+    rm2.write_status(force_state="connected", now=2000)
+    shown = open(os.path.join(root, "status.txt")).read()
+    check(saved.startswith("SERVER ws://archipelago.gg:38281\n") and "SERVER ws://archipelago.gg:38281" in shown
+          and "hunter2@" not in saved and "hunter2" not in shown,
+          "a login in the server address is not saved in last_connect.txt nor shown in status.txt")
+    rm.on_package("Connected", {"slot_data": {}})  # (back to the plain details for the tests below)
     fresh = client.Crash4Context(None, None, root)
     fresh.server_address = fresh.username = fresh.password = None
     check(fresh.use_last_connect() and fresh.server_address == "wss://archipelago.gg:38281" and
@@ -378,6 +442,24 @@ with tempfile.TemporaryDirectory() as root:
     check(cb.hidden(), "a client the game started has no window")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
+    # code review 2026-12-12, H1: the old connection waits at a password prompt (the room needs one, none was known);
+    # the player types it into the F1 box. The let-go prompt must not wipe the new password, nor send a Connect.
+    cp = client.Crash4Context(None, None, root)
+    cp.auth = "OldSlot"
+
+    async def password_race():
+        old = asyncio.create_task(cp.server_auth(password_requested=True))
+        await asyncio.sleep(0)
+        waiting = cp.input_requests
+        await cp.connect_from_game({"server": "new.host:2", "slot": "NewSlot", "password": "hunter2"})
+        await old
+        return waiting
+    waiting = asyncio.run(password_race())
+    check(waiting == 1 and cp.refused == "" and cp.password == "hunter2"
+          and cp.connected_with == ("new.host:2", "NewSlot", "hunter2"),
+          "F1 at a password prompt: the typed password survives the old prompt being let go (connects with it)")
+    check(cp.connects_sent == [], "...and the old prompt sends no Connect for the connection being closed")
+
     # code review 2026-11-29: the request is TAKEN (renamed) before it is read, so a newer request the game writes
     # meanwhile is not deleted unread
     with open(req_path, "w") as f:
@@ -422,6 +504,44 @@ with tempfile.TemporaryDirectory() as root:
         check(survived, "a bridge file that cannot be written never escapes on_package (no lost connection)")
     finally:
         client.os.replace = real_replace
+
+    # code review 2026-12-12 (M1): active.txt cannot be written at Connected (the game holds it): DeathLink and the
+    # scouting still happen, and the bridge loop writes the files once it can, so the game switches to the new seed
+    real_atomic = client._atomic_write
+    held = [1]
+    def held_active(path, text):
+        if held[0] and path.endswith("active.txt"):
+            held[0] -= 1
+            raise PermissionError("the game has active.txt open")
+        return real_atomic(path, text)
+    client._atomic_write = held_active
+    try:
+        rb = client.Crash4Context(None, None, root)
+        rb.seed_name, rb.slot = "retry_seed", 1
+        rb.missing_locations = {4941140}
+        dl = []
+        async def fake_dl(on):
+            dl.append(on)
+        rb.update_death_link = fake_dl
+        async def connected():
+            rb.on_package("Connected", {"slot_data": {"death_link": True}})
+            await asyncio.sleep(0)
+        asyncio.run(connected())
+        scouted = [m for m in rb.sent if m.get("cmd") == "LocationScouts"]
+        check(dl == [True] and scouted and rb.bridge_files_pending,
+              "active.txt held at Connected: DeathLink is still on, the locations still scouted, the files pending")
+        rb.exit_event = asyncio.Event()
+        async def one_round():
+            async def stop_soon():
+                await asyncio.sleep(0.1)
+                rb.exit_event.set()
+            await asyncio.gather(client.bridge_loop(rb), stop_soon())
+        asyncio.run(one_round())
+        active = open(os.path.join(root, "active.txt")).read().strip()
+        check(not rb.bridge_files_pending and active == os.path.basename(rb.bridge_dir),
+              "...the bridge loop writes them once it can: active.txt names the new seed folder")
+    finally:
+        client._atomic_write = real_atomic
 
     # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
     chat_path = os.path.join(root, "chat.txt")
@@ -473,6 +593,79 @@ with tempfile.TemporaryDirectory() as root:
     after_lines = open(feed_file, encoding="utf-8").read().splitlines()
     check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
           "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
+
+    # Branch 3, item 7: "You start with: ..." once per seed, from the items Archipelago sends with location -2
+    def it(code, loc):
+        return types.SimpleNamespace(item=code, location=loc, player=1)
+    names = {4940070: "Progressive Dimension Pass", 4940060: "Triple Spin", 4940200: "Extra Life"}
+    got = client.starting_item_names([it(4940070, -2), it(4940060, -2), it(4940070, -2), it(4940200, 4941100)], 1,
+                                     lambda code, slot: names[code])
+    check(got == ["Progressive Dimension Pass x2", "Triple Spin"],
+          "starting items: only location -2, a repeated one counted (" + ", ".join(got) + ")")
+    st_ctx = connect(root)
+    st_ctx.state.start_shown = False
+    st_ctx.item_names = types.SimpleNamespace(lookup_in_slot=lambda code, slot=None: names.get(code, "?"))
+    feed_file = os.path.join(st_ctx.bridge_dir, "feed.txt")
+    before = open(feed_file, encoding="utf-8").read() if os.path.exists(feed_file) else ""
+    st_ctx.items_received = [it(4940060, -2), it(4940200, 4941100)]
+    st_ctx.on_package("ReceivedItems", {"index": 0, "items": []})
+    st_ctx.on_package("ReceivedItems", {"index": 0, "items": []})  # (a reconnect sends index 0 again)
+    after = open(feed_file, encoding="utf-8").read()
+    added = after[len(before):]
+    check(added.count("You start with: Triple Spin") == 1 and st_ctx.state.start_shown,
+          "the feed says \"You start with: Triple Spin\" once, also after a reconnect")
+    none_ctx = connect(root)
+    none_ctx.state.start_shown = False
+    none_ctx.item_names = st_ctx.item_names
+    before = open(feed_file, encoding="utf-8").read()
+    none_ctx.items_received = [it(4940200, 4941100)]
+    none_ctx.on_package("ReceivedItems", {"index": 0, "items": []})
+    check("You start with" not in open(feed_file, encoding="utf-8").read()[len(before):],
+          "no starting items: nothing is shown")
+
+    # two connects in the same millisecond still get different sessions (the old flaky "still waiting" check)
+    sess = connect(root)
+    s1 = sess.session
+    sess.on_package("Connected", {"slot_data": {}})
+    s2 = sess.session
+    sess.on_package("Connected", {"slot_data": {}})
+    check(s2 > s1 and sess.session > s2, "a connect right after another (same millisecond) gets a new, higher session")
+
+    # /report (Branch 3, item 6): from the game's chat box (or F3) the zip is made and the answer goes to the feed;
+    # no folder opens over the game. Typed in the client window, the folder opens.
+    rp = connect(root)
+    def report_processor(ctx):  # (like Archipelago's: "/report a b" -> _cmd_report("a", "b"))
+        return lambda line: client.Crash4CommandProcessor._cmd_report(types.SimpleNamespace(ctx=ctx),
+                                                                      *line.split()[1:])
+    rp.command_processor = report_processor
+    opened_dirs = []
+    had_startfile = hasattr(client.os, "startfile")
+    real_startfile = getattr(client.os, "startfile", None)
+    client.os.startfile = lambda path: opened_dirs.append(path)
+    try:
+        feed_file = os.path.join(rp.bridge_dir, "feed.txt")
+        before_lines = open(feed_file, encoding="utf-8").read().splitlines() if os.path.exists(feed_file) else []
+        rp.chat_from_game("/report the gate did not open")
+        reports = os.path.join(root, "reports")
+        zips = sorted(os.listdir(reports)) if os.path.isdir(reports) else []
+        after_lines = open(feed_file, encoding="utf-8").read().splitlines()
+        check(len(zips) == 1 and any("Bug report saved" in x for x in after_lines[len(before_lines):]),
+              "/report from the game: the zip is made and the feed says where")
+        check(opened_dirs == [], "...no folder opens over the game")
+        import zipfile
+        with zipfile.ZipFile(os.path.join(reports, zips[0])) as z:
+            txt = z.read("report.txt").decode()
+        check("Note from the player: the gate did not open" in txt and "Crash 4 apworld build" in txt,
+              "...with the player's note and the versions")
+        rp.make_report("typed in the window")
+        check(len(opened_dirs) == 1 and opened_dirs[0] == reports,
+              "/report typed in the client window opens the folder")
+    finally:
+        if had_startfile:
+            client.os.startfile = real_startfile
+        else:
+            del client.os.startfile
+        shutil.rmtree(os.path.join(root, "reports"), ignore_errors=True)
 
     # a dangerous seed name from the server
     ctx3 = client.Crash4Context(None, None, root)

@@ -214,6 +214,31 @@ local before = AP.dir
 loop()
 check(AP.dir == before, "active.txt holding a path is ignored")
 
+-- code review 2026-12-12 (L1): 20 checks held during the re-sync are written in one tick with ONE save of
+-- lua_state.txt (it was a whole-file rewrite per check, in one game frame), and all 20 are in it as SENT
+do
+  local SF = require("safefile")
+  local real_write, saves = SF.write_whole, 0
+  SF.write_whole = function(path, ...)
+    if path:find("lua_state.txt", 1, true) then saves = saves + 1 end
+    return real_write(path, ...)
+  end
+  local ids = {}
+  for i = 0, 19 do
+    local id = 4942000 + i
+    ids[#ids + 1] = id
+    AP.server.missing[id] = true
+    AP.held[id] = true
+  end
+  AP.synced_session = AP.server.session
+  loop()
+  SF.write_whole = real_write
+  local state = read(dir .. "lua_state.txt")
+  local all = true
+  for _, id in ipairs(ids) do if not (AP.sent[id] and state:find("SENT " .. id, 1, true)) then all = false end end
+  check(saves == 1 and all, "20 held checks sent in one tick: lua_state.txt saved once (" .. saves .. "), all 20 SENT")
+end
+
 -- the save re-sync treats a held check as done (it must not take a level just finished out of the save)
 FindFirstOf = function() return nil end
 local Sync = require("sync")
@@ -308,24 +333,16 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
--- code review A 1.4 (check only): two save_state calls at once are written to the log, and nothing else changes
+-- code review 2026-12-12 (L2): the save overlap detector is gone; a save is plain and complete
 do
   local AP5 = new_main()
   loop()
   local lines, o_print = {}, print
   print = function(m) lines[#lines + 1] = m end
   AP5.save_state()
-  local alone, after_alone = #lines, AP5.saving_by
-  AP5.saving_by = "loop.lua:1" -- as if another save were still running
-  AP5.save_state()
   print = o_print
-  check(alone == 0 and after_alone == nil, "save_state: one call alone logs nothing")
-  check(#lines == 1 and lines[1]:find("[state] save overlap #1: ", 1, true)
-    and lines[1]:find("while loop.lua:1", 1, true),
-    "...a second call during a save is logged with both callers")
-  check(AP5.saving_by == "loop.lua:1", "...and the first save's mark is put back when the second ends")
-  check(read(dir .. "lua_state.txt"):find("END") ~= nil, "...the state file is still written in full")
-  AP5.saving_by = nil
+  check(#lines == 0 and AP5.saving_by == nil and read(dir .. "lua_state.txt"):find("END") ~= nil,
+    "save_state: no overlap check any more, the state file still written in full")
 end
 
 -- code review CR4-001: a level the re-sync could not read (or a change that failed) is tried again, up to a limit
@@ -397,6 +414,54 @@ do
     "...a received Extra Life is on the list in the same step, so the saved state already holds it")
   ExecuteInGameThread = o_exec
   write(root .. "active.txt", "seed_1\n")
+end
+
+-- Branch 3, item 5: a player's log keeps what diagnoses a problem and drops the moment-to-moment traces
+do
+  local A = new_main()
+  local lines, o_print = {}, print
+  print = function(m) lines[#lines + 1] = m end
+  A.dev_log = false
+  local samples = {
+    "[time] our DataUpdate work took 1.0 ms",                               -- trace: dropped
+    "[time] title 'OFF BEAT' (vis 4, opacity 1.00) | top 'x' +1309 ms after arrival", -- not a cost: dropped
+    "[time]   step 'after overlay' at 2.0 ms",                               -- dropped
+    "[mapready] opened 0 paths (106 drawn) and 0 nodes",                     -- dropped
+    "[rules] ObjectRules_Wumpa: from the level's rules list (0 ms)",         -- dropped
+    "[time] background check took 164.0 ms (on map) [re-sync 103]",          -- slow: kept as [slow]
+    "[items] pictures (LoadAsset available): Akano=loaded (673 ms in 5 steps, 9 loaded)", -- slow: kept
+    "[rules] PlayerController: not on the controller: searched (3 ms)",     -- a fallback: kept
+    "[items] pictures (LoadAsset available): Akano=MISSING (3 ms in 1 steps, 0 loaded)", -- missing: kept
+    "received Extra Life",                                                   -- never a trace: kept
+    "[sync] save is in sync with Archipelago; sending checks again",         -- kept
+  }
+  for _, m in ipairs(samples) do A.log(m) end
+  A.dev_log = true
+  A.log("[time] our DataUpdate work took 1.0 ms")
+  print = o_print
+  local all = table.concat(lines, "\n")
+  check(#lines == 7, "player log: 5 traces dropped, 6 lines kept (" .. #lines .. " written, 1 in developer mode)")
+  check(all:find("[slow] [time] background check took 164.0 ms", 1, true)
+    and all:find("[slow] [items] pictures", 1, true), "...a slow step (50 ms or more) is kept as [slow]")
+  check(all:find("searched (3 ms)", 1, true) and all:find("Akano=MISSING", 1, true),
+    "...a fallback search and a missing picture are kept")
+  local data_updates = 0
+  for _, l in ipairs(lines) do if l:find("DataUpdate", 1, true) then data_updates = data_updates + 1 end end
+  check(not all:find("OFF BEAT", 1, true) and data_updates == 1 and lines[#lines]:find("DataUpdate", 1, true),
+    "...traces only in developer mode")
+  check(A.cost_ms("x took 12 ms (40 ms)") == 40 and A.cost_ms("+1309 ms after arrival") == nil,
+    "...the cost of a line: the largest time it reports; time since arrival is not a cost")
+end
+
+-- Branch 3, item 6: mod_info.txt tells the client where the mod and the game's log are
+do
+  local A = new_main()
+  local t = A.mod_info_text("@C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\\main.lua")
+  -- (new_main swaps the "\\" separator for "/" in main.lua, so the log's separator may be either here)
+  check(t:find("^MOD_DIR C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\n") ~= nil
+    and t:find("\nUE4SS_LOG C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64[\\/]UE4SS%.log\n$") ~= nil,
+    "mod_info.txt: the scripts folder, and the game's log three folders up (Win64\\UE4SS.log)")
+  check(A.mod_info_text(nil) == nil, "...no path known: nothing written")
 end
 
 os.exit(fails == 0 and 0 or 1)

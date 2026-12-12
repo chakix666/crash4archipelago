@@ -486,6 +486,13 @@ for ov in (
         "final_boss_keys": 12,
         "final_boss_keys_needed": 7,
     },
+    # code review 2026-12-12 (F3): the extras and traps are rebuilt too
+    {
+        "trap_percentage": 60,
+        "extra_weights": {"Extra Life": 0, "Wumpa Bundle": 0, "Aku Aku": 100, "Invincibility": 0, "Shrink": 0},
+        "trap_weights": {"Wumpa Drain Trap": 0, "Lose Aku Aku Trap": 0, "Nitro Countdown Trap": 100,
+                         "Lose a Life Trap": 0, "Low Gravity Trap": 0, "Grow Trap": 0},
+    },
 ):
     mw, w = build(seed=77, **ov)
     slot = w.fill_slot_data()
@@ -501,6 +508,14 @@ for ov in (
     check(w2.node_to_level == w.node_to_level and w2.dim_order == w.dim_order, f"UT {ov}: same shuffle and pass order")
     check(w2.locks == w.locks, f"UT {ov}: same locks")
     check(w2.fill_slot_data() == slot, f"UT {ov}: rebuilt world gives identical slot data")
+    check(all(getattr(w2.options, n).value == getattr(w.options, n).value for n in w.FILLER_OPTIONS)
+          and w2.map_order == w.map_order,
+          f"UT {ov}: same trap share, extra and trap weights, and map order (the spoiler log uses it)")
+    if ov.get("trap_percentage") == 60:
+        names = set(ov["extra_weights"]) | set(ov["trap_weights"])
+        filler = {i.name for i in mw2.itempool if i.name in names}
+        check(filler == {"Aku Aku", "Nitro Countdown Trap"},
+              f"UT {ov}: the rebuilt pool's extras and traps follow the seed's weights ({sorted(filler)})")
     check(
         sorted(l.name for l in mw2.get_locations(1)) == sorted(l.name for l in mw.get_locations(1)),
         f"UT {ov}: same locations",

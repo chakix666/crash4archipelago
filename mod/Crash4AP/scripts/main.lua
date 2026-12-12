@@ -48,9 +48,33 @@ end
 AP.last_active = nil
 
 -- QUIET MODE: writing a log line costs real time (the UE4SS console is slow), so the chatty per-move
--- debug tags are skipped while AP.quiet is on. Errors and "[time]" lines are always written.
+-- debug tags are skipped while AP.quiet is on (developer mode too).
 AP.quiet = true
 local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "[lockspecial]", "[shuffle]", "probe:" }
+-- PLAYER LOG (Branch 3, item 5): moment-to-moment traces are written only in developer mode (AP.dev_log, set from
+-- dev_mode.txt in hooks.lua); a third of a player's log was these. Kept for everyone, so a player's log still shows
+-- what went wrong: a trace line that reports a cost of AP.slow_ms or more ("took N ms", "in N ms", "(N ms)") is
+-- written as "[slow] ...", and a trace line naming a failure ("FAILED", "error", "search", "MISSING") is written as it
+-- is. Every other line (items, checks, effects, levels, saves, sync, status, unlocks, start-up) is always written.
+AP.dev_log = false
+AP.slow_ms = 50
+local traces = { "[time]", "[mapready]", "[islands]", "[camfix]", "[selkey]", "[rules]", "[ui]",
+  "[cinematic] ended", "[cinematic] end hook",
+  "[map] LevelSelect finished", "[map] entering a level", "[newsave] map object", "[status] level marker",
+  "[items] pictures", "[items] panel drawn" }
+local keep_words = { "FAILED", "error", "search", "MISSING" }
+-- the largest time a line reports as a cost (nil: none); "+N ms after arrival" and "at N ms" are not costs
+local function cost_ms(msg)
+  local worst
+  for _, pat in ipairs({ "took ([%d%.]+) ms", " in ([%d%.]+) ms", "%(([%d%.]+) ms" }) do
+    for v in msg:gmatch(pat) do
+      local n = tonumber(v)
+      if n and (not worst or n > worst) then worst = n end
+    end
+  end
+  return worst
+end
+AP.cost_ms = cost_ms -- (for the tests)
 local function log(msg)
   msg = tostring(msg)
   if AP.quiet then
@@ -58,9 +82,32 @@ local function log(msg)
       if msg:sub(1, #tag) == tag then return end
     end
   end
+  if not AP.dev_log then
+    for _, tag in ipairs(traces) do
+      if msg:sub(1, #tag) == tag then
+        local ms = cost_ms(msg)
+        if ms and ms >= AP.slow_ms then msg = "[slow] " .. msg; break end
+        local keep = false
+        for _, w in ipairs(keep_words) do if msg:find(w, 1, true) then keep = true end end
+        if keep then break end
+        return
+      end
+    end
+  end
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
+-- (developer mode: report slow lookups by name, at most 40 lines per game start; found the F1/F2 slowdown)
+do
+  local reported = 0
+  pcall(function()
+    require("util").set_slow_find(function(path, ms, found)
+      if reported >= 40 or not AP.dev_log then return end
+      reported = reported + 1
+      log(string.format("[time] slow lookup by name: %.0f ms (%s) %s", ms, found and "found" or "not found", path))
+    end)
+  end)
+end
 
 local function read_lines(path)
   local f = io.open(path, "r")
@@ -138,25 +185,11 @@ local function save_state_body()
   local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
   if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
--- CHECK ONLY (code review A 1.4): can two save_state calls run at the same time (the 2 s loop and the game thread)?
--- Nothing changes in what is saved; an overlap is only written to the log (the first 5), with both callers.
-AP.state_overlaps = 0
+-- (code review 2026-12-12, L2: the overlap detector that ran debug.getinfo on every save is gone; all the work runs
+-- on the game thread, and the owner never saw a "[state] save overlap" line)
 local function save_state()
-  local level, here = 2, debug.getinfo(2, "Sl")
-  while here and here.what == "C" and level < 6 do level = level + 1; here = debug.getinfo(level, "Sl") end
-  local file = here and (tostring(here.short_src):match("[^/\\]+$") or "?")
-  local caller = here and (file .. ":" .. tostring(here.currentline)) or "?"
-  if AP.saving_by then
-    AP.state_overlaps = AP.state_overlaps + 1
-    if AP.state_overlaps <= 5 then
-      log("[state] save overlap #" .. AP.state_overlaps .. ": " .. caller .. " while " .. AP.saving_by .. " was saving")
-    end
-  end
-  local outer = AP.saving_by
-  AP.saving_by = caller
-  local ok, err = pcall(save_state_body)
-  AP.saving_by = outer
-  if not ok then error(err, 0) end
+  AP.state_dirty = 0 -- (whatever was waiting for the tick's save is in this one)
+  save_state_body()
 end
 AP.save_state = save_state
 
@@ -208,7 +241,10 @@ local function send_location(id, from_save)
   end
   AP.sent[id] = true
   AP.held[id] = nil
-  save_state()
+  -- (code review 2026-12-12, L1) saved once at the end of the tick, not once per check: held checks sent together
+  -- after a re-sync meant a whole-file rewrite for each one, in one game frame. Safe: a check written to the outbox
+  -- but not yet saved as SENT is written again after a crash, and the server ignores repeats.
+  AP.state_dirty = (AP.state_dirty or 0) + 1
   log("check " .. id)
 end
 
@@ -219,6 +255,7 @@ function AP.flush_held()
   for id in pairs(AP.held) do ids[#ids + 1] = id end
   table.sort(ids)
   for _, id in ipairs(ids) do send_location(id) end
+  if AP.save_if_dirty then AP.save_if_dirty() end -- (one save for all of them: review L1)
 end
 
 -- Called by hooks.lua. level = level name exactly as in data.py.
@@ -487,10 +524,10 @@ local function poll()
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)
       changed = true
-      ExecuteInGameThread(function()
-        AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
-        Hooks.kill_player(AP)
-      end)
+      -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
+      -- later. Code review 2026-12-12, L2)
+      AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
+      Hooks.kill_player(AP)
     end
   end
   AP.received = owned
@@ -498,6 +535,16 @@ local function poll()
   if changed then save_state() end
   local ms = (os.clock() - t0) * 1000
   if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
+end
+
+-- Checks sent since the last save (AP.state_dirty, send_location): one save for all of them, at the end of every
+-- tick (so at most 2 s after a check; any other save in between takes them along).
+function AP.save_if_dirty()
+  local n = AP.state_dirty or 0
+  if n == 0 then return end
+  local ok, err = pcall(save_state)
+  if not ok then log("saving lua_state.txt failed: " .. tostring(err)); return end
+  if n > 1 then log("[state] lua_state.txt saved once for " .. n .. " checks") end
 end
 
 -- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod: LoopAsync's own thread ran it
@@ -512,6 +559,7 @@ local function tick()
   pcall(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
+  AP.save_if_dirty()
   local ms = (os.clock() - t0) * 1000
   if ms >= 15 then log(string.format("[time] item check took %.0f ms (game thread)", ms)) end
 end
@@ -524,3 +572,23 @@ end)
 Hooks.register(AP)
 log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
   tostring(D.game_keys[D.final_level]) .. ")")
+
+-- BUG REPORTS (Branch 3, item 6): tell the client where the mod and the game's log are (mod_info.txt; the client's
+-- /report puts the log in the zip and keeps a copy when the game closes). The scripts folder comes from this file's
+-- own path: ...\Win64\Mods\Crash4AP\scripts\main.lua, so the log is three folders up: ...\Win64\UE4SS.log.
+function AP.mod_info_text(source)
+  local dir = tostring(source or ""):gsub("^@", ""):match("^(.*)[/\\][^/\\]+$")
+  if not dir then return nil end
+  local win64 = dir:match("^(.*)[/\\][^/\\]+[/\\][^/\\]+[/\\][^/\\]+$")
+  local sep = dir:find("/", 1, true) and "/" or "\\"
+  AP.game_dir = win64 and (win64 .. sep) or nil -- (the game's Win64 folder: the game check reads the exe's size)
+  return "MOD_DIR " .. dir .. "\n" .. (win64 and ("UE4SS_LOG " .. win64 .. sep .. "UE4SS.log\n") or "")
+end
+do
+  local here = debug.getinfo(1, "S")
+  local text = AP.mod_info_text(here and here.source)
+  if text then
+    local ok = SafeFile.write_whole(AP.root .. "mod_info.txt", text, false)
+    log("[report] mod_info.txt " .. (ok and "written" or "could NOT be written") .. ": " .. text:gsub("\n", "; "))
+  end
+end

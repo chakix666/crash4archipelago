@@ -34,9 +34,10 @@ end
 function Hooks.register(AP)
   -- developer mode first: it decides whether the test keys below and in diagnostics.lua are registered at all
   Diag.dev_mode_load(AP.root)
+  AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua, Branch 3 item 5)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
-    and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F3-F9 and F11, debug panel, test locks")
-    or "off: test keys F3-F9 and F11 are not bound (F1 connect and F2 chat always work)"))
+    and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9 and Ctrl+O, debug panel, test locks")
+    or "off: test keys F4-F9 and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
   local okd, diag = pcall(require, "diagnostics")
   if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
 
@@ -55,14 +56,12 @@ function Hooks.register(AP)
   -- with ULavaSaveManager:GetLevelCompletionData(key). That is 43 cheap calls and
   -- the AP.check_* functions ignore anything already sent, so scanning often is safe.
   local FLAGS = Kinds.save_gem_flags -- { save field, objective name, is N. Verted }, from kinds.lua
-  local sm_cache, last_summary = nil, ""
+  local last_summary = ""
 
   local function scan()
-    if not (sm_cache and sm_cache:IsValid()) then
-      sm_cache = FindFirstOf("LavaSaveManager")
-      if not (sm_cache and sm_cache:IsValid()) then once("no LavaSaveManager found yet"); return end
-      once("LavaSaveManager found")
-    end
+    local sm_cache = Diag.save_manager() -- (looked up by its name each scan, never kept between scans)
+    if not sm_cache then once("no LavaSaveManager found yet"); return end
+    once("LavaSaveManager found")
     local clears, gems, tapes, relics = 0, 0, 0, 0
     local tiers = { 0, 0, 0, 0 } -- time-trial relics per tier: Sapphire, Gold, Platinum, Developer
     for _, lv in ipairs(D.levels) do

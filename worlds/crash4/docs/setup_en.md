@@ -47,6 +47,7 @@ items, hints, chat and what went wrong in plain words. In a level, the same stat
 |---|---|
 | **F1** | Connect box: server, slot name, password, Connect (to switch rooms or fix a wrong slot name) |
 | **F2** | Chat box: Enter sends, Esc closes, Up / Down bring back what you sent |
+| **F3** | Bug report: a zip with the logs and the seed's bridge files, saved in `%LOCALAPPDATA%\Crash4AP\reports` |
 
 Both work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
 box). In the chat box:
@@ -57,7 +58,11 @@ box). In the chat box:
 | `!hint <item>`, `!help` | Archipelago's server commands (the answers show in the feed) |
 | `/show`, `/hide` | show or hide the client's window (it keeps running when hidden) |
 | `/restart` | start the client again (e.g. after it was closed); works even when it is not running |
+| `/report <what happened>` | a bug report, like F3, with your note in it |
 | `/help` | the client's own commands |
+
+A bug report never contains your password, but it does contain your game and log folders, which show your Windows
+user name. Look through it before you post it publicly.
 
 ## DeathLink
 

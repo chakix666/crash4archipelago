@@ -13,20 +13,25 @@
 -- When anything changes (a new message, one timing out, a new map / level) all lines are taken off and added again:
 -- adding is what is known to work, moving widgets that are already shown is not tested.
 local Diag = require("diag")
+-- (Branch 3 item 12: this file's own names live in its own table, Feed; only the names other files use stay on the
+-- shared Diag table: Diag.feed_dirty, Diag.feed_find_host, Diag.feed_install, Diag.feed_level_pad, Diag.feed_local,
+-- Diag.feed_map_gap, Diag.feed_msgs, Diag.feed_new_screen, Diag.feed_text, Diag.ui_slow_ms. Tests reach the rest
+-- through require("ui_feed").)
+local Feed = {}
 local U = require("util")
 local valid = U.valid
 
-Diag.feed_on = true
-Diag.feed_max = 5          -- lines on screen at most
-Diag.feed_show_ms = 10000  -- how long a line stays fully shown
-Diag.feed_fade_ms = 1500   -- then it fades out over this long
-Diag.feed_line_h = 38      -- height of one line (layout units)
+Feed.on = true
+Feed.max = 5          -- lines on screen at most
+Feed.show_ms = 10000  -- how long a line stays fully shown
+Feed.fade_ms = 1500   -- then it fades out over this long
+Feed.line_h = 38      -- height of one line (layout units)
 Diag.feed_size = 26        -- font size
 Diag.feed_level_pad = { left = 70, bottom = 150 } -- level HUD: from the bottom left corner
 Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest line
 
 Diag.feed_msgs = {}        -- { segs = {{colour, text}...}, born = ms first SEEN (nil = not shown yet) }
-Diag.feed_last = nil       -- number of the last feed.txt line handled (nil = not read yet)
+Feed.last = nil       -- number of the last feed.txt line handled (nil = not read yet)
 Diag.feed_widgets = {}
 Diag.feed_lift = 0         -- map: extra room under the lines (the chat box sits there while open)
 Diag.ui_slow_ms = 15       -- UI work slower than this is logged as "[time] ..." (to find hitches)
@@ -65,7 +70,7 @@ function Diag.feed_text(tree, text, colour)
 end
 
 -- Parse one feed.txt line: number, {{colour, text}, ...} (nil if broken).
-function Diag.feed_parse(line)
+function Feed.parse(line)
   local fields = {}
   for f in (line .. "\t"):gmatch("([^\t]*)\t") do fields[#fields + 1] = f end
   local num = tonumber(fields[1] or "")
@@ -76,49 +81,49 @@ function Diag.feed_parse(line)
 end
 
 -- Read new lines of feed.txt. The first read only notes where the file ends (old messages are not shown again).
-function Diag.feed_read(AP, now)
+function Feed.read(AP, now)
   if not AP.dir then return false end
-  local first = Diag.feed_last == nil
+  local first = Feed.last == nil
   local f = io.open(AP.dir .. "feed.txt", "r")
-  if not f then Diag.feed_last = Diag.feed_last or 0; return false end
-  local last, added = Diag.feed_last or 0, false
+  if not f then Feed.last = Feed.last or 0; return false end
+  local last, added = Feed.last or 0, false
   for line in f:lines() do
-    local num, segs = Diag.feed_parse(line)
+    local num, segs = Feed.parse(line)
     if num then
-      if not first and num > (Diag.feed_last or 0) then Diag.feed_add(segs, now); added = true end
+      if not first and num > (Feed.last or 0) then Feed.add(segs, now); added = true end
       if num > last then last = num end
     end
   end
   f:close()
-  Diag.feed_last = last
+  Feed.last = last
   return added
 end
 
--- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. Owner
---: a check made at a level's finish line arrives during the results / loading screen, and its line had
+-- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. (Owner's
+-- find: a check made at a level's finish line arrives during the results / loading screen, and its line had
 -- timed out before the map appeared, so it was never seen.
-function Diag.feed_add(segs, now)
+function Feed.add(segs, now)
   table.insert(Diag.feed_msgs, { segs = segs, born = nil, added = now })
-  while #Diag.feed_msgs > Diag.feed_max do table.remove(Diag.feed_msgs, 1) end
+  while #Diag.feed_msgs > Feed.max do table.remove(Diag.feed_msgs, 1) end
 end
 
 -- Lines just drawn on a screen the player sees start their 10 s now. Not seen: no screen to draw on (menus,
 -- loading), or a level that has finished (its results screen and the loading after it cover the HUD).
-function Diag.feed_mark_seen(now)
+function Feed.mark_seen(now)
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then return end
   if host.kind == "level" and Diag.feed_level_over then return end
   for _, m in ipairs(Diag.feed_msgs) do
-    if m.born == nil and valid(m.widget) then m.born = now end
+    if m.born == nil and U.find(m.widget_path) then m.born = now end
   end
 end
 
 -- Drop lines that have been seen and faded out. Returns true when one was dropped (redraw).
-function Diag.feed_expire(now)
+function Feed.expire(now)
   local changed = false
   for i = #Diag.feed_msgs, 1, -1 do
     local born = Diag.feed_msgs[i].born
-    if born and now - born > Diag.feed_show_ms + Diag.feed_fade_ms then
+    if born and now - born > Feed.show_ms + Feed.fade_ms then
       table.remove(Diag.feed_msgs, i)
       changed = true
     end
@@ -138,12 +143,12 @@ function Diag.feed_find_host(AP)
         local full = o:GetFullName()
         if full:find(spath, 1, true) and full:sub(-27) == ".Overlay_Button_Bottom_Left" then found = o end
       end)
-      if found then return { overlay = found, tree = screen.WidgetTree, kind = "map" } end
+      if found then return U.host(found, screen.WidgetTree, "map") end -- (names only: util.lua)
     end
     return nil
   end
-  -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (crash
-  --: lines that arrived after the finish line were drawn on it just as the game freed it)
+  -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (a crash:
+  -- lines that arrived after the finish line were drawn on it just as the game freed it)
   if Diag.feed_level_over then return nil end
   -- in a level: the level screen the watcher handed over (ui_common.lua), never a search while it runs: right after a
   -- restart a search can find the OLD screen still being taken down, and use it once it is freed
@@ -160,19 +165,24 @@ function Diag.feed_find_host(AP)
     if ok then
       local root
       pcall(function() root = h.WidgetTree.RootWidget end)
-      if valid(root) then return { overlay = root, tree = h.WidgetTree, kind = "level" } end
+      if valid(root) then return U.host(root, h.WidgetTree, "level") end
     end
   end
   return nil
 end
 
+-- (Diag.feed_widgets and m.widget_path hold NAMES of our line widgets, looked up for each use: util.lua)
 local function clear_widgets()
-  for _, w in ipairs(Diag.feed_widgets) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
+  for _, path in ipairs(Diag.feed_widgets) do
+    local w = U.find(path)
+    if w then pcall(function() w:RemoveFromParent() end) end
+    U.drop(path)
+  end
   Diag.feed_widgets = {}
 end
 
 -- Take all lines off and add the current ones again (newest at the bottom).
-function Diag.feed_render(AP)
+function Feed.render(AP)
   clear_widgets()
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then return end
@@ -192,49 +202,51 @@ function Diag.feed_render(AP)
         if host.kind == "map" then
           -- above the prompt area: lines stack upwards from the top of the bottom-left prompt overlay
           pcall(function() slot:SetVerticalAlignment(1) end) -- top
-          pcall(function() slot:SetPadding({ Left = 0, Top = -(k + 1) * Diag.feed_line_h - Diag.feed_map_gap
+          pcall(function() slot:SetPadding({ Left = 0, Top = -(k + 1) * Feed.line_h - Diag.feed_map_gap
             - (Diag.feed_lift or 0), Right = 0, Bottom = 0 }) end)
         else
           pcall(function() slot:SetVerticalAlignment(3) end) -- bottom
           pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
-            Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h + (Diag.feed_lift or 0) }) end)
+            Bottom = Diag.feed_level_pad.bottom + k * Feed.line_h + (Diag.feed_lift or 0) }) end)
         end
-        m.widget = box
-        Diag.feed_widgets[#Diag.feed_widgets + 1] = box
+        m.widget_path = U.keep(box, host.overlay_path)
+        Diag.feed_widgets[#Diag.feed_widgets + 1] = m.widget_path
       end
     end
   end
 end
 
 -- Every 250 ms on the game thread: read new messages, time old ones out, fade, redraw when something changed.
-function Diag.feed_tick(AP)
-  if not Diag.feed_on then return end
+function Feed.tick(AP)
+  if not Feed.on then return end
   local now = Diag.now_ms()
-  Diag.feed_read_due = (Diag.feed_read_due or 0) - 1
+  Feed.read_due = (Feed.read_due or 0) - 1
   local changed = Diag.feed_dirty == true
   Diag.feed_dirty = false
-  if Diag.feed_read_due <= 0 then
-    Diag.feed_read_due = 4 -- read the file once a second
-    if Diag.feed_read(AP, now) then changed = true end
+  if Feed.read_due <= 0 then
+    Feed.read_due = 4 -- read the file once a second
+    if Feed.read(AP, now) then changed = true end
     if Diag.status_tick then pcall(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
     if Diag.chat_tick then pcall(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
     if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
+  elseif Diag.items_busy and Diag.items_tick then
+    pcall(Diag.items_tick, AP, now) -- the items panel is loading pictures / drawing: a step every 250 ms
   end
   -- drop lines that were seen and have faded out (unseen lines wait for a screen)
-  if Diag.feed_expire(now) then changed = true end
+  if Feed.expire(now) then changed = true end
   -- the level is finished: let go of its screen without touching it (no redraw, no fade); the lines wait for the map
   if (Diag.feed_level_over and Diag.feed_host and Diag.feed_host.kind == "level")
      or (Diag.leaving_map and Diag.feed_host and Diag.feed_host.kind == "map") then -- (leaving the map, too)
     Diag.feed_host = nil
     Diag.feed_widgets = {}
-    for _, m in ipairs(Diag.feed_msgs) do m.widget = nil end
+    for _, m in ipairs(Diag.feed_msgs) do m.widget_path = nil end
   end
   -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then
     Diag.feed_host = nil
-    if #Diag.feed_msgs > 0 and now >= (Diag.feed_host_retry or 0) then
-      Diag.feed_host_retry = now + 2000
+    if #Diag.feed_msgs > 0 and now >= (Feed.host_retry or 0) then
+      Feed.host_retry = now + 2000
       Diag.feed_host = Diag.feed_find_host(AP)
       if Diag.feed_host then
         AP.log("[feed] drawing on the " .. Diag.feed_host.kind .. (Diag.feed_host.kind == "map" and " (bottom-left prompt area)" or " (level HUD)"))
@@ -244,17 +256,18 @@ function Diag.feed_tick(AP)
   end
   if changed then
     local t0 = Diag.now_ms()
-    pcall(Diag.feed_render, AP)
+    pcall(Feed.render, AP)
     local ms = Diag.now_ms() - t0
     if ms >= Diag.ui_slow_ms then AP.log(string.format("[time] feed redraw took %.0f ms", ms)) end
   end
-  Diag.feed_mark_seen(now) -- lines now on a screen the player sees start their 10 s
+  Feed.mark_seen(now) -- lines now on a screen the player sees start their 10 s
   -- fade
   for _, m in ipairs(Diag.feed_msgs) do
     local age = m.born and (now - m.born) or 0
-    if valid(m.widget) and age > Diag.feed_show_ms then
-      local a = 1 - (age - Diag.feed_show_ms) / Diag.feed_fade_ms
-      pcall(function() m.widget:SetRenderOpacity(math.max(0, a)) end)
+    local w = age > Feed.show_ms and U.find(m.widget_path)
+    if w then
+      local a = 1 - (age - Feed.show_ms) / Feed.fade_ms
+      pcall(function() w:SetRenderOpacity(math.max(0, a)) end)
     end
   end
 end
@@ -265,29 +278,29 @@ function Diag.feed_new_screen()
   Diag.feed_host = nil
   Diag.status_level = nil -- the level status marker (ui_status.lua) went with the old screen: forget, never touch
   Diag.feed_widgets = {}
-  Diag.feed_host_retry = 0
+  Feed.host_retry = 0
 end
 
 function Diag.feed_install(AP)
-  if Diag.feed_installed then return end
-  Diag.feed_installed = true
+  if Feed.installed then return end
+  Feed.installed = true
   pcall(LoopAsync, 250, function()
     ExecuteInGameThread(function()
-      local ok, err = pcall(Diag.feed_tick, AP)
+      local ok, err = pcall(Feed.tick, AP)
       if not ok and not Diag.feed_err_logged then Diag.feed_err_logged = true; AP.log("[feed] error: " .. tostring(err)) end
     end)
     return false
   end)
-  AP.log("[feed] message feed on (feed.txt, " .. Diag.feed_max .. " lines, " .. Diag.feed_show_ms / 1000 .. " s each)")
+  AP.log("[feed] message feed on (feed.txt, " .. Feed.max .. " lines, " .. Feed.show_ms / 1000 .. " s each)")
 end
 
 -- A line from the mod itself (e.g. "connecting to ..."), shown like a server message. It only asks for a redraw at the next
 -- tick: dropping the host here (as before) made every such line search all Overlays of the game again
 -- (FindAllOf), a hitch the owner felt on every connect box click.
 function Diag.feed_local(segs)
-  Diag.feed_add(segs, Diag.now_ms())
+  Feed.add(segs, Diag.now_ms())
   Diag.feed_dirty = true
-  Diag.feed_host_retry = 0 -- no host yet (e.g. at start-up): may look for it at once
+  Feed.host_retry = 0 -- no host yet (e.g. at start-up): may look for it at once
 end
 
-return Diag
+return Feed

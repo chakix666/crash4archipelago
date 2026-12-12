@@ -77,11 +77,12 @@ do
   for _, k in ipairs(keys) do bound_keys[#bound_keys + 1] = tostring(k[1]) end
   local list = " " .. table.concat(bound_keys, " ") .. " "
   local test_keys = false
-  for _, k in ipairs({ "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11" }) do
+  for _, k in ipairs({ "F4", "F5", "F6", "F7", "F8", "F9", "F11", "O" }) do
     if list:find(" " .. k .. " ", 1, true) then test_keys = true end
   end
   check(not test_keys, "player mode: no test keys bound (bound:" .. list .. ")")
-  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true), "player mode: F1 and F2 are still bound")
+  check(list:find(" F1 ", 1, true) and list:find(" F2 ", 1, true) and list:find(" F3 ", 1, true),
+    "player mode: F1, F2 and F3 (bug report) are bound")
 end
 local D = require("generated_data")
 check(type(D.items) == "table" and type(D.levels) == "table", "generated_data.lua loads")
@@ -114,6 +115,178 @@ run_delayed(6)
 
 -- ---------------------------------------------------------------- level generation (code review D4)
 local Diag = require("diag")
+local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
+local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
+local Core = require("diagnostics").core -- (item 12: diagnostics.lua's own names)
+local Map = require("map_shuffle") -- (item 12: map_shuffle.lua's own names)
+local Panel = require("level_panel") -- (item 12: level_panel.lua's own names)
+local Locks = require("locks") -- (item 12: locks.lua's own names)
+local Common = require("ui_common") -- (item 12: ui_common.lua's own names)
+local Results = require("level_results") -- (item 12: level_results.lua's own names)
+local Effects = require("effects") -- (item 12: effects.lua's own names)
+local Probes = require("debug_probes") -- (item 12: debug_probes.lua's own names)
+local Feed = require("ui_feed") -- (item 12: ui_feed.lua's own names)
+local Status = require("ui_status") -- (item 12: ui_status.lua's own names)
+local Items = require("ui_items") -- (item 12: ui_items.lua's own names)
+-- item 12: the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
+do
+  local left = {}
+  for _, name in ipairs({ "chat_close", "chat_open", "chat_send", "chat_line", "chat_route", "chat_history",
+      "chat_hist_step", "chat_remember", "chat_hint", "chat_help", "report_key" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Chat.close and Chat.route and Diag.chat_key and Diag.chat_write and Diag.chat_install,
+    "item 12: the chat's own names are in its file (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+do
+  local left = {}
+  for _, name in ipairs({ "cbox_open", "cbox_close", "cbox_key", "cbox_submit", "cbox_tick", "cbox_parse",
+      "cbox_request", "cbox_is_click", "cbox_should_auto_open", "cbox_write_request", "cbox_saved" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Box.open and Box.key and Diag.cbox_install and Diag.cbox_auto_open,
+    "item 12: the connect box's own names are in its file (" .. table.concat(left, " ") .. "), the shared on Diag")
+end
+-- item 12, round 3: the tracker panel, the status line, the feed and the developer probes keep their own names
+do
+  local left = {}
+  for _, name in ipairs({ "items_draw", "items_current_rows", "client_autostart", "client_command", "feed_add",
+      "feed_expire", "sync_gems" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Items.current_rows and Status.client_command and Feed.add and Probes.sync_gems
+    and Diag.items_tick and Diag.status_tick and Diag.feed_install and Diag.load_debug_state,
+    "item 12 round 3: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+-- item 12, round 4: the effects, the level results and the shared UI helpers keep their own names
+do
+  local left = {}
+  for _, name in ipairs({ "lives_rules", "level_rules", "level_nsane", "time_trial_result", "ui_level_screen_ready" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Effects.lives_rules and Results.level_nsane and Common.level_screen_ready
+    and Diag.apply_effect and Diag.level_results and Diag.ui_boxes_forget,
+    "item 12 round 4: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+-- item 12, round 5: the locks and the level panel keep their own names
+do
+  local left = {}
+  for _, name in ipairs({ "final_boss_missing", "dim_rank", "items_summary", "level_has_nverted_todo" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Locks.final_boss_missing and Locks.dim_rank and Panel.items_summary
+    and Panel.level_has_nverted_todo and Diag.is_node_locked and Diag.lock_message and Diag.apply_level_overlay,
+    "item 12 round 5: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+-- item 12, round 6: the map shuffle and the core file keep their own names; hooks.lua's shared ones stay on Diag
+do
+  local left = {}
+  for _, name in ipairs({ "load_all_islands", "check_return", "count_closed_nodes", "cinematic_ended",
+      "newsave_to_map" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Map.load_all_islands and Map.check_return and Core.cinematic_ended and Core.newsave_to_map
+    and Diag.install and Diag.level_gen and Diag.on_map and Diag.map_ready and Diag.apply_effect,
+    "item 12 round 6: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+-- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
+do
+  local gone = {}
+  for _, name in ipairs({ "skip_at_start", "log_map_location", "hook_level_end", "map_load", "disable_culling",
+      "reload_islands_spread", "island_probe", "outline_probe", "panel_probe", "icon_probe", "tt_probe",
+      "results_probe", "death_setup", "try_kill", "try_load_map", "check_deaths" }) do
+    if Diag[name] ~= nil then gone[#gone + 1] = name end
+  end
+  for _, name in ipairs({ "probe_results", "probe_timetrial", "death_probe", "no_culling", "lazy", "strategy",
+      "level_end_hooks", "log_signal_hook", "unlock_node", "arrive_node", "items_centre_labels" }) do
+    if Diag[name] ~= nil then gone[#gone + 1] = name end
+  end
+  check(#gone == 0, "clean-up: no research probe or experiment switch is left (" .. table.concat(gone, ", ") .. ")")
+  check(type(Diag.dump) == "function" and type(Diag.obj_scan) == "function"
+    and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
+    "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
+end
+-- polish of the polish, item 5 (owner's test 2026-12-12: routes fine without it): the 8 s pass's path Unlock() is gone
+check(Core.unlock_paths == nil and Core.paths_unlock_call == nil, "routes: no path Unlock() call of the mod's own")
+do
+  local o_all = FindAllOf
+  Diag.map_gen = 7
+  -- slow starts: the mod waits until the game has opened the map itself before it opens the rest
+  local o_delay, o_on = ExecuteWithDelay, Diag.on_map
+  local queued = {}
+  ExecuteWithDelay = function(_, fn) queued[#queued + 1] = fn end
+  Diag.on_map, Diag.leaving_map = function() return true end, nil
+  local nodes = {}
+  for i = 1, 20 do nodes[i] = { IsValid = function() return true end, bUnlocked = false,
+    GetFullName = function() return "n" .. i end } end
+  FindAllOf = function(cls) if cls == "LavaOverlandMapLocation" then return nodes end return {} end
+  lines = {}
+  Diag.map_gen, Diag.map_game_ready_gen, Diag.slow_start_gen = 30, nil, nil
+  Diag.open_when_game_ready({ log = function(m) lines[#lines + 1] = m end })
+  check(Diag.map_game_ready_gen == nil and Diag.slow_start_gen == 30 and #queued == 1 and nodes[1].bUnlocked == false
+    and lines[1]:find("waiting for the game to open the map itself (20 nodes closed)", 1, true),
+    "slow start: the mod does not open the map before the game has (it waits, and says so)")
+  for i = 1, 15 do nodes[i].bUnlocked = true end -- the game opens the map
+  local fn = table.remove(queued, 1)
+  fn()
+  check(Diag.map_game_ready_gen == 30 and nodes[20].bUnlocked == true
+    and lines[2]:find("the game opened the map after 250 more ms (5 nodes still closed)", 1, true),
+    "...once the game has opened it, the mod opens what is left")
+  ExecuteWithDelay, Diag.on_map = o_delay, o_on
+  -- a slow map start (every node closed when the map is ready) is remembered, so the 4 s pass draws the routes again
+  local function closed() return { IsValid = function() return true end, bUnlocked = false,
+    GetFullName = function() return tostring(math.random()) end } end
+  FindAllOf = function(cls)
+    if cls == "LavaOverlandMapLocation" then local t = {} for i = 1, 12 do t[i] = closed() end return t end
+    return {}
+  end
+  Diag.map_gen, Diag.slow_start_gen = 7, nil
+  Diag.open_everything({ log = function() end })
+  check(Diag.slow_start_gen == 7, "routes: a map that starts with every node closed is noted as a slow start")
+  FindAllOf = function() return { { IsValid = function() return true end, bUnlocked = true } } end
+  Diag.map_gen, Diag.slow_start_gen = 8, nil
+  Diag.open_everything({ log = function() end })
+  check(Diag.slow_start_gen == nil, "...a normal return (nodes already open) is not")
+  FindAllOf = o_all
+end
+-- slow starts, test 1: the unlock cinematics not seen yet are logged with the kind of map start, then marked seen
+do
+  local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
+  local marked = {}
+  local sm = { GetHasSeenUnlockCinematic = function(_, n) return n.k ~= "2-1" and n.k ~= "5-3B" end,
+    SetHasSeenUnlockCinematic = function(_, n, v) marked[#marked + 1] = n.k .. "=" .. tostring(v) end }
+  Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
+  FName = function(k) return { k = k } end
+  local lines = {}
+  Diag.map_gen, Diag.slow_start_gen, Map.visit = 11, 11, nil
+  local slow, unseen = Map.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
+  check(slow == true and #unseen == 2
+    and lines[1]:find("SLOW start", 1, true) and not lines[1]:find("save writes", 1, true)
+    and lines[1]:find("levels whose unlock cinematic is not seen: 2", 1, true)
+    and #marked == 2 and lines[2]:find("marked 2 unlock cinematics as seen", 1, true),
+    "slow starts: the unseen unlock cinematics are logged with the kind of start, then marked seen")
+  Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
+end
+-- the return spot: one line says where the player came back after a level, and whether it is the node entered from
+do
+  local o_cur, o_keys, o_on = Diag.current_node, Diag.node_keys, Diag.on_map
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  local stood = "1-2"
+  Diag.on_map = function() return true end
+  Diag.current_node = function() return { TargetLevel = { RowName = { ToString = function() return "2-3B" end } } } end
+  Diag.node_keys = function() return stood end
+  Map.return_expected = { node = "1-2", level = "2-3B" }
+  check(Map.check_return(ap) == true and lines[1]:find("back on node 1-2 (it holds 2-3B) after 2-3B (entered from "
+    .. "node 1-2): OK", 1, true) and Map.return_expected == nil,
+    "return spot: back on the node entered from: OK, once")
+  stood = "2-3"
+  Map.return_expected = { node = "1-2", level = "2-3B" }
+  check(Map.check_return(ap) == false and lines[2]:find("back on node 2-3", 1, true)
+    and lines[2]:find("WRONG NODE", 1, true), "...another node: WRONG NODE in the log")
+  check(Map.check_return(ap) == nil and #lines == 2, "...nothing more until the next level")
+  Diag.current_node, Diag.node_keys, Diag.on_map = o_cur, o_keys, o_on
+end
 local ran = 0
 delayed = {}
 Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
@@ -148,10 +321,10 @@ check(w.R == 1 and k.G == 0 and m.R > 0.8 and m.G == 0 and m.R < 0.94,
   "hex colours become Unreal's linear colours (white 1, black 0, magenta EE ~0.85)")
 
 -- ---------------------------------------------------------------- message feed (ui_feed.lua)
-local num, segs = Diag.feed_parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
+local num, segs = Feed.parse("17\tmagenta\tChaki\t\t sent \tplum\tGem")
 check(num == 17 and #segs == 3 and segs[1][1] == "magenta" and segs[2][1] == "" and segs[3][2] == "Gem",
   "a feed.txt line reads as number + coloured pieces (empty colour = plain)")
-check(Diag.feed_parse("x\ty\tz") == nil and Diag.feed_parse("5\tonly") == nil, "broken feed lines are skipped")
+check(Feed.parse("x\ty\tz") == nil and Feed.parse("5\tonly") == nil, "broken feed lines are skipped")
 local tmp = os.tmpname()
 os.remove(tmp)
 local dir = tmp .. "_feed/"
@@ -159,17 +332,17 @@ make_dir(dir)
 local function write_feed(text) local f = assert(io.open(dir .. "feed.txt", "w")); f:write(text); f:close() end
 write_feed("5\t\told message\n")
 local fake_ap = { dir = dir }
-Diag.feed_last, Diag.feed_msgs = nil, {}
-Diag.feed_read(fake_ap, 0)
-check(#Diag.feed_msgs == 0 and Diag.feed_last == 5, "at start-up the feed skips the messages already in the file")
+Feed.last, Diag.feed_msgs = nil, {}
+Feed.read(fake_ap, 0)
+check(#Diag.feed_msgs == 0 and Feed.last == 5, "at start-up the feed skips the messages already in the file")
 write_feed("5\t\told message\n6\tyellow\tChaki2\t\t sent you\n7\t\tsecond\n")
-check(Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2 and Diag.feed_last == 7, "new lines are added once")
-check(not Diag.feed_read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
+check(Feed.read(fake_ap, 0) and #Diag.feed_msgs == 2 and Feed.last == 7, "new lines are added once")
+check(not Feed.read(fake_ap, 0) and #Diag.feed_msgs == 2, "...and not again")
 write_feed("8\t\tafter the client cut the file\n")
-Diag.feed_read(fake_ap, 0)
+Feed.read(fake_ap, 0)
 check(#Diag.feed_msgs == 3, "after the file was cut back, a newer number is still shown")
-for i = 1, 10 do Diag.feed_add({ { "", "m" .. i } }, 0) end
-check(#Diag.feed_msgs == Diag.feed_max, "at most " .. Diag.feed_max .. " lines are kept")
+for i = 1, 10 do Feed.add({ { "", "m" .. i } }, 0) end
+check(#Diag.feed_msgs == Feed.max, "at most " .. Feed.max .. " lines are kept")
 os.remove(dir .. "feed.txt")
 
 local kept_host = { overlay = {}, kind = "map" }
@@ -187,23 +360,397 @@ do
   check(ap.synced_session == nil and Diag.sync.dry_done == nil,
     "back at the main menu: the save re-sync runs again for the next save loaded")
 end
+-- 2026-12-11 (crashes quitting a level, UE4SS+87a0d4): a drawing place keeps only NAMES; its overlay is looked up on
+-- every read and is nil once the game deleted the screen, so a deleted widget is never read
+do
+  local U = require("util")
+  local read_dead = false
+  local ov = test_object("/Test/HUD.WidgetTree.Overlay_1", { IsValid = function() return true end })
+  local tr = test_object("/Test/HUD.WidgetTree", { IsValid = function() return true end })
+  local h = U.host(ov, tr, "level", 7)
+  check(rawget(h, "overlay") == nil and h.overlay_path == "/Test/HUD.WidgetTree.Overlay_1" and h.overlay == ov
+    and h.tree == tr and h.kind == "level" and h.gen == 7, "drawing place: only names kept, widgets looked up")
+  test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil -- the game deleted the level screen
+  ov.IsValid = function() read_dead = true; return false end
+  check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
+  test_objects["/Test/HUD.WidgetTree"] = nil
+end
+-- new save: every level unlocked in the save first, then the map asked for at once, not again while it loads
+do
+  local unlocked, loads = {}, 0
+  local sm = { SetLevelUnocked = function(_, k, v) unlocked[#unlocked + 1] = k end }
+  test_object("/Game/L134.Flow", { IsValid = function() return true end, LoadLevel = function() loads = loads + 1 end })
+  local o_delay, o_on = ExecuteWithDelay, Diag.on_map
+  local queued = {}
+  ExecuteWithDelay = function(_, fn) queued[#queued + 1] = fn end
+  Diag.on_map = function() return false end
+  local lines = {}
+  Core.newsave_to_map({ log = function(m) lines[#lines + 1] = m end }, "/Game/L134.Flow", sm)
+  check(#unlocked >= 40 and lines[1]:find("unlocked " .. #unlocked .. " levels in the save before the first map", 1,
+    true) and loads == 0 and #queued == 2,
+    "new save: every level unlocked in the save before the map; the movie watch and the tries are set up")
+  -- the intro movie: found, playing, skipped
+  local skips, playing = 0, true
+  test_object("/Game/L134.Movie", { IsValid = function() return true end,
+    IsInCinematic = function() return playing end, BP_SkipCinematic = function() skips = skips + 1 end })
+  local o_all = FindAllOf
+  FindAllOf = function(cls)
+    if cls == "LevelIntroCinematicMovieController_C" then return { test_objects["/Game/L134.Movie"] } end
+    return {}
+  end
+  local watch, tries = queued[1], queued[2]
+  queued = {}
+  watch()
+  check(skips == 1 and loads == 0 and lines[2]:find("intro movie playing", 1, true),
+    "...the intro movie is skipped as soon as it plays (no map request while it plays)")
+  tries()
+  check(loads == 1, "...a fallback try while it plays")
+  playing = false
+  queued = {}
+  Core.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
+  check(loads == 1 and #queued == 1, "...the movie has ended: a request 1.5 s later is set up")
+  table.remove(queued, 1)()
+  check(loads == 2, "...then the map is asked for (the try during the movie does not count)")
+  table.remove(queued, 1)()
+  check(loads == 3, "...and again 2.5 s later while the level is still there (the game ignored early requests)")
+  queued = {}
+  tries() -- (the next fallback try: inside the 6 s of the last request)
+  check(loads == 3, "...the 5 s fallback tries never add a request inside 6 s")
+  test_objects["/Game/L134.Flow"] = nil -- the level is gone: the map is loading
+  for _, fn in ipairs(queued) do fn() end
+  check(loads == 3, "...once the level is gone, no more requests")
+  FindAllOf = o_all
+  ExecuteWithDelay, Diag.on_map = o_delay, o_on
+end
+-- Round B, the level panel: kept by name; no widget search unless asked; the gem outlines drawn through names
+do
+  local o_all, searches = FindAllOf, 0
+  FindAllOf = function() searches = searches + 1; return {} end
+  local drawn = 0
+  local function gem(path)
+    local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
+    return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
+      SetValue = function() end, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
+      GetDynamicMaterial = function() return mid end } })
+  end
+  local panel = { IsValid = function() return true end }
+  for n = 1, 6 do
+    panel["Normal_Gem_00" .. n] = gem("/Map/Panel.Normal_Gem_00" .. n)
+    panel["Nverted_Gem_00" .. n] = gem("/Map/Panel.Nverted_Gem_00" .. n)
+  end
+  test_object("/Map/Panel", panel)
+  Diag.panel_path, Diag.ov_cache, Diag.map_gen = nil, nil, 50
+  check(Diag.live_panel() == nil and searches == 0, "level panel: none handed over yet: no widget search")
+  Diag.panel_path = "/Map/Panel"
+  check(Diag.live_panel() == panel and searches == 0, "...handed over (DataUpdate): found by its name")
+  Diag.apply_level_overlay({ log = function() end }, "1-1", true)
+  check(drawn == 12 and type(Diag.ov_cache.gems[1]) == "string",
+    "...the 12 gem outlines are drawn through names (no widget object kept)")
+  test_objects["/Map/Panel"] = nil
+  check(Diag.live_panel() == nil and Diag.panel_path == nil, "...gone (map left): nil, nothing read")
+  check(Diag.live_panel(true) == nil and searches == 1 and Diag.live_panel(true) == nil and searches == 1,
+    "...the 2 s loop's late redraw may search, once per map load")
+  FindAllOf, Diag.ov_cache = o_all, nil
+end
+-- Round B: U.named keeps game objects by name (the connect / chat boxes); plain values stay as they are
+do
+  local U = require("util")
+  local box = test_object("/UI/ChatBox", { IsValid = function() return true end })
+  local c = U.named({ widget = box, where = "map", fields = U.named() })
+  c.fields[1] = box
+  c.focus = 2
+  check(c.widget == box and c.fields[1] == box and c.where == "map" and c.focus == 2
+    and rawget(c, "widget") == nil and c._names.widget == "/UI/ChatBox",
+    "U.named: a game object is kept as its name and found again; plain values unchanged")
+  test_objects["/UI/ChatBox"] = nil -- the game deleted the screen
+  check(c.widget == nil and c.fields[1] == nil, "...once the game has deleted it: nil, nothing read")
+end
+-- F1 slowdown fix: widgets kept WITH A GUARD (the screen part they live in) are handed out without a lookup of
+-- their own name while the guard is found; never once the guard is gone or the mod took them off itself
+do
+  local U = require("util")
+  local alive = function() return true end
+  test_object("/UI/Overlay", { IsValid = alive })
+  local lookups, o_sfo = {}, StaticFindObject
+  StaticFindObject = function(p) lookups[p] = (lookups[p] or 0) + 1; return test_objects[p] end
+  local touched = false
+  local box = test_object("/UI/Overlay.Box", { IsValid = function() touched = true; return true end })
+  local c = U.named({ root = box, fields = U.named(nil, "/UI/Overlay") }, "/UI/Overlay")
+  c.fields[1] = box
+  check(c.root == box and c.fields[1] == box and lookups["/UI/Overlay.Box"] == nil and not touched,
+    "kept widgets: handed out while their screen part is found, no lookup of their own (slow) name")
+  U.drop_named(c)
+  check(c.root == box and lookups["/UI/Overlay.Box"] == 1, "...taken off by the mod: forgotten, looked up again")
+  local p = U.keep(box, "/UI/Overlay")
+  test_objects["/UI/Overlay"] = nil -- the game deleted the screen
+  touched = false
+  check(U.find(p) == nil and not touched, "...the screen gone: nil, the kept widget is never touched")
+  test_objects["/UI/Overlay"] = { IsValid = alive }
+  p = U.keep(box, "/UI/Overlay")
+  U.drop_all() -- (Diag.forget_map_objects: the game flow changed)
+  lookups = {}
+  U.find(p)
+  check(lookups["/UI/Overlay.Box"] == 1, "...all forgotten when the game flow changes")
+  StaticFindObject, test_objects["/UI/Overlay"], test_objects["/UI/Overlay.Box"] = o_sfo, nil, nil
+end
+-- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
+check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
+  and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
+-- code review 2026-12-12 (L4): one lookup by name for the whole mod (util.lua's)
+check(Diag.by_path == require("util").find and Diag.obj_path == require("util").path_of,
+  "one way to look a game object up by name: Diag.by_path / obj_path are util.lua's find / path_of")
+-- code review 2026-12-12 (H3): the level watch keeps no save manager; every poll looks it up by name
+do
+  local o_sm, o_entered, o_names = Diag.save_manager, Diag.entered_level, Diag.key_to_name
+  local done = false
+  local function manager() return { IsValid = function() return true end,
+    GetLevelCompletionData = function() return { bCompleted = done, bBizarroCompleted = false } end } end
+  local looked = 0
+  Diag.save_manager = function() looked = looked + 1; return manager() end
+  Diag.entered_level, Diag.key_to_name = "4-BOSS", { ["4-BOSS"] = "Stage Dive" }
+  local lines, cleared = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, check_clear = function(n) cleared[#cleared + 1] = n end }
+  Diag.watch_level_start(ap)
+  local kept = false
+  for _, v in pairs(Diag.level_watch or {}) do if type(v) == "table" then kept = true end end
+  check(Diag.level_watch and not kept, "level watch: only the level's key, name and flags are kept, no game object")
+  done = true
+  Diag.watch_level_poll(ap, "test")
+  check(looked == 2 and cleared[1] == "Stage Dive" and lines[1]:find("looked up by name", 1, true),
+    "...each poll looks the save manager up by name (logged once) and a boss beaten now is sent")
+  Diag.save_manager = function() return nil end -- leaving the level: the save manager not found
+  Diag.watch_level_poll(ap, "leaving")
+  check(#cleared == 1, "...no save manager found: nothing read, nothing sent")
+  Diag.save_manager, Diag.entered_level, Diag.key_to_name = o_sm, o_entered, o_names
+  Diag.level_watch = nil
+end
+-- polish of the polish: the map's game flow is kept by name; once the game deleted it, it is never touched
+do
+  local touched = false
+  test_object("/Map/Flow2", { IsValid = function() touched = true; return true end })
+  local o_path, o_leave, o_ok = Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok
+  Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = "/Map/Flow2", nil, true
+  check(Diag.on_map() == true and Diag.map_flow() ~= nil, "map flow by name: on the map while it is found")
+  test_objects["/Map/Flow2"] = nil -- the game deleted it
+  touched = false
+  check(Diag.on_map() == false and not touched and Diag.gameflow_path == nil,
+    "...deleted: off the map, the old object never touched, its name forgotten")
+  Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = o_path, o_leave, o_ok
+end
+-- polish of the polish: the level panel is kept with a guard from the SAME map screen (a part the feed looks up)
+do
+  local o_feed, o_items = Diag.feed_host, Diag.items_host
+  Diag.feed_host = { overlay_path = "/T.Engine:GI.Screen_7.WidgetTree_0.Overlay_Bottom_Left" }
+  Diag.items_host = nil
+  check(Panel.guard("/T.Engine:GI.Screen_7.WidgetTree_0.Level_Info") == Diag.feed_host.overlay_path
+    and Panel.guard("/T.Engine:GI.Screen_8.WidgetTree_0.Level_Info") == nil and Panel.guard(nil) == nil,
+    "level panel guard: a part of the same map screen; another screen or none: no guard (plain name)")
+  Diag.feed_host, Diag.items_host = o_feed, o_items
+end
+-- the crash rule for the map: leaving it drops every kept map object without touching it
+do
+  local touched = false
+  local dead = setmetatable({}, { __index = function() touched = true; error("deleted object read") end })
+  Map.held, Diag.gameflow_path, Diag.panel_path = { node = dead }, "/Old/Flow", "/Old/Panel"
+  Diag.ov_cache, Diag.blanked_now = { panel = dead }, { node = dead }
+  Diag.forget_map_objects()
+  check(not touched and Map.held == nil and Diag.gameflow_path == nil and Diag.panel_path == nil and Diag.ov_cache == nil
+    and Diag.blanked_now == nil and Diag.on_map() == false,
+    "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
+end
+-- performance: the map's Start_ / Enter_ cinematics are indexed once per map load; picking a level then only looks
+-- up the wanted names by path (no search), and the skip tries run only when one exists and the rename did not work
+do
+  local function cine(path, name)
+    return test_object(path, { IsValid = function() return true end,
+      FriendlyName = { ToString = function() return name end } })
+  end
+  local a = cine("/Map/Start_9-3", "Start_9-3")
+  local b = cine("/Map/Enter_3-2", "Enter_3-2")
+  local o_all, searches = FindAllOf, 0
+  FindAllOf = function() searches = searches + 1; return { a, b, cine("/Map/Generic", "Generic_LevelStart") } end
+  Diag.map_gen = 40
+  local n = Diag.index_map_cinematics({ log = function() end })
+  local before = searches
+  local got = Core.map_cinematics(Core.map_cinematic_names("9-3B"))
+  check(n == 2 and #got == 1 and got[1].name == "Start_9-3" and got[1].c == a and searches == before,
+    "cinematic index: Start_/Enter_ ones indexed once; picking a level finds the wanted one by path (no search)")
+  local o_delay, delays = ExecuteWithDelay, 0
+  ExecuteWithDelay = function() delays = delays + 1 end
+  Core.map_cinematic_found, Core.map_cinematic_renamed = false, nil
+  Diag.skip_map_cinematic_soon({ log = function() end })
+  check(delays == 0, "...a level without a map cinematic: no skip tries at all")
+  Core.map_cinematic_found, Core.map_cinematic_renamed = true, "Start_9-3_skip"
+  Diag.skip_map_cinematic_soon({ log = function() end })
+  check(delays == 0, "...renamed already: no skip tries either")
+  ExecuteWithDelay, FindAllOf, Core.cine_index = o_delay, o_all, nil
+end
+-- Polish item 3: a character level's running map cinematic is skipped once (owner: the map jump only)
+do
+  local skipped = {}
+  Core.cine_index = nil -- (no index: the search path; the index has its own test below)
+  local function ctrl(name, running)
+    return { IsValid = function() return true end, IsInCinematic = function() return running end,
+      FriendlyName = { ToString = function() return name end },
+      BP_SkipCinematic = function(_, why) skipped[#skipped + 1] = name .. ":" .. why end }
+  end
+  local o_all, o_on = FindAllOf, Core.skip_map_cinematic_on
+  local asked
+  FindAllOf = function(cls) asked = cls; return { ctrl("Start_9-2", false), ctrl("Start_9-3", true) } end
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  local o_entered = Diag.entered_level
+  Diag.entered_level = "9-3B" -- The Crate Escape
+  Core.skip_map_cinematic_on, Core.map_cinematic_skipped = true, false
+  FindAllOf = function(cls) asked = cls
+    return { ctrl("Start_5-3B", true), ctrl("Start_9-2", true), ctrl("Start_9-3", true) } end
+  Core.skip_map_cinematic(ap)
+  check(asked == "LavaCinematicController" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
+    and lines[1]:find("skipped the map cinematic Start_9-3 (9-3B)", 1, true),
+    "map cinematic: the entered level's one (9-3B -> Start_9-3) is skipped, not the first running one")
+  Core.skip_map_cinematic(ap)
+  check(#skipped == 2, "...tried again at the next look (a skip sent too early does nothing)")
+  Core.map_cinematic_skipped = true -- the game said it ended (BP_EndCinematic)
+  Core.skip_map_cinematic(ap)
+  check(#skipped == 2, "...once it has ended: no more tries")
+  check(table.concat(Core.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3,Enter_5-3B"
+    and table.concat(Core.map_cinematic_names("3-2"), ",") == "Start_3-2,Enter_3-2",
+    "...names: exact key first, then without B, then the story one (Enter_3-2: Hook, Line, and Sinker)")
+  skipped = {}
+  Core.map_cinematic_skipped = false
+  FindAllOf = function() return { ctrl("Start_9-3", false) } end
+  Core.skip_map_cinematic(ap)
+  check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
+  -- round 4: the entered level's controller is renamed before the game handles the pick
+  local c93 = ctrl("Start_9-3", false)
+  c93.FriendlyName = { ToString = function() return "Start_9-3" end }
+  local o_fname = FName
+  FName = function(x) return { ToString = function() return x end } end
+  FindAllOf = function() return { ctrl("Start_9-2", false), c93 } end
+  lines = {}
+  Core.rename_map_cinematic_on = true
+  Diag.rename_map_cinematic(ap, "9-3B")
+  check(c93.FriendlyName:ToString() == "Start_9-3_skip" and Core.map_cinematic_renamed == "Start_9-3_skip"
+    and lines[1]:find("renamed Start_9-3 -> Start_9-3_skip", 1, true),
+    "map cinematic: the entered level's one is renamed so the game does not start it (logged)")
+  FName = o_fname
+  -- the game's "cinematic ended": only a map cinematic ("Start_...") stops the skip tries
+  lines = {}
+  Core.map_cinematic_skipped = false
+  Core.cinematic_ended(ap, "Generic_LevelStart")
+  check(Core.map_cinematic_skipped == false and lines[1]:find("ended: Generic_LevelStart", 1, true),
+    "cinematic ended: another cinematic is logged and does not stop the skip tries")
+  Core.cinematic_ended(ap, "Start_9-3_skip")
+  check(Core.map_cinematic_skipped == true, "...the entered level's map cinematic ending stops them")
+  FindAllOf, Core.skip_map_cinematic_on, Core.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
+  Core.map_cinematic_renamed = nil
+end
+-- Polish item 3: with a seed, every node's first-arrival cinematic is marked as seen (once per session)
+do
+  local set = {}
+  local sm = { IsValid = function() return true end,
+    GetHasSeenCinematic = function(_, n) return n:ToString() == "Arrive1-1" end,
+    SetHasSeenCinematic = function(_, n, v) set[#set + 1] = n:ToString() .. "=" .. tostring(v) end }
+  local function node(c) return { IsValid = function() return true end,
+    PlayerFirstArrivesCutscene = { ToString = function() return c end } } end
+  local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
+  Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
+  FName = function(x) return { ToString = function() return x end } end
+  Map.arrival_marked = {}
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  local nodes = { node("Arrive5-1"), node("None"), node(""), node("Arrive1-1"), node("Arrive5-1") }
+  Map.mark_arrival_cinematics_seen(ap, nodes)
+  check(#set == 1 and set[1] == "Arrive5-1=true" and lines[1]:find("marked as seen (1): Arrive5-1", 1, true),
+    "arrival cinematics: not yet seen ones marked as seen (empty names and seen ones left alone)")
+  Map.mark_arrival_cinematics_seen(ap, nodes)
+  check(#set == 1, "...once per game session: the next map load calls nothing")
+  Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
+  Map.arrival_marked = {}
+end
+-- Branch 3, item 6: F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
+do
+  local written, fed = {}, {}
+  local o_write, o_local = Diag.chat_write, Diag.feed_local
+  Diag.chat_write = function(_, line) written[#written + 1] = line; return true end
+  Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
+  local ap = { log = function() end }
+  Diag.typing = true
+  check(Chat.report_key(ap) == false and #written == 0, "F3 while typing in a box: nothing (no report)")
+  Diag.typing = false
+  check(Chat.report_key(ap) == true and written[1]:find("^/report") and fed[1]:find("bug report", 1, true),
+    "F3: '/report' goes to the client (chat.txt) and the feed says a report is being made")
+  Diag.chat_write, Diag.feed_local = o_write, o_local
+end
+-- Branch 3, item 8: a time trial that ties a goal time counts it as earned (<=) and says so in the log
+do
+  local GD = require("generated_data")
+  local goals = GD.relic_times["A Real Grind"]
+  local o_run, o_key, o_enabled = Results.tt_run_time, Results.tt_level_key, Diag.relic_enabled
+  local sent, lines = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, check_relic = function(_, tier) sent[#sent + 1] = tier end }
+  Results.tt_level_key = function() return GD.game_keys["A Real Grind"] end
+  Diag.relic_enabled = { true, true, true, true }
+  Results.tt_run_time = function() return goals[2] end -- exactly the Gold time
+  Diag.tt_reported = false
+  Results.time_trial_result(ap, "test")
+  local tie = false
+  for _, l in ipairs(lines) do if l:find("tied the Gold time", 1, true) then tie = true end end
+  check(tie and #sent == 2 and sent[2] == 2, "time trial: a time equal to the Gold time earns Gold, logged as a tie")
+  sent, lines = {}, {}
+  Results.tt_run_time = function() return goals[2] + 0.01 end -- a hundredth slower
+  Diag.tt_reported = false
+  Results.time_trial_result(ap, "test")
+  tie = false
+  for _, l in ipairs(lines) do if l:find("tied", 1, true) then tie = true end end
+  check(not tie and #sent == 1, "...a hundredth slower: Sapphire only, no tie line")
+  Results.tt_run_time, Results.tt_level_key, Diag.relic_enabled, Diag.tt_reported = o_run, o_key, o_enabled, false
+end
+-- Branch 3, item 9: game update safety (the game's own functions the mod needs, and the exe's size)
+do
+  local o_sfo, o_size, o_local = StaticFindObject, Core.file_size, Diag.feed_local
+  local fed, lines = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, game_dir = "C:/Game/Win64/" }
+  Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
+  local alive = { IsValid = function() return true end }
+  StaticFindObject = function() return alive end
+  Core.file_size = function(p) return p == "C:/Game/Win64/CrashBandicoot4.exe" and Core.game_exe_bytes or nil end
+  local missing = Core.game_check(ap)
+  local n = #Core.game_needs
+  check(#missing == 0 and #fed == 0 and lines[1]:find("game check: " .. n .. " of " .. n, 1, true)
+    and lines[1]:find("the build the mod was made for", 1, true),
+    "game check: all found, same build: log only, nothing shown")
+  fed, lines = {}, {}
+  Core.file_size = function() return 73000000 end
+  Core.game_check(ap)
+  check(#fed == 1 and fed[1]:find("the game was updated", 1, true), "...another exe size: a note in the feed")
+  fed, lines = {}, {}
+  StaticFindObject = function(p) if p:find("SetHasGem", 1, true) then return nil end return alive end
+  missing = Core.game_check(ap)
+  check(#missing == 1 and missing[1] == "Lava.LavaSaveManager:SetHasGem"
+    and fed[1]:find("may not match the mod", 1, true)
+    and lines[1]:find("MISSING: Lava.LavaSaveManager:SetHasGem", 1, true),
+    "...a game function missing: named in the log, a warning in the feed")
+  StaticFindObject, Core.file_size, Diag.feed_local = o_sfo, o_size, o_local
+end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
 do
   local alive = { IsValid = function() return true end }
-  Diag.feed_add({ { "", "check sent at the finish line" } }, 1000)
-  Diag.feed_expire(60000)
+  Feed.add({ { "", "check sent at the finish line" } }, 1000)
+  Feed.expire(60000)
   check(#Diag.feed_msgs == 1 and Diag.feed_msgs[1].born == nil, "an unseen line never times out (no screen yet)")
-  Diag.feed_msgs[1].widget = alive
+  test_object("/Test/FeedLine_1", alive) -- (the feed keeps the line's NAME and looks it up: util.lua)
+  Diag.feed_msgs[1].widget_path = "/Test/FeedLine_1"
   Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "level" }, true
-  Diag.feed_mark_seen(60000)
+  Feed.mark_seen(60000)
   check(Diag.feed_msgs[1].born == nil, "drawn on a finished level's screen (results / loading): still unseen")
   Diag.feed_host, Diag.feed_level_over = { overlay = alive, kind = "map" }, false
-  Diag.feed_mark_seen(70000)
+  Feed.mark_seen(70000)
   check(Diag.feed_msgs[1].born == 70000, "drawn on the map: its 10 s start now")
-  Diag.feed_expire(70000 + Diag.feed_show_ms)
+  Feed.expire(70000 + Feed.show_ms)
   check(#Diag.feed_msgs == 1, "...so it is still shown 10 s after the map appeared")
-  Diag.feed_expire(70000 + Diag.feed_show_ms + Diag.feed_fade_ms + 1)
+  Feed.expire(70000 + Feed.show_ms + Feed.fade_ms + 1)
   check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
   Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
 end
@@ -223,31 +770,31 @@ do
   Diag.feed_host = { overlay = hud, tree = {}, kind = "level" }
   Diag.feed_widgets = { line_widget }
   Diag.feed_msgs = { { segs = { { "", "old" } }, born = 0, widget = line_widget } }
-  Diag.feed_add({ { "", "received after the finish line" } }, 1)
-  Diag.feed_tick(Diag.AP)
+  Feed.add({ { "", "received after the finish line" } }, 1)
+  Feed.tick(Diag.AP)
   check(touched == 0 and Diag.feed_host == nil and Diag.feed_msgs[2] and Diag.feed_msgs[2].born == nil,
     "...the feed lets go of that screen without touching it, and the new line waits (unseen) for the map")
   Diag.status_level = { sig = "x", gen = Diag.ui_level_gen }
-  Diag.status_level_tick(Diag.AP)
+  Status.level_tick(Diag.AP)
   check(Diag.status_level == nil and touched == 0, "...the level status marker is forgotten, not touched")
   Diag.on_map, Diag.ui_level_gen, Diag.ui_in_level, Diag.ui_hud_host = o_onmap, o_gen, o_inlvl, o_hud
   Diag.feed_host, Diag.feed_msgs, Diag.feed_widgets, Diag.feed_level_over, Diag.status_level = nil, {}, {}, false, nil
 end
 
 -- ---------------------------------------------------------------- connection status (ui_status.lua)
-local st = Diag.status_parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
+local st = Status.parse({ "STATE connected", "SERVER archipelago.gg:38281", "SLOT Chaki", "REASON ", "TIME 1000" })
 check(st and st.state == "connected" and st.slot == "Chaki" and st.reason == "" and st.time == 1000,
   "status.txt reads as state, server, slot, reason and time")
-check(Diag.status_parse({}) == nil and Diag.status_parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
+check(Status.parse({}) == nil and Status.parse({ "STATE ", "TIME 5" }) == nil, "no STATE = no status")
 local function segs_text(sg) if not sg then return nil end local t = {} for _, x in ipairs(sg) do t[#t + 1] = x[1] .. ":" .. x[2] end return table.concat(t, "|") end
-local function view(stt, now) local k, m, f = Diag.status_view(stt, now) return k, segs_text(m), segs_text(f) end
+local function view(stt, now) local k, m, f = Status.view(stt, now) return k, segs_text(m), segs_text(f) end
 local key, map, feed = view(st, 1005)
 check(key == "connected|" and map == "orange:Archipelago: |green:Connected"
   and feed == "orange:Archipelago: |white:Connected as Chaki (archipelago.gg:38281)",
   "connected: short map line (orange label, green word), the feed says as whom and where")
 key, map, feed = view({ state = "connected", slot = "Chaki", server = "ws://localhost", time = 1000 }, 1001)
 check(feed:find("(localhost)", 1, true) ~= nil, "the server is shown without ws://")
-key, map, feed = view(st, 1000 + Diag.status_stale_s + 1)
+key, map, feed = view(st, 1000 + Status.stale_s + 1)
 check(key == "no_client" and map == "orange:Archipelago: |red:Offline" and feed:find("isn't running", 1, true),
   "an old TIME: Offline on the map, 'the client isn't running' in the feed")
 key = view(nil, 0)
@@ -271,10 +818,10 @@ check(map == "orange:Archipelago: |red:Not connected" and feed:find("Not connect
   "not connected: short on the map, the plain reason in the feed")
 key, map = view({ state = "closed", time = 1 }, 99999)
 check(key == "closed|" and map == "orange:Archipelago: |red:Offline", "closed: Offline however old (the feed says 'was closed')")
-local _, red_map = Diag.status_view({ state = "refused", reason = "x", time = 1 }, 2)
-local _, ok_map = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(segs_text(Diag.status_hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
-  and segs_text(Diag.status_hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
+local _, red_map = Status.view({ state = "refused", reason = "x", time = 1 }, 2)
+local _, ok_map = Status.view({ state = "connected", time = 1 }, 2)
+check(segs_text(Status.hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F2]|grey: Chat"
+  and segs_text(Status.hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
   "key hints under the status: [F1] Connect stands out (amber) while the connection needs the player")
 local logged, fed = {}, 0
 local old_local = Diag.feed_local
@@ -283,7 +830,7 @@ local sdir = tmp .. "_status/"
 make_dir(sdir)
 local function write_status(text) local f = assert(io.open(sdir .. "status.txt", "w")); f:write(text); f:close() end
 local sap = { root = sdir, log = function(m) logged[#logged + 1] = m end }
-Diag.status_key = nil
+Status.key = nil
 Diag.client_start_tried = true -- the status ticks below must never start a real client
 write_status("STATE connected\nSLOT Chaki\nTIME " .. os.time() .. "\n")
 Diag.status_tick(sap); Diag.status_tick(sap)
@@ -295,11 +842,11 @@ Diag.status_tick(sap)
 check(fed == 2 and Diag.status_row[2][1] == "amber", "a change of status gives a new feed line")
 os.remove(sdir .. "status.txt")
 Diag.status_tick(sap)
-check(fed == 3 and Diag.status_key == "no_client", "status.txt gone: client not running")
-local _, off_map = Diag.status_view(nil, 0)
-local _, on_map_ok = Diag.status_view({ state = "connected", time = 1 }, 2)
-check(Diag.status_level_wanted(false, off_map, true) and Diag.status_level_wanted(false, on_map_ok, true)
-  and not Diag.status_level_wanted(true, off_map, true) and not Diag.status_level_wanted(false, on_map_ok, false),
+check(fed == 3 and Status.key == "no_client", "status.txt gone: client not running")
+local _, off_map = Status.view(nil, 0)
+local _, on_map_ok = Status.view({ state = "connected", time = 1 }, 2)
+check(Status.level_wanted(false, off_map, true) and Status.level_wanted(false, on_map_ok, true)
+  and not Status.level_wanted(true, off_map, true) and not Status.level_wanted(false, on_map_ok, false),
   "level status line: in every level, connected or not; not on the map, the title screen or menus")
 -- a level restart builds a new level screen: everything on the old one is forgotten, never touched
 do
@@ -310,7 +857,7 @@ do
     local stale = setmetatable({}, { __index = function() touched = true; return function() return true end end })
     Diag.status_level = { widget = stale, sig = "x", host = { overlay = stale }, gen = Diag.ui_level_gen }
     Diag.feed_host = { overlay = stale, kind = "level" }
-    Diag.feed_msgs = { { segs = {}, born = 0, widget = stale } }
+    Diag.feed_msgs = { { segs = {}, born = 0, widget_path = "/Test/StaleLine" } }
     local gen0 = Diag.ui_level_gen
     local function widget_of(class) return { GetClass = function() return { GetFName = function() return
       { ToString = function() return class end } end } end } end
@@ -319,7 +866,7 @@ do
     local d0 = #delayed
     watch(widget_of("UI_SP_HUD_Screen_PC_C"))
     check(Diag.ui_level_gen == gen0 + 1 and Diag.status_level == nil and Diag.feed_host == nil
-      and Diag.feed_msgs[1].widget == nil and not touched,
+      and Diag.feed_msgs[1].widget_path == nil and not touched,
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
     -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
@@ -330,14 +877,14 @@ do
     local o_onmap = Diag.on_map
     Diag.on_map = function() return false end -- in a level
     Diag.ui_in_level = true
-    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, Diag.ui_level_gen)
+    Common.level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, Diag.ui_level_gen)
     check(Diag.ui_hud_host ~= nil, "level screens: in a level, the new screen is taken")
     Diag.ui_game_flow_created(flow("LavaSPGameFlow"))
     check(Diag.ui_hud_host == nil and Diag.ui_in_level == true,
       "level screens: a new level game flow (a restart) forgets the old screen at once")
     Diag.ui_game_flow_created(flow("LavaMenuGameFlow"))
     local g = Diag.ui_level_gen
-    Diag.ui_level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, g)
+    Common.level_screen_ready({ log = function() end }, { WidgetTree = { RootWidget = fake_root } }, g)
     check(Diag.ui_in_level == false and Diag.ui_hud_host == nil,
       "level screens: on the title screen / menu the level-style screen is not taken")
     Diag.on_map = o_onmap
@@ -350,7 +897,7 @@ check(Diag.client_running({ state = "connected", time = now_s }, now_s) and
   not Diag.client_running({ state = "closed", time = now_s }, now_s) and
   not Diag.client_running({ state = "connected", time = now_s - 60 }, now_s) and not Diag.client_running(nil, now_s),
   "client running = fresh status that is not 'closed'")
-check(Diag.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
+check(Status.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
   'start "" "C:\\AP\\ArchipelagoLauncher.exe" "Crash Bandicoot 4 Client" -- --from-game',
   "the start command: the launcher, our client, --from-game")
 local ran = {}
@@ -382,11 +929,11 @@ Diag.client_start_tried = false
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() error("no shell") end) == "failed", "a start command that throws: failed")
 -- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
-check(Diag.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
-  and Diag.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
-check(not Diag.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
-  and not Diag.launcher_ok("C:\\AP\\evil.exe") and not Diag.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
-  and not Diag.launcher_ok("") and not Diag.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
+check(Status.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe")
+  and Status.launcher_ok("D:\\Games\\AP\\archipelagolauncher.EXE"), "launcher path: Archipelago's launcher is accepted")
+check(not Status.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
+  and not Status.launcher_ok("C:\\AP\\evil.exe") and not Status.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
+  and not Status.launcher_ok("") and not Status.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
 Diag.client_start_tried = false
 local before_ran = #ran
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
@@ -397,52 +944,52 @@ Diag.feed_local = old_local
 
 -- code review 2026-11-29, round 6 (CR4-009): an effect whose game objects are not loaded yet waits on the list
 do
-  local o_in, o_delay, o_run, o_save = Diag.in_level, ExecuteWithDelay, Diag.run_effect, nil
+  local o_in, o_delay, o_run, o_save = Effects.in_level, ExecuteWithDelay, Effects.run_effect, nil
   local later, ran_fx = {}, {}
-  Diag.in_level = function() return true end
+  Effects.in_level = function() return true end
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
-  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  Effects.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
   local eap = { pending_effects = { "Extra Life" }, log = function() end }
-  Diag.flushing, Diag.effect_waits = false, 0
-  check(not Diag.effect_ready("Extra Life"), "effects: no lives rules loaded = not ready")
+  Effects.flushing, Effects.effect_waits = false, 0
+  check(not Effects.effect_ready("Extra Life"), "effects: no lives rules loaded = not ready")
   Diag.flush_effects(eap)
   check(#eap.pending_effects == 1 and #ran_fx == 0, "effects: not ready = kept on the list, not run (not lost)")
-  for _ = 1, Diag.effect_max_waits + 1 do
+  for _ = 1, Effects.effect_max_waits + 1 do
     local fn = table.remove(later, 1)
     if fn then fn() end
   end
-  check(#eap.pending_effects == 0 and ran_fx[1] == "Extra Life", "effects: after " .. Diag.effect_max_waits ..
+  check(#eap.pending_effects == 0 and ran_fx[1] == "Extra Life", "effects: after " .. Effects.effect_max_waits ..
     " tries it runs anyway (never stuck on the list)")
-  Diag.in_level, ExecuteWithDelay, Diag.run_effect = o_in, o_delay, o_run
-  Diag.flushing, Diag.effect_waits = false, 0
+  Effects.in_level, ExecuteWithDelay, Effects.run_effect = o_in, o_delay, o_run
+  Effects.flushing, Effects.effect_waits = false, 0
 end
 
 -- code review A 1.1: an error inside the effect queue used to leave "flushing" on until the game restarted
 do
-  local o_in, o_delay, o_run, o_ready = Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready
+  local o_in, o_delay, o_run, o_ready = Effects.in_level, ExecuteWithDelay, Effects.run_effect, Effects.effect_ready
   local later, ran_fx, logs = {}, {}, {}
-  Diag.in_level = function() return true end
+  Effects.in_level = function() return true end
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
-  Diag.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
-  Diag.effect_ready = function() error("boom") end
+  Effects.run_effect = function(_, name) ran_fx[#ran_fx + 1] = name end
+  Effects.effect_ready = function() error("boom") end
   local eap = { pending_effects = { "Extra Life" }, log = function(m) logs[#logs + 1] = m end }
   Diag.reset_effect_queue()
   Diag.flush_effects(eap)
-  check(Diag.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("queue error, reset", 1, true),
+  check(Effects.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("queue error, reset", 1, true),
     "effects: an error resets the queue (logged) and the effect stays on the list")
-  Diag.effect_ready = o_ready
-  Diag.effect_ready = function() return true end
+  Effects.effect_ready = o_ready
+  Effects.effect_ready = function() return true end
   Diag.flush_effects(eap)
   check(ran_fx[1] == "Extra Life" and #eap.pending_effects == 0, "...so the next try runs it")
   table.remove(later, 1)() -- the run's next step: the list is empty, so it stops
-  check(Diag.flushing == false, "...and the run ends once the list is empty")
+  check(Effects.flushing == false, "...and the run ends once the list is empty")
   -- a run left over from the last level stops when a new level starts (no two runs at once)
   eap.pending_effects = { "A", "B" }
   ran_fx, later = {}, {}
   Diag.flush_effects(eap)
   check(#ran_fx == 1 and #later == 1, "...a run: the first effect now, the next one 4 s later")
   Diag.reset_effect_queue()
-  check(Diag.flushing == false, "...a new level resets the queue")
+  check(Effects.flushing == false, "...a new level resets the queue")
   Diag.flush_effects(eap)
   check(#ran_fx == 2 and ran_fx[2] == "B", "...the new level's run applies the effect left")
   eap.pending_effects = { "C" }
@@ -450,7 +997,7 @@ do
   check(#ran_fx == 2, "...the old level's delayed step does nothing (no second run at once)")
   table.remove(later, 1)() -- the new run's step
   check(#ran_fx == 3 and ran_fx[3] == "C", "...the new run carries on")
-  Diag.in_level, ExecuteWithDelay, Diag.run_effect, Diag.effect_ready = o_in, o_delay, o_run, o_ready
+  Effects.in_level, ExecuteWithDelay, Effects.run_effect, Effects.effect_ready = o_in, o_delay, o_run, o_ready
   Diag.reset_effect_queue()
 end
 
@@ -458,18 +1005,88 @@ end
 do
   local function obj(full) return { GetFullName = function() return full end } end
   local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
-  check(Diag.level_path(pawn) == "/L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel", "the level path from Crash's name")
+  check(Effects.level_path(pawn) == "/L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel", "the level path from Crash's name")
   local leftover = obj("ObjectRules_SPPlayerLives_C /Engine/Transient.ObjectRules_SPPlayerLives_C_1")
   local template = obj("ObjectRules_PlayerLives /Script/Lava.Default__ObjectRules_PlayerLives")
   local twin = obj("ObjectRules_BonusPathLives /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_BonusPathLives_2")
   local real = obj("ObjectRules_SPPlayerLives_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_GameState_Crash_C_1.ObjectRules_SPPlayerLives_C_3")
   local old_level = obj("ObjectRules_SPPlayerLives_C /L062/Maps/L062_MASTER.L062_MASTER:PersistentLevel.BP_GameState_Crash_C_9.ObjectRules_SPPlayerLives_C_4")
   local all = function() return { template, leftover, old_level, twin, real } end
-  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives", all) == real,
+  check(Effects.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives", all) == real,
     "lives: the level's own SPPlayerLives rules, not a leftover, the template or another level's")
-  check(Diag.level_rules(pawn, "ObjectRules_PlayerLives", nil, function() return { leftover, twin } end) == twin,
+  check(Effects.level_rules(pawn, "ObjectRules_PlayerLives", nil, function() return { leftover, twin } end) == twin,
     "...and with no preference, the first one in this level")
-  check(Diag.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
+  check(Effects.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
+end
+
+-- Branch 3, item 1: the rules come from the level's own rules list (no search over every object)
+do
+  local function obj(full, isa)
+    return { IsValid = function() return true end, GetFullName = function() return full end,
+      IsA = function(_, cls) return cls == isa end }
+  end
+  local lives_cls = test_object("/Script/Lava.ObjectRules_PlayerLives", { IsValid = function() return true end })
+  local wumpa_cls = test_object("/Script/Lava.ObjectRules_Wumpa", { IsValid = function() return true end })
+  local twin = obj("ObjectRules_BonusPathLives /L077/x.ObjectRules_BonusPathLives_2", lives_cls)
+  local real = obj("ObjectRules_SPPlayerLives_C /L077/x.ObjectRules_SPPlayerLives_C_3", lives_cls)
+  local input = obj("TfbCoreObjectRules_Input /L077/x.TfbCoreObjectRules_Input_1", nil)
+  local list = { input, twin, real }
+  local gs = { IsValid = function() return true end, ActiveObjectRules = {
+    ForEach = function(_, fn) for i, r in ipairs(list) do fn(i, { get = function() return r end }) end end } }
+  test_object("/Script/Engine.Default__GameplayStatics", { IsValid = function() return true end,
+    GetGameState = function() return gs end })
+  local searched = 0
+  local o_all = FindAllOf
+  FindAllOf = function() searched = searched + 1; return {} end
+  local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
+  check(Effects.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") == real and searched == 0,
+    "rules: the lives rules come from the level's rules list, nothing searched")
+  check(Effects.rules_from_state(pawn, "ObjectRules_PlayerLives") == twin, "...with no preference, the first match")
+  check(Effects.level_rules(pawn, "ObjectRules_Wumpa") == nil and searched == 1,
+    "...not in the list: the old search is still the fallback")
+  -- the player's state comes from the controller, not a search (the Wumpa Bundle's ~60 ms)
+  local ps = { IsValid = function() return true end }
+  local pc = { IsValid = function() return true end, PlayerState = ps, K2_GetPawn = function() return pawn end }
+  local o_first, o_cache, o_gen = FindFirstOf, Effects.level_cache, Diag.ui_level_gen
+  local first_calls = 0
+  FindFirstOf = function(cls) first_calls = first_calls + 1; if cls == "LavaPlayerController" then return pc end end
+  Diag.ui_level_gen = 4242
+  Effects.level_cache = { gen = 4242, pc = nil }
+  local o_cached = Effects.cached
+  Effects.cached = function(_, find) return find() end -- (no object paths in the test)
+  check(Effects.player_state() == ps and first_calls == 1, "player state: from the controller (only the controller found)")
+  Effects.cached, FindFirstOf, Effects.level_cache, Diag.ui_level_gen = o_cached, o_first, o_cache, o_gen
+  -- the player's controller comes from the game (GetPlayerController with the level's game flow), not a search
+  local flow = test_object("/Test/L077.LavaSPGameFlow_1", { IsValid = function() return true end })
+  local asked_with
+  test_objects["/Script/Engine.Default__GameplayStatics"].GetPlayerController = function(_, ctx, i)
+    asked_with = ctx; return i == 0 and pc or nil end
+  local o_path = Diag.ui_flow_path
+  Diag.ui_flow_path = "/Test/L077.LavaSPGameFlow_1"
+  first_calls = 0
+  FindFirstOf = function() first_calls = first_calls + 1 end
+  check(Diag.find_player_controller() == pc and asked_with == flow and first_calls == 0,
+    "player controller: asked from the game with the level's game flow, nothing searched")
+  Diag.ui_flow_path = nil
+  Diag.find_player_controller()
+  check(first_calls == 1, "...no game flow known: the old search is the fallback")
+  Diag.ui_flow_path, FindFirstOf = o_path, o_first
+  -- level start warm-up: every lookup the effects need is done once, then the effects find them ready
+  local o_in, o_pp, o_ps, o_lr, o_c = Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached
+  local done = {}
+  Effects.in_level = function() return true end
+  Effects.player_pawn = function() done.pawn = true; return pawn, pc end
+  Effects.player_state = function() done.ps = true end
+  Effects.lives_rules = function() done.lives = true end
+  Effects.cached = function(key) done[key] = true end
+  local wlog
+  Diag.warm_level_lookups({ log = function(m) wlog = m end })
+  check(done.pawn and done.ps and done.lives and done.wumpa and wlog and wlog:find("level start: lookups", 1, true),
+    "level start: the controller, player state, lives and Wumpa rules are looked up once (logged)")
+  Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached = o_in, o_pp, o_ps, o_lr, o_c
+  FindAllOf = o_all
+  test_objects["/Script/Engine.Default__GameplayStatics"] = nil
+  test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
 end
 
 -- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
@@ -478,23 +1095,23 @@ do
   local thing = test_object("/Test/Thing.Thing_1", { IsValid = function() return true end })
   local o_gen = Diag.ui_level_gen
   Diag.ui_level_gen = 41
-  Diag.level_cache = { gen = -1 }
+  Effects.level_cache = { gen = -1 }
   local function find() found = found + 1; return thing end
-  Diag.cached("x", find); Diag.cached("x", find); Diag.cached("x", find)
+  Effects.cached("x", find); Effects.cached("x", find); Effects.cached("x", find)
   check(found == 1, "level cache: three uses, one search")
   Diag.ui_level_gen = 42
-  Diag.cached("x", find)
+  Effects.cached("x", find)
   check(found == 2, "...a new level (game flow): searched again")
   thing.IsValid = function() return false end
   local fresh = test_object("/Test/Thing.Thing_2", { IsValid = function() return true end })
-  check(Diag.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
+  check(Effects.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
     "...an object that is no longer valid is searched again")
-  check(type(Diag.level_cache.x) == "string", "...only its name is kept, never the object (crash reports 2026-12-01)")
+  check(type(Effects.level_cache.x) == "string", "...only its name is kept, never the object (crash reports 2026-12-01)")
   test_objects["/Test/Thing.Thing_2"] = nil -- the game deleted it: the name finds nothing
-  check(Diag.cached("x", function() found = found + 1; return nil end) == nil and found == 4,
+  check(Effects.cached("x", function() found = found + 1; return nil end) == nil and found == 4,
     "...a deleted object is simply not found (nothing of it is read)")
   Diag.ui_level_gen = o_gen
-  Diag.level_cache = { gen = -1 }
+  Effects.level_cache = { gen = -1 }
 end
 
 -- Branch 1 step 3: the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
@@ -513,15 +1130,15 @@ do
   local pawn = fake_pawn(1)
   local pc = { IsValid = function() return true end }
   local later = {}
-  local o_pp, o_delay, o_game, o_lib, o_lives = Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules
-  Diag.player_pawn = function() return pawn, pc end
+  local o_pp, o_delay, o_game, o_lib, o_lives = Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.mask_lib, Effects.lives_rules
+  Effects.player_pawn = function() return pawn, pc end
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
-  Diag.timed = {}
-  Diag.run_effect(ap, "Shrink")
+  Effects.timed = {}
+  Effects.run_effect(ap, "Shrink")
   check(math.abs(pawn.scale.X - 0.6) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 287.5) < 1e-6,
     "Shrink: smaller (0.6) and a little faster (287.5)")
-  Diag.run_effect(ap, "Grow Trap")
+  Effects.run_effect(ap, "Grow Trap")
   check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
     "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
   later[1]()
@@ -529,39 +1146,39 @@ do
   later[2]()
   check(pawn.scale.X == 1 and pawn.CharacterMovement.MaxWalkSpeed == 250, "...the last timer ends: Crash is normal again")
   later = {}
-  Diag.run_effect(ap, "Low Gravity Trap")
-  check(math.abs(pawn.CharacterMovement.GravityScale - Diag.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Diag.LOW_GRAVITY)
+  Effects.run_effect(ap, "Low Gravity Trap")
+  check(math.abs(pawn.CharacterMovement.GravityScale - Effects.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Effects.LOW_GRAVITY)
   pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
   later[1]()
   check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
   -- masks
   local level = 0
-  Diag.mask_lib = function() return {
+  Effects.mask_lib = function() return {
     GetAkuMaskPowerLevel = function() return level end,
     GrantAkuAkuMask = function(_, _, l) level = l end,
     RemoveAllAkuMasks = function() level = 0 end } end
-  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  Effects.run_effect(ap, "Aku Aku"); Effects.run_effect(ap, "Aku Aku")
   check(level == 2, "Aku Aku twice: two masks (one level each, like a mask crate)")
-  Diag.run_effect(ap, "Aku Aku"); Diag.run_effect(ap, "Aku Aku")
+  Effects.run_effect(ap, "Aku Aku"); Effects.run_effect(ap, "Aku Aku")
   check(level == 3, "...never above 3 (invincible)")
-  Diag.run_effect(ap, "Lose Aku Aku Trap")
+  Effects.run_effect(ap, "Lose Aku Aku Trap")
   check(level == 0, "Lose Aku Aku: all masks gone")
-  Diag.run_effect(ap, "Invincibility")
+  Effects.run_effect(ap, "Invincibility")
   check(level == 3, "Invincibility: straight to the third mask")
   -- lives
   local lives = 1
   local rules = { IsValid = function() return true end, GetPlayerLives = function() return lives end,
     UpdatePlayerLives = function(_, _, n) lives = lives + n end, UpdateUI = function() end }
-  Diag.lives_rules = function() return rules end
-  Diag.run_effect(ap, "Lose a Life Trap")
+  Effects.lives_rules = function() return rules end
+  Effects.run_effect(ap, "Lose a Life Trap")
   check(lives == 1, "Lose a Life with 1 life left: skipped (never a game over)")
   lives = 3
-  Diag.run_effect(ap, "Lose a Life Trap")
+  Effects.run_effect(ap, "Lose a Life Trap")
   check(lives == 2, "Lose a Life with 3: 2")
-  check(Diag.effect_ready("Shrink") and Diag.effect_ready("Aku Aku") and Diag.effect_ready("Lose a Life Trap"),
+  check(Effects.effect_ready("Shrink") and Effects.effect_ready("Aku Aku") and Effects.effect_ready("Lose a Life Trap"),
     "the new effects are ready when Crash, the masks and the lives are there")
-  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.mask_lib, Diag.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
-  Diag.timed = {}
+  Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.mask_lib, Effects.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
+  Effects.timed = {}
 end
 
 -- Branch 1 step 4: the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
@@ -573,92 +1190,92 @@ do
   local gs = { IsValid = function() return true end, GetScoredCrateCount = function() return scored end,
     GetTotalCrateCount = function() return total end }
   local later, kills = {}, 0
-  local o = { Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen }
-  Diag.player_pawn = function() return pawn, pc end
+  local o = { Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.kill_player, Diag.ap_say, Diag.ui_level_gen }
+  Effects.player_pawn = function() return pawn, pc end
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
-  Diag.kill_player = function() kills = kills + 1; return true end
+  Effects.kill_player = function() kills = kills + 1; return true end
   Diag.ap_say = function() end
-  Diag.ui_level_gen, Diag.feed_level_over, Diag.nitro = 300, false, nil
+  Diag.ui_level_gen, Diag.feed_level_over, Effects.nitro = 300, false, nil
   test_object("/Test/Level.GameState_1", gs)
-  local function fresh() Diag.level_cache = { gen = 300, gamestate = "/Test/Level.GameState_1" } end
+  local function fresh() Effects.level_cache = { gen = 300, gamestate = "/Test/Level.GameState_1" } end
   local function tick() local fn = table.remove(later, 1); if fn then fn() end end
   fresh()
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro and Diag.nitro.need == 10 and Diag.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  check(Effects.nitro and Effects.nitro.need == 10 and Effects.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
   scored = 9; tick()
-  check(Diag.nitro and Diag.nitro.broken == 4 and Diag.nitro.left == 29, "...4 crates broken, 29 s left")
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro.need == 20 and Diag.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
+  check(Effects.nitro and Effects.nitro.broken == 4 and Effects.nitro.left == 29, "...4 crates broken, 29 s left")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  check(Effects.nitro.need == 20 and Effects.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
-  check(Diag.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  check(Effects.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
   -- code review 2026-11-30 (#2): a second one never asks for more crates than the level still has
   scored, total = 85, 100; later = {}
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro.need == 15, "a second one with 15 crates left: 15 in all, not 20")
-  later = {}; ap.pending_effects = nil; Diag.nitro = nil
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  check(Effects.nitro.need == 15, "a second one with 15 crates left: 15 in all, not 20")
+  later = {}; ap.pending_effects = nil; Effects.nitro = nil
   scored, total = 90, 100
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  Diag.nitro.left = 12
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro.need == 10 and Diag.nitro.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  Effects.nitro.left = 12
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  check(Effects.nitro.need == 10 and Effects.nitro.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
     "...none to spare: the running one carries on as it was, the new one waits for the next level")
-  ap.pending_effects, Diag.nitro_defer_gen, Diag.nitro = nil, nil, nil
+  ap.pending_effects, Effects.nitro_defer_gen, Effects.nitro = nil, nil, nil
   scored, total = 25, 100; later = {}
   -- readiness (code review 2026-11-30): Nitro waits for the crate count, Low Gravity for the movement part
   do
-    local o_cache = Diag.level_cache
-    Diag.level_cache = { gen = 300 }
+    local o_cache = Effects.level_cache
+    Effects.level_cache = { gen = 300 }
     local o_ffo = FindFirstOf
     FindFirstOf = function(c) if c == "LavaGameState" then return nil end return o_ffo(c) end
-    check(not Diag.effect_ready("Nitro Countdown Trap"), "Nitro Countdown waits while there is no crate count (not skipped)")
+    check(not Effects.effect_ready("Nitro Countdown Trap"), "Nitro Countdown waits while there is no crate count (not skipped)")
     FindFirstOf = o_ffo
-    Diag.level_cache = o_cache
+    Effects.level_cache = o_cache
     local mv = pawn.CharacterMovement
     pawn.CharacterMovement = nil
-    check(not Diag.effect_ready("Low Gravity Trap"), "Low Gravity waits while Crash has no movement part")
+    check(not Effects.effect_ready("Low Gravity Trap"), "Low Gravity waits while Crash has no movement part")
     pawn.CharacterMovement = mv
   end
   -- time runs out
   later = {}
-  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
   for _ = 1, 30 do tick() end
-  check(Diag.nitro == nil and kills == 1, "time is up: boom (Nitro)")
+  check(Effects.nitro == nil and kills == 1, "time is up: boom (Nitro)")
   -- the level changes while it runs
   later = {}
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  Diag.ui_level_gen = 301; fresh(); Diag.level_cache.gen = 301
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  Diag.ui_level_gen = 301; fresh(); Effects.level_cache.gen = 301
   tick()
-  check(Diag.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
+  check(Effects.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
   -- Crash dies anyway (the game's death hook): stopped at once, and the feed says so
   Diag.ui_level_gen = 300; fresh(); later = {}
   local said = {}
   Diag.ap_say = function(text) said[#said + 1] = text end
-  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
   Diag.tt_active = true
   local death = hooks["/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied"]
   if death then death({}) end
-  check(death ~= nil and Diag.nitro == nil and kills == 1, "Crash dies anyway: stopped at once")
+  check(death ~= nil and Effects.nitro == nil and kills == 1, "Crash dies anyway: stopped at once")
   check(said[#said] == "Nitro stopped: Crash died", "...the feed says it was stopped")
   check(Diag.tt_active == false, "dying cancels a time trial: the next Nitro Countdown uses the timer again")
   Diag.ap_say = function() end
   -- (the backup: a death the hook missed is still seen on the next second)
   later = {}
-  Diag.run_effect(ap, "Nitro Countdown Trap")
+  Effects.run_effect(ap, "Nitro Countdown Trap")
   Diag.death_count = (Diag.death_count or 0) + 1
   tick()
-  check(Diag.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
+  check(Effects.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
   -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
   do
     local says, timer_calls = {}, 0
-    local o_tt, o_sfo, o_rules = Diag.in_time_trial, StaticFindObject, Diag.level_rules
-    Diag.in_time_trial = function() return true end
+    local o_tt, o_sfo, o_rules = Effects.in_time_trial, StaticFindObject, Effects.level_rules
+    Effects.in_time_trial = function() return true end
     -- the time trial rules: their frozen time grows as crates are broken
     local frozen, rule_lookups = 0, 0
     local ta = test_object("/Test/Level.TimeAttack_1",
       { IsValid = function() return true end, GetTotalTimeTrialPauseTime = function() return frozen end })
-    Diag.level_rules = function(_, class)
+    Effects.level_rules = function(_, class)
       if class == "ObjectRules_TimeAttack" then rule_lookups = rule_lookups + 1; return ta end
       return o_rules(_, class)
     end
@@ -670,94 +1287,94 @@ do
       return o_sfo(path)
     end
     Diag.ap_say = function(text) says[#says + 1] = text end
-    later = {}; Diag.nitro = nil
-    Diag.run_effect(ap, "Nitro Countdown Trap")
-    check(Diag.nitro and Diag.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
+    later = {}; Effects.nitro = nil
+    Effects.run_effect(ap, "Nitro Countdown Trap")
+    check(Effects.nitro and Effects.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
     for _ = 1, 5 do tick() end
     check(timer_calls == 0, "...the game's timer (the time trial clock) is never touched")
     check(says[#says] == "Nitro! 25 s, 10 s of freeze to go", "...every 5 s a feed line says the time and freeze left")
     for _ = 1, 25 do tick() end
-    check(Diag.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
+    check(Effects.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
     check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
     -- code review 2026-11-30 (CR4-002): the time trial rules not found when it starts, 7 s already frozen: the
     -- first read is the start, so those 7 s do not count
     do
-      local o_lr = Diag.level_rules
-      Diag.level_rules = function() return nil end
+      local o_lr = Effects.level_rules
+      Effects.level_rules = function() return nil end
       later = {}; frozen = 7
-      Diag.run_effect(ap, "Nitro Countdown Trap")
-      check(Diag.nitro.freeze_start == nil, "time trial rules not found yet: no start value")
-      Diag.level_rules = o_lr
+      Effects.run_effect(ap, "Nitro Countdown Trap")
+      check(Effects.nitro.freeze_start == nil, "time trial rules not found yet: no start value")
+      Effects.level_rules = o_lr
       for _ = 1, 5 do tick() end
-      check(Diag.nitro and Diag.nitro.freeze_start == 7 and Diag.nitro.frozen == 0,
+      check(Effects.nitro and Effects.nitro.freeze_start == 7 and Effects.nitro.frozen == 0,
         "...the first read (7 s) is the start, the time frozen before the trap does not count")
-      Diag.nitro = nil; later = {}; frozen = 0
+      Effects.nitro = nil; later = {}; frozen = 0
     end
     -- crates freeze the clock: 10 s of freeze defuses it
     later = {}; says = {}
-    Diag.run_effect(ap, "Nitro Countdown Trap")
+    Effects.run_effect(ap, "Nitro Countdown Trap")
     frozen = 3; tick()
-    check(Diag.nitro and Diag.nitro.frozen == 3, "time trial: 3 s frozen by crates counts")
-    Diag.run_effect(ap, "Nitro Countdown Trap")
-    check(Diag.nitro.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
+    check(Effects.nitro and Effects.nitro.frozen == 3, "time trial: 3 s frozen by crates counts")
+    Effects.run_effect(ap, "Nitro Countdown Trap")
+    check(Effects.nitro.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
       "...a second one: 10 s more freeze needed")
     frozen = 23; tick()
-    check(Diag.nitro == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
+    check(Effects.nitro == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
     -- the clock picked up while a countdown runs on the timer: it moves to the feed at once
-    Diag.in_time_trial = o_tt
+    Effects.in_time_trial = o_tt
     Diag.tt_active = false; later = {}; says = {}
-    Diag.run_effect(ap, "Nitro Countdown Trap")
-    check(Diag.nitro and not Diag.nitro.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
+    Effects.run_effect(ap, "Nitro Countdown Trap")
+    check(Effects.nitro and not Effects.nitro.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
     tick()
     local calls_before = timer_calls
     Diag.tt_active = true
     tick()
-    check(Diag.nitro.time_trial == true and timer_calls == calls_before,
+    check(Effects.nitro.time_trial == true and timer_calls == calls_before,
       "...the time trial clock picked up: it moves to the feed and stops touching the timer")
     check(says[#says] == "Nitro! 29 s, 10 s of freeze to go", "...and the feed says the time left at once")
     for _ = 1, 30 do tick() end
-    check(Diag.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
+    check(Effects.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
     Diag.tt_active = false
-    StaticFindObject, Diag.level_rules = o_sfo, o_rules
+    StaticFindObject, Effects.level_rules = o_sfo, o_rules
     Diag.ap_say = function() end
   end
   -- no crates left
   scored, total = 100, 100; later = {}
-  Diag.run_effect(ap, "Nitro Countdown Trap")
-  check(Diag.nitro == nil and #later == 0, "no crates left in the level: no countdown here")
-  check(ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap" and Diag.effect_deferred("Nitro Countdown Trap"),
+  Effects.run_effect(ap, "Nitro Countdown Trap")
+  check(Effects.nitro == nil and #later == 0, "no crates left in the level: no countdown here")
+  check(ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap" and Effects.effect_deferred("Nitro Countdown Trap"),
     "...it goes back on the list and waits for another level (polish: not wasted)")
   -- the list runs the effects behind it now and keeps the Nitro for the next level
   do
     local ran = {}
-    local o_in, o_ready, o_run = Diag.in_level, Diag.effect_ready, Diag.run_effect
-    Diag.in_level = function() return true end
-    Diag.effect_ready = function() return true end
-    Diag.run_effect = function(_, name) ran[#ran + 1] = name end
+    local o_in, o_ready, o_run = Effects.in_level, Effects.effect_ready, Effects.run_effect
+    Effects.in_level = function() return true end
+    Effects.effect_ready = function() return true end
+    Effects.run_effect = function(_, name) ran[#ran + 1] = name end
     ap.pending_effects = { "Nitro Countdown Trap", "Wumpa Bundle" }
-    later = {}; Diag.flushing = false
+    later = {}; Effects.flushing = false
     Diag.flush_effects(ap)
     while #later > 0 do tick() end
     check(ran[1] == "Wumpa Bundle" and #ran == 1 and ap.pending_effects[1] == "Nitro Countdown Trap",
       "...the effects behind it still run in this level; the Nitro stays on the list")
     Diag.ui_level_gen = 302
-    check(not Diag.effect_deferred("Nitro Countdown Trap"), "...and runs again at the next level")
+    check(not Effects.effect_deferred("Nitro Countdown Trap"), "...and runs again at the next level")
     Diag.ui_level_gen = 300
-    Diag.in_level, Diag.effect_ready, Diag.run_effect = o_in, o_ready, o_run
-    ap.pending_effects, Diag.nitro_defer_gen, Diag.flushing = nil, nil, false
+    Effects.in_level, Effects.effect_ready, Effects.run_effect = o_in, o_ready, o_run
+    ap.pending_effects, Effects.nitro_defer_gen, Effects.flushing = nil, nil, false
   end
   -- polish: feed lines when an effect does nothing, ends, or waits
   do
     local said = {}
     Diag.ap_say = function(text) said[#said + 1] = text end
-    check(Diag.effect_label("Low Gravity Trap") == "Low Gravity" and Diag.effect_label("Shrink") == "Shrink",
+    check(Effects.effect_label("Low Gravity Trap") == "Low Gravity" and Effects.effect_label("Shrink") == "Shrink",
       "feed names drop ' Trap'")
-    Diag.effect_say("Low Gravity wore off")
+    Effects.effect_say("Low Gravity wore off")
     check(said[#said] == "Low Gravity wore off", "effect_say writes to the feed")
     Diag.ap_say = function() end
   end
-  Diag.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Diag.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
-  Diag.level_cache, Diag.nitro = { gen = -1 }, nil
+  Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
+  Effects.level_cache, Effects.nitro = { gen = -1 }, nil
 end
 
 -- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
@@ -809,7 +1426,7 @@ do
     "4 keys: the final boss opens even with its dimension still locked")
   local said
   ap.log = function(t) said = t end
-  Diag.progress_logged = nil
+  Locks.progress_logged = nil
   Diag.log_progress(ap)
   check(said and said:find("passes 0 (open: " .. names[1] .. ")", 1, true) and said:find("keys 4/4 (final boss OPEN)", 1, true),
     "the [progress] log line says the passes, open dimensions and keys: " .. tostring(said))
@@ -829,7 +1446,7 @@ do
   check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
   -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
   ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
-  local rows = Diag.items_current_rows(ap)
+  local rows = Items.current_rows(ap)
   local seen, white = {}, {}
   for _, r in ipairs(rows) do
     for _, seg in ipairs(r) do
@@ -843,17 +1460,17 @@ do
     "tracker: the 9 passes in story order, no Final Boss portrait (" .. table.concat(seen, ", ") .. ")")
   check(#white == 2 and white[1] == names[2] and white[2] == names[10],
     "...only the open dimensions are white: " .. table.concat(white, ", "))
-  check(Diag.items_summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
-    "the [items] log line: " .. tostring(Diag.items_summary_text(ap)))
+  check(Items.summary_text(ap) == "Progression: Triple Spin no, keys 4/4; Passes: 2 of 9 open",
+    "the [items] log line: " .. tostring(Items.summary_text(ap)))
   ap.slot.dimension_passes = 0
-  rows = Diag.items_current_rows(ap)
+  rows = Items.current_rows(ap)
   local any = false
   for _, r in ipairs(rows) do
     for _, seg in ipairs(r) do if seg.pic and seg.pic:match("^pass:") then any = true end end
   end
   check(not any, "...no passes row when every dimension is open")
   ap.received.counts = { gems = 1, nvgems = 2, anygems = 3 }
-  check(Diag.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
+  check(Locks.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
   ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
 end
 -- Branch 1 step 5: N. Verted and the triple spin follow their items
@@ -861,65 +1478,65 @@ do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = nil
-  check(Diag.nverted_wanted_row() == nil and Diag.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
+  check(Locks.nverted_wanted_row() == nil and Locks.triple_spin_wanted() == nil, "no seed: the game's own N. Verted and triple spin")
   ap.slot = { include_nverted = false }
   ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
-  Diag.nverted_enabled = false
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
-  Diag.nverted_enabled = true
-  check(Diag.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
+  Locks.nverted_enabled = false
+  check(Locks.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted checks off: N. Verted blocked")
+  Locks.nverted_enabled = true
+  check(Locks.nverted_wanted_row() == "AP_NVerted_Off", "N. Verted on, no N. Brio's Potion yet: still blocked")
   ap.received.nvunlock = true
-  check(Diag.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
-  check(Diag.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
+  check(Locks.nverted_wanted_row() == "1-1", "...N. Brio's Potion opens it")
+  check(Locks.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
-  check(Diag.triple_spin_wanted() == true, "...received: it is turned on")
+  check(Locks.triple_spin_wanted() == true, "...received: it is turned on")
   -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
     local slot = { include_nverted = true }
-    local row = Diag.items_unlock_row(slot, { triplespin = true })
+    local row = Items.unlock_row(slot, { triplespin = true })
     check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[2][1] == "white"
       and row[2].pic == "unlock:Triple Spin", "items panel: Progression row with the Triple Spin (Aku Aku picture)")
     check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
       "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
-    check(#Diag.items_unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
+    check(#Items.unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
     -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
     local b2 = { include_nverted = true, final_boss_keys = { in_seed = 8, needed = 4 } }
-    row = Diag.items_unlock_row(b2, { triplespin = true, bosskeys = 2 })
+    row = Items.unlock_row(b2, { triplespin = true, bosskeys = 2 })
     check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
       and row[7].pic == "key:Final Boss Key" and row[7].owned == false,
       "items panel: Progression row ends with the keys: 2/4 then the key picture (owner: count first)")
-    row = Diag.items_unlock_row(b2, { bosskeys = 5 })
+    row = Items.unlock_row(b2, { bosskeys = 5 })
     check(row[7].owned == true and row[6][2] == "5/4 " and row[6][1] == "white", "...white once there are enough keys")
-    row = Diag.items_unlock_row({ final_boss_keys = { needed = 3 } }, {})
+    row = Items.unlock_row({ final_boss_keys = { needed = 3 } }, {})
     check(row and row[1][2] == "Progression: " and row[2][2] == "Triple Spin" and row[4][2] == "0/3 ",
       "...without N. Verted: Triple Spin, then the keys")
-    check(Diag.items_key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
+    check(Items.key_tex["Final Boss Key"]:find("UI_Map_Icon_Boss_Neo2", 1, true) ~= nil,
       "...the key picture is the final boss's map icon (owner's pick A)")
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
-    Diag.nverted_enabled = true
+    Locks.nverted_enabled = true
     check(Diag.nverted_needs_unlock() == true, "level panel: N. Verted closed without its item")
     ap.received.nvunlock = true
     check(Diag.nverted_needs_unlock() == false, "...and not once received")
     local o_state = Diag.check_state
     Diag.check_state = function(_, ck) return ck[1] == "n3" and "todo" or "done" end
-    check(Diag.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
+    check(Panel.level_has_nverted_todo("1-1"), "...a level with an N. Verted gem to do shows the requirement")
     Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
-    check(not Diag.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
+    check(not Panel.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
     Diag.check_state = o_state
     -- (owner's test 2026-11-30: N. Verted closed = its checks show "off", so the requirement must look past that)
-    local o_unl = Diag.nverted_unlocked
-    Diag.nverted_unlocked = function() return false end
+    local o_unl = Locks.nverted_unlocked
+    Locks.nverted_unlocked = function() return false end
     check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
       "...N. Verted closed: its checks show off, but the requirement still sees the one to do")
-    check(Diag.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
-    Diag.nverted_unlocked = o_unl
+    check(Panel.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
+    Locks.nverted_unlocked = o_unl
   end
   -- owner 2026-12-11: Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
   do
-    local o_enabled, o_nv = Diag.relic_enabled, Diag.nverted_enabled
+    local o_enabled, o_nv = Diag.relic_enabled, Locks.nverted_enabled
     Diag.relic_enabled = { true, true, true, true }
-    Diag.nverted_enabled = false
+    Locks.nverted_enabled = false
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {} }
     local r3, r4, r2 = Diag.check_kind.r3, Diag.check_kind.r4, Diag.check_kind.r2
@@ -927,19 +1544,19 @@ do
       "triple spin: no Triple Spin yet, Platinum and Developer are not shown as checks")
     check(Diag.check_state("1-1", r2) == "todo", "...Gold still is")
     check(Diag.check_state("1-1", r3, true) == "todo", "...but the requirement looks past it")
-    check(Diag.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
-    check(Diag.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
-    Diag.nverted_enabled = true
-    local o_unl = Diag.nverted_unlocked
-    Diag.nverted_unlocked = function() return false end
-    check(Diag.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
-    Diag.nverted_unlocked = o_unl
+    check(Panel.level_requires("1-1") == "Triple Spin", "...so the level panel says Requires: Triple Spin")
+    check(Panel.level_requires("2-BOSS") == nil, "...not on a boss (no time trial there)")
+    Locks.nverted_enabled = true
+    local o_unl = Locks.nverted_unlocked
+    Locks.nverted_unlocked = function() return false end
+    check(Panel.level_requires("1-1") == "N. Brio's Potion, Triple Spin", "...both missing items in one line")
+    Locks.nverted_unlocked = o_unl
     ap.received.triplespin = true
     ap.received.nvunlock = true
     check(Diag.check_state("1-1", r3) == "todo" and Diag.check_state("1-1", r4) == "todo",
       "...once the Triple Spin arrives they are checks again")
-    check(Diag.level_requires("1-1") == nil, "...and nothing is required")
-    Diag.relic_enabled, Diag.nverted_enabled = o_enabled, o_nv
+    check(Panel.level_requires("1-1") == nil, "...and nothing is required")
+    Diag.relic_enabled, Locks.nverted_enabled = o_enabled, o_nv
   end
   -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
   do
@@ -948,19 +1565,43 @@ do
       GetTripleSpinUnlockStatus = function() return status end,
       SetTripleSpinUnlockStatus = function(_, v) if fail_next then fail_next = false; error("busy") end status = v end }
     -- (in the game the value reads back unchanged right after a change that worked: the check must not depend on it)
-    local o_cache, o_gen, o_log = Diag.level_cache, Diag.ui_level_gen, ap.log
+    local o_cache, o_gen, o_log = Effects.level_cache, Diag.ui_level_gen, ap.log
     Diag.ui_level_gen = 900
-    test_object("/Test/SaveManager_1", sm)
-    Diag.level_cache = { gen = 900, savemanager = "/Test/SaveManager_1" }
+    local o_sm = Diag.save_manager
+    Diag.save_manager = function() return sm end
     ap.log = function() end
     ap.slot = {}
     ap.received = { pass = {}, mask = {}, character = {}, counts = {}, triplespin = true }
-    Diag.triple_spin_done = nil
+    Locks.triple_spin_done = nil
     Diag.apply_triple_spin(ap)
-    check(status == false and Diag.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
+    check(status == false and Locks.triple_spin_done == nil, "triple spin: the change failed, so it is not marked done")
     Diag.apply_triple_spin(ap)
-    check(status == true and Diag.triple_spin_done ~= nil, "...the next check tries again and it works")
-    Diag.level_cache, Diag.ui_level_gen, ap.log, Diag.triple_spin_done = o_cache, o_gen, o_log, nil
+    check(status == true and Locks.triple_spin_done ~= nil, "...the next check tries again and it works")
+    Effects.level_cache, Diag.ui_level_gen, ap.log, Locks.triple_spin_done = o_cache, o_gen, o_log, nil
+    Diag.save_manager = o_sm
+  end
+  -- Branch 3, item 2: the save manager is found by a search once, then looked up by its NAME (never kept itself:
+  -- keeping it crashed the game when leaving a level, owner's test 2026-12-11); forgotten at the main menu
+  do
+    local o_first, o_path = FindFirstOf, Diag.save_mgr_path
+    local searches = 0
+    local sm1 = test_object("/Game/Save.LavaSaveManager_1", { IsValid = function() return true end })
+    FindFirstOf = function(cls) if cls == "LavaSaveManager" then searches = searches + 1; return sm1 end end
+    Diag.save_mgr_path = nil
+    check(Diag.save_manager() == sm1 and Diag.save_manager() == sm1 and searches == 1,
+      "save manager: one search, then looked up by name (no second search)")
+    check(Diag.save_mgr_path == "/Game/Save.LavaSaveManager_1" and Diag.save_mgr == nil,
+      "...only its name is kept, never the object")
+    Diag.save_may_change({ log = function() end })
+    check(Diag.save_manager() == sm1 and searches == 2, "...the main menu (another save may load): searched again")
+    -- the game deletes it: the name finds nothing, the old object is never touched
+    test_objects["/Game/Save.LavaSaveManager_1"] = nil
+    sm1.IsValid = function() error("a deleted object was read") end
+    FindFirstOf = function() searches = searches + 1; return nil end
+    local ok, r = pcall(Diag.save_manager)
+    check(ok and r == nil and searches == 3 and Diag.save_mgr_path == nil,
+      "...deleted by the game: the name finds nothing, the old object is never read")
+    FindFirstOf, Diag.save_mgr_path = o_first, o_path
   end
   -- code review 2026-11-30 (#9): the level panel's "Items:" line names the unlock items
   do
@@ -970,7 +1611,7 @@ do
     local base = require("generated_data").location_base
     ap.server = { scouts = { [base + idx * 100 + 0] = { own = true, item = 4940061 },
                              [base + idx * 100 + 30] = { own = true, item = 4940060 } } }
-    local txt = Diag.items_summary("1-1") or ""
+    local txt = Panel.items_summary("1-1") or ""
     check(txt:find('<img id="BERRY"/>', 1, true) and txt:find("Triple Spin", 1, true) and not txt:find("Item", 1, true),
       "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")
     ap.server, Diag.check_state = o_server, o_state
@@ -979,14 +1620,14 @@ do
   local said = {}
   local o_say = Diag.ap_say
   Diag.ap_say = function(text) said[#said + 1] = text end
-  Diag.items_seen = nil
-  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
-  Diag.items_seen = nil
-  Diag.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
-  check(Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
+  Locks.items_seen = nil
+  check(not Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "an item already there at the start: no message")
+  Locks.items_seen = nil
+  Locks.item_arrival_say("triplespin", false, "Triple Spin unlocked!")
+  check(Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!") and said[#said] == "Triple Spin unlocked!",
     "...received while playing: 'Triple Spin unlocked!'")
-  check(not Diag.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
-  Diag.ap_say, Diag.items_seen = o_say, nil
+  check(not Locks.item_arrival_say("triplespin", true, "Triple Spin unlocked!"), "...said only once")
+  Diag.ap_say, Locks.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
 -- crash reports 2026-12-01: the finish line is kept by name; once the game deletes it, nothing of it is read
@@ -1004,45 +1645,47 @@ end
 -- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
 do
   local logs, later2 = {}, {}
-  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow
+  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow_path
   ExecuteWithDelay = function(ms, fn) later2[#later2 + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
-  Diag.gameflow = { IsValid = function() return true end }
+  test_object("/Map/Flow", { IsValid = function() return true end })
+  Diag.gameflow_path = "/Map/Flow" -- (the map's game flow, by name)
   local ap2 = { log = function(t) logs[#logs + 1] = t end }
   check(Diag.on_map(), "leaving the map: on the map before Enter")
   Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
-  Diag.leaving_map_start(ap2)
+  Map.leaving_map_start(ap2)
   check(not Diag.on_map() and logs[#logs]:find("leaves the map alone", 1, true), "...after Enter: not on the map any more")
-  Diag.feed_on = true
+  Feed.on = true
   Diag.feed_msgs = Diag.feed_msgs or {}
-  pcall(Diag.feed_tick, ap2)
+  pcall(Feed.tick, ap2)
   check(Diag.feed_host == nil, "...the feed lets go of the map screen without touching it")
   Diag.map_ready(ap2)
   check(logs[#logs]:find("map set-up skipped", 1, true), "...the map set-up is skipped")
   local o_now = Diag.now_ms
   local t = Diag.leaving_map
-  Diag.now_ms = function() return t + Diag.LEAVING_MAP_MS end
+  Diag.now_ms = function() return t + Map.LEAVING_MAP_MS end
   later2[1]()
   check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
   Diag.now_ms = o_now
-  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow = o_delay, o_gt, o_gf
-  Diag.feed_host, Diag.feed_on, Diag.leaving_map = nil, nil, nil
+  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow_path = o_delay, o_gt, o_gf
+  test_objects["/Map/Flow"] = nil
+  Diag.feed_host, Feed.on, Diag.leaving_map = nil, nil, nil
 end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
-local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
+local d = Box.parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
 check(d.server == "archipelago.gg:38281" and d.slot == "Crash Fan" and d.password == "my pw",
   "connect box: last_connect.txt read (server trimmed, slot and password kept with spaces)")
-check(Diag.cbox_parse(nil).server == "", "connect box: no file = empty fields")
-check(Diag.cbox_request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
+check(Box.parse(nil).server == "", "connect box: no file = empty fields")
+check(Box.request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
   "connect box: the request has the same lines as last_connect.txt")
-local _, miss1 = Diag.cbox_request(" ", "Chaki", "")
-local _, miss2 = Diag.cbox_request("host:1", "  ", "")
+local _, miss1 = Box.request(" ", "Chaki", "")
+local _, miss2 = Box.request("host:1", "  ", "")
 check(miss1 == 1 and miss2 == 2, "connect box: a missing server or slot name is reported (field 1 / 2)")
 local cdir = tmp .. "_cbox/"
 make_dir(cdir)
-check(Diag.cbox_write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
+check(Box.write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
 local cf = io.open(cdir .. "connect.txt", "r")
 check(cf and cf:read("*a") == "SERVER a\n" and io.open(cdir .. "connect.txt.tmp", "r") == nil,
   "connect box: written whole, then renamed into place (no .tmp left)")
@@ -1051,44 +1694,44 @@ os.remove(cdir .. "connect.txt")
 -- keys while the form is open: Enter / Tab move on, Enter on the last field connects, Esc closes
 local focused, submitted, closed = {}, 0, 0
 local fake_field = function(i) return { SetKeyboardFocus = function() focused[#focused + 1] = i end } end
-local old_submit, old_close = Diag.cbox_submit, Diag.cbox_close
-Diag.cbox_submit = function() submitted = submitted + 1 end
-Diag.cbox_close = function() closed = closed + 1; Diag.cbox = nil end
+local old_submit, old_close = Box.submit, Box.close
+Box.submit = function() submitted = submitted + 1 end
+Box.close = function() closed = closed + 1; Diag.cbox = nil end
 Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, focus = 1 }
-Diag.cbox_key({}, "enter"); Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+Box.key({}, "enter"); Box.key({}, "tab"); Box.key({}, "tab")
 check(focused[1] == 2 and focused[2] == 3 and focused[3] == 1 and Diag.cbox.focus == 1,
   "connect box: Enter and Tab move to the next field, Tab wraps around")
 Diag.cbox.focus = 3
-Diag.cbox_key({}, "enter")
+Box.key({}, "enter")
 check(submitted == 1, "connect box: Enter on the password field connects")
-Diag.cbox_key({}, "escape")
+Box.key({}, "escape")
 check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
-Diag.cbox_key({}, "enter")
+Box.key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
-Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
+Box.submit, Box.close = old_submit, old_close
 -- the form opens by itself for a new player
 local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
-check(Diag.cbox_should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
-check(not Diag.cbox_should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
-check(not Diag.cbox_should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
-check(not Diag.cbox_should_auto_open(none, nil, false, true, false) and not Diag.cbox_should_auto_open(none, nil, true, false, false)
-  and not Diag.cbox_should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
+check(Box.should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
+check(not Box.should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
+check(not Box.should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
+check(not Box.should_auto_open(none, nil, false, true, false) and not Box.should_auto_open(none, nil, true, false, false)
+  and not Box.should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
 -- the Connect button
-check(Diag.cbox_is_click(true, false, false, 1000, nil) and Diag.cbox_is_click(false, false, true, 1000, nil)
-  and not Diag.cbox_is_click(false, true, false, 1000, nil) and not Diag.cbox_is_click(false, false, false, 1000, nil),
+check(Box.is_click(true, false, false, 1000, nil) and Box.is_click(false, false, true, 1000, nil)
+  and not Box.is_click(false, true, false, 1000, nil) and not Box.is_click(false, false, false, 1000, nil),
   "connect box: a click = pressed then let go, or the button taking the focus")
-check(not Diag.cbox_is_click(true, false, true, 1200, 1000), "connect box: one click is never counted twice")
+check(not Box.is_click(true, false, true, 1200, 1000), "connect box: one click is never counted twice")
 focused = {}
 Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, button = fake_field(4), focus = 3 }
-Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+Box.key({}, "tab"); Box.key({}, "tab")
 check(focused[1] == 4 and focused[2] == 1, "connect box: Tab goes through the button, then back to the server field")
 local submitted2 = 0
-local old_submit2 = Diag.cbox_submit
-Diag.cbox_submit = function() submitted2 = submitted2 + 1 end
+local old_submit2 = Box.submit
+Box.submit = function() submitted2 = submitted2 + 1 end
 Diag.cbox.focus = 4
-Diag.cbox_key({ log = function() end }, "enter")
+Box.key({ log = function() end }, "enter")
 check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
-Diag.cbox_submit = old_submit2
+Box.submit = old_submit2
 Diag.cbox = nil
 -- developer mode (code review 2026-11-29): test keys only with dev_mode.txt, and they pause while typing
 local fired = 0
@@ -1103,6 +1746,23 @@ Diag.test_key("F7", function() fired = fired + 1 end)
 RegisterKeyBind = saved_rkb
 Diag.typing = true; bound(); Diag.typing = false; bound()
 check(fired == 1, "developer mode: test keys work, and do nothing while the player types in the connect box")
+-- Branch 3, item 4: the object scan moved from F11 (F11 also leaves fullscreen) to Ctrl+O: a key with a modifier
+do
+  local got = {}
+  local o_rkb = RegisterKeyBind
+  RegisterKeyBind = function(...) got = { ... } end
+  Diag.dev_mode = true
+  Diag.test_key("O", function() end, { "CONTROL" })
+  RegisterKeyBind = o_rkb
+  Diag.dev_mode = false
+  check(got[1] == "O" and type(got[2]) == "table" and got[2][1] == "CONTROL" and type(got[3]) == "function",
+    "developer mode: a test key with a modifier (Ctrl+O) is registered with it")
+  local src = io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "", "r")
+  if src then
+    local text = src:read("*a"); src:close()
+    check(not text:find("Key.F11", 1, true), "no test key on F11 any more (it also leaves fullscreen)")
+  end
+end
 do
   local root = Diag.AP.root
   check(Diag.dev_mode_load(root) == false, "no dev_mode.txt: developer mode off")
@@ -1118,25 +1778,25 @@ do
   local slot = Diag.AP.slot
   Diag.AP.slot = nil
   Diag.dev_mode = false
-  local masks = Diag.level_reqs("1-2")
-  check(#masks == 0 and Diag.level_counts("1-2") == nil and Diag.has_mask("Ika-Ika") and Diag.has_char("Cortex")
+  local masks = Locks.level_reqs("1-2")
+  check(#masks == 0 and Locks.level_counts("1-2") == nil and Locks.has_mask("Ika-Ika") and Locks.has_char("Cortex")
     and not Diag.dim_locked(3), "player mode, no seed: no test locks (nothing needed, nothing locked)")
   Diag.dev_mode = true
-  masks = Diag.level_reqs("1-2")
-  check(#masks == 1 and Diag.level_counts("1-2") ~= nil and not Diag.has_mask("Ika-Ika"),
+  masks = Locks.level_reqs("1-2")
+  check(#masks == 1 and Locks.level_counts("1-2") ~= nil and not Locks.has_mask("Ika-Ika"),
     "developer mode, no seed: the test locks from requirements.lua are back")
   Diag.dev_mode = false
   -- "sync gems" (debug panel) is refused with a seed: it would stop checks being sent for the whole session
   Diag.AP.slot = slot or {}
   Diag.AP.suppress_checks = nil
-  Diag.sync_gems(Diag.AP, 3)
+  Probes.sync_gems(Diag.AP, 3)
   check(Diag.AP.suppress_checks == nil, "sync gems is refused while a seed is loaded (checks keep being sent)")
   Diag.AP.slot = slot
 end
 
 -- ---------------------------------------------------------------- chat box (ui_chat.lua)
-check(Diag.chat_line("  hello there \n") == "hello there" and Diag.chat_line("a\r\nb") == "a b"
-  and Diag.chat_line("   ") == nil and Diag.chat_line(nil) == nil, "chat: one clean line per message, empty = nothing")
+check(Chat.line("  hello there \n") == "hello there" and Chat.line("a\r\nb") == "a b"
+  and Chat.line("   ") == nil and Chat.line(nil) == nil, "chat: one clean line per message, empty = nothing")
 local chdir = tmp .. "_chat/"
 make_dir(chdir)
 Diag.chat_write({ root = chdir }, "hi"); Diag.chat_write({ root = chdir }, "!hint Akano")
@@ -1145,9 +1805,9 @@ check(chf and chf:read("*a") == "hi\n!hint Akano\n", "chat: messages are added t
 if chf then chf:close() end
 os.remove(chdir .. "chat.txt")
 local chat_sent, chat_closed, chat_fed = nil, nil, 0
-local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status
+local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Chat.close, Diag.feed_local, Diag.status
 Diag.chat_write = function(_, line) chat_sent = line; return true end
-Diag.chat_close = function(_, why) chat_closed = why; Diag.chat = nil end
+Chat.close = function(_, why) chat_closed = why; Diag.chat = nil end
 Diag.feed_local = function() chat_fed = chat_fed + 1 end
 local box_text = "  !hint Akano "
 local fake_box = { GetText = function() return { ToString = function() return box_text end } end,
@@ -1169,13 +1829,13 @@ Diag.chat_write = function() return false end
 Diag.chat_key({ log = function() end }, "enter")
 check(chat_closed == nil and Diag.chat ~= nil, "chat: a message that could not be written keeps the box and the text")
 Diag.chat = nil
-Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+Diag.chat_write, Chat.close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
 -- what happens to a typed line
-check(Diag.chat_route("/restart", "closed", false) == "restart" and Diag.chat_route("/RESTART", "connected", true) == "restart",
+check(Chat.route("/restart", "closed", false) == "restart" and Chat.route("/RESTART", "connected", true) == "restart",
   "chat: /restart is the game's own (works with or without a client)")
-check(Diag.chat_route("/show", "not_connected", true) == "send" and Diag.chat_route("/show", nil, false) == "offline",
+check(Chat.route("/show", "not_connected", true) == "send" and Chat.route("/show", nil, false) == "offline",
   "chat: /commands need only a running client, not the server")
-check(Diag.chat_route("hi", "refused", true) == "not_connected" and Diag.chat_route("!hint x", "connected", true) == "send",
+check(Chat.route("hi", "refused", true) == "not_connected" and Chat.route("!hint x", "connected", true) == "send",
   "chat: chat and !commands need the server")
 -- /restart: start now when no client runs; else ask it to close and start a fresh one once it is gone
 do
@@ -1190,9 +1850,9 @@ do
   check(started == 1 and #written == 0, "/restart with no client: starts one at once")
   running, started = true, 0
   Diag.client_restart({ log = function() end })
-  check(started == 0 and written[1] == "/restart" and Diag.client_restart_wanted, "/restart with a client: asks it to close first")
+  check(started == 0 and written[1] == "/restart" and Status.client_restart_wanted, "/restart with a client: asks it to close first")
   Diag.status, Diag.client_running, Diag.client_autostart_once, Diag.chat_write, Diag.ap_say = o_status, o_run, o_auto, o_write, o_say
-  Diag.client_restart_wanted = false
+  Status.client_restart_wanted = false
 end
 -- a screen change with a box open: forgotten, never touched
 do
@@ -1209,35 +1869,35 @@ do
 end
 -- chat history (Up / Down)
 local hist = { "first", "second", "third" }
-local p1, t1 = Diag.chat_hist_step(hist, nil, -1)
-local p2, t2 = Diag.chat_hist_step(hist, p1, -1)
-local p3, t3 = Diag.chat_hist_step(hist, 1, -1)
+local p1, t1 = Chat.hist_step(hist, nil, -1)
+local p2, t2 = Chat.hist_step(hist, p1, -1)
+local p3, t3 = Chat.hist_step(hist, 1, -1)
 check(t1 == "third" and t2 == "second" and p3 == 1 and t3 == "first", "chat history: Up goes back, newest first, stops at the oldest")
-local p4, t4 = Diag.chat_hist_step(hist, 2, 1)
-local p5, t5 = Diag.chat_hist_step(hist, 3, 1)
+local p4, t4 = Chat.hist_step(hist, 2, 1)
+local p5, t5 = Chat.hist_step(hist, 3, 1)
 check(t4 == "third" and p5 == nil and t5 == nil, "chat history: Down goes forward; past the newest = the line being typed")
-check(select(1, Diag.chat_hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
-Diag.chat_history = {}
-for i = 1, Diag.chat_history_max + 5 do Diag.chat_remember("m" .. i) end
-Diag.chat_remember("m" .. (Diag.chat_history_max + 5))
-check(#Diag.chat_history == Diag.chat_history_max and Diag.chat_history[#Diag.chat_history] == "m" .. (Diag.chat_history_max + 5),
-  "chat history: kept to the last " .. Diag.chat_history_max .. ", a repeat is stored once")
-Diag.chat_history = {}
+check(select(1, Chat.hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
+Chat.history = {}
+for i = 1, Chat.history_max + 5 do Chat.remember("m" .. i) end
+Chat.remember("m" .. (Chat.history_max + 5))
+check(#Chat.history == Chat.history_max and Chat.history[#Chat.history] == "m" .. (Chat.history_max + 5),
+  "chat history: kept to the last " .. Chat.history_max .. ", a repeat is stored once")
+Chat.history = {}
 local shown = {}
 local hbox = { GetText = function() return { ToString = function() return "half typed" end } end,
   SetText = function(_, t) shown[#shown + 1] = t end }
 local o_ftext = FText
 FText = function(s) return s end
-Diag.chat_history = { "one", "two" }
+Chat.history = { "one", "two" }
 Diag.chat = { widget = hbox }
 Diag.chat_key({}, "up"); Diag.chat_key({}, "up"); Diag.chat_key({}, "down"); Diag.chat_key({}, "down")
 check(shown[1] == "two" and shown[2] == "one" and shown[3] == "two" and shown[4] == "half typed",
   "chat history: Up, Up, Down, Down shows two, one, two, then what was being typed")
-FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
+FText, Diag.chat, Chat.history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
-local rows = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
+local rows = Items.rows(function(k, n) return have[k][n] == true end, function(k) return k ~= "character" end)
 local function row_text(r) local t = {} for _, s in ipairs(r) do t[#t + 1] = s[1] .. ":" .. s[2] end return table.concat(t, "|") end
 check(row_text(rows[1]):find("white:Akano", 1, true) and row_text(rows[1]):find("grey:Lani-Loli", 1, true),
   "items panel: masks you have are white, missing ones grey")
@@ -1247,54 +1907,89 @@ for i = 2, #rows do all = all .. row_text(rows[i]) .. "\n" end
 check(all:find("white:Salty Wharf", 1, true) and all:find("grey:Cortex Island", 1, true)
   and not all:find("Final Boss", 1, true) and #rows == 6,
   "items panel: 9 passes in rows of 2 (white = have), no Final Boss portrait, " .. #rows .. " rows in all")
-local saved_tex = Diag.items_tex
-Diag.items_tex = { Akano = {} } -- pretend the Akano picture was found
-local pic_h, text_h = Diag.items_row_height(rows[1]), Diag.items_row_height(rows[2])
-Diag.items_tex = saved_tex
-check(pic_h == Diag.items_icon_size + Diag.items_row_gap and text_h == Diag.items_line_h,
+local saved_tex = Items.tex
+Items.tex = { Akano = {} } -- pretend the Akano picture was found
+local pic_h, text_h = Items.row_height(rows[1]), Items.row_height(rows[2])
+Items.tex = saved_tex
+check(pic_h == Items.icon_size + Items.row_gap and text_h == Items.line_h,
   "items panel: a row of pictures is taller than a text row (" .. pic_h .. " vs " .. text_h .. ")")
-local prow = Diag.items_rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
+local prow = Items.rows(function(k, n) return have[k][n] == true end, function(k) return k == "pass" end, 5)
 check(#prow == 2 and prow[1][2].pic == "pass:The Hazardous Wastes" and prow[2][#prow[2]].pic == "pass:Cortex Island",
   "items panel: pass pictures go 5 per row (" .. #prow .. " rows), story order, Cortex Island last")
 for _, row in ipairs(prow) do for _, seg in ipairs(row) do
-  if seg.pic then check(Diag.items_pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
+  if seg.pic then check(Items.pass_tex[seg.pic:sub(6)] ~= nil, "items panel: a picture for pass " .. seg.pic:sub(6)) end
 end end
-Diag.items_tex = { Akano = {} }
+Items.tex = { Akano = {} }
 Diag.items_new_screen()
-check(Diag.items_tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
+check(Items.tex == nil, "items panel: a new map screen forgets the pictures (they may be freed after a level)")
 local old_on_map = Diag.on_map
 Diag.on_map = function() return false end
-Diag.items_tex = { Akano = {} }
+Items.tex = { Akano = {} }
 Diag.items_tick({ slot = {}, received = {} }, 0)
-check(Diag.items_tex == nil, "items panel: off the map the pictures are forgotten too")
+check(Items.tex == nil, "items panel: off the map the pictures are forgotten too")
 Diag.on_map = old_on_map
+-- Polish (2026-12-11): the map-return freeze. Pictures are loaded a few per step, and the panel is drawn a few rows
+-- per step, never all in one frame
+do
+  local o_load, loads = LoadAsset, 0
+  LoadAsset = function(path) loads = loads + 1; return { IsValid = function() return true end } end
+  local lines = {}
+  local ap = { log = function(m) lines[#lines + 1] = m end }
+  Items.tex, Items.tex_job = nil, nil
+  local steps, per_step_max = 0, 0
+  repeat
+    local before = loads
+    local done = Items.load_textures_step(ap, 2)
+    steps = steps + 1
+    per_step_max = math.max(per_step_max, loads - before)
+  until done or steps > 50
+  check(per_step_max == 2 and steps > 1 and Items.tex and Items.tex.Akano ~= nil
+    and lines[#lines]:find("in " .. steps .. " steps", 1, true),
+    "items panel: pictures loaded 2 per step (" .. steps .. " steps), all found in the end")
+  LoadAsset = o_load
+  -- drawing: two rows per step
+  local o_host = Diag.items_host
+  local drawn = 0
+  local fake = { IsValid = function() return true end, AddChildToOverlay = function() drawn = drawn + 1
+    return { IsValid = function() return true end, SetHorizontalAlignment = function() end,
+      SetVerticalAlignment = function() end, SetPadding = function() end } end }
+  Diag.items_host = { overlay = fake, tree = fake }
+  Items.render(ap, { {}, {}, {}, {}, {} })
+  local first = drawn
+  local guard = 0
+  while Items.draw and guard < 10 do Items.draw_step(ap); guard = guard + 1 end
+  check(Items.draw == nil and lines[#lines - 1]:find("panel drawn: 5 rows", 1, true) or
+    lines[#lines]:find("panel drawn: 5 rows", 1, true),
+    "items panel: drawn over steps (" .. (guard + 1) .. " steps for 5 rows), then logged")
+  Diag.items_host, Items.tex = o_host, nil
+end
 -- a status change redraws only the status lines, a change in what you own the whole panel
 do
   local full, status_only = 0, 0
-  local o_render, o_srender, o_rows, o_onmap = Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map
+  local o_render, o_srender, o_rows, o_onmap = Items.render, Items.status_render, Items.current_rows, Diag.on_map
   local o_host, o_srow, o_hrow = Diag.items_host, Diag.status_row, Diag.status_hint_row
-  Diag.items_render = function() full = full + 1 end
-  Diag.items_status_render = function() status_only = status_only + 1; Diag.items_status_sig = "drawn" end
+  Items.render = function() full = full + 1 end
+  Items.status_render = function() status_only = status_only + 1; Items.status_sig = "drawn" end
   Diag.on_map = function() return true end
   local owned = { { { "white", "Akano" } } }
-  Diag.items_current_rows = function() return owned end
+  Items.current_rows = function() return owned end
   Diag.items_host = { overlay = { IsValid = function() return true end } }
-  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Items.sig, Items.status_sig = nil, nil
   Diag.status_row = { { "orange", "Archipelago: " }, { "green", "Connected" } }
   Diag.items_tick({}, 0)
   check(full == 1, "items panel: first tick draws the whole panel")
-  Diag.items_status_sig = "drawn"
+  Items.status_sig = "drawn"
   Diag.status_row = { { "orange", "Archipelago: " }, { "red", "Offline" } }
   Diag.items_tick({}, 0)
   check(full == 1 and status_only == 1, "items panel: a status change redraws only the status lines")
   owned = { { { "white", "Akano" }, { "white", "Ika-Ika" } } }
   Diag.items_tick({}, 0)
   check(full == 2, "items panel: a new item redraws the whole panel")
-  Diag.items_render, Diag.items_status_render, Diag.items_current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
+  Items.render, Items.status_render, Items.current_rows, Diag.on_map = o_render, o_srender, o_rows, o_onmap
   Diag.items_host, Diag.status_row, Diag.status_hint_row = o_host, o_srow, o_hrow
-  Diag.items_sig, Diag.items_status_sig = nil, nil
+  Items.sig, Items.status_sig = nil, nil
 end
-local mt = Diag.items_mask_tex["Ika-Ika"]
+local mt = Items.mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")
 

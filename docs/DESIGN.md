@@ -74,10 +74,10 @@ alternate-timeline levels played partly as Tawna, Dingodile or Cortex) and 5 bos
   confuse). Tapes unlock their flashback level natively. Stretch: a check for beating a flashback level.
 * **Progress tokens (Decision A).** A lock counts the tokens you have *received*,
   not what you picked up in your own game, so the generator can always guarantee
-  a path. While testing, the mod counts from the save file instead (placeholder).
+  a path. The mod counts the received items too (the seed's items, not the save).
 * **Level Clear is a location, not a token.** Clearing a level is a check (it can
   give you any item, including a token), but there is no "Level Clear" item and
-  locks do not count clears. The mod's test "clears" lock kind will be removed.
+  locks do not count clears (the mod's early test "clears" lock kind was removed).
   Later the mod also fills the game's own gem display from received gems.
 * **Skins (stretch goal, not in the first build; option default off).** One option turns on both halves: unlocking a skin in
   game becomes a location, and the skins themselves go into the item pool. When off,
@@ -165,9 +165,9 @@ Works on normal levels, bosses and B levels.
 **Detection [built].** Clears, gems, tapes and relics are read from the save.
 Deaths are left for later (Phase 6).
 
-**Still to build [planned]:** read every setting and lock from the seed's slot data
-instead of the test switches; the client bridge (send checks, receive items);
-dimension pass locks in game; filler and trap effects; DeathLink.
+**Built since:** every setting and lock is read from the seed's slot data; the client
+bridge (checks out, items in); dimension pass locks in game; extras and trap effects;
+DeathLink. What is left is in `docs/ROADMAP.md` (the release plan).
 
 **In-game client UI [done on branch `feature/ingame-ui`, planned 2026-11-28, all tested 2026-11-29; merge after the test-key tidy-up].** Less switching to the
 Python client window. The Lua mod cannot open network connections, so the Python client keeps doing all the
@@ -279,5 +279,13 @@ in 4. Progression; the research behind the change is in `docs/branches/archipela
 
 None right now. Decided on 2026-11-24: skins as locations and items, and skins as lock conditions (both stretch goals, options default off); separate Wumpa gem toggle (default on);
 bosses are just checks; shuffle moves all non-boss levels incl. B levels, bosses
-stay put; mask/character data stays placeholder for now; Level Clear is a
+stay put; mask/character data was filled in on 2026-11-26 (section 6); Level Clear is a
 location, not a token.
+
+Decided on 2026-12-12 (Branch 3 code review), trade-offs kept on purpose:
+- **DeathLink goes out at most once.** The client saves its place in outbox.txt before it sends a death, so a death
+  is never sent twice (that would kill everyone twice), and a send that fails or a client stopped at that moment
+  loses that one death. (Checks are different: they are sent again until the server has them; repeats are ignored.)
+- **The save re-sync carries on after five failed tries.** A level the game never lets the mod read or fix cannot
+  stop every check for good. The cost: old progress left in that one level could later be sent as a check. It needs
+  a level that fails five times in a row, never seen in testing; blocking only such levels is on the roadmap.

@@ -19,7 +19,18 @@ calls them from C++, so UE4SS hooks on them never fire. This page says what does
 - **Never keep a game object between uses: keep its name and look it up again** (`Diag.obj_path` / `Diag.by_path`
   = `StaticFindObject(path)`, a direct lookup). The game deletes level objects when you leave a level; reading a
   kept one crashed inside UE4SS (crash reports 2026-11-30 / 12-01, `UE4SS+87a0d4`). Copies of one object are never
-  `==`: compare `GetAddress()`.
+  `==`: compare `GetAddress()`. Asking a deleted object `IsValid()` can itself crash: look it up by name instead
+  (`U.find`, util.lua), which returns nil once the game has deleted it.
+- **The FIRST lookup of a new name can be slow** (owner's tests 2026-12-12): 140-210 ms for a widget the mod has just
+  made on the map screen, ~57 ms for a widget inside a game panel; later lookups of the same name are fast. So a
+  widget the mod uses again is kept together with the name of a screen part it lives in, its guard
+  (`U.keep(widget, guard)`, `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten
+  when the mod takes it off (`U.drop`) or the game flow changes (`U.drop_all`). This took F1 from ~850 ms to ~20 ms.
+- **The map can open late ("slow start")**: after some levels and on a loaded save, the game opens the map's nodes
+  and paths seconds after the map object exists. If the mod opens them first, the game finds them already open and
+  draws no routes. The mod waits until the game has opened most nodes itself (`Diag.open_when_game_ready`), and the
+  start-up hold keeps the shuffled levels until the game has placed the player (findings in
+  `docs/branches/polish.md`).
 - The game's crash reports are in `%LOCALAPPDATA%\CrashBandicoot4\Saved\Crashes\*\CrashContext.runtime-xml`
   (`ErrorMessage`, `PCallStack`): frames in `UE4SS` mean the mod touched something, only game frames a freed widget.
 - **Ctrl+R reloads every UE4SS mod** when `EnableHotReloadSystem = 1`: never use it as a mod key.

@@ -58,8 +58,9 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
   hooks.lua               save scan (what the save holds), effect / DeathLink entry points
   diagnostics.lua         the game-side core: settings, set-up (install) and the 2 s watcher loop; loads:
-    diag.lua              the one table all game-side files share (Diag.<name>)
-    util.lua              small helpers (try, val, valid, norm_name, node_name)
+    diag.lua              the shared table (Diag.<name>): only names several files use; each file keeps its own
+                          names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
+    util.lua              small helpers; game objects by name (find, named) and kept widgets with a guard (keep)
     kinds.lua             check kind numbers and save field names, built from generated_data.lua
     locks.lua             level requirements, locked-node text, check state, slot data
     level_panel.lua       the map's level panel: text, items line, gem outlines
@@ -72,7 +73,7 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
     ui_status.lua         the connection status (map and level line, feed lines) and starting / closing the client
     ui_connectbox.lua     the connect box (F1, map and levels)
     ui_chat.lua           the chat box (F2, map and levels; /show, /hide, /restart)
-    debug_probes.lua      finished research probes, debug panel, test keys (not needed for play)
+    debug_probes.lua      developer tools: F9 snapshot, debug panel, test keys (developer mode only)
   generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
 tools/                    gen_lua_data.py, build_apworld.py, check_apworld.py, difficulty_rating.py,
                           lua_check.py, real_generate.py, multiworld_check.py

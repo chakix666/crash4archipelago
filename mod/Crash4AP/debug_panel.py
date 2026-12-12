@@ -133,12 +133,6 @@ def to_lua(state):
             fields = ", ".join("%s = %s" % (c, _q(v)) for c, v in sorted(e.items()))
             lines.append("    [%s] = { %s }," % (_q(k), fields))
         lines.append("  },")
-    iconprobe = state.get("iconprobe")
-    if iconprobe:
-        lines.append("  iconprobe = { id = %d }," % int(iconprobe["id"]))
-    probe = state.get("probe")
-    if probe:
-        lines.append("  probe = { id = %d }," % int(probe["id"]))
     sync = state.get("sync")
     if sync:
         lines.append("  sync = { gems = %d, id = %d }," % (int(sync["gems"]), int(sync["id"])))
@@ -279,26 +273,6 @@ def run_window(scripts_dir):
         status.set("Sync requested: %d gems. Watch the UE4SS log for [sync] lines." % state["sync"]["gems"])
 
     ttk.Button(syn, text="Apply to save", command=do_sync).grid(row=0, column=3, padx=10)
-
-    # --- info panel probe ----------------------------------------------------------------
-    prb = ttk.LabelFrame(root, text="Info panel probe (read-only): hover a map node in the game first, then press",
-                         padding=6)
-    prb.pack(fill="x", padx=8, pady=(0, 4))
-
-    def do_probe():
-        state["probe"] = {"id": int(time.time())}
-        save()
-        status.set("Probe requested. Look for [probe] lines in the UE4SS log.")
-
-    ttk.Button(prb, text="Probe info panel", command=do_probe).grid(row=0, column=0)
-
-    def do_icon_probe():
-        state["iconprobe"] = {"id": int(time.time())}
-        save()
-        status.set("Icon probe requested. Look for [icons] lines in the UE4SS log.")
-
-    ttk.Button(prb, text="Probe text icons (can the text hold pictures?)", command=do_icon_probe).grid(
-        row=0, column=1, padx=8)
 
     # --- per-level requirements ----------------------------------------------------------
     mid = ttk.Frame(root, padding=8)

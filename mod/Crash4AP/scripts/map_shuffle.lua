@@ -3,6 +3,13 @@
 -- game-side mod; diagnostics.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
+-- (Branch 3 item 12: this file's own names live in its own table, Map; only the names other files use stay on the
+-- shared Diag table: Diag.arrive_clock, Diag.blank_node, Diag.blanked_now, Diag.current_node, Diag.entry_for,
+-- Diag.forget_map_objects, Diag.hook_auto_shuffle, Diag.hook_camera, Diag.hook_map_events, Diag.load_worlds_via_camera,
+-- Diag.map_game_ready_gen, Diag.map_open_paths, Diag.map_ready, Diag.node_keys, Diag.on_map, Diag.open_everything,
+-- Diag.open_when_game_ready, Diag.shuffle_apply, Diag.shuffle_undo, Diag.t_arrive. Tests reach the rest through
+-- require("map_shuffle").)
+local Map = {}
 local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
@@ -32,7 +39,7 @@ function Diag.shuffle_apply(AP, startup)
   -- Rotate within each dimension (key prefix before the dash) so the camera/world logic stays valid.
   local groups, order = {}, {}
   for _, e in ipairs(list) do
-    local w = (Diag.shuffle_mode == "world") and e.orig:match("^(%d+)%-") or "all"
+    local w = (Map.shuffle_mode == "world") and e.orig:match("^(%d+)%-") or "all"
     if not groups[w] then groups[w] = {}; order[#order + 1] = w end
     table.insert(groups[w], e)
   end
@@ -88,7 +95,26 @@ function Diag.shuffle_apply(AP, startup)
     end
     if startup then
       -- keep the shuffled levels while the game places the player on the node it entered, then rest.
-      ExecuteWithDelay(Diag.startup_hold_ms or 1500, function() ExecuteInGameThread(function()
+      -- 2026-12-12: the hold was a fixed 1.5 s. After some levels the map starts the slow way (as when a save is
+      -- loaded: the player first stands on FBNode_01 and is put on a node 2-4 s later), long after the hold was
+      -- over, so the game found the played level on its own node. The hold now lasts until the game has put the
+      -- player on a level node (an arrival after the hold began), at least 1.5 s and at most 8 s.
+      local t0 = Diag.now_ms()
+      Map.arrive_key = nil
+      AP.log("[hold] start-up hold begins: nodes hold the seed's levels until the player is placed")
+      local function placed()
+        return Diag.t_arrive ~= nil and Diag.t_arrive > t0 and Map.arrive_key ~= nil
+          and Map.arrive_key:match("^%d+%-") ~= nil
+      end
+      local function hold_over(waited)
+        -- (Round B: the map may be gone, a level entered during the hold: the kept nodes are not touched then)
+        if Diag.leaving_map or not Diag.on_map() then AP.log("[hold] start-up hold ended: the map was left"); return end
+        if not placed() and waited < (Diag.startup_hold_max_ms or 8000) then
+          ExecuteWithDelay(250, function() ExecuteInGameThread(function() hold_over(waited + 250) end) end)
+          return
+        end
+        AP.log(string.format("[hold] start-up hold over after %d ms: %s", waited, placed()
+          and ("the player was placed on node " .. Map.arrive_key) or "not placed yet, gave up waiting"))
         if Diag.auto_shuffle then
           pcall(rest_all)
           AP.log("[shuffle] start-up hold over, nodes resting on real levels")
@@ -118,32 +144,45 @@ function Diag.shuffle_apply(AP, startup)
               pcall(function() if e.node:IsValid() and e.node:GetFullName() == best_name then beste = e end end)
             end
             if best then
-              Diag.cam_bypass = true
+              Map.cam_bypass = true
               local okn, errn = pcall(function() inf:ArrivedAtLocation(best) end)
-              Diag.cam_bypass = false
+              Map.cam_bypass = false
               AP.log("[camfix] nudge ArrivedAtLocation on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okn) .. " " .. tostring(errn))
               -- Also ask that node to load ("un-cull") its own island: after coming back from a shuffled level
               -- the island of the node you stand on sometimes stayed unloaded.
               -- LOAD EVERY ISLAND: the game picks which island to show from the level you just played, so
               -- after a shuffled level the wrong island was loaded. Ask every node to load its island, then
               -- the node you stand on last.
-              if Diag.uncull_all then pcall(Diag.load_all_islands, AP) end
+              if Diag.uncull_all then pcall(Map.load_all_islands, AP) end
               local okp, errp = pcall(function() best:PreArrive(false) end)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
               -- until the player leaves it. Wait for the camera to settle first.
+              -- 2026-12-12 (owner: back from The Crate Escape on node 3-2 the panel said "Hook, Line, and Sinker",
+              -- the node's real level): the camera nudge above makes the game refill the panel from the node's
+              -- REAL level, and the shuffled one was only put back 1.2 s later. Now, once it is back, the node's own
+              -- "hovered" event asks the game to fill the panel again (from the shuffled level). The node is kept by
+              -- name, not as an object, across the wait (the crash rule).
+              local held_path = beste and U.path_of(beste.node)
+              local held_orig, held_new = beste and beste.orig, beste and beste.new
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
-                local alive = false
-                pcall(function() alive = beste ~= nil and beste.node:IsValid() end)
-                if alive and Diag.auto_shuffle then
-                  pcall(function() beste.node.TargetLevel.RowName = FName(beste.new) end)
-                  Diag.held = beste
-                  AP.log("[shuffle] standing on " .. beste.orig .. ": holding shuffled level " .. beste.new .. " until you move")
+                local nd = held_path and U.find(held_path)
+                if nd and Diag.auto_shuffle then
+                  pcall(function() nd.TargetLevel.RowName = FName(held_new) end)
+                  Map.held = { path = held_path, orig = held_orig, new = held_new } -- (by name: Round B)
+                  AP.log("[shuffle] standing on " .. held_orig .. ": holding shuffled level " .. held_new ..
+                    " until you move")
+                  local okh, errh = pcall(function() nd:OnLocationHovered() end)
+                  AP.log("[hold] after the start-up hold: asked node " .. held_orig .. " to refill the panel (" ..
+                    held_new .. ") " .. (okh and "ok" or ("FAILED: " .. tostring(errh))))
                 end
               end) end)
             end
           end)
         end
+      end
+      ExecuteWithDelay(Diag.startup_hold_ms or 1500, function() ExecuteInGameThread(function()
+        hold_over(Diag.startup_hold_ms or 1500)
       end) end)
     else
       rest_all()
@@ -152,6 +191,21 @@ function Diag.shuffle_apply(AP, startup)
   AP.log("[shuffle] applied to " .. count .. " nodes" .. (Diag.cam_invert and " (resting on real levels)" or ""))
 end
 
+-- THE CRASH RULE for the map (crash 2026-12-12 14:40, new save: UE4SS+87a0d4, a deleted object read when the map
+-- started): the shuffle list, the held node, the map flow and the level panel were kept as objects from one map to
+-- the next, and the next map's start-up checked the OLD nodes with IsValid(), which itself reads the deleted object.
+-- After a level it happened to work; after the main menu and a new save the memory was reused and the game crashed.
+-- Now, the moment a level or menu starts (its game flow is created), every object kept from the map is dropped
+-- WITHOUT touching it.
+function Diag.forget_map_objects()
+  shuffle_state = nil
+  Map.held = nil
+  Diag.gameflow_path = nil
+  Diag.panel_path = nil
+  Diag.ov_cache = nil
+  Diag.blanked_now = nil
+  pcall(function() require("util").drop_all() end) -- (kept widgets: util.lua)
+end
 function Diag.shuffle_undo(AP)
   local n = 0
   for _, e in ipairs(shuffle_state or {}) do
@@ -166,7 +220,7 @@ end
 -- Auto mode: whenever the map's UI widgets are built (map load) re-apply the shuffle.
 Diag.auto_shuffle = false
 -- "world": rotate within each dimension; "all": rotate across all dimensions (mixed hubs)
-Diag.shuffle_mode = "all"
+Map.shuffle_mode = "all"
 local auto_hooked = {}
 local AUTO_PATHS = {
   "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_OverlandMapTooltipOverlay.UI_SP_OverlandMapTooltipOverlay_C:Construct",
@@ -176,9 +230,8 @@ local AUTO_PATHS = {
   "/L111/Blueprints/State_OLMap_GrabPlayer.State_OLMap_GrabPlayer_C:BP_Enter",
 }
 
-Diag.depart_after_ms = 300
-Diag.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
-Diag.cam_delay_ms = 600
+Map.unlock_shown = true -- nodes rest on their REAL level; shuffled level only right after arrival
+Map.cam_delay_ms = 600
 local cam_hooked = false
 function Diag.entry_for(node)
   -- Each shuffle entry remembers its node's full name (computed once), so a lookup is one string compare per entry.
@@ -193,7 +246,7 @@ end
 -- ONE place that answers "which node am I on, which level does it show, is it locked?".
 -- Used by the arrival hook, the panel hook (DataUpdate) and the Enter key (LevelSelect), so every path gives
 -- the same answer, including arrivals the arrival hook never sees (the Eggipus / Sn@xx entry cutscenes).
-Diag.blanked_orig = {} -- node full name -> its real level key, while we have blanked its row to "Locked"
+Map.blanked_orig = {} -- node full name -> its real level key, while we have blanked its row to "Locked"
 function Diag.node_keys(node)
   local e = Diag.entry_for(node)
   if e then return e.orig, e.new end
@@ -201,24 +254,23 @@ function Diag.node_keys(node)
   if k == "Locked" then
     local fn
     pcall(function() fn = node:GetFullName() end)
-    k = (fn and Diag.blanked_orig[fn]) or k
+    k = (fn and Map.blanked_orig[fn]) or k
   end
   return k, k
 end
 -- Blank a node's level row ("Locked" = no level, Enter does nothing) until the player leaves it.
 Diag.blanked_now = nil -- { node = ..., row = real row }
 function Diag.blank_node(node, row)
-  pcall(function() Diag.blanked_orig[node:GetFullName()] = row end)
+  pcall(function() Map.blanked_orig[node:GetFullName()] = row end)
   node.TargetLevel.RowName = FName("Locked")
-  Diag.blanked_now = { node = node, row = row }
+  Diag.blanked_now = { path = U.path_of(node), row = row } -- (by name: Round B)
 end
-function Diag.restore_blanked(AP)
+function Map.restore_blanked(AP)
   local b = Diag.blanked_now
   Diag.blanked_now = nil
   if not b then return end
-  local alive = false
-  pcall(function() alive = b.node:IsValid() end)
-  if alive then pcall(function() b.node.TargetLevel.RowName = FName(b.row) end) end
+  local bn = b.path and U.find(b.path)
+  if bn then pcall(function() bn.TargetLevel.RowName = FName(b.row) end) end
 end
 -- Are we on the world map? The game TELLS us when the map object is created (NotifyOnNewObject, set up in
 -- install), so normally no search is needed at all. Searching for it cost ~50 ms inside a level (the
@@ -227,38 +279,42 @@ end
 -- the map's 4 s pass redraws every path and moves the camera). From Enter on an open level until the next game flow,
 -- the mod counts as "not on the map": the map passes, the feed and the items panel leave the map alone (the feed and
 -- the panel let go of it without touching it). If no level loads within LEAVING_MAP_MS, the map is back.
-Diag.LEAVING_MAP_MS = 10000
-function Diag.leaving_map_start(AP)
+Map.LEAVING_MAP_MS = 10000
+function Map.leaving_map_start(AP)
   Diag.leaving_map = Diag.now_ms()
   AP.log("[map] entering a level: the mod leaves the map alone from now on")
-  ExecuteWithDelay(Diag.LEAVING_MAP_MS, function() ExecuteInGameThread(function()
-    if Diag.leaving_map and Diag.now_ms() - Diag.leaving_map >= Diag.LEAVING_MAP_MS - 100 then
+  ExecuteWithDelay(Map.LEAVING_MAP_MS, function() ExecuteInGameThread(function()
+    if Diag.leaving_map and Diag.now_ms() - Diag.leaving_map >= Map.LEAVING_MAP_MS - 100 then
       Diag.leaving_map = nil
       AP.log("[map] no level loaded after Enter: back on the map")
     end
   end) end)
 end
+-- The map's game flow, kept by NAME (polish of the polish, 2026-12-12: the last game object the mod kept between
+-- uses; asking a deleted object IsValid() can crash, docs/FINDING_HOOKS.md). Found by name while the map exists.
+function Diag.map_flow()
+  local gf = U.find(Diag.gameflow_path)
+  if not gf then Diag.gameflow_path = nil end
+  return gf
+end
+local function search_map_flow()
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
+  local ok = false
+  if gf then pcall(function() ok = gf:IsValid() end) end
+  if not ok then return nil end
+  Diag.gameflow_path = U.path_of(gf)
+  return gf
+end
 function Diag.on_map()
   if Diag.leaving_map then return false end
-  local gf = Diag.gameflow
-  local ok = false
-  if gf then pcall(function() ok = gf:IsValid() end) end
-  if ok then return true end
-  Diag.gameflow = nil
+  if Diag.map_flow() then return true end
   if Diag.map_notify_ok then return false end
-  Diag.on_map_tick = (Diag.on_map_tick or 0) + 1
-  if Diag.on_map_tick % 5 ~= 1 then return false end
-  gf = FindFirstOf("LavaOverlandMapGameFlow")
-  ok = false
-  if gf then pcall(function() ok = gf:IsValid() end) end
-  if ok then Diag.gameflow = gf end
-  return ok
+  Map.on_map_tick = (Map.on_map_tick or 0) + 1
+  if Map.on_map_tick % 5 ~= 1 then return false end
+  return search_map_flow() ~= nil
 end
 function Diag.current_node()
-  local gf = Diag.gameflow
-  local ok = false
-  if gf then pcall(function() ok = gf:IsValid() end) end
-  if not ok then gf = FindFirstOf("LavaOverlandMapGameFlow"); Diag.gameflow = gf end
+  local gf = Diag.map_flow() or search_map_flow()
   local node
   pcall(function() node = gf:GetCurrentLocation() end)
   local valid = false
@@ -272,12 +328,13 @@ function Diag.hook_camera(AP)
   local any = false
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local body = function(self, loc)
-      if Diag.cam_bypass then return end
+      if Map.cam_bypass then return end
       if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
-      if fn == "PlayerLeftLocation" and Diag.held then
-        local h = Diag.held
-        Diag.held = nil
-        pcall(function() if h.node:IsValid() then h.node.TargetLevel.RowName = FName(h.orig) end end)
+      if fn == "PlayerLeftLocation" and Map.held then
+        local h = Map.held
+        Map.held = nil
+        local hn = h.path and U.find(h.path)
+        if hn then pcall(function() hn.TargetLevel.RowName = FName(h.orig) end) end
         AP.log("[shuffle] left " .. h.orig .. ": node back to its real level")
       end
       -- Nodes NOT in the shuffle list (bosses, B levels, and every node while the shuffle is off):
@@ -293,7 +350,7 @@ function Diag.hook_camera(AP)
           local listed = Diag.lock_special == true or (type(Diag.lock_special) == "table" and Diag.lock_special[lvl])
           if listed or Diag.is_node_locked(lvl, lvl) then
             -- The row stays blank for as long as the player stands here, and is put back when they leave
-            -- (Diag.restore_blanked). Before, it was put back after 600 ms, but on the FIRST arrival in a
+            -- (Map.restore_blanked). Before, it was put back after 600 ms, but on the FIRST arrival in a
             -- dimension (entry cutscene) the game only reads the row after the cutscene, so it read the
             -- real level and Enter loaded it.
             Diag.blank_node(node, lvl)
@@ -338,8 +395,8 @@ function Diag.hook_camera(AP)
         local show, rest = e.orig, e.new
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
         local locked_here = false
-        if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
-          Diag.last_locked_real = e.new
+        if Diag.lock_nodes and Diag.is_node_locked(e.orig, e.new) then
+          Map.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
           locked_here = true
           Diag.blank_node(e.node, e.orig) -- stays blank until the player leaves (put back to the real level then)
@@ -352,81 +409,23 @@ function Diag.hook_camera(AP)
         -- The game refuses to load a level whose save entry is still locked (its dimension
         -- was never reached). Unlock the level we are about to show, in memory, via the game's
         -- own setter (spelled "SetLevelUnocked" in the game).
-        if Diag.cam_invert and Diag.unlock_shown then
+        if Diag.cam_invert and Map.unlock_shown then
           local oku, erru = pcall(function()
             -- Costly (~28 ms): only once per level per session; the save manager is cached.
-            Diag.unlocked_rows = Diag.unlocked_rows or {}
-            if show ~= "Locked" and not Diag.unlocked_rows[show] then
-              local sm = Diag.save_mgr
-              local okv = false
-              pcall(function() okv = sm ~= nil and sm:IsValid() end)
-              if not okv then sm = FindFirstOf("LavaSaveManager"); Diag.save_mgr = sm end
+            Map.unlocked_rows = Map.unlocked_rows or {}
+            if show ~= "Locked" and not Map.unlocked_rows[show] then
+              local sm = Diag.save_manager()
               sm:SetLevelUnocked(show, true)
-              Diag.unlocked_rows[show] = true
+              Map.unlocked_rows[show] = true
             end
           end)
           Diag.tmark(AP, "after SetLevelUnocked")
-          -- Reveal the dimension of the shown level: ask that level's REAL node to run its
-          -- PreArrive (which un-culls the map section listed in its WorldsToUncull).
-          if Diag.uncull_target then
-            -- The node that needs its island revealed is the one we ARRIVE at (the last node of a
-            -- dimension sits on the next dimension's island), not the shuffled level's real node.
-            local tn = e.node
-            if tn then
-              local function flags() return "unlocked=" .. tostring(tn.bUnlocked) .. " active=" .. tostring(tn.bActive) .. " completed=" .. tostring(tn.bCompleted) end
-              AP.log("[cam] real node " .. show .. " before: " .. flags())
-              AP.log("[cam] AdjacentWorld: arrive-node(" .. e.orig .. ")=" ..
-                try(function() return e.node.AdjacentWorld.RowName:ToString() end) ..
-                "  real-node(" .. show .. ")=" ..
-                try(function() return tn.AdjacentWorld.RowName:ToString() end) ..
-                "  PlayerFirstArrivesCutscene(real)=" ..
-                try(function() return tn.PlayerFirstArrivesCutscene:ToString() end))
-              if Diag.unlock_node then
-                local oku2, erru2 = pcall(function() tn:Unlock() end)
-                AP.log("[cam] Unlock() on real node " .. show .. " ok=" .. tostring(oku2) .. " " .. tostring(erru2) .. " now: " .. flags())
-              end
-              local okp, errp = pcall(function() tn:PreArrive(false) end)
-              if Diag.cull_activate then
-                local comp = tn.CullComponent
-                local variants = {
-                  { "()",      function() comp:ActivateCullVolumes() end },
-                  { "(true)",  function() comp:ActivateCullVolumes(true) end },
-                  { "(false)", function() comp:ActivateCullVolumes(false) end },
-                }
-                for _, v in ipairs(variants) do
-                  local okc, errc = pcall(v[2])
-                  AP.log("[cam] ActivateCullVolumes" .. v[1] .. " on real node " .. show .. " ok=" .. tostring(okc) ..
-                    " err=" .. (type(errc) == "string" and errc or type(errc)))
-                  if okc then break end
-                end
-                
-              end
-              if Diag.arrive_node then
-                Diag.cam_bypass = true
-                local oka, erra = pcall(function() tn:Arrive() end)
-                Diag.cam_bypass = false
-                AP.log("[cam] Arrive() on real node " .. show .. " ok=" .. tostring(oka) .. " " .. tostring(erra) .. " now: " .. flags())
-                if Diag.depart_after_ms then
-                  ExecuteWithDelay(Diag.depart_after_ms, function() ExecuteInGameThread(function()
-                    local alive = false
-                    pcall(function() alive = tn:IsValid() end)
-                    if not alive then return end
-                    Diag.cam_bypass = true
-                    local okd, errd = pcall(function() tn:Depart() end)
-                    Diag.cam_bypass = false
-                    AP.log("[cam] Depart() on real node " .. show .. " ok=" .. tostring(okd) .. " " .. tostring(errd) .. " now: " .. flags())
-                  end) end)
-                end
-              end
-              AP.log("[cam] PreArrive on real node " .. show .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
-            else
-              AP.log("[cam] no real node found for " .. show)
-            end
-          end
           AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(oku) .. " " .. tostring(erru))
         end
-        AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " .. Diag.cam_delay_ms .. "ms")
-        ExecuteWithDelay(Diag.cam_delay_ms, function() ExecuteInGameThread(function()
+        AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " ..
+          Map.cam_delay_ms .. "ms")
+        ExecuteWithDelay(Map.cam_delay_ms, function() ExecuteInGameThread(function()
+          if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going: the node is not touched)
           local alive = false
           pcall(function() alive = e.node:IsValid() end)
           -- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
@@ -439,19 +438,14 @@ function Diag.hook_camera(AP)
           local my_gen = Diag.node_gen
           ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
             if Diag.node_gen ~= my_gen then return end -- player already left this node: do nothing
+            if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going)
             local alive = false
             pcall(function() alive = e.node:IsValid() end)
             if not alive then return end
             local okl = pcall(function() e.node.bUnlocked = not locked end)
-            local active_before = try(function() return e.node.bActive end)
-            if Diag.lock_active_test then
-              pcall(function() e.node.bActive = not locked end)
-              AP.log("[lock] node " .. e.orig .. " bActive " .. tostring(active_before) .. " -> " ..
-                tostring(try(function() return e.node.bActive end)))
-            end
             AP.log("[lock] node " .. e.orig .. " shows " .. show .. ": bUnlocked set to " .. tostring(not locked) ..
               " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
-            if locked and Diag.lock_text_test then
+            if locked and Diag.lock_text then
               -- Slim path: no panel/widget scans. The panel hooks do the drawing; we only supply the text.
               Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new)
               Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
@@ -459,20 +453,6 @@ function Diag.hook_camera(AP)
               Diag.lock_title = Diag.cur_lock_name or "Locked"
               Diag.top_last = nil; Diag.title_last = nil
               pcall(Diag.apply_top_text, AP)
-            end
-            if locked and Diag.lock_controls_test then
-              local gf = FindFirstOf("LavaOverlandMapGameFlow")
-              local okc = pcall(function() gf:SetPlayerControlsEnabled(false) end)
-              AP.log("[lock] controls DISABLED ok=" .. tostring(okc) .. " (back on in 6 s)")
-              ExecuteWithDelay(6000, function() ExecuteInGameThread(function()
-                local gf2 = FindFirstOf("LavaOverlandMapGameFlow")
-                local alive = false
-                pcall(function() alive = gf2 ~= nil and gf2:IsValid() end)
-                if alive then
-                  local oke = pcall(function() gf2:SetPlayerControlsEnabled(true) end)
-                  AP.log("[lock] controls ENABLED again ok=" .. tostring(oke))
-                end
-              end) end)
             end
           end) end)
         end
@@ -482,17 +462,15 @@ function Diag.hook_camera(AP)
       local t = Diag.now_ms()
       if fn == "ArrivedAtLocation" then
         Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil
-        pcall(Diag.restore_blanked, AP) -- safety: a node blanked earlier is never left blank behind us
+        Map.arrive_key = nil
+        pcall(function() Map.arrive_key = node_name(loc:get()) end)
+        pcall(Map.restore_blanked, AP) -- safety: a node blanked earlier is never left blank behind us
       end
-      if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Diag.restore_blanked, AP) end
+      if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Map.restore_blanked, AP) end
       body(self, loc)
-      -- (Re-loading every island after each arrival made islands flash: removed. Islands load once per map load.)
-      if fn == "ArrivedAtLocation" and Diag.reload_after_arrival and not Diag.cam_bypass then
-        ExecuteWithDelay(400, function() ExecuteInGameThread(function() pcall(Diag.reload_islands_spread, AP) end) end)
-      end
       if Diag.timing_on then
         AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
-        if fn == "ArrivedAtLocation" then Diag.watch_title(AP) end
+        -- (the title watch reads the panel 14 times after each arrival: developer mode only)
       end
     end)
     AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
@@ -501,111 +479,31 @@ function Diag.hook_camera(AP)
   cam_hooked = any
 end
 
+-- (2026-12-12: these hooks were found to never be set up: no "[shuffle]" line in any log. Each failure is now
+-- logged once, with the reason, to find out why.)
+local auto_fail_logged = {}
 function Diag.hook_auto_shuffle(AP)
-  Diag.hook_camera(AP)
+  local okc, errc = pcall(Diag.hook_camera, AP)
+  if not okc and not auto_fail_logged.camera then
+    auto_fail_logged.camera = true
+    AP.log("[shuffle] camera hook set-up FAILED: " .. tostring(errc))
+  end
   for _, path in ipairs(AUTO_PATHS) do
     if not auto_hooked[path] then
-      local ok = pcall(RegisterHook, path, function(self)
-        AP.log("[shuffle] trigger: " .. path:match("[^/]+$"))
+      local ok, err = pcall(RegisterHook, path, function(self)
+        AP.log("[mapevents] map start-up step: " .. path:match("[^/]+$"))
         if Diag.auto_shuffle then pcall(Diag.shuffle_apply, AP, true) end
       end)
-      if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$")) end
+      if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$"))
+      elseif not auto_fail_logged[path] then
+        auto_fail_logged[path] = true
+        AP.log("[shuffle] auto hook FAILED (will retry): " .. path:match("[^/]+$") .. ": " .. tostring(err))
+      end
     end
   end
 end
 
 -- F3: toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
--- "Lazy" shuffle: node targets are left alone (camera/world logic stays happy). Instead the map's
--- level-info panel has its own LevelRowName variable; just before it builds the panel
--- (RetrieveLevelInfo) we swap that to the shuffled level.
-local LAZY_KEYS = { "1-1","1-2","2-1","2-2","2-3","3-1","3-2","3-3","4-1","4-2","4-3","5-1","5-2","5-3",
-  "6-1","6-2","6-3","7-1","7-2","7-3","8-1","8-2","8-3","9-1","9-2","10-1","10-2","10-3" }
-local lazy_map = {}
-for i, k in ipairs(LAZY_KEYS) do lazy_map[k] = LAZY_KEYS[(i % #LAZY_KEYS) + 1] end
-Diag.lazy = false
-local lazy_hooked = false
-Diag.lazy_orig = {}   -- node full name -> original level key (static; survives map reloads)
-local lazy_written = {} -- node full name -> node object, for nodes currently holding a shuffled target
-Diag.last_entered = nil -- { id = node full name, new = shuffled level key } of the node last selected
-
-local function lazy_restore_others(keep_id)
-  for id, nd in pairs(lazy_written) do
-    if id ~= keep_id then
-      local alive = false
-      pcall(function() alive = nd:IsValid() end)
-      if alive then pcall(function() nd.TargetLevel.RowName = FName(Diag.lazy_orig[id]) end) end
-      lazy_written[id] = nil
-    end
-  end
-end
-
--- Lazy shuffle v3.
---  * On arrival (RetrieveLevelRowNameFromOverlandMap PRE hook): put every other node back to its real
---    level (so the camera never sees a cross-dimension target) and give the node you stand on its
---    shuffled level (the panel and loader read it after this point).
---  * At map start-up (BP_Enter hooks): re-apply the shuffled target of the node you last entered so the
---    game places you on it when you return from the level.
-function Diag.map_load(AP)
-  Diag.lazy = not Diag.lazy
-  AP.log("[lazy] arrival-time shuffle " .. (Diag.lazy and "ON" or "OFF"))
-  if lazy_hooked then return end
-  local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
-  local ok = pcall(RegisterHook, base .. "RetrieveLevelRowNameFromOverlandMap", function(self)
-    if not Diag.lazy then return end
-    pcall(function()
-      local mover = FindFirstOf("LavaOverlandMapMover")
-      local nodes = FindAllOf("LavaOverlandMapLocation")
-      if not (mover and mover:IsValid() and nodes) then AP.log("[lazy] no mover/nodes"); return end
-      local p = mover:K2_GetActorLocation()
-      local best, bestd
-      for _, nd in ipairs(nodes) do
-        if nd:IsValid() then
-          local q = nd:K2_GetActorLocation()
-          local dx, dy, dz = q.X - p.X, q.Y - p.Y, q.Z - p.Z
-          local dd = dx * dx + dy * dy + dz * dz
-          if not bestd or dd < bestd then best, bestd = nd, dd end
-        end
-      end
-      if not best then AP.log("[lazy] no node found"); return end
-      local id = best:GetFullName()
-      lazy_restore_others(id)
-      local orig = Diag.lazy_orig[id]
-      if not orig then orig = node_name(best); Diag.lazy_orig[id] = orig end
-      local new = lazy_map[orig]
-      if new then
-        best.TargetLevel.RowName = FName(new)
-        lazy_written[id] = best
-        AP.log("[lazy] arrived at " .. id:match("[^.]+$") .. ": " .. orig .. " -> " .. node_name(best))
-      else
-        AP.log("[lazy] arrived at " .. id:match("[^.]+$") .. ": " .. orig .. " not shuffled")
-      end
-    end)
-  end)
-  AP.log("[lazy] hook RetrieveLevelRowNameFromOverlandMap: " .. tostring(ok))
-  lazy_hooked = ok
-
-  for _, path in ipairs({
-    "/L111/Blueprints/State_OLMap_DefaultState.State_OLMap_DefaultState_C:BP_Enter",
-    "/L111/Blueprints/State_OLMap_GrabPlayer.State_OLMap_GrabPlayer_C:BP_Enter",
-  }) do
-    local ok2 = pcall(RegisterHook, path, function(self)
-      if not (Diag.lazy and Diag.last_entered) then return end
-      pcall(function()
-        local want = Diag.last_entered
-        local nodes = FindAllOf("LavaOverlandMapLocation")
-        for _, nd in ipairs(nodes or {}) do
-          if nd:IsValid() and nd:GetFullName() == want.id then
-            nd.TargetLevel.RowName = FName(want.new)
-            lazy_written[want.id] = nd
-            AP.log("[lazy] start-up: " .. want.id:match("[^.]+$") .. " set to " .. want.new .. " (" .. path:match("[^:]+$") .. ")")
-          end
-        end
-      end)
-    end)
-    AP.log("[lazy] hook " .. path:match("[^/]+$") .. ": " .. tostring(ok2))
-  end
-end
-
 -- MAP READY (runs once each time the world map loads, ~1.5 s after it appears):
 --   1. open every path and node, so every path is drawn and you can walk anywhere (Archipelago locks
 --      are done by our own blank-row trick, not by the game's path locks);
@@ -631,15 +529,49 @@ function Diag.open_everything(AP, force_draw)
       local touches = false
       pcall(function() touches = opened[p.StartMapLocation:GetFullName()] or opened[p.EndMapLocation:GetFullName()] end)
       if not p.bUnlocked then p.bUnlocked = true; np = np + 1; touches = true end
+      Map.our_map_calls = true
       if (touches or force_draw) and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+      Map.our_map_calls = false
     end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
+  -- every node closed: the map started the slow way (as when a save is loaded); the game finishes setting the map
+  -- up a few seconds later and that hides the routes again (owner's test 2026-12-12), see the 4 s pass
+  if nn >= 10 then Diag.slow_start_gen = Diag.map_gen end
 end
-function Diag.load_all_islands(AP, standing)
+-- Polish item 3: the story's FIRST-ARRIVAL cinematics (e.g. "Arrive5-1", played the first time a node is reached)
+-- make no sense on a shuffled map, and the game refilled the level panel after one with the node's REAL level
+-- (owner's test 2026-12-11: 5-1 showed Off Beat instead of Jetboard Jetty). With a seed, every node's one is marked as
+-- already seen in the save (SetHasSeenCinematic, the call the F5 test key undoes), so the game never plays it. Each
+-- name is done once per game session (no game calls on later map loads).
+Map.skip_arrival_cinematics = true
+Map.arrival_marked = {}
+function Map.mark_arrival_cinematics_seen(AP, nodes)
+  if not Diag.seed_mode() then return end
+  local sm = Diag.save_manager()
+  if not sm then return end
+  local marked, names = 0, {}
+  for _, nd in ipairs(nodes) do
+    local c
+    pcall(function() if nd:IsValid() then c = nd.PlayerFirstArrivesCutscene:ToString() end end)
+    if c and c ~= "" and c ~= "None" and not Map.arrival_marked[c] then
+      Map.arrival_marked[c] = true
+      local seen = false
+      pcall(function() seen = sm:GetHasSeenCinematic(FName(c)) == true end)
+      if not seen and pcall(function() sm:SetHasSeenCinematic(FName(c), true) end) then
+        marked = marked + 1
+        names[#names + 1] = c
+      end
+    end
+  end
+  if marked > 0 then
+    table.sort(names)
+    AP.log("[cinematic] first-arrival cinematics marked as seen (" .. marked .. "): " .. table.concat(names, ", "))
+  end
+end
+function Map.load_all_islands(AP, standing)
   local t0, n = Diag.now_ms(), 0
   local nodes = FindAllOf("LavaOverlandMapLocation") or {}
-  pcall(Diag.island_probe, AP, nodes)
   -- KEEP ISLANDS LOADED: each node's "cull activation" part has a list of islands to SWITCH OFF when you arrive
   -- there (CullVolumesToDeactivate). That is why an island you were not on disappeared when you moved away.
   -- Empty that list on every node, so arriving anywhere never unloads anything. (Only the map's own nodes are
@@ -662,6 +594,7 @@ function Diag.load_all_islands(AP, standing)
     AP.log(string.format("[islands] emptied the 'switch off' list on %d nodes (%d entries in total)%s",
       emptied, total, err and (" error: " .. tostring(err)) or ""))
   end
+  if Map.skip_arrival_cinematics then pcall(Map.mark_arrival_cinematics_seen, AP, nodes) end
   local order = {}
   for _, nd in ipairs(nodes) do
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
@@ -697,41 +630,20 @@ function Diag.load_all_islands(AP, standing)
   end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
--- Re-load every island, ONE node per frame (no hitch), then the node you stand on last. Used after every
--- arrival: the game's own arrival code unloads the islands it thinks you do not need, so other
--- dimensions disappeared when moving between them.
-function Diag.reload_islands_spread(AP)
-  local nodes = Diag.map_nodes
-  local ok = false
-  if nodes and nodes[1] then pcall(function() ok = nodes[1]:IsValid() end) end
-  if not ok then nodes = FindAllOf("LavaOverlandMapLocation") or {}; Diag.map_nodes = nodes end
-  Diag.island_gen = (Diag.island_gen or 0) + 1
-  local g = Diag.island_gen
-  for i, nd in ipairs(nodes) do
-    ExecuteWithDelay(i * 7, function() ExecuteInGameThread(function()
-      if Diag.island_gen ~= g then return end -- a newer reload started (player moved again)
-      pcall(function() if nd:IsValid() then nd:PreArrive(false) end end)
-      if i == #nodes then
-        local cur = Diag.current_node()
-        if cur then pcall(function() cur:PreArrive(false) end) end
-      end
-    end) end)
-  end
-end
 -- KEEP ISLANDS, attempt 3 (based on the user's finding): an island STAYED loaded when the map started while the
 -- node you stand on pointed (shuffle) at a level of that island. At that moment the map's camera controller
 -- (BP_L111_CameraInfluencer) "arrives" at the node and loads the world of the node's level. So: point the node
 -- you stand on at one level of each dimension in turn, let the camera controller "arrive" each time, then put
 -- the real level back and arrive once more so the camera ends up in the right place.
-Diag.world_keys = { "1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1", "8-1", "9-1", "10-1" }
+Map.world_keys = { "1-1", "2-1", "3-1", "4-1", "5-1", "6-1", "7-1", "8-1", "9-1", "10-1" }
 function Diag.load_worlds_via_camera(AP)
   local inf = FindFirstOf("BP_L111_CameraInfluencer_C")
   local node = Diag.current_node()
   if not (inf and inf:IsValid() and node) then AP.log("[islands] camera trick: no camera controller or node"); return end
   local real = node_name(node)
   local t0, n = Diag.now_ms(), 0
-  Diag.cam_bypass = true -- our own arrival hook must ignore these calls
-  for _, key in ipairs(Diag.world_keys) do
+  Map.cam_bypass = true -- our own arrival hook must ignore these calls
+  for _, key in ipairs(Map.world_keys) do
     pcall(function()
       node.TargetLevel.RowName = FName(key)
       inf:ArrivedAtLocation(node)
@@ -740,7 +652,7 @@ function Diag.load_worlds_via_camera(AP)
   end
   pcall(function() node.TargetLevel.RowName = FName(real) end)
   pcall(function() inf:ArrivedAtLocation(node) end)
-  Diag.cam_bypass = false
+  Map.cam_bypass = false
   AP.log(string.format("[islands] camera trick: loaded %d worlds via the camera controller in %.0f ms (back on %s)",
     n, Diag.now_ms() - t0, real))
 end
@@ -748,8 +660,8 @@ end
 -- level in the save (in memory; kept when the game saves). This does NOT mark anything completed. The game call
 -- is slow (~28 ms), so it is spread out, one level every 40 ms, and only levels still locked are touched.
 -- Afterwards the island loading and path drawing are run again.
-function Diag.unlock_all_levels(AP)
-  local sm = FindFirstOf("LavaSaveManager")
+function Map.unlock_all_levels(AP)
+  local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
   local todo = {}
   for _, lv in ipairs(D.levels) do
@@ -771,37 +683,114 @@ function Diag.unlock_all_levels(AP)
     end) end)
   end
 end
--- KEEP ISLANDS, attempt 4 (the island tricks work on an old save but not on a new one): use the game's own
--- debug command "DisableCulling" (TfbCoreCheatManager), which switches off the scenery unloading on the map.
--- Tries, in order: the player's cheat manager, any cheat manager object, then the console command.
-function Diag.disable_culling(AP)
-  local done = nil
-  local pc = FindFirstOf("PlayerController")
-  pcall(function()
-    local cm = pc.CheatManager
-    if cm and cm:IsValid() then cm:DisableCulling(); done = "player's cheat manager" end
-  end)
-  if not done then
-    pcall(function()
-      local cm = FindFirstOf("TfbCoreCheatManager")
-      if cm and cm:IsValid() then cm:DisableCulling(); done = "cheat manager object" end
-    end)
+-- MAP START LINE: one line per map start says whether the game opened the map late (a slow start: the mod then
+-- waits for it, Diag.open_when_game_ready) and where the player came from. Levels the mod unlocked in the save never
+-- had their "unlock cinematic" marked seen (Get/SetHasSeenUnlockCinematic): they are marked seen here, so the map
+-- has nothing to show. (2026-12-12: this was a slow-starts suspect; it was not the cause, but it is harmless.)
+function Map.unlock_cinematics_check(AP)
+  local sm = Diag.save_manager()
+  if not sm then return end
+  local unseen = {}
+  for _, lv in ipairs(D.levels) do
+    local key = D.game_keys[lv.name]
+    local seen = true
+    if key then pcall(function() seen = sm:GetHasSeenUnlockCinematic(FName(key)) == true end) end
+    if not seen then unseen[#unseen + 1] = key end
   end
-  if not done then
-    pcall(function() pc:ConsoleCommand("DisableCulling", true); done = "console command (works only if cheats are on)" end)
+  local slow = Diag.slow_start_gen == Diag.map_gen
+  local v, after = Map.visit, ""
+  if v then
+    after = string.format(" after %s from node %s (%s, %d deaths, %d s in the level)", tostring(v.level),
+      tostring(v.node), Diag.level_end_reported and "finished" or "not finished", (Diag.death_count or 0) - v.deaths0,
+      os.time() - v.t0)
+    Map.visit = nil
   end
-  AP.log("[islands] DisableCulling via " .. tostring(done or "nothing (no cheat manager, no console)"))
+  AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. after ..
+    "; levels whose unlock cinematic is not seen: " .. #unseen ..
+    (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
+  if Diag.seed_mode() and #unseen > 0 then
+    local n = 0
+    for _, key in ipairs(unseen) do
+      if pcall(function() sm:SetHasSeenUnlockCinematic(FName(key), true) end) then n = n + 1 end
+    end
+    AP.log("[mapstart] marked " .. n .. " unlock cinematics as seen")
+  end
+  return slow, unseen
+end
+-- SLOW STARTS, the finding (2026-12-12, tests 1-5): with the mod idle the game had opened every node 1.5 s into the
+-- map every time; with the mod, often not yet. A "slow start" is the game opening the map LATE, and the mod then
+-- opened everything itself first (open_everything sets each node's and path's "unlocked" flag), so when the game got
+-- there it found every path already unlocked and drew none (no routes), and placed the player after that. So the mod
+-- now waits until the game has opened the map itself (fewer than 10 nodes still closed), checking every 250 ms, for
+-- at most 10 s, and only then opens what is left.
+function Map.count_closed_nodes()
+  local closed = 0
+  for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
+    pcall(function() if nd:IsValid() and not nd.bUnlocked then closed = closed + 1 end end)
+  end
+  return closed
+end
+function Diag.open_when_game_ready(AP)
+  local gen = Diag.map_gen
+  local first = Map.count_closed_nodes()
+  -- (a new save's first map: only its 10 flashback nodes are closed, the game has opened the rest: not slow)
+  local slow = first >= 20
+  if slow then Diag.slow_start_gen = gen end
+  local function try(waited)
+    if Diag.map_gen ~= gen or Diag.leaving_map or not Diag.on_map() then return end
+    local closed = waited == 0 and first or Map.count_closed_nodes()
+    -- ready: the game has opened most of the nodes (fewer than 10 closed, or at most half of those closed at first:
+    -- on a new save's first map 10 flashback nodes stay closed; waiting for them took the whole 10 s)
+    if slow and closed >= 10 and closed > first / 2 and waited < (Diag.map_open_wait_max_ms or 10000) then
+      if waited == 0 then
+        AP.log("[mapready] waiting for the game to open the map itself (" .. closed .. " nodes closed)")
+      end
+      ExecuteWithDelay(250, function() ExecuteInGameThread(function() try(waited + 250) end) end)
+      return
+    end
+    if waited > 0 then
+      AP.log("[mapready] the game opened the map after " .. waited .. " more ms (" .. closed .. " nodes still closed)")
+    end
+    Diag.map_game_ready_gen = gen
+    pcall(Diag.open_everything, AP)
+    -- (owner 2026-12-12: on a new save's first map the islands were missing until a level was played, the
+    -- November problem: on a slow start the islands were loaded before the game had set the map up. Load them
+    -- again now that it has.)
+    if waited > 0 and Diag.uncull_all then
+      pcall(Map.load_all_islands, AP, Diag.current_node())
+      AP.log("[mapready] islands loaded again after a slow start (the game has set the map up)")
+    end
+  end
+  try(0)
 end
 function Diag.map_ready(AP)
   if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
-  if Diag.no_culling then pcall(Diag.disable_culling, AP) end
-  if Diag.unlock_levels then pcall(Diag.unlock_all_levels, AP) end
-  -- PROBE (new-save skip): the map's full object name tells us the map's level name.
-  pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
-  if Diag.open_all then pcall(Diag.open_everything, AP) end
+  if Diag.unlock_levels then pcall(Map.unlock_all_levels, AP) end
+  if Diag.open_all then pcall(Diag.open_when_game_ready, AP) end
+  pcall(Diag.index_map_cinematics, AP)
+  pcall(Map.unlock_cinematics_check, AP)
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
-  if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
+  if Diag.uncull_all and not Diag.auto_shuffle then pcall(Map.load_all_islands, AP, Diag.current_node()) end
   if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
+  if Map.return_expected then
+    ExecuteWithDelay(2500, function() ExecuteInGameThread(function() pcall(Map.check_return, AP) end) end)
+  end
+end
+-- THE RETURN SPOT (owner: after some alternate-character levels, e.g. The Crate Escape and Truck Stopped, the player
+-- came back on another node than the one the level was entered from). Once the player is back on the map and placed,
+-- one line says where the game put the player and where they should be. Always written (also for players' bug
+-- reports): "[return] back on node X after <level> (entered from node Y): OK / WRONG NODE".
+function Map.check_return(AP)
+  local want = Map.return_expected
+  if not want or not Diag.on_map() then return end
+  Map.return_expected = nil
+  local node = Diag.current_node()
+  local here = node and Diag.node_keys(node) or nil
+  local row = "?"
+  if node then pcall(function() row = node.TargetLevel.RowName:ToString() end) end
+  AP.log(string.format("[return] back on node %s (it holds %s) after %s (entered from node %s): %s", tostring(here),
+    row, tostring(want.level), tostring(want.node), here == want.node and "OK" or "WRONG NODE"))
+  return here == want.node
 end
 
 function Diag.map_open_paths(AP)
@@ -822,52 +811,6 @@ function Diag.map_open_paths(AP)
   end
   AP.log("[map] opened " .. changed .. " paths")
 end
-
-
--- ===== block / redirect experiments =====
--- F4 cycles the strategy used by the LevelSelect hook for locked levels:
---   0 = do nothing (control)
---   1 = SetPlayerControlsEnabled(false) for 1 s
---   2 = REDIRECT: point the node at "1-1" (Rude Awakening) for 10 s. If Rude
---       Awakening loads when you select a far level, node targets are writable,
---       which proves level shuffling is possible.
-Diag.strategy = 0
-local STRATEGY_NAMES = { [0] = "none", [1] = "disable controls", [2] = "redirect to 1-1" }
-
--- "Locked" for the experiments = the save says the level is not unlocked and
--- not completed. (The node's own bUnlocked flips to true after you visit it.)
-local function is_locked_node(cur)
-  local ok, r = pcall(function()
-    local sm = FindFirstOf("LavaSaveManager")
-    local rec = sm:GetLevelCompletionData(cur.TargetLevel.RowName:ToString())
-    return rec.bUnlocked == false and rec.bCompleted == false
-  end)
-  return ok and r
-end
-
-local function apply_strategy(AP, gf, cur)
-  local s = Diag.strategy
-  if s == 1 then
-    pcall(function() gf:SetPlayerControlsEnabled(false) end)
-    ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-      pcall(function() gf:SetPlayerControlsEnabled(true) end) end) end)
-  elseif s == 2 then
-    local before = node_name(cur)
-    local ok = pcall(function() cur.TargetLevel.RowName = FName("1-1") end)
-    AP.log("[map] redirect set ok=" .. tostring(ok) .. " target now " .. node_name(cur) .. " (was " .. before .. ")")
-    -- Keep the redirect for 10 s: the level takes a while to start loading and may
-    -- read the target late (a 1 s restore in the first test could have undone it).
-    ExecuteWithDelay(10000, function() ExecuteInGameThread(function()
-      -- The map may have been unloaded (a level loaded): the node is then a dangling
-      -- pointer and writing to it crashes the game. Only restore if still alive.
-      local alive = false
-      pcall(function() alive = cur:IsValid() end)
-      if not alive then AP.log("[map] node gone (level loaded), nothing to restore"); return end
-      pcall(function() cur.TargetLevel.RowName = FName(before) end)
-      AP.log("[map] target restored to " .. node_name(cur)) end) end)
-  end
-end
-
 
 
 -- Best-effort text of a UIEvent's _key (FName or FGameplayTag; API differs by UE4SS version).
@@ -892,6 +835,7 @@ end
 
 function Diag.hook_map_events(AP)
   local ok = pcall(RegisterHook, "/Script/Lava.LavaOverlandMapGameFlow:LevelSelect", function(self, ev)
+    local t_sel = Diag.now_ms()
     do local okk, kk = pcall(uievent_key, ev); AP.log("[selkey] LevelSelect event key: " .. tostring(kk)) end
     pcall(function()
       local gf = self:get()
@@ -899,16 +843,12 @@ function Diag.hook_map_events(AP)
       local key = node_name(cur)
       local saved = "?"
       pcall(function()
-        local sm = FindFirstOf("LavaSaveManager")
+        local sm = Diag.save_manager()
         local r = sm:GetLevelCompletionData(key)
         saved = "save.bUnlocked=" .. tostring(r.bUnlocked) .. " save.bCompleted=" .. tostring(r.bCompleted)
       end)
       AP.log("[map] LevelSelect pressed at " .. key .. " node.bUnlocked=" ..
-        try(function() return cur.bUnlocked end) .. " " .. saved .. " strategy=" .. STRATEGY_NAMES[Diag.strategy])
-      if Diag.lazy and Diag.lazy_orig then
-        local id = cur:GetFullName()
-        if Diag.lazy_orig[id] then Diag.last_entered = { id = id, new = node_name(cur) } end
-      end
+        try(function() return cur.bUnlocked end) .. " " .. saved)
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
       -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
       local orig, shown = Diag.node_keys(cur)
@@ -918,6 +858,14 @@ function Diag.hook_map_events(AP)
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then
+        Map.return_expected = { node = orig, level = Diag.entered_level }
+        -- (slow starts research: what happened in the level, for the [mapstart] line)
+        Map.visit = { node = orig, level = Diag.entered_level, deaths0 = Diag.death_count or 0, t0 = os.time() }
+      end
+      if key ~= "Locked" then
+        -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
+        if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end
+        if Diag.skip_map_cinematic_soon then pcall(Diag.skip_map_cinematic_soon, AP) end
         pcall(Diag.prepare_level_tape, AP, Diag.entered_level)
         pcall(Diag.prepare_level_nsane, AP, Diag.entered_level)
       end
@@ -927,79 +875,13 @@ function Diag.hook_map_events(AP)
         Diag.show_lock(AP, orig, shown)
         return
       end
-      if is_locked_node(cur) then apply_strategy(AP, gf, cur) end
-      if key ~= "Locked" then Diag.leaving_map_start(AP) end
+      if key ~= "Locked" then Map.leaving_map_start(AP) end
     end)
+    AP.log(string.format("[time] LevelSelect: our code took %.0f ms", Diag.now_ms() - t_sel))
   end, function(self)
     AP.log("[map] LevelSelect finished (post)")
   end)
   AP.log("[map] hook LevelSelect: " .. tostring(ok))
-
-  -- Log-only hook on UI event signalling: does a press of Enter/X go through SignalEvent?
-  local sig_count = 0
-  local okS = Diag.log_signal_hook == false and "disabled" or pcall(RegisterHook, "/Script/TfbUI.TfbUIEventHandler:SignalEvent", function(self, a)
-    sig_count = sig_count + 1
-    if sig_count > 300 then return end
-    local okk, kk = pcall(uievent_key, a)
-    if sig_count <= 6 then
-      local oke, erre = pcall(function() local v = a:get(); return v._key end)
-      AP.log("[sigerr] #" .. sig_count .. " reading a:get()._key -> ok=" .. tostring(oke) .. " value/err=" .. tostring(erre))
-    end
-
-    pcall(function()
-      local h = self:get()
-      local hn = h:GetFullName():match("([^%.]+)$") or "?"
-      local function show(p)
-        local okp, v = pcall(function() return p:get() end)
-        if not okp then return "<?>" end
-        local okt, t = pcall(function() return tostring(v) end)
-        local tt = type(v)
-        if tt == "userdata" then
-          local oks, nm = pcall(function() return v:ToString() end)
-          if oks and type(nm) == "string" then return nm end
-          local okk, tbl = pcall(function() return v.EventName and v.EventName:ToString() end)
-          if okk and tbl then return tbl end
-        end
-        return okt and t or "<?>"
-      end
-      -- Read only SIMPLE fields of the event struct (names, strings, numbers, bools); never arrays/structs.
-      local simple = { NameProperty = true, StrProperty = true, IntProperty = true, BoolProperty = true,
-                       FloatProperty = true, ByteProperty = true, EnumProperty = true, UInt32Property = true }
-      local fields = {}
-      pcall(function()
-        local v = a:get()
-        local st = nil
-        pcall(function() st = v:GetStruct() end)
-        if st then
-          if not Diag._sig_struct_logged then
-            Diag._sig_struct_logged = true
-            AP.log("[sig] event struct type: " .. st:GetFullName())
-          end
-          st:ForEachProperty(function(p)
-            local pn = p:GetFName():ToString()
-            local pc = p:GetClass():GetFName():ToString()
-            if not Diag._sig_props_logged then AP.log("[sig] prop " .. pn .. " : " .. pc) end
-            if simple[pc] then
-              local okv, val = pcall(function() return v[pn] end)
-              if okv then
-                local okn, nm = pcall(function() return val:ToString() end)
-                fields[#fields + 1] = pn .. "=" .. ((okn and type(nm) == "string") and nm or tostring(val))
-              end
-            end
-          end)
-          Diag._sig_props_logged = true
-        end
-      end)
-      AP.log("[sig] #" .. sig_count .. " handler=" .. hn .. " key: " .. tostring(kk))
-    end)
-  end)
-  AP.log("[map] hook SignalEvent: " .. tostring(okS))
-
-  -- Round 2: log-only hook on the game flow's LoadLevel(FName). Does it fire, and with
-  -- which level name? If so, next round rewrites that parameter to redirect the load.
-  -- LoadLevel hook disabled: testing whether the hook itself caused the F3 crash.
-  local ok2 = false
-  AP.log("[map] hook LoadLevel: " .. tostring(ok2))
 end
 
-return Diag
+return Map

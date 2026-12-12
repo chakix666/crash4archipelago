@@ -16,7 +16,7 @@ if not lua:
 with tempfile.TemporaryDirectory() as tmp:
     res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_main.lua"),
                           os.path.join(ROOT, "mod", "Crash4AP", "scripts"), tmp + os.sep],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, cwd=tmp)  # (a temporary folder: nothing lands in the repo)
 print("\n".join(line for line in res.stdout.splitlines() if line.startswith(("ok", "FAIL"))))
 if res.returncode != 0:
     print(res.stderr[-2000:])
