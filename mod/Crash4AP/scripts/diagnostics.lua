@@ -414,6 +414,8 @@ function Diag.install(AP)
   pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
     -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
     pcall(Diag.ui_game_flow_created, obj)
+    -- a level or a menu: the map's objects are gone or going; drop them untouched (the crash rule, map_shuffle.lua)
+    if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then pcall(Diag.forget_map_objects) end
     -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
     if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()

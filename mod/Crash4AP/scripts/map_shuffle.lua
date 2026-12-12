@@ -185,6 +185,20 @@ function Diag.shuffle_apply(AP, startup)
   AP.log("[shuffle] applied to " .. count .. " nodes" .. (Diag.cam_invert and " (resting on real levels)" or ""))
 end
 
+-- THE CRASH RULE for the map (crash 2026-12-12 14:40, new save: UE4SS+87a0d4, a deleted object read when the map
+-- started): the shuffle list, the held node, the map flow and the level panel were kept as objects from one map to
+-- the next, and the next map's start-up checked the OLD nodes with IsValid(), which itself reads the deleted object.
+-- After a level it happened to work; after the main menu and a new save the memory was reused and the game crashed.
+-- Now, the moment a level or menu starts (its game flow is created), every object kept from the map is dropped
+-- WITHOUT touching it.
+function Diag.forget_map_objects()
+  shuffle_state = nil
+  Diag.held = nil
+  Diag.gameflow = nil
+  Diag.panel_cache = nil
+  Diag.ov_cache = nil
+  Diag.blanked_now = nil
+end
 function Diag.shuffle_undo(AP)
   local n = 0
   for _, e in ipairs(shuffle_state or {}) do

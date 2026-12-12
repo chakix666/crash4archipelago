@@ -307,6 +307,17 @@ do
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
   test_objects["/Test/HUD.WidgetTree"] = nil
 end
+-- the crash rule for the map: leaving it drops every kept map object without touching it
+do
+  local touched = false
+  local dead = setmetatable({}, { __index = function() touched = true; error("deleted object read") end })
+  Diag.held, Diag.gameflow, Diag.panel_cache = { node = dead }, dead, dead
+  Diag.ov_cache, Diag.blanked_now = { panel = dead }, { node = dead }
+  Diag.forget_map_objects()
+  check(not touched and Diag.held == nil and Diag.gameflow == nil and Diag.panel_cache == nil and Diag.ov_cache == nil
+    and Diag.blanked_now == nil and Diag.on_map() == false,
+    "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
+end
 -- performance: the map's Start_ / Enter_ cinematics are indexed once per map load; picking a level then only looks
 -- up the wanted names by path (no search), and the skip tries run only when one exists and the rename did not work
 do

@@ -595,3 +595,10 @@ Owner's test 14:35-14:36: "looks good". `[time] LevelSelect: our code took 1 ms`
 Performance round 2 (a), walking onto a node: `Diag.uncull_target = false`: no more PreArrive on the shown level's
 real node at each arrival (an island load; every island is already loaded at map load). If an island goes missing
 when arriving somewhere, switch it back.
+Owner 14:40: walking was "working great" (round 2). Then, starting a NEW SAVE, the game CRASHED right after the
+mod's "go to the map" (LoadLevel) when the map started (crash report: UE4SS+87a0d4, a deleted object read). Cause:
+the shuffle list (`shuffle_state`, every map node), the held node, the map flow (`Diag.gameflow`) and the level panel
+caches were kept as OBJECTS from one map to the next; the next map's start-up called IsValid() on the old nodes, which
+reads the deleted object. After a level it happened to survive; after the menu and a new save the memory was reused.
+Fix: `Diag.forget_map_objects()` drops them all, untouched, the moment a level or menu game flow is created. Lua test.
+(Round B will turn the remaining kept objects into names.)
