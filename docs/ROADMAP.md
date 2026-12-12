@@ -119,6 +119,11 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
       makes `[time] inbox changed` lines appear often.
 - Later (code review 2026-12-12, F2): a level the save re-sync could not read or fix after five tries keeps its
   save-based checks back until it is fixed, with a feed line (today the re-sync carries on: see DESIGN.md, section 8).
+- Later (owner, 2026-12-12: released with it): about 1 default seed in 700 cannot be filled (seed 624 in
+  Archipelago's test harness; found by the 0.6.7 GitHub job). Only N. Sanity Island's 18 checks are open at the
+  start, and almost every item is progression. Making the first pass an early item made it worse (5 in 700). Idea:
+  only as many tokens of a kind progression as the biggest lock of that kind needs, plus a margin; measure on
+  hundreds of seeds before and after.
 - Later (code review 2026-12-12, owner's suggestions): move the history out of code comments into the branch files,
   rename `diagnostics.lua` (it is the core), tests as pytest, smaller Archipelago stand-ins in the tests.
 
