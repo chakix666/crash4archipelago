@@ -525,3 +525,9 @@ levels in the save itself, so these may never be marked seen and the map may sta
 map start: `[mapstart] SLOW start / normal start; levels whose unlock cinematic is not seen: N (...)`, then (with a
 seed) all are marked seen: `[mapstart] marked N unlock cinematics as seen`. If the slow starts stop from the next
 level on, that was it. The routes' redraw attempts stay in for now (harmless; they show whether a start was slow).
+Owner's test 13:02-13:05: the first map load had 43 unseen unlock cinematics (every level) and was slow; all were
+marked seen. Then: normal (1-1), SLOW (2-1 from node 1-2, Crash died once), normal (7-3, died once), normal (9-3B).
+Routes: yes, no, yes, yes: missing exactly on the slow start. Big improvement (before: 5 of 5 slow), so the unseen
+unlock cinematics were a cause, not the only one. The marking stays (it is the fix for that part).
+Test 2 (log only): the [mapstart] line also says the level, the node, finished or not, deaths and seconds in the
+level, to find what the remaining slow starts have in common.

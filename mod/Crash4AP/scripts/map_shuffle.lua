@@ -681,8 +681,16 @@ function Diag.unlock_cinematics_check(AP)
     if not seen then unseen[#unseen + 1] = key end
   end
   local slow = Diag.slow_start_gen == Diag.map_gen
-  AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. "; levels whose unlock cinematic is not seen: "
-    .. #unseen .. (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
+  local v, after = Diag.visit, ""
+  if v then
+    after = string.format(" after %s from node %s (%s, %d deaths, %d s in the level)", tostring(v.level),
+      tostring(v.node), Diag.level_end_reported and "finished" or "not finished", (Diag.death_count or 0) - v.deaths0,
+      os.time() - v.t0)
+    Diag.visit = nil
+  end
+  AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. after ..
+    "; levels whose unlock cinematic is not seen: " .. #unseen ..
+    (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
   if Diag.seed_mode() and #unseen > 0 then
     local n = 0
     for _, key in ipairs(unseen) do
@@ -786,7 +794,11 @@ function Diag.hook_map_events(AP)
       -- checks go to the node's level instead of the level played (bug found).
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
-      if key ~= "Locked" then Diag.return_expected = { node = orig, level = Diag.entered_level } end
+      if key ~= "Locked" then
+        Diag.return_expected = { node = orig, level = Diag.entered_level }
+        -- (slow starts research: what happened in the level, for the [mapstart] line)
+        Diag.visit = { node = orig, level = Diag.entered_level, deaths0 = Diag.death_count or 0, t0 = os.time() }
+      end
       if key ~= "Locked" then
         -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
         if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end
