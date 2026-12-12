@@ -472,7 +472,7 @@ function Diag.hook_auto_shuffle(AP)
   for _, path in ipairs(AUTO_PATHS) do
     if not auto_hooked[path] then
       local ok, err = pcall(RegisterHook, path, function(self)
-        AP.log("[shuffle] trigger: " .. path:match("[^/]+$"))
+        AP.log("[mapevents] map start-up step: " .. path:match("[^/]+$"))
         if Diag.auto_shuffle then pcall(Diag.shuffle_apply, AP, true) end
       end)
       if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$"))
@@ -510,7 +510,9 @@ function Diag.open_everything(AP, force_draw)
       local touches = false
       pcall(function() touches = opened[p.StartMapLocation:GetFullName()] or opened[p.EndMapLocation:GetFullName()] end)
       if not p.bUnlocked then p.bUnlocked = true; np = np + 1; touches = true end
+      Diag.our_map_calls = true
       if (touches or force_draw) and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
+      Diag.our_map_calls = false
     end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))

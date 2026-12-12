@@ -498,3 +498,10 @@ Owner's test 12:35-12:36: "now it did not work at all". Both returns were slow s
 The old working call was at 8 s. Round: after a slow start the second call is at the 8 s pass (waits until the
 player stands still on a node, then calls Unlock() even if they walked): `[routes] ... (8 s pass, after a slow map
 start)`.
+Owner's test 12:41: 8 s worked the first time, not the second. Owner: the redraw should follow a game event, not a
+time, so it works on slower and faster PCs. Research round (log only): hooks on the map's own events
+(`LavaOverlandMapPath:OnUnlocked`, `LavaOverlandMapLocation:OnLocationUnlocked / OnLocationComplete /
+OnLocationArrive`), grouped per burst into one line `[mapevents] the game called ...` (the mod's own calls are left
+out: `Diag.our_map_calls`), and the map start-up steps (`State_OLMap_DefaultState / GrabPlayer BP_Enter`, the panel
+widgets' Construct) are now logged as `[mapevents] map start-up step: ...` (they were hidden by the quiet "[shuffle]"
+tag). Goal: find the game's last step of a slow start and redraw the routes right after it.

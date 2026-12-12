@@ -229,12 +229,49 @@ end
 -- hold has placed the player (before they can walk); the 8 s pass is the fallback.
 function Diag.unlock_paths(AP, why)
   local n = 0
+  Diag.our_map_calls = true
   for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
     pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
   end
+  Diag.our_map_calls = false
   Diag.paths_unlocked_gen = Diag.map_gen
   AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths (" .. tostring(why) .. ")")
   return n
+end
+
+-- RESEARCH (owner 2026-12-12: the routes' redraw must follow a game event, not a time, so it works on slower and
+-- faster PCs). Log, in groups, when the GAME (not the mod) calls the map's own unlock / complete events during the
+-- map's start-up: "[mapevents] game called path OnUnlocked x106, node OnLocationUnlocked x53". The last group on a
+-- slow start should be the late set-up that hides the routes. Log only; grouped so 100+ calls make one line.
+Diag.map_event_fns = {
+  "/Script/Lava.LavaOverlandMapPath:OnUnlocked", "/Script/Lava.LavaOverlandMapLocation:OnLocationUnlocked",
+  "/Script/Lava.LavaOverlandMapLocation:OnLocationComplete", "/Script/Lava.LavaOverlandMapLocation:OnLocationArrive",
+}
+function Diag.hook_map_events_research(AP)
+  if Diag.map_events_hooked then return end
+  Diag.map_events_hooked = true
+  local counts, pending = {}, false
+  local res = {}
+  for _, path in ipairs(Diag.map_event_fns) do
+    local short = path:match("%.([%w_]+:[%w_]+)$"):gsub("LavaOverlandMap", "")
+    local ok = pcall(RegisterHook, path, function()
+      if Diag.our_map_calls then return end
+      counts[short] = (counts[short] or 0) + 1
+      if not pending then
+        pending = true
+        ExecuteWithDelay(300, function()
+          pending = false
+          local parts = {}
+          for k, v in pairs(counts) do parts[#parts + 1] = k .. " x" .. v end
+          table.sort(parts)
+          counts = {}
+          AP.log("[mapevents] the game called " .. table.concat(parts, ", "))
+        end)
+      end
+    end)
+    res[#res + 1] = short .. "=" .. tostring(ok)
+  end
+  AP.log("[mapevents] research hooks: " .. table.concat(res, " "))
 end
 
 function Diag.install(AP)
@@ -442,6 +479,7 @@ function Diag.install(AP)
     AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
   end) end)
   pcall(Diag.hook_map_events, AP)
+  pcall(Diag.hook_map_events_research, AP)
   -- game update safety: a few seconds in (the feed is ready to say it), once
   ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.game_check, AP) end) end)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
