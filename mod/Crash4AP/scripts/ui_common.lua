@@ -88,6 +88,7 @@ end
 
 function Diag.ui_watch_level_screen(AP)
   if Diag.ui_watching then return end
+  if Diag.test_off.widgets then AP.log("[ui] TEST: the watch on new widgets is switched off (test_off.txt)"); return end
   local ok = pcall(NotifyOnNewObject, "/Script/UMG.UserWidget", function(obj)
     local name
     pcall(function() name = obj:GetClass():GetFName():ToString() end)

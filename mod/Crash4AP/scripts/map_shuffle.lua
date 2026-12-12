@@ -86,7 +86,10 @@ function Diag.shuffle_apply(AP, startup)
         if alive then pcall(function() e.node.TargetLevel.RowName = FName(e.orig) end) end
       end
     end
-    if startup then
+    if startup and Diag.test_off.hold then
+      rest_all()
+      AP.log("[hold] TEST: start-up hold switched off (test_off.txt): nodes rest on their real levels at once")
+    elseif startup then
       -- keep the shuffled levels while the game places the player on the node it entered, then rest.
       -- 2026-12-12: the hold was a fixed 1.5 s. After some levels the map starts the slow way (as when a save is
       -- loaded: the player first stands on FBNode_01 and is put on a node 2-4 s later), long after the hold was

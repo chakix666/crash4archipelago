@@ -10,12 +10,16 @@
 -- SLOW STARTS TEST 3 (Branch 3, 2026-12-12): is the map's slow start the game's own doing, or the mod's? With the file
 -- %LOCALAPPDATA%\Crash4AP\observe_only.txt present when the game starts, the mod does NOTHING except write one line
 -- per map load: how many map nodes are still closed 1.5 s after the map is created (10 or more = a slow start, the
--- same rule the mod uses). Delete the file to get the mod back.
+-- same rule the mod uses). The file must contain the word "on"; delete it (or write "off") to get the mod back.
 do
   local appdata = os.getenv("LOCALAPPDATA")
   local f = appdata and io.open(appdata .. "\\Crash4AP\\observe_only.txt", "r")
+  local on = false
   if f then
+    on = (f:read("a") or ""):lower():find("on", 1, true) == 1
     f:close()
+  end
+  if on then
     local function olog(m) print("[Crash4AP] " .. m .. "\n") end
     olog("[observe] OBSERVE-ONLY MODE (observe_only.txt found): the mod only logs how the map starts")
     local loads = 0

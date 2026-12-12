@@ -539,3 +539,10 @@ It looks like a race inside the game's map loading. Test 3: OBSERVE-ONLY mode: w
 bridge folder the mod does nothing but log `[observe] map load N: X of 53 nodes closed at 1.5 s -> SLOW / normal`.
 If slow starts happen without the mod working, they are the game's own; if not, something the mod does during
 loading (the per-widget notification on every UMG widget, the work at the map flow's creation) makes them happen.
+Test 3 result (13:18-13:21, observe-only, 8 map loads incl. the load from the menu): ALL NORMAL (`0 of 53 nodes
+closed at 1.5 s`). So the slow starts are caused by the MOD (even the slow start after loading a save from the menu,
+taken in November for the game's own). observe_only.txt now needs the word "on" in it (the empty file left on the
+owner's PC no longer switches the mod off).
+Test 4 (bisect): developer-mode switch file `test_off.txt` (words): "hold" = no start-up hold (nodes rest on their
+real levels at once; the wrong returns will come back during this test), "widgets" = no watch on every new UI widget.
+First run: "hold" off. Log: `[dev] TEST: switched off by test_off.txt: hold`, `[hold] TEST: ...`, `[mapstart] ...`.
