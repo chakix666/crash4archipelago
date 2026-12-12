@@ -103,6 +103,8 @@ function Diag.shuffle_apply(AP, startup)
           and Diag.arrive_key:match("^%d+%-") ~= nil
       end
       local function hold_over(waited)
+        -- (Round B: the map may be gone, a level entered during the hold: the kept nodes are not touched then)
+        if Diag.leaving_map or not Diag.on_map() then AP.log("[hold] start-up hold ended: the map was left"); return end
         if not placed() and waited < (Diag.startup_hold_max_ms or 8000) then
           ExecuteWithDelay(250, function() ExecuteInGameThread(function() hold_over(waited + 250) end) end)
           return
@@ -163,7 +165,7 @@ function Diag.shuffle_apply(AP, startup)
                 local nd = held_path and U.find(held_path)
                 if nd and Diag.auto_shuffle then
                   pcall(function() nd.TargetLevel.RowName = FName(held_new) end)
-                  Diag.held = { node = nd, orig = held_orig, new = held_new }
+                  Diag.held = { path = held_path, orig = held_orig, new = held_new } -- (by name: Round B)
                   AP.log("[shuffle] standing on " .. held_orig .. ": holding shuffled level " .. held_new ..
                     " until you move")
                   local okh, errh = pcall(function() nd:OnLocationHovered() end)
@@ -256,15 +258,14 @@ Diag.blanked_now = nil -- { node = ..., row = real row }
 function Diag.blank_node(node, row)
   pcall(function() Diag.blanked_orig[node:GetFullName()] = row end)
   node.TargetLevel.RowName = FName("Locked")
-  Diag.blanked_now = { node = node, row = row }
+  Diag.blanked_now = { path = U.path_of(node), row = row } -- (by name: Round B)
 end
 function Diag.restore_blanked(AP)
   local b = Diag.blanked_now
   Diag.blanked_now = nil
   if not b then return end
-  local alive = false
-  pcall(function() alive = b.node:IsValid() end)
-  if alive then pcall(function() b.node.TargetLevel.RowName = FName(b.row) end) end
+  local bn = b.path and U.find(b.path)
+  if bn then pcall(function() bn.TargetLevel.RowName = FName(b.row) end) end
 end
 -- Are we on the world map? The game TELLS us when the map object is created (NotifyOnNewObject, set up in
 -- install), so normally no search is needed at all. Searching for it cost ~50 ms inside a level (the
@@ -323,7 +324,8 @@ function Diag.hook_camera(AP)
       if fn == "PlayerLeftLocation" and Diag.held then
         local h = Diag.held
         Diag.held = nil
-        pcall(function() if h.node:IsValid() then h.node.TargetLevel.RowName = FName(h.orig) end end)
+        local hn = h.path and U.find(h.path)
+        if hn then pcall(function() hn.TargetLevel.RowName = FName(h.orig) end) end
         AP.log("[shuffle] left " .. h.orig .. ": node back to its real level")
       end
       -- Nodes NOT in the shuffle list (bosses, B levels, and every node while the shuffle is off):
@@ -434,6 +436,7 @@ function Diag.hook_camera(AP)
         end
         AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " .. Diag.cam_delay_ms .. "ms")
         ExecuteWithDelay(Diag.cam_delay_ms, function() ExecuteInGameThread(function()
+          if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going: the node is not touched)
           local alive = false
           pcall(function() alive = e.node:IsValid() end)
           -- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
@@ -446,6 +449,7 @@ function Diag.hook_camera(AP)
           local my_gen = Diag.node_gen
           ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
             if Diag.node_gen ~= my_gen then return end -- player already left this node: do nothing
+            if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going)
             local alive = false
             pcall(function() alive = e.node:IsValid() end)
             if not alive then return end

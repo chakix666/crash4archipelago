@@ -158,7 +158,7 @@ end
 -- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
 -- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
 -- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
-Diag.items_tex = nil -- name -> Texture2D, for the CURRENT map screen only.
+Diag.items_tex = nil -- item name -> the picture's object NAME (Round B), for the CURRENT map screen only.
 -- Never keep these over a level visit (crash, twice, map loaded after a level): the game frees map
 -- pictures (and the ones we loaded) while in a level, so a kept list points at freed memory and the game crashes
 -- drawing it. Cleared off the map and on every new map screen; found again on the next map.
@@ -243,7 +243,7 @@ function Diag.items_load_textures_step(AP, budget)
       loads = loads + 1
       t, how = get_texture(path)
     end
-    if t then job.tex[name] = t end
+    if t then job.tex[name] = path end -- (Round B: the picture's NAME; looked up when drawn)
     job.report[#job.report + 1] = name .. "=" .. (how or "MISSING")
     job.i = job.i + 1
   end
@@ -325,8 +325,12 @@ function Diag.items_find_host()
   return nil
 end
 
+-- (Round B, the crash rule: the drawn rows are kept by NAME and looked up to be removed)
 local function clear(list)
-  for _, w in ipairs(list) do pcall(function() if w:IsValid() then w:RemoveFromParent() end end) end
+  for _, p in ipairs(list) do
+    local w = U.find(p)
+    if w then pcall(function() w:RemoveFromParent() end) end
+  end
 end
 
 -- Draw rows into the panel's overlay from `top` down; the boxes go into `list`. Returns where the rows end.
@@ -342,7 +346,9 @@ local function draw_rows(host, rows, top, list)
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
           local w
-          local tex = seg.pic and Diag.items_icons and Diag.items_tex and Diag.items_tex[seg.pic:match(":(.*)$")]
+          local tex_path = seg.pic and Diag.items_icons and Diag.items_tex
+            and Diag.items_tex[seg.pic:match(":(.*)$")]
+          local tex = tex_path and U.find(tex_path)
           if tex then w = Diag.items_image(host.tree, tex, seg.owned, Diag.items_icon_size_of(seg.pic)) end
           local text = seg[2]
           if pics and not seg.pic and text == "  " then text = Diag.items_pic_gap end
@@ -358,7 +364,7 @@ local function draw_rows(host, rows, top, list)
         pcall(function() slot:SetHorizontalAlignment(3) end) -- right
         pcall(function() slot:SetVerticalAlignment(1) end)   -- top
         pcall(function() slot:SetPadding({ Left = 0, Top = row_top, Right = Diag.items_right, Bottom = 0 }) end)
-        list[#list + 1] = box
+        list[#list + 1] = U.path_of(box)
       end
     end
   end

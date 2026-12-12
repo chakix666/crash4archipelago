@@ -235,7 +235,8 @@ function Diag.cbox_open(AP)
   local names = { "Server", "Slot name", "Password" }
   -- grey hints in empty fields. No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
-  local c = { root = root, fields = {}, focus = 1, where = where }
+  -- (Round B: the form's widgets and the controller are kept by name, U.named)
+  local c = U.named({ root = root, fields = U.named(), focus = 1, where = where })
   add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)

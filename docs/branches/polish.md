@@ -648,3 +648,15 @@ the game's DataUpdate instead). The gem outline cache (`Diag.ov_cache`) keeps th
 names; the outline materials are asked for on each draw (never kept). The 14-step title watch after each arrival
 runs in developer mode only. Proof: no `[slow]` panel lines at returns; `[time] ArrivedAtLocation` at a return a few
 ms (was ~95). Lua tests.
+Owner's test of B1 (15:20-15:28): "all works great"; arrivals now 2-6 ms (the 95 ms return cost is gone).
+
+### Item 10, Round B2: the rest by name (2026-12-12)
+- Connect box and chat box: their widgets and the player controller are kept by name through `U.named` (util.lua: a
+  table that stores a game object's name and looks it up when read; plain values unchanged).
+- Items (tracker) panel: the drawn rows are kept by name (removed through a lookup); the pictures list keeps each
+  picture's object name (`Diag.items_tex`), looked up when drawn (text if gone).
+- End-of-level rules: `Diag.eol_rules` is its name.
+- Map: the held node and the blanked node are kept by name; the start-up hold, the arrival's 600 ms row reset and
+  the lock timer stop (touch nothing) when the map is being left (a level entered during the hold).
+Left as objects on purpose: the shuffle list's nodes, used only while on the map and dropped untouched when a level
+or menu starts (`Diag.forget_map_objects`). Lua tests.

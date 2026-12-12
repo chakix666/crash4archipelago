@@ -67,5 +67,34 @@ local function host(overlay, tree, kind, gen)
   return setmetatable({ overlay_path = path_of(overlay), tree_path = path_of(tree), kind = kind, gen = gen }, HOST_MT)
 end
 
+-- A table whose GAME OBJECTS are kept by name (Round B, the crash rule): assigning a game object stores its name;
+-- reading it looks the object up again (nil once the game has deleted it). Plain values (numbers, text, true/false,
+-- Lua tables) are kept as they are. Used for the connect box and the chat box (their widgets and the controller).
+local function is_game_object(v)
+  local t = type(v)
+  if t == "userdata" then return true end
+  return t == "table" and getmetatable(v) == nil and v.GetFullName ~= nil and path_of(v) ~= nil
+end
+local NAMED_MT = {
+  __index = function(t, k)
+    local p = rawget(t, "_names")[k]
+    if p then return find(p) end
+    return nil
+  end,
+  __newindex = function(t, k, v)
+    if v ~= nil and is_game_object(v) then
+      rawget(t, "_names")[k] = path_of(v)
+    else
+      rawget(t, "_names")[k] = nil
+      rawset(t, k, v)
+    end
+  end,
+}
+local function named(plain)
+  local t = setmetatable({ _names = {} }, NAMED_MT)
+  for k, v in pairs(plain or {}) do t[k] = v end
+  return t
+end
+
 return { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
-  path_of = path_of, find = find, host = host }
+  path_of = path_of, find = find, host = host, named = named }

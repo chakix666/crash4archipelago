@@ -186,7 +186,7 @@ function Diag.eol_hooks(AP)
     local ok = pcall(RegisterHook, "/Script/Lava.ObjectRules_SPEndOfLevel:" .. fn, function(self)
       local first = not Diag.eol_fresh
       Diag.eol_fresh = true
-      pcall(function() Diag.eol_rules = self:get() end)
+      pcall(function() Diag.eol_rules = U.path_of(self:get()) end) -- (Round B: its NAME, looked up when read)
       Diag.eol_called = Diag.eol_called or {}
       if not Diag.eol_called[fn] then
         Diag.eol_called[fn] = true
@@ -198,10 +198,8 @@ function Diag.eol_hooks(AP)
   AP.log("[results] end-of-level hooks: " .. table.concat(res, " "))
 end
 function Diag.compare_rule_gems(AP, gems)
-  local ru = Diag.eol_rules
-  local ok = false
-  pcall(function() ok = ru ~= nil and ru:IsValid() end)
-  if not ok then AP.log("[results] compare: no end-of-level object seen in this level"); return end
+  local ru = Diag.eol_rules and U.find(Diag.eol_rules)
+  if not ru then AP.log("[results] compare: no end-of-level object seen in this level"); return end
   local parts, same = {}, true
   for _, g in ipairs(Diag.rule_getters) do
     local v = "?"

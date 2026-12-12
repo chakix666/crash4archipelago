@@ -116,7 +116,7 @@ function Diag.chat_open(AP)
       slot:SetPadding({ Left = pad.left, Top = 0, Right = 0, Bottom = pad.bottom })
     end
   end)
-  local c = { widget = box, where = where }
+  local c = U.named({ widget = box, where = where }) -- (Round B: the box and the controller kept by name)
   Diag.chat = c
   Diag.typing = true
   Diag.feed_lift, Diag.feed_dirty = Diag.chat_h, true -- the feed moves up to make room

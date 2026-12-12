@@ -384,6 +384,19 @@ do
     "...the 2 s loop's late redraw may search, once per map load")
   FindAllOf, Diag.ov_cache = o_all, nil
 end
+-- Round B: U.named keeps game objects by name (the connect / chat boxes); plain values stay as they are
+do
+  local U = require("util")
+  local box = test_object("/UI/ChatBox", { IsValid = function() return true end })
+  local c = U.named({ widget = box, where = "map", fields = U.named() })
+  c.fields[1] = box
+  c.focus = 2
+  check(c.widget == box and c.fields[1] == box and c.where == "map" and c.focus == 2
+    and rawget(c, "widget") == nil and c._names.widget == "/UI/ChatBox",
+    "U.named: a game object is kept as its name and found again; plain values unchanged")
+  test_objects["/UI/ChatBox"] = nil -- the game deleted the screen
+  check(c.widget == nil and c.fields[1] == nil, "...once the game has deleted it: nil, nothing read")
+end
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false
