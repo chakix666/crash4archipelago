@@ -575,3 +575,8 @@ real level). The log: the hold's camera nudge (ArrivedAtLocation) makes the game
 rests on its real level; the shuffled level is put back 1.2 s later, too late for the title. Round: once it is back,
 the node's own `OnLocationHovered()` event is called to make the game refill the panel; the node is kept by name
 across the wait (crash rule). Log: `[hold] after the start-up hold: asked node 3-2 to refill the panel (9-3B) ok`.
+Owner's test 13:50-13:54: "All seems to work now" (panel names right: `asked node 3-2 to refill the panel (9-3B) ok`
+each return; routes; return spot). New (owner): a big hitch "when entering a node". Our own arrival code takes 2-3 ms
+(`ArrivedAtLocation: our code took`), but each arrival also calls PreArrive on the shown level's REAL node
+(`Diag.uncull_target`, from before every island was loaded at map load), which makes the game load that node's
+island: the likely hitch. To do with the performance work (Round B).
