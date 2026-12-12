@@ -52,3 +52,17 @@ Decisions:
   the in-game UI marked built.
 - Left for the owner: CLAUDE.md's `GLOSSARY.md` / `docs/adr/` (create or drop), Branch 2's open items on the roadmap
   (close, keep, or move to Branch 5), and the one-by-one document review (step 5).
+
+### Owner's answers (2026-12-12, 19:27)
+
+- CLAUDE.md: the `GLOSSARY.md` / `docs/adr/` mention is removed (`docs/agents/domain.md` stays for the skills: it
+  says to carry on silently when they are missing).
+- Branch 2's open items: generation and locks, tuning and item names are done; closed on the roadmap.
+- Submission requirements (technical side), checked against Archipelago's "adding games" document: every hard
+  requirement for the world and the client is met (folder and `__init__.py` files, game info and setup docs, a
+  `WebWorld`, id tables, `create_item`, regions, as many items as locations, a goal; the client handles both kinds of
+  websocket, reconnects, a changed port, the goal, checks made offline, item copies and the item index). Nothing
+  discouraged is used (`eval`, `yaml.load`, replacing `multiworld.regions` / `itempool`). Optional and missing: a
+  48x48 launcher icon. Merging into Archipelago's own repository needs the "world maintainer" responsibilities;
+  shipping the apworld ourselves needs none of that.
+- Before the clean-install test, the owner wants more doc clean-up first (step 5 brought forward).

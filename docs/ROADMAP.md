@@ -62,13 +62,14 @@ branch and links to that file; lasting facts about the game go into `docs/FINDIN
 - [x] Code review (two agent reports), fixes in four rounds, merged 2026-12-04 (pull request #7).
 
 #### Branch 2: Archipelago updates
-Merged 2026-12-11 (pull request #8), working file `docs/branches/archipelago-updates.md`. The open items below
-are brought up to date in Branch 4 (Admin).
+Merged 2026-12-11 (pull request #8), working file `docs/branches/archipelago-updates.md`. The items below were
+closed in Branch 4 (owner, 2026-12-12: generation and locks, tuning and item names are done; the submission check
+is in Branch 4).
 - [x] `archipelago.json` manifest in the apworld, with a version number (`tools/build_apworld.py`). Archipelago 0.6.7
       warns "Invalid or missing manifest file ... This apworld will stop working with Archipelago 0.7.0."
 - [x] A newer Archipelago version: moved to 0.6.8 (2026-12-04).
-- [ ] Submission requirements, technical side: what the world, the apworld and its tests must do to be accepted.
-- [ ] Generation and locks:
+- [x] Submission requirements, technical side: checked in Branch 4 (`docs/branches/admin.md`).
+- [x] Generation and locks:
   - N. Sane relic locks: maybe a bigger share than other kinds (only 38 exist, so medium locks top out near 5,
     early ones at 2; e.g. up to 25%).
   - Hard locks: late locks are big (avg ~31 items); hard + progressive fails the test fill about 1 seed in 200.
@@ -82,10 +83,10 @@ are brought up to date in Branch 4 (Admin).
     of reachable spots and kept swapping; medium locks were fine), so it waits for the hard-lock work above.
   - Not planned: Universal Tracker on seeds made before 2026-11-30 (no N. Verted Pass / Triple Spin there); we are
     still in development, older seeds are not supported (owner, Branch 1 code review).
-- [ ] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
+- [x] Tuning: the difficulty ratings (`tools/difficulty_rating.py`; character levels get few community points,
       bosses come out low, no level rated 6 or 9); the difficulty curve together with the pass order (easy levels in
       the dimensions that open first).
-- [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
+- [x] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
 Merged 2026-12-12 (pull request #9), working file [`docs/branches/polish.md`](branches/polish.md): items 1-13, then
@@ -135,7 +136,7 @@ Current branch: `feature/admin`, working file [`docs/branches/admin.md`](branche
 - [ ] Setup guide checked against a clean install (UE4SS, the mod, the apworld, the client).
 - [ ] Roadmap brought up to date.
 - [ ] DESIGN.md refreshed (many "[planned]" marks are built by now).
-- [ ] CLAUDE.md mentions `GLOSSARY.md` and `docs/adr/`, which do not exist: create them or drop the mention.
+- [x] CLAUDE.md mentions `GLOSSARY.md` and `docs/adr/`, which do not exist: the mention is dropped (owner).
 - [ ] Delete merged and unused branches: `feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` (GitHub),
       `docs/roadmap-merged` (local), and this plan's `docs/release-plan` once merged.
 - [ ] Review every document one by one with the owner: keep, change or remove.

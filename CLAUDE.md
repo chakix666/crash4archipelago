@@ -34,8 +34,6 @@ works for reading and changing the game.
 
 ## Agent skills
 
-(`GLOSSARY.md` and `docs/adr/` below do not exist yet.)
-
 ### Issue tracker
 
 Issues live in GitHub Issues for chakix666/crash4archipelago, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
@@ -43,7 +41,3 @@ Issues live in GitHub Issues for chakix666/crash4archipelago, managed with the `
 ### Triage labels
 
 Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
