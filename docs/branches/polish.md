@@ -822,3 +822,12 @@ L9 = author "Chaki" everywhere (GitHub links keep the account name chakix666); L
    F2 follow-up and the reviewer's suggestions on the roadmap; author "Chaki".
 - Still to do, in the game, one round each: A-H3 (the level watch's save manager by name), A-L1 (lua_state.txt
   written once per tick), A-L2 + A-L4 (the save overlap detector, the double game-thread step, one lookup helper).
+
+### Review fix round 5 (2026-12-12): A-H3, the level watch's save manager by name
+
+- `Diag.watch_level_start` kept the save manager object in `Diag.level_watch`, and `watch_level_poll` read it every
+  2 s and when leaving the level: the same kept object that crashed the game on leaving a level (UE4SS+87a0d4).
+  Now only the level's key, name and flags are kept; each poll looks the save manager up by name
+  (`Diag.save_manager`). Proof line, once per visit: `[levelwatch] save manager looked up by name (not kept)`.
+- Lua test: no game object kept; each poll looks it up; a boss beaten now is sent; none found = nothing read.
+- Game test: finish a normal level; quit a level from the pause menu; restart a level; beat a boss (e.g. Stage Dive).

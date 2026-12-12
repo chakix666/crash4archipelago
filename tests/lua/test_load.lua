@@ -496,6 +496,31 @@ end
 -- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
 check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
   and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
+-- code review 2026-12-12 (H3): the level watch keeps no save manager; every poll looks it up by name
+do
+  local o_sm, o_entered, o_names = Diag.save_manager, Diag.entered_level, Diag.key_to_name
+  local done = false
+  local function manager() return { IsValid = function() return true end,
+    GetLevelCompletionData = function() return { bCompleted = done, bBizarroCompleted = false } end } end
+  local looked = 0
+  Diag.save_manager = function() looked = looked + 1; return manager() end
+  Diag.entered_level, Diag.key_to_name = "4-BOSS", { ["4-BOSS"] = "Stage Dive" }
+  local lines, cleared = {}, {}
+  local ap = { log = function(m) lines[#lines + 1] = m end, check_clear = function(n) cleared[#cleared + 1] = n end }
+  Diag.watch_level_start(ap)
+  local kept = false
+  for _, v in pairs(Diag.level_watch or {}) do if type(v) == "table" then kept = true end end
+  check(Diag.level_watch and not kept, "level watch: only the level's key, name and flags are kept, no game object")
+  done = true
+  Diag.watch_level_poll(ap, "test")
+  check(looked == 2 and cleared[1] == "Stage Dive" and lines[1]:find("looked up by name", 1, true),
+    "...each poll looks the save manager up by name (logged once) and a boss beaten now is sent")
+  Diag.save_manager = function() return nil end -- leaving the level: the save manager not found
+  Diag.watch_level_poll(ap, "leaving")
+  check(#cleared == 1, "...no save manager found: nothing read, nothing sent")
+  Diag.save_manager, Diag.entered_level, Diag.key_to_name = o_sm, o_entered, o_names
+  Diag.level_watch = nil
+end
 -- polish of the polish: the map's game flow is kept by name; once the game deleted it, it is never touched
 do
   local touched = false

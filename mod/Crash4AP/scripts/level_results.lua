@@ -127,14 +127,22 @@ function Diag.watch_level_start(AP)
     local r = sm:GetLevelCompletionData(key)
     done, bz = r.bCompleted == true, r.bBizarroCompleted == true
   end)
-  if ok then Diag.level_watch = { key = key, name = name, sm = sm, done = done, bz = bz } end
+  -- (code review 2026-12-12, H3: the save manager itself is NOT kept here; keeping it crashed the game when leaving
+  -- a level, UE4SS+87a0d4. Each poll looks it up by name: Diag.save_manager, diag.lua.)
+  if ok then Diag.level_watch = { key = key, name = name, done = done, bz = bz } end
 end
 function Diag.watch_level_poll(AP, why)
   local w = Diag.level_watch
-  if not (w and valid(w.sm)) then return end
+  if not w then return end
+  local sm = Diag.save_manager()
+  if not valid(sm) then return end
+  if not w.logged then
+    w.logged = true
+    AP.log("[levelwatch] save manager looked up by name (not kept) for " .. w.name)
+  end
   local done, bz
   local ok = pcall(function()
-    local r = w.sm:GetLevelCompletionData(w.key)
+    local r = sm:GetLevelCompletionData(w.key)
     done, bz = r.bCompleted == true, r.bBizarroCompleted == true
   end)
   if not ok then return end
