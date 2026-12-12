@@ -676,3 +676,13 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   own new widgets by name (Round B2) seems to cost ~200 ms each.
 - Next round: every lookup by name over 20 ms is logged with its name (`[time] slow lookup by name`), to see which
   kinds of names are slow before changing how the boxes keep their widgets.
+- Result (15:54): the FIRST lookup of any new screen widget's name is slow: 140-210 ms for the mod's own widgets on
+  the map screen (connect box, chat, feed lines, items rows), ~57 ms for each of the 12 gems of the level panel
+  (so a panel update took ~750 ms). Later lookups of the same name are fast.
+- Fix (one change): `U.keep(widget, guard)` keeps a widget together with the name of the screen part it lives in.
+  `U.find` hands the kept widget out only while that guard is found by name (a repeated, cheap lookup); the game
+  deletes a screen's widgets with the screen. The mod forgets kept widgets when it takes them off (`U.drop`,
+  `U.drop_named`) and all of them when the game flow changes (`U.drop_all` in `Diag.forget_map_objects`).
+  Used for: the connect box, the chat box, the feed lines, the items rows, the level panel's gems.
+- Test: F1 and F2 twice each on the map; walk onto a few nodes; play a level and quit it from the pause menu
+  (the old crash case); back on the map, F1 again.

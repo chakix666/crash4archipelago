@@ -330,6 +330,7 @@ local function clear(list)
   for _, p in ipairs(list) do
     local w = U.find(p)
     if w then pcall(function() w:RemoveFromParent() end) end
+    U.drop(p)
   end
 end
 
@@ -364,7 +365,7 @@ local function draw_rows(host, rows, top, list)
         pcall(function() slot:SetHorizontalAlignment(3) end) -- right
         pcall(function() slot:SetVerticalAlignment(1) end)   -- top
         pcall(function() slot:SetPadding({ Left = 0, Top = row_top, Right = Diag.items_right, Bottom = 0 }) end)
-        list[#list + 1] = U.path_of(box)
+        list[#list + 1] = U.keep(box, host.overlay_path)
       end
     end
   end

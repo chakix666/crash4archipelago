@@ -236,7 +236,8 @@ function Diag.cbox_open(AP)
   -- grey hints in empty fields. No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
   -- (Round B: the form's widgets and the controller are kept by name, U.named)
-  local c = U.named({ root = root, fields = U.named(), focus = 1, where = where })
+  local c = U.named({ root = root, fields = U.named(nil, host.overlay_path), focus = 1, where = where },
+    host.overlay_path) -- (kept with the screen part as guard: U.named in util.lua)
   add(root, label(tree, "Connect to Archipelago", "orange", Diag.cbox_label_size), 6)
   for i = 1, 3 do
     add(root, label(tree, names[i], "white"), 2)
@@ -290,6 +291,7 @@ function Diag.cbox_close(AP, why)
     pcall(function() c.pc.bShowMouseCursor = c.cursor_was and true or false end)
   end
   pcall(function() c.root:RemoveFromParent() end)
+  U.drop_named(c)
   AP.log("[cbox] closed (" .. tostring(why) .. ")")
 end
 

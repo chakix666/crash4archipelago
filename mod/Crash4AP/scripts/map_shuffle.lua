@@ -200,6 +200,7 @@ function Diag.forget_map_objects()
   Diag.panel_path = nil
   Diag.ov_cache = nil
   Diag.blanked_now = nil
+  pcall(function() require("util").drop_all() end) -- (kept widgets: util.lua)
 end
 function Diag.shuffle_undo(AP)
   local n = 0

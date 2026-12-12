@@ -143,8 +143,9 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
       AP.log("[overlay] gem outlines drawn on panel ..." .. c.panel_path:sub(-70))
     end
     for n = 1, 6 do
-      pcall(function() c.gems[n] = U.path_of(shown["Normal_Gem_00" .. n]) end)
-      pcall(function() c.gems[6 + n] = U.path_of(shown["Nverted_Gem_00" .. n]) end)
+      -- (kept with the panel as guard: the first lookup of each gem's name cost ~57 ms, util.lua)
+      pcall(function() c.gems[n] = U.keep(shown["Normal_Gem_00" .. n], c.panel_path) end)
+      pcall(function() c.gems[6 + n] = U.keep(shown["Nverted_Gem_00" .. n], c.panel_path) end)
     end
     Diag.ov_cache = c
   end

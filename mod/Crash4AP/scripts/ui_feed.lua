@@ -171,6 +171,7 @@ local function clear_widgets()
   for _, path in ipairs(Diag.feed_widgets) do
     local w = U.find(path)
     if w then pcall(function() w:RemoveFromParent() end) end
+    U.drop(path)
   end
   Diag.feed_widgets = {}
 end
@@ -203,7 +204,7 @@ function Diag.feed_render(AP)
           pcall(function() slot:SetPadding({ Left = Diag.feed_level_pad.left, Top = 0, Right = 0,
             Bottom = Diag.feed_level_pad.bottom + k * Diag.feed_line_h + (Diag.feed_lift or 0) }) end)
         end
-        m.widget_path = U.path_of(box)
+        m.widget_path = U.keep(box, host.overlay_path)
         Diag.feed_widgets[#Diag.feed_widgets + 1] = m.widget_path
       end
     end

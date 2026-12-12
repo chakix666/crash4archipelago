@@ -116,7 +116,8 @@ function Diag.chat_open(AP)
       slot:SetPadding({ Left = pad.left, Top = 0, Right = 0, Bottom = pad.bottom })
     end
   end)
-  local c = U.named({ widget = box, where = where }) -- (Round B: the box and the controller kept by name)
+  -- (Round B: the box and the controller kept by name, with the screen part as guard: util.lua)
+  local c = U.named({ widget = box, where = where }, host.overlay_path)
   Diag.chat = c
   Diag.typing = true
   Diag.feed_lift, Diag.feed_dirty = Diag.chat_h, true -- the feed moves up to make room
@@ -141,6 +142,7 @@ function Diag.chat_close(AP, why)
   Diag.feed_lift, Diag.feed_dirty = 0, true
   if valid(c.pc) then pcall(function() Diag.ui_input_lib():SetInputMode_GameOnly(c.pc) end) end
   pcall(function() c.widget:RemoveFromParent() end)
+  U.drop_named(c)
   AP.log("[chat] closed (" .. tostring(why) .. ")")
 end
 

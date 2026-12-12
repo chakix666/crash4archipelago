@@ -397,6 +397,34 @@ do
   test_objects["/UI/ChatBox"] = nil -- the game deleted the screen
   check(c.widget == nil and c.fields[1] == nil, "...once the game has deleted it: nil, nothing read")
 end
+-- F1 slowdown fix: widgets kept WITH A GUARD (the screen part they live in) are handed out without a lookup of
+-- their own name while the guard is found; never once the guard is gone or the mod took them off itself
+do
+  local U = require("util")
+  local alive = function() return true end
+  test_object("/UI/Overlay", { IsValid = alive })
+  local lookups, o_sfo = {}, StaticFindObject
+  StaticFindObject = function(p) lookups[p] = (lookups[p] or 0) + 1; return test_objects[p] end
+  local touched = false
+  local box = test_object("/UI/Overlay.Box", { IsValid = function() touched = true; return true end })
+  local c = U.named({ root = box, fields = U.named(nil, "/UI/Overlay") }, "/UI/Overlay")
+  c.fields[1] = box
+  check(c.root == box and c.fields[1] == box and lookups["/UI/Overlay.Box"] == nil and not touched,
+    "kept widgets: handed out while their screen part is found, no lookup of their own (slow) name")
+  U.drop_named(c)
+  check(c.root == box and lookups["/UI/Overlay.Box"] == 1, "...taken off by the mod: forgotten, looked up again")
+  local p = U.keep(box, "/UI/Overlay")
+  test_objects["/UI/Overlay"] = nil -- the game deleted the screen
+  touched = false
+  check(U.find(p) == nil and not touched, "...the screen gone: nil, the kept widget is never touched")
+  test_objects["/UI/Overlay"] = { IsValid = alive }
+  p = U.keep(box, "/UI/Overlay")
+  U.drop_all() -- (Diag.forget_map_objects: the game flow changed)
+  lookups = {}
+  U.find(p)
+  check(lookups["/UI/Overlay.Box"] == 1, "...all forgotten when the game flow changes")
+  StaticFindObject, test_objects["/UI/Overlay"], test_objects["/UI/Overlay.Box"] = o_sfo, nil, nil
+end
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false
