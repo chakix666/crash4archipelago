@@ -63,7 +63,7 @@ from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
-from .report import build_report, keep_previous_log
+from .report import address_without_login, build_report, keep_previous_log
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
@@ -383,11 +383,12 @@ class Crash4Context(CommonContext):
         now = time.time() if now is None else now
         state, reason = (force_state, "") if force_state else self.current_status()
         slot = self.own_name() if self.slot is not None else (getattr(self, "username", None) or "")
-        what = f"{state}|{reason}|{self.server_address}|{slot}"
+        server = address_without_login(self.server_address)  # (a login in the address is never shown: review M2)
+        what = f"{state}|{reason}|{server}|{slot}"
         if what == self.status_written[0] and now - self.status_written[1] < 2:
             return
         _atomic_write(os.path.join(self.bridge_root, "status.txt"),
-                      status_text(state, self.server_address, slot, reason, now, launcher_path()))
+                      status_text(state, server, slot, reason, now, launcher_path()))
         self.status_written = (what, now)
 
     def game_closed(self, now: Optional[float] = None, running: Optional[bool] = None) -> bool:
@@ -419,7 +420,8 @@ class Crash4Context(CommonContext):
     def save_last_connect(self) -> None:
         """After a successful login: remember what worked, for the next time the game starts the client."""
         slot = getattr(self, "auth", None) or getattr(self, "username", None)
-        server = getattr(self, "server_address", None)
+        # (review M2: no login in the saved address; the password has its own PASSWORD line)
+        server = address_without_login(getattr(self, "server_address", None))
         if not server or not slot:
             return
         try:
@@ -559,7 +561,7 @@ class Crash4Context(CommonContext):
             "Archipelago version": getattr(Utils, "__version__", "?"),
             "Seed folder": self.bridge_dir or "(not logged in to a slot)",
             "Slot": str(getattr(self, "auth", None) or "?"),
-            "Server": str(getattr(self, "server_address", None) or "?"),
+            "Server": address_without_login(getattr(self, "server_address", None)) or "?",
             "Connected": "yes" if self.slot is not None else "no",
             "Started by the game": "yes" if self.from_game else "no",
         }
@@ -568,7 +570,8 @@ class Crash4Context(CommonContext):
         except Exception as e:
             logger.error(f"Could not make the bug report: {e}")
             return None
-        logger.info(f"Bug report saved: {path} (send this file with your bug report)")
+        logger.info(f"Bug report saved: {path} (send this file with your bug report). It holds your game and log "
+                    "paths, with your Windows user name: look through it before you post it publicly.")
         if not getattr(self, "command_from_game", False) and hasattr(os, "startfile"):
             try:
                 os.startfile(os.path.dirname(path))  # the folder, in Windows Explorer

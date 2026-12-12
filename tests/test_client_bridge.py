@@ -340,6 +340,18 @@ with tempfile.TemporaryDirectory() as root:
     rm.on_package("Connected", {"slot_data": {}})
     check(open(lc_path).read() == "SERVER wss://archipelago.gg:38281\nSLOT Chaki\nPASSWORD \n",
           "a successful login saves the server and slot in last_connect.txt")
+    # code review M2: a slot link pasted as the server: the login never reaches last_connect.txt or status.txt
+    rm2 = connect(root)
+    rm2.server_address, rm2.auth, rm2.password = "ws://Chaki:hunter2@archipelago.gg:38281", "Chaki", "hunter2"
+    rm2.missing_locations = set()
+    rm2.on_package("Connected", {"slot_data": {}})
+    saved = open(lc_path).read()
+    rm2.write_status(force_state="connected", now=2000)
+    shown = open(os.path.join(root, "status.txt")).read()
+    check(saved.startswith("SERVER ws://archipelago.gg:38281\n") and "SERVER ws://archipelago.gg:38281" in shown
+          and "hunter2@" not in saved and "hunter2" not in shown,
+          "a login in the server address is not saved in last_connect.txt nor shown in status.txt")
+    rm.on_package("Connected", {"slot_data": {}})  # (back to the plain details for the tests below)
     fresh = client.Crash4Context(None, None, root)
     fresh.server_address = fresh.username = fresh.password = None
     check(fresh.use_last_connect() and fresh.server_address == "wss://archipelago.gg:38281" and

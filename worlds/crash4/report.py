@@ -20,6 +20,7 @@ one, is left out), crash dumps (too big; asked for by hand when needed).
 """
 import hashlib
 import os
+import shutil
 import time
 import zipfile
 from typing import Dict, List, Optional, Tuple
@@ -51,6 +52,32 @@ def read_mod_info(bridge_root: str) -> Dict[str, str]:
 def without_password(text: str) -> str:
     """last_connect.txt without its PASSWORD line (server and slot stay: they help)."""
     return "".join(line for line in text.splitlines(keepends=True) if not line.startswith("PASSWORD"))
+
+
+def address_without_login(address: Optional[str]) -> str:
+    """A server address without a login in it (code review 2026-12-12, M2): the website's slot links look like
+    archipelago://Slot:password@host:port, and pasted into the F1 box or /connect, Archipelago keeps the whole thing
+    as the server address. "ws://S:p@h:1" -> "ws://h:1", "S:p@h:1" -> "h:1"; "h:1" and "[::1]:38281" stay."""
+    if not address:
+        return ""
+    text = str(address)
+    scheme, sep, rest = text.partition("://")
+    if not sep:
+        scheme, rest = "", text
+    login, at, host = rest.rpartition("@")
+    rest = host if at else rest
+    return (scheme + "://" + rest) if sep else rest
+
+
+def without_login_lines(text: str) -> str:
+    """status.txt / last_connect.txt with every SERVER line's login taken out (files from older builds too)."""
+    out = []
+    for line in text.splitlines(keepends=True):
+        if line.startswith("SERVER "):
+            end = "\n" if line.endswith("\n") else ""
+            line = "SERVER " + address_without_login(line[7:].strip()) + end
+        out.append(line)
+    return "".join(out)
 
 
 def mod_fingerprint(mod_dir: Optional[str]) -> List[str]:
@@ -116,6 +143,8 @@ def _read_for_zip(arc: str, path: str) -> bytes:
             data = f.read()
     if arc == "bridge/last_connect.txt":
         data = without_password(data.decode("utf-8", "replace")).encode("utf-8")
+    if arc in ("bridge/last_connect.txt", "bridge/status.txt"):
+        data = without_login_lines(data.decode("utf-8", "replace")).encode("utf-8")
     return data
 
 
@@ -128,8 +157,18 @@ def build_report(bridge_root: str, seed_dir: Optional[str], client_log: Optional
     text = summary(note, now, facts, mod_fingerprint(info.get("MOD_DIR")), files)
     out_dir = os.path.join(bridge_root, REPORTS_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    out = os.path.join(out_dir, report_name(now))
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    # a new file every time (code review 2026-12-12, F4/L7): two reports in the same second (F3 twice) got the same
+    # name and the second wrote over the first. "x" never writes over a file: the next free name is taken instead.
+    base = report_name(now)[:-len(".zip")]
+    n = 1
+    while True:
+        out = os.path.join(out_dir, base + (f"_{n}" if n > 1 else "") + ".zip")
+        try:
+            z = zipfile.ZipFile(out, "x", zipfile.ZIP_DEFLATED)
+            break
+        except FileExistsError:
+            n += 1
+    with z:
         z.writestr("report.txt", text)
         for arc, path in files:
             try:
@@ -148,10 +187,10 @@ def keep_previous_log(bridge_root: str) -> Optional[str]:
     dst_dir = os.path.join(bridge_root, LOGS_DIR)
     os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, PREVIOUS_LOG)
-    with open(src, "rb") as f:
-        data = f.read()
+    # copied in pieces (code review 2026-12-12, F5: reading the whole log at once needed as much memory as the log is
+    # big); the whole log is kept. Into a .tmp file first: a copy that fails half-way never replaces the last good one.
     tmp = dst + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write(data)
+    with open(src, "rb") as f, open(tmp, "wb") as g:
+        shutil.copyfileobj(f, g, 1024 * 1024)
     os.replace(tmp, dst)
     return dst
