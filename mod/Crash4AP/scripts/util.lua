@@ -47,11 +47,18 @@ local function path_of(o)
   pcall(function() p = o:GetFullName():match("^%S+%s+(.+)$") end)
   return p
 end
+-- (owner 2026-12-12: F1/F2 slow on the map, one lookup by name seemed to take ~200 ms. A slow lookup is reported
+-- to `slow_find` (set by main.lua: logs `[time] slow lookup by name`) so the slow kind of name can be found.)
+local M = {}
 local function find(path)
   if not path then return nil end
+  local t0 = os.clock()
   local o
   pcall(function() o = StaticFindObject(path) end)
-  if valid(o) then return o end
+  local ok = valid(o)
+  local ms = (os.clock() - t0) * 1000
+  if ms >= 20 and M.slow_find then pcall(M.slow_find, path, ms, ok) end
+  if ok then return o end
   return nil
 end
 -- A drawing place (the feed, the status marker, the chat / connect boxes, the items panel): only the NAMES of its
@@ -96,5 +103,8 @@ local function named(plain)
   return t
 end
 
-return { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
+local exports = { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
   path_of = path_of, find = find, host = host, named = named }
+-- (the slow-lookup reporter is set through the module table: U.set_slow_find(fn))
+function exports.set_slow_find(fn) M.slow_find = fn end
+return exports

@@ -134,6 +134,17 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
+-- (F1/F2 slowdown research: report slow lookups by name, at most 40 lines per game start)
+do
+  local reported = 0
+  pcall(function()
+    require("util").set_slow_find(function(path, ms, found)
+      if reported >= 40 then return end
+      reported = reported + 1
+      log(string.format("[time] slow lookup by name: %.0f ms (%s) %s", ms, found and "found" or "not found", path))
+    end)
+  end)
+end
 
 local function read_lines(path)
   local f = io.open(path, "r")

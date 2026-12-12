@@ -671,3 +671,8 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   - the check now times its parts and names the slow one: `[time] connect box check took N ms [where X, form Y, ...]`;
   - opening/closing is timed: `[time] F1 connect box: our code took N ms`.
 - Test: on the map press F1, wait 2 s, press F1 again (3 times). Send UE4SS.log.
+- Result (15:50): still slow. Opening F1 took 826-897 ms of our code; the box check was slow in "form" (206 ms),
+  which is ONE lookup of the form by name. The feed redraw took 204 ms while the chat was open. So looking up our
+  own new widgets by name (Round B2) seems to cost ~200 ms each.
+- Next round: every lookup by name over 20 ms is logged with its name (`[time] slow lookup by name`), to see which
+  kinds of names are slow before changing how the boxes keep their widgets.
