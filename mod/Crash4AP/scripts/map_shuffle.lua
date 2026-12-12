@@ -437,15 +437,26 @@ function Diag.hook_camera(AP)
   cam_hooked = any
 end
 
+-- (2026-12-12: these hooks were found to never be set up: no "[shuffle]" line in any log. Each failure is now
+-- logged once, with the reason, to find out why.)
+local auto_fail_logged = {}
 function Diag.hook_auto_shuffle(AP)
-  Diag.hook_camera(AP)
+  local okc, errc = pcall(Diag.hook_camera, AP)
+  if not okc and not auto_fail_logged.camera then
+    auto_fail_logged.camera = true
+    AP.log("[shuffle] camera hook set-up FAILED: " .. tostring(errc))
+  end
   for _, path in ipairs(AUTO_PATHS) do
     if not auto_hooked[path] then
-      local ok = pcall(RegisterHook, path, function(self)
+      local ok, err = pcall(RegisterHook, path, function(self)
         AP.log("[shuffle] trigger: " .. path:match("[^/]+$"))
         if Diag.auto_shuffle then pcall(Diag.shuffle_apply, AP, true) end
       end)
-      if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$")) end
+      if ok then auto_hooked[path] = true; AP.log("[shuffle] auto hook ok: " .. path:match("[^/]+$"))
+      elseif not auto_fail_logged[path] then
+        auto_fail_logged[path] = true
+        AP.log("[shuffle] auto hook FAILED (will retry): " .. path:match("[^/]+$") .. ": " .. tostring(err))
+      end
     end
   end
 end

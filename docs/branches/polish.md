@@ -442,3 +442,13 @@ the "return" start (`opened 0 ... 0 nodes`, arrival on the entry node at once). 
 apart, gave both, so it is not the level, the node, finishing or seeing a cutscene. Also: this seed never runs the
 start-up hold (no `[shuffle]` lines), so the 8-1B landing in the option B test was not the hold swap either. Open:
 does a normal level ever get the "fresh" start (nobody would notice: it may land right anyway)?
+Owner's test 2026-12-12 11:58-12:02, normal levels too: 5-1 from 9-2 OK, 6-1 from 8-1B OK, 7-1 from 7-3B WRONG (back on
+7-1), Draggin' On (4-2) from 5-3 WRONG (back on 4-2), The Crate Escape again WRONG. So it is NOT only character
+levels: every "fresh" map start puts the player on the played level's own node. The level entries and exits look the
+same in the log for right and wrong ones (deaths, time in the level, time on the map: no pattern).
+The real finding: the START-UP HOLD (Phase 3, 2026-11-23: the fix that makes the game find the entry node: nodes hold
+the shuffled levels for 1.5 s while the map places the player) never runs. Its hooks (`hook_auto_shuffle`: the map
+tooltip / level info widgets' Construct and the map's start states) log "[shuffle] auto hook ok" when set up, and no
+log has that line (not tonight, not in the 18:02 bug report). They fail silently (pcall). Owner also: the routes are
+not redrawn after leaving a level any more, which worked before.
+Round: log why the hooks fail (once per hook, with the error).
