@@ -39,10 +39,8 @@ end
 function Diag.save_manager()
   local path = Diag.save_mgr_path
   if path then
-    local sm, ok
-    pcall(function() sm = StaticFindObject(path) end)
-    pcall(function() ok = sm ~= nil and sm:IsValid() end)
-    if ok then return sm end
+    local sm = require("util").find(path) -- (one lookup by name for the whole mod: code review 2026-12-12, L4)
+    if sm then return sm end
   end
   local sm, ok, full = FindFirstOf("LavaSaveManager"), false, nil
   pcall(function() ok = sm ~= nil and sm:IsValid() end)

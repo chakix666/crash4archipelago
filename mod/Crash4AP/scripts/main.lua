@@ -185,26 +185,11 @@ local function save_state_body()
   local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
   if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
--- CHECK ONLY (code review A 1.4): can two save_state calls run at the same time (the 2 s loop and the game thread)?
--- Nothing changes in what is saved; an overlap is only written to the log (the first 5), with both callers.
-AP.state_overlaps = 0
+-- (code review 2026-12-12, L2: the overlap detector that ran debug.getinfo on every save is gone; all the work runs
+-- on the game thread, and the owner never saw a "[state] save overlap" line)
 local function save_state()
-  local level, here = 2, debug.getinfo(2, "Sl")
-  while here and here.what == "C" and level < 6 do level = level + 1; here = debug.getinfo(level, "Sl") end
-  local file = here and (tostring(here.short_src):match("[^/\\]+$") or "?")
-  local caller = here and (file .. ":" .. tostring(here.currentline)) or "?"
-  if AP.saving_by then
-    AP.state_overlaps = AP.state_overlaps + 1
-    if AP.state_overlaps <= 5 then
-      log("[state] save overlap #" .. AP.state_overlaps .. ": " .. caller .. " while " .. AP.saving_by .. " was saving")
-    end
-  end
-  local outer = AP.saving_by
-  AP.saving_by = caller
   AP.state_dirty = 0 -- (whatever was waiting for the tick's save is in this one)
-  local ok, err = pcall(save_state_body)
-  AP.saving_by = outer
-  if not ok then error(err, 0) end
+  save_state_body()
 end
 AP.save_state = save_state
 
@@ -539,10 +524,10 @@ local function poll()
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)
       changed = true
-      ExecuteInGameThread(function()
-        AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
-        Hooks.kill_player(AP)
-      end)
+      -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
+      -- later. Code review 2026-12-12, L2)
+      AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
+      Hooks.kill_player(AP)
     end
   end
   AP.received = owned

@@ -71,17 +71,10 @@ Effects.kill_damage_types = {
 -- which simply finds nothing once the object is gone.
 Effects.level_cache = { gen = -1 }
 -- an object's path (its full name without the class in front), and the object for a path (nil when gone)
-function Diag.obj_path(o)
-  local full
-  pcall(function() full = o:GetFullName() end)
-  return full and full:match("^%S+%s+(.+)$") or nil
-end
-function Diag.by_path(path)
-  if not path then return nil end
-  local o
-  pcall(function() o = StaticFindObject(path) end)
-  return valid(o) and o or nil
-end
+-- (code review 2026-12-12, L4: one way to look a game object up by name, util.lua's, so the slow-lookup timing and
+-- the kept-widget guards apply everywhere; these two names stay for the files that use them)
+Diag.obj_path = U.path_of
+Diag.by_path = U.find
 function Effects.cached(key, find)
   local c = Effects.level_cache
   local gen = Diag.ui_level_gen or 0

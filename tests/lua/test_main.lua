@@ -333,24 +333,16 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
--- code review A 1.4 (check only): two save_state calls at once are written to the log, and nothing else changes
+-- code review 2026-12-12 (L2): the save overlap detector is gone; a save is plain and complete
 do
   local AP5 = new_main()
   loop()
   local lines, o_print = {}, print
   print = function(m) lines[#lines + 1] = m end
   AP5.save_state()
-  local alone, after_alone = #lines, AP5.saving_by
-  AP5.saving_by = "loop.lua:1" -- as if another save were still running
-  AP5.save_state()
   print = o_print
-  check(alone == 0 and after_alone == nil, "save_state: one call alone logs nothing")
-  check(#lines == 1 and lines[1]:find("[state] save overlap #1: ", 1, true)
-    and lines[1]:find("while loop.lua:1", 1, true),
-    "...a second call during a save is logged with both callers")
-  check(AP5.saving_by == "loop.lua:1", "...and the first save's mark is put back when the second ends")
-  check(read(dir .. "lua_state.txt"):find("END") ~= nil, "...the state file is still written in full")
-  AP5.saving_by = nil
+  check(#lines == 0 and AP5.saving_by == nil and read(dir .. "lua_state.txt"):find("END") ~= nil,
+    "save_state: no overlap check any more, the state file still written in full")
 end
 
 -- code review CR4-001: a level the re-sync could not read (or a change that failed) is tried again, up to a limit

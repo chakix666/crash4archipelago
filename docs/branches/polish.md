@@ -845,3 +845,15 @@ L9 = author "Chaki" everywhere (GitHub links keep the account name chakix666); L
 - Lua test: 20 held checks, one tick, one save, all 20 SENT.
 - Game test: finish a level with a few gems: the checks arrive, then the proof line; restart the game: nothing sent
   twice in the feed, the checks still shown as done.
+- Round 6 tested OK by the owner (19:05).
+
+### Review fix round 7 (2026-12-12): A-L2 and A-L4, small mod tidy-ups
+
+- L2: the save overlap detector (debug.getinfo up to 6 times on every save) removed: everything runs on the game
+  thread and the owner never saw a `[state] save overlap` line. A received DeathLink now kills straight away inside
+  the 2 s round (it was queued with ExecuteInGameThread from code already on the game thread: one frame later).
+- L4: one lookup by name for the whole mod: `Diag.by_path` / `Diag.obj_path` are util.lua's `U.find` /
+  `U.path_of`, and `Diag.save_manager` uses `U.find` (so the slow-lookup timing and the guards apply everywhere).
+- Tests: the save without the detector; one lookup function.
+- Game test: receive an item and a trap in a level; a DeathLink (or `/deathlink` test from another player) kills
+  once; finish a level (checks sent); F1 / F2 once; back on the map.

@@ -496,6 +496,9 @@ end
 -- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
 check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
   and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
+-- code review 2026-12-12 (L4): one lookup by name for the whole mod (util.lua's)
+check(Diag.by_path == require("util").find and Diag.obj_path == require("util").path_of,
+  "one way to look a game object up by name: Diag.by_path / obj_path are util.lua's find / path_of")
 -- code review 2026-12-12 (H3): the level watch keeps no save manager; every poll looks it up by name
 do
   local o_sm, o_entered, o_names = Diag.save_manager, Diag.entered_level, Diag.key_to_name
