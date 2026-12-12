@@ -33,8 +33,8 @@ The randomiser is playable end to end, tested in game with a real Archipelago se
   Down), `/hide` and `/restart`, F1 and F2 in levels too, a status line in levels at all times. Level restarts no
   longer crash (two fixes, see Findings). Then the two code reviews of 2026-11-29, worked through in eight rounds
   (below), each tested in game. Then Branch 1 of the release plan (Traps and Extras), merged 2026-12-04, and
-  Branch 2 (Archipelago updates), merged 2026-12-11. Now: Branch 3 (Polish), in its code review and fixes
-  ([`docs/branches/polish.md`](branches/polish.md)).
+  Branch 2 (Archipelago updates), merged 2026-12-11, and Branch 3 (Polish), merged 2026-12-12 (pull request #9).
+  Now: Branch 4 (Admin, [`docs/branches/admin.md`](branches/admin.md)), then the 1.0 release candidate.
 
 Merged into `main` on 2026-11-28 (pull request #3), 2026-11-30 (pull request #5) and 2026-12-04 (pull request #7,
 Branch 1). New work: the release plan below, one branch per feature.
@@ -88,7 +88,8 @@ are brought up to date in Branch 4 (Admin).
 - [ ] Consistent item names ("tokens"), cosmetic (owner, 2026-12-04; after the brainstorm).
 
 #### Branch 3: Polish
-Current branch: `feature/polish`, working file [`docs/branches/polish.md`](branches/polish.md). Scope agreed with
+Merged 2026-12-12 (pull request #9), working file [`docs/branches/polish.md`](branches/polish.md): items 1-13, then
+two outside code reviews fixed in seven rounds (each mod round tested in game). Scope agreed with
 the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N. Verted outlines look fine: dropped).
 - [x] 1. The ~150 ms freeze on the first extra or trap in a level (finding the lives rules).
 - [x] 2. The hitch when coming back to the map after a level (106-172 ms in one step; now 41-49 ms).
@@ -128,14 +129,15 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
   rename `diagnostics.lua` (it is the core), tests as pytest, smaller Archipelago stand-ins in the tests.
 
 #### Branch 4: Admin
-- [ ] Release packaging: mod zip, apworld, example YAML (one script), and a GitHub release page.
+Current branch: `feature/admin`, working file [`docs/branches/admin.md`](branches/admin.md). Version 1.0.0 (owner).
+- [x] Release packaging: `tools/package_release.py` builds the apworld, the mod zip and the example YAML into
+      `dist/release/`, with the release page's text (`docs/release_notes.md`).
 - [ ] Setup guide checked against a clean install (UE4SS, the mod, the apworld, the client).
 - [ ] Roadmap brought up to date.
 - [ ] DESIGN.md refreshed (many "[planned]" marks are built by now).
 - [ ] CLAUDE.md mentions `GLOSSARY.md` and `docs/adr/`, which do not exist: create them or drop the mention.
 - [ ] Delete merged and unused branches: `feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` (GitHub),
       `docs/roadmap-merged` (local), and this plan's `docs/release-plan` once merged.
-- [ ] A graphic for the README.
 - [ ] Review every document one by one with the owner: keep, change or remove.
 - [ ] Submission requirements, paperwork side (docs, guide, descriptions).
 - [ ] Review with the owner what goes into Branches 5 and 6, and whether they should be one branch (owner,

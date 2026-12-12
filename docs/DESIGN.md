@@ -1,6 +1,7 @@
 # Crash Bandicoot 4 Archipelago: design (v5)
 
-Status: living document, updated 2026-12-11 (Branch 2: progressive passes, locks by dimension, keys).
+Status: living document, updated 2026-12-12 (Branch 3: polish and code review; Branch 2: progressive passes, locks
+by dimension, keys).
 Each part is marked:
 
 * **[built]**: works in the apworld and/or in the game mod.
@@ -162,14 +163,15 @@ Archipelago state of the level that node really loads:
 **Locks [built].** A locked node is given a blank level row, so pressing Enter does nothing.
 Works on normal levels, bosses and B levels.
 
-**Detection [built].** Clears, gems, tapes and relics are read from the save.
-Deaths are left for later (Phase 6).
+**Detection [built].** Clears, gems, tapes and relics come from the level itself (the finish line, the results
+screen, the Time Trial hook), with the save read as a backup (re-synced with Archipelago on every connect).
+Deaths are seen as they happen (DeathLink).
 
 **Built since:** every setting and lock is read from the seed's slot data; the client
 bridge (checks out, items in); dimension pass locks in game; extras and trap effects;
 DeathLink. What is left is in `docs/ROADMAP.md` (the release plan).
 
-**In-game client UI [done on branch `feature/ingame-ui`, planned 2026-11-28, all tested 2026-11-29; merge after the test-key tidy-up].** Less switching to the
+**In-game client UI [built: planned 2026-11-28, tested 2026-11-29, merged 2026-11-30].** Less switching to the
 Python client window. The Lua mod cannot open network connections, so the Python client keeps doing all the
 networking and the game shows (and later sends) what goes through the bridge folder.
 

@@ -43,3 +43,12 @@ Decisions:
 - `docs/release_notes.md`: the text for the GitHub release page (downloads, what you get, known issues, bug reports).
 - The example YAML's header is for players now (was "first real test seed").
 - Test: `tests/test_package.py` (what is in each file, nothing else, same bytes twice).
+
+### 2. Docs refresh, first pass (2026-12-12)
+
+- ROADMAP.md: "Where we are" (Branch 3 merged, Branch 4 now), Branch 3 marked merged, Branch 4 links this file,
+  packaging ticked, the README graphic dropped (owner).
+- DESIGN.md: date, the "Detection" paragraph (checks come from the level, the save is the backup; DeathLink built),
+  the in-game UI marked built.
+- Left for the owner: CLAUDE.md's `GLOSSARY.md` / `docs/adr/` (create or drop), Branch 2's open items on the roadmap
+  (close, keep, or move to Branch 5), and the one-by-one document review (step 5).
