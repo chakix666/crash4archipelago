@@ -434,3 +434,11 @@ Owner's test 21:41-21:42, The Crate Escape (9-3B) twice from node 3-2 in one ses
 Tonight so far: 5 wrong, 1 right. The right ones (this and 17:24-17:27) were the same B level played again right
 after; Truck Stopped then 3-1B (different B levels in a row) were both wrong. Next: the same runs in developer mode
 (the [camfix] / [cam] / [mapready] lines show when the game places the player and what the nodes hold).
+Owner's test 2026-12-12 11:54-11:56: `[cinematic] character-level map cinematics marked as seen (13): ... Start_2-3B
+... Start_9-3 | already seen (0)`, then Truck Stopped from node 8-1: OK, Truck Stopped again straight after: WRONG
+(node 2-3B), The Crate Escape from node 3-2: WRONG (node 9-3B). The cutscene theory is wrong; the marking was undone.
+Every wrong return is the "fresh" map start (`opened 106 paths ... and 53 nodes`, first on FBNode_01); every right one
+the "return" start (`opened 0 ... 0 nodes`, arrival on the entry node at once). Same level, same node, a few seconds
+apart, gave both, so it is not the level, the node, finishing or seeing a cutscene. Also: this seed never runs the
+start-up hold (no `[shuffle]` lines), so the 8-1B landing in the option B test was not the hold swap either. Open:
+does a normal level ever get the "fresh" start (nobody would notice: it may land right anyway)?
