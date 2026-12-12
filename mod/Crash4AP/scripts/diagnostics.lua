@@ -99,13 +99,50 @@ end
 -- The map's cinematic controllers to look through: the "Start_" ones' class first; the "Enter_" ones' class is not
 -- known yet, so also every cinematic controller (the base class; the end hook logs each ended one's class).
 Diag.map_cinematic_classes = { "OLMap_BuddyStartCinematic_C", "LavaCinematicController" }
-function Diag.map_cinematics()
-  local list, seen = {}, {}
+-- PERFORMANCE (owner 2026-12-12: a big hitch when entering a level): picking a level searched every object in the
+-- game twice (two FindAllOf) to rename the cinematic, and the skip looked 4 more times over 1.5 s (8 more searches),
+-- for every level, also those without a map cinematic. Now the map's Start_ / Enter_ cinematics are indexed ONCE per
+-- map load (names and object paths, map_ready); picking a level looks up only the wanted names by path, and the skip
+-- tries run only if a wanted cinematic exists and the rename did not work.
+Diag.cine_index = nil
+function Diag.index_map_cinematics(AP)
+  local t0 = Diag.now_ms()
+  local idx, n = {}, 0
+  for _, cls in ipairs(Diag.map_cinematic_classes) do
+    for _, c in ipairs(FindAllOf(cls) or {}) do
+      pcall(function()
+        if c:IsValid() then
+          local name = c.FriendlyName:ToString()
+          if (name:find("^Start_") or name:find("^Enter_")) and not idx[name] then
+            idx[name] = U.path_of(c)
+            n = n + 1
+          end
+        end
+      end)
+    end
+  end
+  Diag.cine_index, Diag.cine_index_gen = idx, Diag.map_gen
+  AP.log(string.format("[cinematic] map cinematics indexed: %d (%.0f ms)", n, Diag.now_ms() - t0))
+  return n
+end
+-- The wanted cinematics that exist on this map: { { c = controller, name = its index name } }. From the index (one
+-- lookup by path each); without an index for this map load, the old search.
+function Diag.map_cinematics(wanted)
+  local list = {}
+  if Diag.cine_index and Diag.cine_index_gen == Diag.map_gen then
+    for _, name in ipairs(wanted) do
+      local c = Diag.cine_index[name] and U.find(Diag.cine_index[name])
+      if c then list[#list + 1] = { c = c, name = name } end
+    end
+    return list
+  end
+  local want, seen = {}, {}
+  for _, n in ipairs(wanted) do want[n] = true end
   for _, cls in ipairs(Diag.map_cinematic_classes) do
     for _, c in ipairs(FindAllOf(cls) or {}) do
       local name
       pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
-      if name and not seen[name] then seen[name] = true; list[#list + 1] = { c = c, name = name } end
+      if name and want[name] and not seen[name] then seen[name] = true; list[#list + 1] = { c = c, name = name } end
     end
   end
   return list
@@ -113,9 +150,8 @@ end
 function Diag.skip_map_cinematic(AP)
   if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
   local wanted = Diag.map_cinematic_names(Diag.entered_level)
-  if Diag.map_cinematic_renamed then table.insert(wanted, 1, Diag.map_cinematic_renamed) end
   local by_name = {}
-  for _, e in ipairs(Diag.map_cinematics()) do by_name[e.name] = e.c end
+  for _, e in ipairs(Diag.map_cinematics(wanted)) do by_name[e.name] = e.c end
   for _, name in ipairs(wanted) do
     local c = by_name[name]
     local running = false
@@ -140,11 +176,11 @@ Diag.rename_map_cinematic_on = true
 function Diag.rename_map_cinematic(AP, key)
   Diag.map_cinematic_renamed = nil
   if not Diag.rename_map_cinematic_on then return end
-  local wanted = {}
-  for _, n in ipairs(Diag.map_cinematic_names(key)) do wanted[n] = true end
-  for _, e in ipairs(Diag.map_cinematics()) do
+  Diag.map_cinematic_found = false
+  for _, e in ipairs(Diag.map_cinematics(Diag.map_cinematic_names(key))) do
     local c, name = e.c, e.name
-    if wanted[name] then
+    Diag.map_cinematic_found = true
+    do
       local new = name .. "_skip"
       local ok, err = pcall(function() c.FriendlyName = FName(new) end)
       local now = "?"
@@ -158,6 +194,8 @@ function Diag.rename_map_cinematic(AP, key)
 end
 function Diag.skip_map_cinematic_soon(AP)
   Diag.map_cinematic_skipped = false
+  -- nothing to skip: this level has no map cinematic here, or the rename worked (the game will not find it)
+  if not Diag.map_cinematic_found or Diag.map_cinematic_renamed then return end
   for _, ms in ipairs(Diag.map_cinematic_tries_ms) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Diag.skip_map_cinematic, AP) end) end)
   end

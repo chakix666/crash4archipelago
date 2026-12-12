@@ -580,3 +580,13 @@ each return; routes; return spot). New (owner): a big hitch "when entering a nod
 (`ArrivedAtLocation: our code took`), but each arrival also calls PreArrive on the shown level's REAL node
 (`Diag.uncull_target`, from before every island was loaded at map load), which makes the game load that node's
 island: the likely hitch. To do with the performance work (Round B).
+
+### Performance round 1: the hitch when entering a level (owner 13:56: "a and b, but b is more noticeable")
+(b) Picking a level: the LevelSelect hook renamed the map cinematic after searching every object twice (FindAllOf
+on two classes, `LavaCinematicController` being the base of many), and the skip then looked 4 more times over 1.5 s
+(8 more searches), for EVERY level, also those with no map cinematic. Now: `Diag.index_map_cinematics` indexes the
+map's Start_ / Enter_ cinematics once per map load (in map_ready, names -> object paths); picking a level looks up
+only the wanted names by path; the skip tries run only if a wanted cinematic exists AND the rename failed. Proof:
+`[cinematic] map cinematics indexed: N (… ms)` at map load and `[time] LevelSelect: our code took N ms` (a
+`[slow]` line in the player log if 50 ms or more). Lua tests. (a) walking onto a node: next round (the PreArrive
+island load on each arrival).

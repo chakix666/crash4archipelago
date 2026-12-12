@@ -307,9 +307,37 @@ do
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
   test_objects["/Test/HUD.WidgetTree"] = nil
 end
+-- performance: the map's Start_ / Enter_ cinematics are indexed once per map load; picking a level then only looks
+-- up the wanted names by path (no search), and the skip tries run only when one exists and the rename did not work
+do
+  local function cine(path, name)
+    return test_object(path, { IsValid = function() return true end,
+      FriendlyName = { ToString = function() return name end } })
+  end
+  local a = cine("/Map/Start_9-3", "Start_9-3")
+  local b = cine("/Map/Enter_3-2", "Enter_3-2")
+  local o_all, searches = FindAllOf, 0
+  FindAllOf = function() searches = searches + 1; return { a, b, cine("/Map/Generic", "Generic_LevelStart") } end
+  Diag.map_gen = 40
+  local n = Diag.index_map_cinematics({ log = function() end })
+  local before = searches
+  local got = Diag.map_cinematics(Diag.map_cinematic_names("9-3B"))
+  check(n == 2 and #got == 1 and got[1].name == "Start_9-3" and got[1].c == a and searches == before,
+    "cinematic index: Start_/Enter_ ones indexed once; picking a level finds the wanted one by path (no search)")
+  local o_delay, delays = ExecuteWithDelay, 0
+  ExecuteWithDelay = function() delays = delays + 1 end
+  Diag.map_cinematic_found, Diag.map_cinematic_renamed = false, nil
+  Diag.skip_map_cinematic_soon({ log = function() end })
+  check(delays == 0, "...a level without a map cinematic: no skip tries at all")
+  Diag.map_cinematic_found, Diag.map_cinematic_renamed = true, "Start_9-3_skip"
+  Diag.skip_map_cinematic_soon({ log = function() end })
+  check(delays == 0, "...renamed already: no skip tries either")
+  ExecuteWithDelay, FindAllOf, Diag.cine_index = o_delay, o_all, nil
+end
 -- Polish item 3: a character level's running map cinematic is skipped once (owner: the map jump only)
 do
   local skipped = {}
+  Diag.cine_index = nil -- (no index: the search path; the index has its own test below)
   local function ctrl(name, running)
     return { IsValid = function() return true end, IsInCinematic = function() return running end,
       FriendlyName = { ToString = function() return name end },

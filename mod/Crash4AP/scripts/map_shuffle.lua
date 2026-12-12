@@ -780,6 +780,7 @@ function Diag.map_ready(AP)
   -- PROBE (new-save skip): the map's full object name tells us the map's level name.
   pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_when_game_ready, AP) end
+  pcall(Diag.index_map_cinematics, AP)
   pcall(Diag.unlock_cinematics_check, AP)
   -- with the shuffle on, the shuffle's own start-up code does the island loading (after its camera nudge)
   if Diag.uncull_all and not Diag.auto_shuffle then pcall(Diag.load_all_islands, AP, Diag.current_node()) end
@@ -847,6 +848,7 @@ end
 
 function Diag.hook_map_events(AP)
   local ok = pcall(RegisterHook, "/Script/Lava.LavaOverlandMapGameFlow:LevelSelect", function(self, ev)
+    local t_sel = Diag.now_ms()
     do local okk, kk = pcall(uievent_key, ev); AP.log("[selkey] LevelSelect event key: " .. tostring(kk)) end
     pcall(function()
       local gf = self:get()
@@ -888,6 +890,7 @@ function Diag.hook_map_events(AP)
       end
       if key ~= "Locked" then Diag.leaving_map_start(AP) end
     end)
+    AP.log(string.format("[time] LevelSelect: our code took %.0f ms", Diag.now_ms() - t_sel))
   end, function(self)
     AP.log("[map] LevelSelect finished (post)")
   end)
