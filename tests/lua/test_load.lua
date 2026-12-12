@@ -147,7 +147,7 @@ do
       "feed_expire", "sync_gems" }) do
     if Diag[name] ~= nil then left[#left + 1] = name end
   end
-  check(#left == 0 and Items.draw and Status.client_command and Feed.add and Probes.sync_gems
+  check(#left == 0 and Items.current_rows and Status.client_command and Feed.add and Probes.sync_gems
     and Diag.items_tick and Diag.status_tick and Diag.feed_install and Diag.load_debug_state,
     "item 12 round 3: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
