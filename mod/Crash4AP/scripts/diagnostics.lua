@@ -492,6 +492,7 @@ function Diag.install(AP)
   end) end)
   pcall(Diag.hook_map_events, AP)
   pcall(Diag.hook_map_events_research, AP)
+  pcall(Diag.hook_save_writes, AP)
   -- game update safety: a few seconds in (the feed is ready to say it), once
   ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Diag.game_check, AP) end) end)
   -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).

@@ -673,6 +673,32 @@ end
 -- save itself, so their unlock cinematics may never be marked seen, and the map may set itself up the slow way to
 -- (try to) show them every time. Logged at each map start with the kind of start; then all are marked seen. If the
 -- slow starts stop from the next level on, that was it.
+-- SLOW STARTS TEST 5: with the mod idle every map start was normal (test 3), the hold and the widget watch are not
+-- the cause (tests 4a/4b). The save is the next suspect: a save changed by the mod may make the game set the map up
+-- again from the save (the slow way). Every write the MOD makes to the save is counted (hooks on the save manager's
+-- setters; the mod's calls go through them, the game's own C++ calls do not), and the [mapstart] line lists them.
+Diag.save_writes = {}
+Diag.save_setters = { "SetLevelUnocked", "SetLevelComplete", "SetBizarroLevelComplete", "SetHasGem",
+  "SetHasVHSFlashbackCollectible", "SetHasNSaneSkull", "SetTimeTrialRelic", "SetTripleSpinUnlockStatus",
+  "SetHasSeenCinematic", "SetHasSeenUnlockCinematic" }
+function Diag.hook_save_writes(AP)
+  if Diag.save_writes_hooked then return end
+  Diag.save_writes_hooked = true
+  local ok_n = 0
+  for _, fn in ipairs(Diag.save_setters) do
+    if pcall(RegisterHook, "/Script/Lava.LavaSaveManager:" .. fn, function()
+      Diag.save_writes[fn] = (Diag.save_writes[fn] or 0) + 1
+    end) then ok_n = ok_n + 1 end
+  end
+  AP.log("[mapstart] counting the mod's save writes: " .. ok_n .. " of " .. #Diag.save_setters .. " setters hooked")
+end
+function Diag.save_writes_text()
+  local parts = {}
+  for fn, n in pairs(Diag.save_writes) do parts[#parts + 1] = fn .. " x" .. n end
+  table.sort(parts)
+  Diag.save_writes = {}
+  return #parts > 0 and table.concat(parts, ", ") or "none"
+end
 function Diag.unlock_cinematics_check(AP)
   local sm = Diag.save_manager()
   if not sm then return end
@@ -692,6 +718,7 @@ function Diag.unlock_cinematics_check(AP)
     Diag.visit = nil
   end
   AP.log("[mapstart] " .. (slow and "SLOW start" or "normal start") .. after ..
+    "; the mod's save writes since the last map start: " .. Diag.save_writes_text() ..
     "; levels whose unlock cinematic is not seen: " .. #unseen ..
     (#unseen > 0 and (" (" .. table.concat(unseen, " ") .. ")") or ""))
   if Diag.seed_mode() and #unseen > 0 then

@@ -549,3 +549,9 @@ First run: "hold" off. Log: `[dev] TEST: switched off by test_off.txt: hold`, `[
 Test 4a (13:25-13:28, "hold" off): still slow starts: 2 of 6 (2-1 from 1-2, 3-1 from 7-1); normal after 1-1, 7-3,
 9-3B and the menu load. So the hold is not (the only) cause. Every return was a wrong node, as expected without the
 hold. Test 4b: "widgets" off (hold back on).
+Test 4b (13:30-13:31, "widgets" off): the load from the menu was SLOW, then the game CRASHED going back to the map
+after Dino Dash (the last log line: the map's start-up). Without the widget watch the mod never forgets an old level
+screen's widgets, so it read a deleted one (the crash rule): this switch is unsafe, never use it again (test_off.txt
+emptied straight away). It also showed the widget watch is not the cause: the menu load was slow without it.
+Test 5 (log only): every save write the MOD makes is counted (hooks on the save manager's setters) and listed in
+the [mapstart] line: "the mod's save writes since the last map start: SetLevelUnocked x2, ..." / "none".

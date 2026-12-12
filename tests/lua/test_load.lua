@@ -170,10 +170,11 @@ do
   Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
   FName = function(k) return { k = k } end
   local lines = {}
-  Diag.map_gen, Diag.slow_start_gen = 11, 11
+  Diag.map_gen, Diag.slow_start_gen, Diag.save_writes, Diag.visit = 11, 11, {}, nil
   local slow, unseen = Diag.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
   check(slow == true and #unseen == 2
-    and lines[1]:find("SLOW start; levels whose unlock cinematic is not seen: 2", 1, true)
+    and lines[1]:find("SLOW start", 1, true) and lines[1]:find("save writes since the last map start: none", 1, true)
+    and lines[1]:find("levels whose unlock cinematic is not seen: 2", 1, true)
     and #marked == 2 and lines[2]:find("marked 2 unlock cinematics as seen", 1, true),
     "slow starts: the unseen unlock cinematics are logged with the kind of start, then marked seen")
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
