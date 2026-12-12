@@ -4,7 +4,7 @@ local D = require("generated_data")
 local Diag = require("diag")
 -- (Branch 3 item 12: this file's own names live in its own table, Panel; only the names other files use stay on the
 -- shared Diag table: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top, Diag.hook_panel,
--- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.title_last, Diag.tmark, Diag.watch_title.
+-- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.title_last, Diag.tmark.
 -- Tests reach the rest through require("level_panel").)
 local Panel = {}
 local U = require("util")
@@ -33,6 +33,21 @@ Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } --
 -- by default (searching every widget cost 35-95 ms at each return to the map); live_panel(true) may search, once per
 -- map load, for the 2 s loop's redraw after coming back when the game has not handed one over yet.
 Diag.panel_path = nil
+-- (polish of the polish: the FIRST lookup of the panel's name cost ~60 ms at each map visit. The panel and its gems
+-- are kept with a guard, util.lua: a screen part of the SAME map screen that the feed or the tracker already looks up
+-- all the time, so checking it is cheap. No such part yet: plain names, as before.)
+function Panel.guard(path)
+  for _, h in ipairs({ Diag.feed_host, Diag.items_host }) do
+    local g = type(h) == "table" and rawget(h, "overlay_path")
+    local screen = g and g:match("^(.-)%.WidgetTree_0%.")
+    if screen and path and path:sub(1, #screen + 1) == screen .. "." then return g end
+  end
+  return nil
+end
+local function keep_panel(w)
+  local p = U.path_of(w)
+  return U.keep(w, Panel.guard(p)) or p
+end
 function Diag.live_panel(may_search)
   local p = Diag.panel_path and U.find(Diag.panel_path)
   if p then return p end
@@ -44,7 +59,7 @@ function Diag.live_panel(may_search)
       if w:IsValid() then
         local fn = w:GetFullName()
         if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then
-          Diag.panel_path = U.path_of(w)
+          Diag.panel_path = keep_panel(w)
         end
       end
     end)
@@ -116,7 +131,8 @@ function Diag.apply_top_text(AP)
       -- compare with what the widget REALLY shows (the game may have rewritten it); write only if different
       if wn:GetText():ToString() ~= text then
         wn:SetTextAndRebuild(FText(text))
-        if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " .. Panel.since_arrive()) end
+        if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " ..
+          Panel.since_arrive()) end
         Diag.top_last = text
         Panel.top_widget = wn:GetFullName()
         if Diag.top_logged ~= text then Diag.top_logged = text; AP.log("[top] " .. text) end
@@ -149,8 +165,9 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
     end
     for n = 1, 6 do
       -- (kept with the panel as guard: the first lookup of each gem's name cost ~57 ms, util.lua)
-      pcall(function() c.gems[n] = U.keep(shown["Normal_Gem_00" .. n], c.panel_path) end)
-      pcall(function() c.gems[6 + n] = U.keep(shown["Nverted_Gem_00" .. n], c.panel_path) end)
+      local guard = Panel.guard(c.panel_path) or c.panel_path
+      pcall(function() c.gems[n] = U.keep(shown["Normal_Gem_00" .. n], guard) end)
+      pcall(function() c.gems[6 + n] = U.keep(shown["Nverted_Gem_00" .. n], guard) end)
     end
     Diag.ov_cache = c
   end
@@ -376,48 +393,6 @@ function Panel.since_arrive()
   if not Diag.t_arrive then return "(no arrival yet)" end
   return string.format("+%.0f ms after arrival", Diag.now_ms() - Diag.t_arrive)
 end
--- Read the big level name a few times after arrival, to see exactly WHEN its text changes.
-function Diag.watch_title(AP)
-  local gen = Diag.node_gen
-  local last = nil
-  for _, ms in ipairs({ 0, 50, 100, 150, 200, 300, 400, 500, 600, 800, 1000, 1300, 1600, 2000 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-      if Diag.node_gen ~= gen then return end
-      pcall(function()
-        local live = Diag.live_panel()
-        local ln = live and live.levelName
-        if not (ln and ln:IsValid()) then return end
-        local txt = ln:GetText():ToString()
-        local vis = ln:GetVisibility()
-        local top, topvis, op, lnop = "?", "?", "?", "?"
-        pcall(function() top = live.WorldName:GetText():ToString():sub(1, 30); topvis = tostring(live.WorldName:GetVisibility()) end)
-        pcall(function() op = string.format("%.2f", live:GetRenderOpacity()) end)       -- whole panel fade
-        pcall(function() lnop = string.format("%.2f", ln:GetRenderOpacity()) end)       -- title fade
-        local key = tostring(txt) .. "|" .. tostring(vis) .. "|" .. top .. "|" .. topvis .. "|" .. op .. "|" .. lnop
-        if key ~= last then
-          last = key
-          AP.log(string.format("[time] title '%s' (vis %s, opacity %s) | top '%s' (vis %s) | panel opacity %s %s",
-            tostring(txt), tostring(vis), lnop, top, topvis, op, Panel.since_arrive()))
-        end
-      end)
-    end) end)
-  end
-end
--- Log when each step of the game's own panel code happens (only functions without text parameters).
-function Panel.hook_panel_timing(AP)
-  if Diag.panel_timing_hooked then return end
-  local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
-  local res = {}
-  for _, fnname in ipairs({ "RetrieveLevelRowNameFromOverlandMap", "RetrieveLevelInfo", "DataUpdate", "SetRichTextNames",
-      "setNormalLayoutInfo", "FillGemInfo", "StartScramble", "PlayIntro", "PlayIntroSubtitle", "PlayOutro", "PlayOutroSubtitle" }) do
-    local ok = pcall(RegisterHook, base .. fnname, function(self)
-      if Diag.timing_on then AP.log("[time] game: " .. fnname .. " starts " .. Panel.since_arrive()) end
-    end, function(self) end)
-    res[#res + 1] = fnname .. "=" .. tostring(ok)
-    if ok then Diag.panel_timing_hooked = true end
-  end
-  AP.log("[time] panel timing hooks: " .. table.concat(res, " "))
-end
 
 -- While a panel is fading out, put back the title that was on screen when the player left.
 -- An outro lasts at most 800 ms (safety: an arrival the hook misses, e.g. a cutscene, must not keep an old title).
@@ -442,7 +417,6 @@ function Diag.hook_panel(AP)
   if Diag.panel_hooked then return end
   -- (panel timing hooks OFF: registering a second hook on DataUpdate / PlayIntro / SetRichTextNames stopped OUR
   --  hooks on those functions from running, which is why the 5-1 title was not fixed after its cutscene)
-  if Diag.panel_timing then pcall(Panel.hook_panel_timing, AP) end
   local base = "/UserInterfaceSPProduction/Menus/Widgets/OverlandMap/UI_SP_Map_Level_Info.UI_SP_Map_Level_Info_C:"
   -- PRE hook (runs as DataUpdate starts, i.e. right after the game set the names and gems). The POST hooks we used
   -- before never ran (the log never showed them), so the panel was only fixed by our timers. The game writes the
@@ -451,7 +425,7 @@ function Diag.hook_panel(AP)
     local t = Diag.now_ms()
     local panel
     pcall(function() panel = self:get() end)
-    if panel then Diag.panel_path = U.path_of(panel); pcall(Panel.on_panel_update, AP, panel) end
+    if panel then Diag.panel_path = keep_panel(panel); pcall(Panel.on_panel_update, AP, panel) end
     if Diag.timing_on then AP.log(string.format("[time] our DataUpdate work took %.1f ms", Diag.now_ms() - t)) end
   end)
   local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)

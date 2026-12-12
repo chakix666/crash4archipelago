@@ -105,7 +105,8 @@ function Diag.relic_hooks(AP)
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
-    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.time_trial_result, AP, "finish") end) end)
+    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.time_trial_result, AP,
+      "finish") end) end)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
@@ -153,7 +154,8 @@ end
 -- from the save (the save only shows received items).
 --   gems : the results screen's blackboard (FrontendBlackboard), filled ~3 s after the finish line
 --   tape : the level's tape object: 2 = collected this run (1 = not collectable: died before it)
-Results.result_gems = { { "hasWumpaGem1", "40% Fruit" }, { "hasWumpaGem2", "60% Fruit" }, { "hasWumpaGem3", "80% Fruit" },
+Results.result_gems = { { "hasWumpaGem1", "40% Fruit" }, { "hasWumpaGem2", "60% Fruit" }, { "hasWumpaGem3",
+  "80% Fruit" },
   { "hasCratesGem", "All Crates" }, { "hasDeathsGem", "Deaths 3 or Fewer" }, { "hasAllCollectibles", "Hidden Gem" } }
 function Results.read_result_gems()
   local bb
@@ -310,7 +312,8 @@ function Results.level_nsane(AP, name, bz, gems, try)
   end)
   local earned = now and not st.had
   if not earned and try < 3 then
-    Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Results.level_nsane(AP, name, bz, gems, try + 1) end)
+    Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
+      try + 1) end)
     return
   end
   -- cross-check with the rule: the four non-hidden gems this run and no deaths. (The death hook does not fire in

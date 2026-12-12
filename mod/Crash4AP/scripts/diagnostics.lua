@@ -11,7 +11,7 @@ local Diag = require("diag")
 -- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
 -- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic, Diag.results_reset_ok,
 -- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.tape_start_state, Diag.timing_on, Diag.uncull_all,
--- Diag.uncull_target, Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
+-- Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
 -- Diag.level_gen (hooks.lua).)
 local Core = {}
 local U = require("util")
@@ -39,10 +39,6 @@ require("debug_probes")
 -- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
--- (2026-12-12, performance: off. On every arrival this asked the shown level's REAL node to load its island
--- (PreArrive), from before every island was loaded once per map load (uncull_all + keep_islands); the island load was
--- the likely hitch when walking onto a node. Back to true if islands go missing when arriving somewhere.)
-Diag.uncull_target = false
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Core.paths_unlock_call = true -- the game's own path Unlock() at the 8 s map pass
@@ -380,7 +376,7 @@ function Diag.install(AP)
   -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
   local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
     Diag.leaving_map = nil -- a new map: we are on it again
-    Diag.gameflow = obj
+    Diag.gameflow_path = U.path_of(obj) -- (by name, the crash rule: Diag.map_flow looks it up)
     local map_t = Diag.now_ms()
     -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
     -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.

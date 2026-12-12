@@ -397,7 +397,8 @@ function Diag.nverted_needs_unlock()
 end
 function Diag.apply_nverted_block(AP)
   if Diag.seed_mode() and Locks.nverted_enabled then
-    Locks.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true, "N. Verted is now open!")
+    Locks.item_arrival_say("nvunlock", (Diag.AP.received and Diag.AP.received.nvunlock) == true,
+      "N. Verted is now open!")
   end
   local wanted = Locks.nverted_wanted_row()
   local ok, err = pcall(function()

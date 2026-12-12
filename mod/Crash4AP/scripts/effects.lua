@@ -105,7 +105,8 @@ function Diag.find_player_controller()
   if flow then pcall(function() pc = StaticFindObject(GAMEPLAY_STATICS):GetPlayerController(flow, 0) end) end
   if valid(pc) then
     -- (Polish: where the time goes, the game flow by name or the game's call; owner's tests 17-283 ms)
-    Effects.rules_note("PlayerController", string.format("from the level's game flow (flow by name %.0f ms, call %.0f ms)",
+    Effects.rules_note("PlayerController",
+      string.format("from the level's game flow (flow by name %.0f ms, call %.0f ms)",
       (t1 or 0) - (t0 or 0), (Diag.now_ms and t1) and Diag.now_ms() - t1 or -1), t0)
     return pc
   end
@@ -134,7 +135,8 @@ function Effects.kill_player(AP, kind)
 end
 
 -- RECEIVED EFFECTS (filler / traps) and DEATHLINK, built on the tests:
---   Extra Life       the LEVEL'S OWN lives rules (Effects.lives_rules) UpdatePlayerLives(controller, 1, false) + UpdateUI:
+--   Extra Life       the LEVEL'S OWN lives rules (Effects.lives_rules) UpdatePlayerLives(controller, 1, false)
+--                    + UpdateUI:
 --                    the counter shows it at once (issue #1). Retro
 --                    mode; Modern mode has no lives, so nothing happens there
 --   Wumpa Bundle     player state AddWumpa(10) + the Wumpa rules' UpdateUI: the counter shows it at once
@@ -218,7 +220,8 @@ function Effects.level_rules(pawn, class, prefer, find_all)
   return first
 end
 function Effects.lives_rules(pawn)
-  return Effects.cached("lives", function() return Effects.level_rules(pawn, "ObjectRules_PlayerLives", "SPPlayerLives") end)
+  return Effects.cached("lives", function() return Effects.level_rules(pawn, "ObjectRules_PlayerLives",
+    "SPPlayerLives") end)
 end
 -- The player's state (Wumpa count) straight from the controller (APlayerController.PlayerState). FindFirstOf searched
 -- the game's objects: ~60 ms on the first Wumpa Bundle of a level (owner's test, 2026-12-11). The search stays as
@@ -308,7 +311,8 @@ function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
   st.gen = st.gen + 1
   local mine = st.gen
   local ok, err = pcall(apply, st.base)
-  AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Effects.EFFECT_SECONDS .. " s") or ("failed " .. tostring(err))))
+  AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Effects.EFFECT_SECONDS .. " s") or ("failed " ..
+    tostring(err))))
   if not ok then return false end
   ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(function()
     local cur = Effects.timed[kind]
@@ -381,8 +385,8 @@ function Effects.watch_invincibility(AP, pawn)
   ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end)
 end
 -- NITRO COUNTDOWN TRAP (Branch 1 step 4; owner: "Nitro in 30 s unless you break 10 crates"). The game's own HUD timer
--- shows the time (style: Effects.NITRO.timer_format; it does not count by itself, so it is updated every second, and set to 30 before
--- it appears so it never shows an old value). Crates broken: LavaGameState:GetScoredCrateCount().
+-- shows the time (style: Effects.NITRO.timer_format; it does not count by itself, so it is updated every second, and
+-- set to 30 before it appears so it never shows an old value). Crates broken: LavaGameState:GetScoredCrateCount().
 --   * defused: 10 crates broken in time (fewer if the level has fewer left; none left = nothing to defuse, skipped)
 --   * boom: time is up -> Crash is killed with Nitro (a real death, sent out as a DeathLink like any other)
 --   * stopped: Crash died anyway, a new level / restart / map (Diag.ui_level_gen), or the level was finished
@@ -477,7 +481,8 @@ function Effects.nitro_defer(AP, why, say)
   Effects.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
 end
 function Effects.effect_deferred(name)
-  return name == "Nitro Countdown Trap" and Effects.nitro_defer_gen ~= nil and Effects.nitro_defer_gen == Diag.ui_level_gen
+  return name == "Nitro Countdown Trap" and Effects.nitro_defer_gen ~= nil and
+    Effects.nitro_defer_gen == Diag.ui_level_gen
 end
 function Effects.nitro_start(AP, pawn)
   local scored, total = crates_now()
@@ -587,7 +592,8 @@ function Effects.nitro_tick(AP, id)
   end
   if not game_paused(pawn) then
     n.left = n.left - 1
-    if n.left > 0 and n.left <= 3 then Effects.effect_say("Nitro! " .. n.left .. "...", "salmon") -- last-seconds warning
+    -- last-seconds warning
+    if n.left > 0 and n.left <= 3 then Effects.effect_say("Nitro! " .. n.left .. "...", "salmon")
     elseif n.time_trial and n.left > 0 and n.left % Effects.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
   end
   if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
@@ -707,7 +713,8 @@ end
 function Diag.reset_lives_once(AP)
   if not AP.slot or AP.lives_reset then return end
   local pawn, pc = Effects.player_pawn()
-  local rules = Effects.lives_rules(pawn) -- the level's own lives rules (see Effects.level_rules: a search found leftovers)
+  -- the level's own lives rules (see Effects.level_rules: a search found leftovers)
+  local rules = Effects.lives_rules(pawn)
   if not (valid(rules) and valid(pc)) then return end
   -- (SetPlayerLivesToDefault changed the value but not the counter on screen; UpdatePlayerLives redraws
   --  it, so the difference to the default is added with that instead)
@@ -767,11 +774,13 @@ function Diag.flush_effects(AP)
     if not ready then
       Effects.effect_waits = (Effects.effect_waits or 0) + 1
       if Effects.effect_waits <= Effects.effect_max_waits then
-        if Effects.effect_waits == 1 then AP.log("[effect] " .. tostring(q2[1]) .. ": " .. why .. ", waiting (kept on the list)") end
+        if Effects.effect_waits == 1 then AP.log("[effect] " .. tostring(q2[1]) .. ": " .. why ..
+          ", waiting (kept on the list)") end
         ExecuteWithDelay(2000, function() ExecuteInGameThread(safe_step) end)
         return
       end
-      AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Effects.effect_max_waits .. " tries: trying anyway")
+      AP.log("[effect] " .. tostring(q2[1]) .. ": still " .. why .. " after " .. Effects.effect_max_waits ..
+        " tries: trying anyway")
     end
     Effects.effect_waits = 0
     local t0 = Diag.now_ms and Diag.now_ms()

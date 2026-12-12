@@ -200,7 +200,7 @@ end
 function Diag.forget_map_objects()
   shuffle_state = nil
   Map.held = nil
-  Diag.gameflow = nil
+  Diag.gameflow_path = nil
   Diag.panel_path = nil
   Diag.ov_cache = nil
   Diag.blanked_now = nil
@@ -290,27 +290,31 @@ function Map.leaving_map_start(AP)
     end
   end) end)
 end
-function Diag.on_map()
-  if Diag.leaving_map then return false end
-  local gf = Diag.gameflow
+-- The map's game flow, kept by NAME (polish of the polish, 2026-12-12: the last game object the mod kept between
+-- uses; asking a deleted object IsValid() can crash, docs/FINDING_HOOKS.md). Found by name while the map exists.
+function Diag.map_flow()
+  local gf = U.find(Diag.gameflow_path)
+  if not gf then Diag.gameflow_path = nil end
+  return gf
+end
+local function search_map_flow()
+  local gf = FindFirstOf("LavaOverlandMapGameFlow")
   local ok = false
   if gf then pcall(function() ok = gf:IsValid() end) end
-  if ok then return true end
-  Diag.gameflow = nil
+  if not ok then return nil end
+  Diag.gameflow_path = U.path_of(gf)
+  return gf
+end
+function Diag.on_map()
+  if Diag.leaving_map then return false end
+  if Diag.map_flow() then return true end
   if Diag.map_notify_ok then return false end
   Map.on_map_tick = (Map.on_map_tick or 0) + 1
   if Map.on_map_tick % 5 ~= 1 then return false end
-  gf = FindFirstOf("LavaOverlandMapGameFlow")
-  ok = false
-  if gf then pcall(function() ok = gf:IsValid() end) end
-  if ok then Diag.gameflow = gf end
-  return ok
+  return search_map_flow() ~= nil
 end
 function Diag.current_node()
-  local gf = Diag.gameflow
-  local ok = false
-  if gf then pcall(function() ok = gf:IsValid() end) end
-  if not ok then gf = FindFirstOf("LavaOverlandMapGameFlow"); Diag.gameflow = gf end
+  local gf = Diag.map_flow() or search_map_flow()
   local node
   pcall(function() node = gf:GetCurrentLocation() end)
   local valid = false
@@ -416,30 +420,10 @@ function Diag.hook_camera(AP)
             end
           end)
           Diag.tmark(AP, "after SetLevelUnocked")
-          -- Reveal the dimension of the shown level: ask that level's REAL node to run its
-          -- PreArrive (which un-culls the map section listed in its WorldsToUncull).
-          if Diag.uncull_target then
-            -- The node that needs its island revealed is the one we ARRIVE at (the last node of a
-            -- dimension sits on the next dimension's island), not the shuffled level's real node.
-            local tn = e.node
-            if tn then
-              local function flags() return "unlocked=" .. tostring(tn.bUnlocked) .. " active=" .. tostring(tn.bActive) .. " completed=" .. tostring(tn.bCompleted) end
-              AP.log("[cam] real node " .. show .. " before: " .. flags())
-              AP.log("[cam] AdjacentWorld: arrive-node(" .. e.orig .. ")=" ..
-                try(function() return e.node.AdjacentWorld.RowName:ToString() end) ..
-                "  real-node(" .. show .. ")=" ..
-                try(function() return tn.AdjacentWorld.RowName:ToString() end) ..
-                "  PlayerFirstArrivesCutscene(real)=" ..
-                try(function() return tn.PlayerFirstArrivesCutscene:ToString() end))
-              local okp, errp = pcall(function() tn:PreArrive(false) end)
-              AP.log("[cam] PreArrive on real node " .. show .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
-            else
-              AP.log("[cam] no real node found for " .. show)
-            end
-          end
           AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(oku) .. " " .. tostring(erru))
         end
-        AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " .. Map.cam_delay_ms .. "ms")
+        AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " ..
+          Map.cam_delay_ms .. "ms")
         ExecuteWithDelay(Map.cam_delay_ms, function() ExecuteInGameThread(function()
           if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going: the node is not touched)
           local alive = false
@@ -487,7 +471,6 @@ function Diag.hook_camera(AP)
       if Diag.timing_on then
         AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
         -- (the title watch reads the panel 14 times after each arrival: developer mode only)
-        if fn == "ArrivedAtLocation" and Diag.dev_mode then Diag.watch_title(AP) end
       end
     end)
     AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
@@ -783,8 +766,6 @@ end
 function Diag.map_ready(AP)
   if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
   if Diag.unlock_levels then pcall(Map.unlock_all_levels, AP) end
-  -- PROBE (new-save skip): the map's full object name tells us the map's level name.
-  pcall(function() AP.log("[newsave] map object: " .. Diag.gameflow:GetFullName()) end)
   if Diag.open_all then pcall(Diag.open_when_game_ready, AP) end
   pcall(Diag.index_map_cinematics, AP)
   pcall(Map.unlock_cinematics_check, AP)

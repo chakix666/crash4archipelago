@@ -502,14 +502,37 @@ end
 -- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
 check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
   and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
+-- polish of the polish: the map's game flow is kept by name; once the game deleted it, it is never touched
+do
+  local touched = false
+  test_object("/Map/Flow2", { IsValid = function() touched = true; return true end })
+  local o_path, o_leave, o_ok = Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok
+  Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = "/Map/Flow2", nil, true
+  check(Diag.on_map() == true and Diag.map_flow() ~= nil, "map flow by name: on the map while it is found")
+  test_objects["/Map/Flow2"] = nil -- the game deleted it
+  touched = false
+  check(Diag.on_map() == false and not touched and Diag.gameflow_path == nil,
+    "...deleted: off the map, the old object never touched, its name forgotten")
+  Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = o_path, o_leave, o_ok
+end
+-- polish of the polish: the level panel is kept with a guard from the SAME map screen (a part the feed looks up)
+do
+  local o_feed, o_items = Diag.feed_host, Diag.items_host
+  Diag.feed_host = { overlay_path = "/T.Engine:GI.Screen_7.WidgetTree_0.Overlay_Bottom_Left" }
+  Diag.items_host = nil
+  check(Panel.guard("/T.Engine:GI.Screen_7.WidgetTree_0.Level_Info") == Diag.feed_host.overlay_path
+    and Panel.guard("/T.Engine:GI.Screen_8.WidgetTree_0.Level_Info") == nil and Panel.guard(nil) == nil,
+    "level panel guard: a part of the same map screen; another screen or none: no guard (plain name)")
+  Diag.feed_host, Diag.items_host = o_feed, o_items
+end
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false
   local dead = setmetatable({}, { __index = function() touched = true; error("deleted object read") end })
-  Map.held, Diag.gameflow, Diag.panel_path = { node = dead }, dead, "/Old/Panel"
+  Map.held, Diag.gameflow_path, Diag.panel_path = { node = dead }, "/Old/Flow", "/Old/Panel"
   Diag.ov_cache, Diag.blanked_now = { panel = dead }, { node = dead }
   Diag.forget_map_objects()
-  check(not touched and Map.held == nil and Diag.gameflow == nil and Diag.panel_path == nil and Diag.ov_cache == nil
+  check(not touched and Map.held == nil and Diag.gameflow_path == nil and Diag.panel_path == nil and Diag.ov_cache == nil
     and Diag.blanked_now == nil and Diag.on_map() == false,
     "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
 end
@@ -1600,10 +1623,11 @@ end
 -- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
 do
   local logs, later2 = {}, {}
-  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow
+  local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow_path
   ExecuteWithDelay = function(ms, fn) later2[#later2 + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
-  Diag.gameflow = { IsValid = function() return true end }
+  test_object("/Map/Flow", { IsValid = function() return true end })
+  Diag.gameflow_path = "/Map/Flow" -- (the map's game flow, by name)
   local ap2 = { log = function(t) logs[#logs + 1] = t end }
   check(Diag.on_map(), "leaving the map: on the map before Enter")
   Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
@@ -1621,7 +1645,8 @@ do
   later2[1]()
   check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
   Diag.now_ms = o_now
-  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow = o_delay, o_gt, o_gf
+  ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow_path = o_delay, o_gt, o_gf
+  test_objects["/Map/Flow"] = nil
   Diag.feed_host, Feed.on, Diag.leaving_map = nil, nil, nil
 end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")

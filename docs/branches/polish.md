@@ -775,3 +775,22 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
 
 - Polish done (items 1-13). Owner: the review is done by outside reports, as for Branch 2; each point is verified
   against the code before anything is fixed. Pushed for the reviewers: `feature/polish` at the commit with this note.
+
+## Polish of the polish (2026-12-12, before the code review)
+
+Owner: look back over the branch for what to polish, delete or change. Done in one round (5, the 8 s path Unlock
+pass, comes after the owner's test, on its own):
+1. The map's game flow, the last game object kept between uses, is now kept by name (`Diag.gameflow_path`,
+   `Diag.map_flow()`); `Diag.on_map` / `Diag.current_node` never ask an old object `IsValid()`. Test: deleted flow =
+   off the map, never touched.
+2. Lessons written down: docs/FINDING_HOOKS.md (deleted objects and IsValid; the slow first lookup and the guard;
+   the slow map start); README file list (own tables per file, util's keep / named).
+3. Deleted: the PreArrive island load on arrival (`Diag.uncull_target`, off since the hitch fix), the dev-only title
+   timing watch (`Diag.watch_title`), the never-switched-on panel timing hooks (`Panel.hook_panel_timing`), the
+   "[newsave] map object" probe line.
+4. The level panel and its gems are kept with a guard from the same map screen (`Panel.guard`: a part the feed or the
+   tracker already looks up), so the ~60 ms first lookup at each map visit is gone; the level's status marker is kept
+   with a guard too.
+6. Lines made longer by item 12's renames wrapped (no line added since item 12 is over 121 characters).
+- Game test: load the save (map normal), walk onto nodes (panel, gem outlines, lock text), a level and back (right
+  node, panel updated), F1 / F2; the connection marker in a level.
