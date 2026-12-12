@@ -170,6 +170,12 @@ Current branch: `feature/admin`, working file [`docs/branches/admin.md`](branche
 - [ ] Colour gems as checks.
 - [ ] Flashback levels as checks.
 - [ ] Shuffle bosses between the boss nodes.
+- [ ] More traps and power-ups (moved from DESIGN.md; each idea first needs a quick test that the mod can trigger it;
+      traps should make a seed harder, never impossible). Power-ups: Aku Aku at level start, a "Wumpa magnet", a
+      checkpoint shield (the next death does not count for the Deaths gem), a slow-motion burst (Kupuna-Wa's time
+      slow), permanent upgrades such as one free Aku Aku per level. Traps: Nitro rain or a Nitro next to you, reversed
+      or slippery controls, heavy gravity, a camera shake, a short HUD blackout. Options: power-up strength, a per-item
+      on / off list, trap durations.
 - [ ] Lock ideas (from Branch 2, owner 2026-12-04): a second lock per level (e.g. for its N. Verted or relic checks,
       like CTR's two-stage pads), locks that mix kinds.
 - [ ] A client icon in the Launcher (from Branch 2, owner 2026-12-11): none for now (Archipelago's default). No
