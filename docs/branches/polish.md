@@ -511,3 +511,9 @@ placement and at 8 s both ran), the two "yes" normal returns. The research hooks
 Unlock() calls did nothing: the mod had already marked every path unlocked at 1.5 s (open_everything), and the
 game's Unlock() skips a path that is already unlocked. Round: `Diag.unlock_paths` marks each path locked first, then
 calls Unlock(), and logs how many the game really unlocked: `... on 106 paths, 106 unlocked by the game (...)`.
+Owner's test 12:52-12:55: routes after all 5 returns: NO. All 5 were slow starts; the game really unlocked all 106
+paths each time (`106 unlocked by the game`) and still nothing was drawn. Found in the history (ROADMAP, 2026-11-25):
+for a save loaded from the menu (the same slow start) path OnUnlocked()/Unlock(), PreArrive, the culling calls and
+4 s / 8 s repeats were ALL tried without effect; the owner decided then to leave it ("the first level played fixes
+it"). So the routes appear only when the game itself does a normal return; on a slow start nothing found so far
+draws them. Open question: why slow starts now happen after most levels (5 of 5 in this test).
