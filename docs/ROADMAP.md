@@ -128,9 +128,13 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
       `release/1.0` (`rc2`, ...), merged back into `main`. Then tag `v1.0.0` and publish the GitHub release.
 
 ### Release 1.0.1 (optional)
-- [ ] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not
-      played a level in can vanish until you play one. Only if it comes back in play. Fallback idea: load and quit
-      one level automatically on a new save.
+- [x] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not
+      played a level in can vanish until you play one. FIXED in Branch 3 (2026-12-12): the cause was the mod itself.
+      A load from the menu (and many returns after a level) is a "slow start": the game opens the map late, and the
+      mod opened everything and loaded the islands before the game had set the map up, which undid it (and hid the
+      routes). The mod now waits until the game has opened the map, then opens the rest and loads the islands again
+      (`Diag.open_when_game_ready`); a new save also gets every level unlocked before its first map. Owner-tested
+      on new saves (green levels, islands, routes on the first map). See docs/branches/polish.md.
 
 ### Release 1.1
 
