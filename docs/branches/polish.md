@@ -622,3 +622,9 @@ logged (the hitches look like the game's own first-visit loading on a new save; 
 Round: (1) at 1 s the intro movie is skipped (its BP_SkipCinematic) and the map is asked for the moment it has ended
 (`Diag.cinematic_ended`), tries every 5 s as the fallback, never two within 6 s; (2) the game counts as ready when at
 most half the nodes closed at first are still closed (or fewer than 10). Lua tests.
+Owner's test 15:02-15:04 (new save): the map fix worked (`the game opened the map after 500 more ms (10 nodes still
+closed)`), performance good; the cutscene skip did not work: `intro movie not running` 1 s in (it starts later), so
+nothing was skipped; the movie ended 14 s in and the request right after it was blocked by the 6 s rule (a try 2 s
+earlier, ignored by the game during the movie); the map came 8 s after the movie. Round: the movie is watched every
+0.5 s (found once by a search, then by name) and skipped as soon as it plays; when it has ended the map is asked for
+at once (tries made while it played do not count for the 6 s rule). Lua tests.

@@ -319,18 +319,34 @@ do
   local lines = {}
   Diag.newsave_to_map({ log = function(m) lines[#lines + 1] = m end }, "/Game/L134.Flow", sm)
   check(#unlocked >= 40 and lines[1]:find("unlocked " .. #unlocked .. " levels in the save before the first map", 1,
-    true) and loads == 0 and #queued == 1,
-    "new save: every level unlocked in the save before the map; the map asked for 1 s later")
-  table.remove(queued, 1)()
-  check(loads == 1 and lines[2]:find("intro movie not running", 1, true) and lines[3]:find("try 1", 1, true),
-    "...the first request (the intro movie skipped first, if it runs)")
-  table.remove(queued, 1)()
-  check(loads == 1, "...not asked again while the first request is loading (6 s)")
+    true) and loads == 0 and #queued == 2,
+    "new save: every level unlocked in the save before the map; the movie watch and the tries are set up")
+  -- the intro movie: found, playing, skipped
+  local skips, playing = 0, true
+  test_object("/Game/L134.Movie", { IsValid = function() return true end,
+    IsInCinematic = function() return playing end, BP_SkipCinematic = function() skips = skips + 1 end })
+  local o_all = FindAllOf
+  FindAllOf = function(cls)
+    if cls == "LevelIntroCinematicMovieController_C" then return { test_objects["/Game/L134.Movie"] } end
+    return {}
+  end
+  local watch, tries = queued[1], queued[2]
+  queued = {}
+  watch()
+  check(skips == 1 and loads == 0 and lines[2]:find("intro movie playing", 1, true),
+    "...the intro movie is skipped as soon as it plays (no map request while it plays)")
+  tries()
+  check(loads == 1, "...a fallback try while it plays")
+  playing = false
   Diag.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
-  check(loads == 1, "...the intro movie ending inside those 6 s asks nothing either")
+  check(loads == 2, "...the movie has ended: the map is asked for at once (the try during the movie does not count)")
+  queued = {}
+  tries() -- (the next fallback try, 5 s later: inside the 6 s)
+  check(loads == 2, "...and not again while that request loads")
   test_objects["/Game/L134.Flow"] = nil -- the level is gone: the map is loading
-  table.remove(queued, 1)()
-  check(loads == 1 and #queued == 0, "...once the level is gone, no more requests")
+  for _, fn in ipairs(queued) do fn() end
+  check(loads == 2, "...once the level is gone, no more requests")
+  FindAllOf = o_all
   ExecuteWithDelay, Diag.on_map = o_delay, o_on
 end
 -- the crash rule for the map: leaving it drops every kept map object without touching it

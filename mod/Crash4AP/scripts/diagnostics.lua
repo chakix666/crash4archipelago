@@ -327,42 +327,56 @@ function Diag.newsave_to_map(AP, flow_path, sm)
     if pcall(function() sm:SetLevelUnocked(k, true) end) then unlocked = unlocked + 1 end
   end
   AP.log("[newsave] unlocked " .. unlocked .. " levels in the save before the first map")
-  -- (owner's test 14:54: requests at 1 s and 7 s did nothing: the game ignores LoadLevel while the intro movie plays,
-  -- which ran 13 s. So at 1 s the intro movie is skipped (its own BP_SkipCinematic), and the map is asked for the
-  -- moment it has ended (Diag.cinematic_ended), with tries every 5 s as the fallback.)
-  local last_ok, t_start = nil, Diag.now_ms()
-  local function request(why)
+  -- (owner's tests 14:54 / 15:02: the game ignores LoadLevel while the intro movie plays (13-14 s), and the movie
+  -- had not started yet 1 s in. So the mod watches for the movie every 0.5 s (found once by a search, then by name)
+  -- and skips it as soon as it plays (its own BP_SkipCinematic); the moment it has ended (Diag.cinematic_ended) the
+  -- map is asked for at once. Tries every 5 s are the fallback; requests made while the movie played do not count.)
+  local last_ok, t_start, movie_path, movie_done, skip_logged = nil, Diag.now_ms(), nil, false, false
+  local function request(why, force)
     if Diag.skip_gen ~= g or Diag.on_map() then return false end -- map reached (or a newer attempt)
     local flow = flow_path and U.find(flow_path)
     if not flow then return false end -- the level is gone: the map is loading
-    if last_ok and Diag.now_ms() - last_ok < 6000 then return true end -- one is loading: never two at once
+    if not force and last_ok and Diag.now_ms() - last_ok < 6000 then return true end -- one is loading: never two
     local ok, err = pcall(function() flow:LoadLevel(FName("L111_MASTER")) end)
-    if ok then last_ok = Diag.now_ms() end
+    if ok and (movie_done or not movie_path) then last_ok = Diag.now_ms() end
     AP.log(string.format("[newsave] %s (%.0f ms in): LoadLevel('L111_MASTER') ok=%s %s", why, Diag.now_ms() - t_start,
       tostring(ok), tostring(err)))
     return true
   end
-  Diag.newsave_request = request
+  Diag.newsave_request = function(why)
+    if movie_done then return end
+    movie_done = true
+    request(why, true)
+  end
   local function try_map(i)
     if i > 8 then AP.log("[newsave] gave up asking for the map"); Diag.newsave_request = nil; return end
     if not request("try " .. i) then Diag.newsave_request = nil; return end
     ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(i + 1) end) end)
   end
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-    local skipped = false
-    for _, c in ipairs(FindAllOf("LevelIntroCinematicMovieController_C") or {}) do
-      pcall(function()
-        if c:IsValid() and c:IsInCinematic() then c:BP_SkipCinematic("Archipelago: new save"); skipped = true end
-      end)
+  local function watch_movie(i)
+    if movie_done or i > 30 or Diag.skip_gen ~= g or Diag.on_map() then return end
+    if not movie_path then
+      for _, c in ipairs(FindAllOf("LevelIntroCinematicMovieController_C") or {}) do
+        pcall(function() if c:IsValid() then movie_path = U.path_of(c) end end)
+      end
     end
-    AP.log("[newsave] intro movie " .. (skipped and "skipped: the map is asked for when it has ended" or "not running"))
-    if skipped then
-      -- (a request now would be ignored: the movie is still ending; tries from 5 s on are the fallback)
-      ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
-    else
-      try_map(1)
+    local c = movie_path and U.find(movie_path)
+    if c then
+      local playing = false
+      pcall(function() playing = c:IsInCinematic() == true end)
+      if playing then
+        local ok = pcall(function() c:BP_SkipCinematic("Archipelago: new save") end)
+        if not skip_logged then
+          skip_logged = true
+          AP.log(string.format("[newsave] intro movie playing (%.0f ms in): skipped %s", Diag.now_ms() - t_start,
+            ok and "ok" or "FAILED"))
+        end
+      end
     end
-  end) end)
+    ExecuteWithDelay(500, function() ExecuteInGameThread(function() watch_movie(i + 1) end) end)
+  end
+  ExecuteWithDelay(500, function() ExecuteInGameThread(function() watch_movie(1) end) end)
+  ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
 end
 
 function Diag.install(AP)
