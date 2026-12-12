@@ -590,3 +590,8 @@ only the wanted names by path; the skip tries run only if a wanted cinematic exi
 `[cinematic] map cinematics indexed: N (… ms)` at map load and `[time] LevelSelect: our code took N ms` (a
 `[slow]` line in the player log if 50 ms or more). Lua tests. (a) walking onto a node: next round (the PreArrive
 island load on each arrival).
+Owner's test 14:35-14:36: "looks good". `[time] LevelSelect: our code took 1 ms` (was 10 object searches).
+`[cinematic] map cinematics indexed: 14 (86-89 ms)` once per map load (to make cheaper later: one class may do).
+Performance round 2 (a), walking onto a node: `Diag.uncull_target = false`: no more PreArrive on the shown level's
+real node at each arrival (an island load; every island is already loaded at map load). If an island goes missing
+when arriving somewhere, switch it back.

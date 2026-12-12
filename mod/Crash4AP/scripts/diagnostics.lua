@@ -30,7 +30,10 @@ require("debug_probes")
 -- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
-Diag.uncull_target = true
+-- (2026-12-12, performance: off. On every arrival this asked the shown level's REAL node to load its island
+-- (PreArrive), from before every island was loaded once per map load (uncull_all + keep_islands); the island load was
+-- the likely hitch when walking onto a node. Back to true if islands go missing when arriving somewhere.)
+Diag.uncull_target = false
 Diag.uncull_all = true -- after every map load: load every island
 Diag.open_all = true    -- after every map load: open every path and node
 Diag.paths_unlock_call = true -- the game's own path Unlock() at the 8 s map pass
