@@ -116,6 +116,7 @@ run_delayed(6)
 -- ---------------------------------------------------------------- level generation (code review D4)
 local Diag = require("diag")
 local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
+local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
 -- item 12: the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
 do
   local left = {}
@@ -125,6 +126,15 @@ do
   end
   check(#left == 0 and Chat.close and Chat.route and Diag.chat_key and Diag.chat_write and Diag.chat_install,
     "item 12: the chat's own names are in its file (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
+do
+  local left = {}
+  for _, name in ipairs({ "cbox_open", "cbox_close", "cbox_key", "cbox_submit", "cbox_tick", "cbox_parse",
+      "cbox_request", "cbox_is_click", "cbox_should_auto_open", "cbox_write_request", "cbox_saved" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Box.open and Box.key and Diag.cbox_install and Diag.cbox_auto_open,
+    "item 12: the connect box's own names are in its file (" .. table.concat(left, " ") .. "), the shared on Diag")
 end
 -- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
 do
@@ -1564,18 +1574,18 @@ end
 check(Diag.dim_names[3] == "Salty Wharf" and #Diag.dim_names == 10, "dimension names come from generated_data.lua")
 
 -- ---------------------------------------------------------------- connect box (ui_connectbox.lua)
-local d = Diag.cbox_parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
+local d = Box.parse({ "SERVER  archipelago.gg:38281 ", "SLOT Crash Fan", "PASSWORD my pw\r" })
 check(d.server == "archipelago.gg:38281" and d.slot == "Crash Fan" and d.password == "my pw",
   "connect box: last_connect.txt read (server trimmed, slot and password kept with spaces)")
-check(Diag.cbox_parse(nil).server == "", "connect box: no file = empty fields")
-check(Diag.cbox_request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
+check(Box.parse(nil).server == "", "connect box: no file = empty fields")
+check(Box.request("  host:1 ", "Chaki", "") == "SERVER host:1\nSLOT Chaki\nPASSWORD \n",
   "connect box: the request has the same lines as last_connect.txt")
-local _, miss1 = Diag.cbox_request(" ", "Chaki", "")
-local _, miss2 = Diag.cbox_request("host:1", "  ", "")
+local _, miss1 = Box.request(" ", "Chaki", "")
+local _, miss2 = Box.request("host:1", "  ", "")
 check(miss1 == 1 and miss2 == 2, "connect box: a missing server or slot name is reported (field 1 / 2)")
 local cdir = tmp .. "_cbox/"
 make_dir(cdir)
-check(Diag.cbox_write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
+check(Box.write_request({ root = cdir }, "SERVER a\n"), "connect box: connect.txt written")
 local cf = io.open(cdir .. "connect.txt", "r")
 check(cf and cf:read("*a") == "SERVER a\n" and io.open(cdir .. "connect.txt.tmp", "r") == nil,
   "connect box: written whole, then renamed into place (no .tmp left)")
@@ -1584,44 +1594,44 @@ os.remove(cdir .. "connect.txt")
 -- keys while the form is open: Enter / Tab move on, Enter on the last field connects, Esc closes
 local focused, submitted, closed = {}, 0, 0
 local fake_field = function(i) return { SetKeyboardFocus = function() focused[#focused + 1] = i end } end
-local old_submit, old_close = Diag.cbox_submit, Diag.cbox_close
-Diag.cbox_submit = function() submitted = submitted + 1 end
-Diag.cbox_close = function() closed = closed + 1; Diag.cbox = nil end
+local old_submit, old_close = Box.submit, Box.close
+Box.submit = function() submitted = submitted + 1 end
+Box.close = function() closed = closed + 1; Diag.cbox = nil end
 Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, focus = 1 }
-Diag.cbox_key({}, "enter"); Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+Box.key({}, "enter"); Box.key({}, "tab"); Box.key({}, "tab")
 check(focused[1] == 2 and focused[2] == 3 and focused[3] == 1 and Diag.cbox.focus == 1,
   "connect box: Enter and Tab move to the next field, Tab wraps around")
 Diag.cbox.focus = 3
-Diag.cbox_key({}, "enter")
+Box.key({}, "enter")
 check(submitted == 1, "connect box: Enter on the password field connects")
-Diag.cbox_key({}, "escape")
+Box.key({}, "escape")
 check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
-Diag.cbox_key({}, "enter")
+Box.key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
-Diag.cbox_submit, Diag.cbox_close = old_submit, old_close
+Box.submit, Box.close = old_submit, old_close
 -- the form opens by itself for a new player
 local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
-check(Diag.cbox_should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
-check(not Diag.cbox_should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
-check(not Diag.cbox_should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
-check(not Diag.cbox_should_auto_open(none, nil, false, true, false) and not Diag.cbox_should_auto_open(none, nil, true, false, false)
-  and not Diag.cbox_should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
+check(Box.should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
+check(not Box.should_auto_open(saved, { state = "waiting" }, true, true, false), "connect box: not when details are saved")
+check(not Box.should_auto_open(none, { state = "connected" }, true, true, false), "connect box: not when connected")
+check(not Box.should_auto_open(none, nil, false, true, false) and not Box.should_auto_open(none, nil, true, false, false)
+  and not Box.should_auto_open(none, nil, true, true, true), "connect box: only on the map, after the panel, once")
 -- the Connect button
-check(Diag.cbox_is_click(true, false, false, 1000, nil) and Diag.cbox_is_click(false, false, true, 1000, nil)
-  and not Diag.cbox_is_click(false, true, false, 1000, nil) and not Diag.cbox_is_click(false, false, false, 1000, nil),
+check(Box.is_click(true, false, false, 1000, nil) and Box.is_click(false, false, true, 1000, nil)
+  and not Box.is_click(false, true, false, 1000, nil) and not Box.is_click(false, false, false, 1000, nil),
   "connect box: a click = pressed then let go, or the button taking the focus")
-check(not Diag.cbox_is_click(true, false, true, 1200, 1000), "connect box: one click is never counted twice")
+check(not Box.is_click(true, false, true, 1200, 1000), "connect box: one click is never counted twice")
 focused = {}
 Diag.cbox = { fields = { fake_field(1), fake_field(2), fake_field(3) }, button = fake_field(4), focus = 3 }
-Diag.cbox_key({}, "tab"); Diag.cbox_key({}, "tab")
+Box.key({}, "tab"); Box.key({}, "tab")
 check(focused[1] == 4 and focused[2] == 1, "connect box: Tab goes through the button, then back to the server field")
 local submitted2 = 0
-local old_submit2 = Diag.cbox_submit
-Diag.cbox_submit = function() submitted2 = submitted2 + 1 end
+local old_submit2 = Box.submit
+Box.submit = function() submitted2 = submitted2 + 1 end
 Diag.cbox.focus = 4
-Diag.cbox_key({ log = function() end }, "enter")
+Box.key({ log = function() end }, "enter")
 check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
-Diag.cbox_submit = old_submit2
+Box.submit = old_submit2
 Diag.cbox = nil
 -- developer mode (code review 2026-11-29): test keys only with dev_mode.txt, and they pause while typing
 local fired = 0

@@ -718,3 +718,13 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   `Diag.chat_write` (used by ui_connectbox, ui_common, ui_feed, ui_status, diagnostics).
 - Tests reach the moved names through `require("ui_chat")`; a test checks the moved names are off Diag.
 - Game test: F2 on the map, type a message, Enter; Up brings it back; Esc closes; F3 makes a bug report.
+
+### Item 12, round 2: the connect box gets its own table (2026-12-12)
+
+- Round 1 tested OK by the owner (16:51: F2 send, history, Esc, F3).
+- Round 2, `ui_connectbox.lua`: 25 names moved to `Box` (e.g. `Diag.cbox_open` -> `Box.open`, `Diag.cbox_key` ->
+  `Box.key`). Still on Diag: `Diag.cbox` (the open box), `Diag.cbox_install`, `Diag.cbox_auto_open` (ui_status), and
+  the shared helpers defined in this file (`Diag.ui_input_lib`, `Diag.ui_text_box`, `Diag.typing`).
+- A test checks the moved names are off Diag.
+- Game test: F1 on the map opens the box filled in; Tab moves between fields; clicking Connect (or Enter on the
+  password) connects; F1 or Esc closes.
