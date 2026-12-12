@@ -152,13 +152,23 @@ function Diag.shuffle_apply(AP, startup)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
               -- until the player leaves it. Wait for the camera to settle first.
+              -- 2026-12-12 (owner: back from The Crate Escape on node 3-2 the panel said "Hook, Line, and Sinker",
+              -- the node's real level): the camera nudge above makes the game refill the panel from the node's
+              -- REAL level, and the shuffled one was only put back 1.2 s later. Now, once it is back, the node's own
+              -- "hovered" event asks the game to fill the panel again (from the shuffled level). The node is kept by
+              -- name, not as an object, across the wait (the crash rule).
+              local held_path = beste and U.path_of(beste.node)
+              local held_orig, held_new = beste and beste.orig, beste and beste.new
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
-                local alive = false
-                pcall(function() alive = beste ~= nil and beste.node:IsValid() end)
-                if alive and Diag.auto_shuffle then
-                  pcall(function() beste.node.TargetLevel.RowName = FName(beste.new) end)
-                  Diag.held = beste
-                  AP.log("[shuffle] standing on " .. beste.orig .. ": holding shuffled level " .. beste.new .. " until you move")
+                local nd = held_path and U.find(held_path)
+                if nd and Diag.auto_shuffle then
+                  pcall(function() nd.TargetLevel.RowName = FName(held_new) end)
+                  Diag.held = { node = nd, orig = held_orig, new = held_new }
+                  AP.log("[shuffle] standing on " .. held_orig .. ": holding shuffled level " .. held_new ..
+                    " until you move")
+                  local okh, errh = pcall(function() nd:OnLocationHovered() end)
+                  AP.log("[hold] after the start-up hold: asked node " .. held_orig .. " to refill the panel (" ..
+                    held_new .. ") " .. (okh and "ok" or ("FAILED: " .. tostring(errh))))
                 end
               end) end)
             end

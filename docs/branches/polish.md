@@ -567,3 +567,11 @@ only open once that happened. Log: `[mapready] waiting for the game to open the 
 `[mapready] the game opened the map after N more ms (M nodes still closed)`. Today's route attempts (Unlock() at
 placement, the 4 s / 8 s slow-start redraws, marking paths locked) are removed again; the 8 s pass is as before.
 Lua tests.
+Owner's test 13:45-13:48: "I think it worked" (routes). Log: the slow starts now say `waiting for the game to open
+the map itself (53 nodes closed)` and `the game opened the map after 250 more ms (0 nodes still closed)`; all returns
+OK. ROUTES FIXED (to be confirmed over more play).
+One small thing: back from The Crate Escape on node 3-2 the panel title said "HOOK, LINE, AND SINKER" (node 3-2's
+real level). The log: the hold's camera nudge (ArrivedAtLocation) makes the game refill the panel while the node
+rests on its real level; the shuffled level is put back 1.2 s later, too late for the title. Round: once it is back,
+the node's own `OnLocationHovered()` event is called to make the game refill the panel; the node is kept by name
+across the wait (crash rule). Log: `[hold] after the start-up hold: asked node 3-2 to refill the panel (9-3B) ok`.
