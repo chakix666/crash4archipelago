@@ -307,6 +307,29 @@ do
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
   test_objects["/Test/HUD.WidgetTree"] = nil
 end
+-- new save: every level unlocked in the save first, then the map asked for at once, not again while it loads
+do
+  local unlocked, loads = {}, 0
+  local sm = { SetLevelUnocked = function(_, k, v) unlocked[#unlocked + 1] = k end }
+  test_object("/Game/L134.Flow", { IsValid = function() return true end, LoadLevel = function() loads = loads + 1 end })
+  local o_delay, o_on = ExecuteWithDelay, Diag.on_map
+  local queued = {}
+  ExecuteWithDelay = function(_, fn) queued[#queued + 1] = fn end
+  Diag.on_map = function() return false end
+  local lines = {}
+  Diag.newsave_to_map({ log = function(m) lines[#lines + 1] = m end }, "/Game/L134.Flow", sm)
+  check(#unlocked >= 40 and lines[1]:find("unlocked " .. #unlocked .. " levels in the save before the first map", 1,
+    true) and loads == 0 and #queued == 1,
+    "new save: every level unlocked in the save before the map; the map asked for 1 s later")
+  table.remove(queued, 1)()
+  check(loads == 1 and lines[2]:find("try 1", 1, true), "...the first request")
+  table.remove(queued, 1)()
+  check(loads == 1, "...not asked again while the first request is loading (6 s)")
+  test_objects["/Game/L134.Flow"] = nil -- the level is gone: the map is loading
+  table.remove(queued, 1)()
+  check(loads == 1 and #queued == 0, "...once the level is gone, no more requests")
+  ExecuteWithDelay, Diag.on_map = o_delay, o_on
+end
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false

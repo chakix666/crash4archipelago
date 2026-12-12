@@ -602,3 +602,13 @@ caches were kept as OBJECTS from one map to the next; the next map's start-up ca
 reads the deleted object. After a level it happened to survive; after the menu and a new save the memory was reused.
 Fix: `Diag.forget_map_objects()` drops them all, untouched, the moment a level or menu game flow is created. Lua test.
 (Round B will turn the remaining kept objects into names.)
+
+### New save: faster start, green levels and islands on the first map (owner 14:50)
+Owner: the New Game clicks are fine; shorten the intro cutscene and the 5 s wait. Levels are not green and the
+islands are missing on a NEW SAVE's first map until a level is played (the November problem).
+Round: `Diag.newsave_to_map` (from the intro level's flow): (1) every level is unlocked in the save BEFORE the map
+loads (it used to happen at the map's start-up, too late for the first map, so the game drew it with nothing open);
+(2) the first map request ~1 s in (was 5 s; the request also ends the intro cutscene); (3) another request only if
+the level is still there 6 s after a request that worked (the crash at 14:40 had a second request 1 s before the
+map started); (4) the level's flow is kept by name. And after a slow start (the game opened the map late), the
+islands are loaded again once it has (`[mapready] islands loaded again after a slow start`). Lua tests.

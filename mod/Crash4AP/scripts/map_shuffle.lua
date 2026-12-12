@@ -785,6 +785,13 @@ function Diag.open_when_game_ready(AP)
     end
     Diag.map_game_ready_gen = gen
     pcall(Diag.open_everything, AP)
+    -- (owner 2026-12-12: on a new save's first map the islands were missing until a level was played, the
+    -- November problem: on a slow start the islands were loaded before the game had set the map up. Load them
+    -- again now that it has.)
+    if waited > 0 and Diag.uncull_all then
+      pcall(Diag.load_all_islands, AP, Diag.current_node())
+      AP.log("[mapready] islands loaded again after a slow start (the game has set the map up)")
+    end
   end
   try(0)
 end

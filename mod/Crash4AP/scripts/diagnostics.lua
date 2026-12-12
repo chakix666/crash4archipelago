@@ -309,6 +309,37 @@ function Diag.hook_map_events_research(AP)
   AP.log("[mapevents] research hooks: " .. table.concat(res, " "))
 end
 
+-- NEW SAVE: unlock every level in the save, then ask the intro level's game flow (by name) for the world map.
+function Diag.newsave_to_map(AP, flow_path, sm)
+  Diag.skip_gen = (Diag.skip_gen or 0) + 1
+  local g = Diag.skip_gen
+  local keys = {}
+  for _, lv in ipairs(D.levels) do
+    local k = D.game_keys[lv.name]
+    if k then keys[#keys + 1] = k end
+  end
+  local unlocked = 0
+  for _, k in ipairs(keys) do
+    if pcall(function() sm:SetLevelUnocked(k, true) end) then unlocked = unlocked + 1 end
+  end
+  AP.log("[newsave] unlocked " .. unlocked .. " levels in the save before the first map")
+  local last_ok, t_start = nil, Diag.now_ms()
+  local function try_map(i)
+    if Diag.skip_gen ~= g or Diag.on_map() then return end -- map reached (or a newer attempt)
+    local flow = flow_path and U.find(flow_path)
+    if not flow then return end -- the level is gone: the map is loading
+    if i > 12 then AP.log("[newsave] gave up asking for the map"); return end
+    if not last_ok or Diag.now_ms() - last_ok >= 6000 then
+      local ok, err = pcall(function() flow:LoadLevel(FName("L111_MASTER")) end)
+      if ok then last_ok = Diag.now_ms() end
+      AP.log(string.format("[newsave] try %d (%.0f ms in): LoadLevel('L111_MASTER') ok=%s %s", i,
+        Diag.now_ms() - t_start, tostring(ok), tostring(err)))
+    end
+    ExecuteWithDelay(1000, function() ExecuteInGameThread(function() try_map(i + 1) end) end)
+  end
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() try_map(1) end) end)
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
@@ -464,7 +495,7 @@ function Diag.install(AP)
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
       -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
-      -- still loading at first, so the map request is repeated every 5 s until the map appears.
+      -- still loading at first, so the map request is repeated (see below) until the map appears.
       if Diag.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
         local sm, fresh = Diag.save_manager(), false
         pcall(function()
@@ -475,15 +506,13 @@ function Diag.install(AP)
           pcall(function() sm:SetLevelComplete("1-2", true) end)
           Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
           AP.log("[newsave] intro levels marked completed; going to the world map")
-          Diag.skip_gen = (Diag.skip_gen or 0) + 1
-          local g = Diag.skip_gen
-          for i = 1, 6 do
-            ExecuteWithDelay(i * 5000, function() ExecuteInGameThread(function()
-              if Diag.skip_gen ~= g or Diag.on_map() then return end -- map reached (or a newer attempt)
-              local ok, err = pcall(function() obj:LoadLevel(FName("L111_MASTER")) end)
-              AP.log("[newsave] try " .. i .. ": LoadLevel('L111_MASTER') ok=" .. tostring(ok) .. " " .. tostring(err))
-            end) end)
-          end
+          -- 2026-12-12 (owner: shorten the intro cutscene and the 5 s wait; a crash at the map start after a new
+          -- save): (1) every level is unlocked in the save BEFORE the map loads, so the game draws the first map
+          -- with every level open (green); it used to happen at the map's start-up, too late for the first map.
+          -- (2) The first map request goes out right after that (about 1 s in, not 5 s). (3) Another request only
+          -- if the level is still there 6 s after a request that worked, so two loads never overlap. (4) The level's
+          -- game flow is kept by name, not as an object (the crash rule).
+          pcall(Diag.newsave_to_map, AP, U.path_of(obj), sm)
         end
       end
     end) end)
