@@ -88,7 +88,24 @@ function Diag.shuffle_apply(AP, startup)
     end
     if startup then
       -- keep the shuffled levels while the game places the player on the node it entered, then rest.
-      ExecuteWithDelay(Diag.startup_hold_ms or 1500, function() ExecuteInGameThread(function()
+      -- 2026-12-12: the hold was a fixed 1.5 s. After some levels the map starts the slow way (as when a save is
+      -- loaded: the player first stands on FBNode_01 and is put on a node 2-4 s later), long after the hold was
+      -- over, so the game found the played level on its own node. The hold now lasts until the game has put the
+      -- player on a level node (an arrival after the hold began), at least 1.5 s and at most 8 s.
+      local t0 = Diag.now_ms()
+      Diag.arrive_key = nil
+      AP.log("[hold] start-up hold begins: nodes hold the seed's levels until the player is placed")
+      local function placed()
+        return Diag.t_arrive ~= nil and Diag.t_arrive > t0 and Diag.arrive_key ~= nil
+          and Diag.arrive_key:match("^%d+%-") ~= nil
+      end
+      local function hold_over(waited)
+        if not placed() and waited < (Diag.startup_hold_max_ms or 8000) then
+          ExecuteWithDelay(250, function() ExecuteInGameThread(function() hold_over(waited + 250) end) end)
+          return
+        end
+        AP.log(string.format("[hold] start-up hold over after %d ms: %s", waited, placed()
+          and ("the player was placed on node " .. Diag.arrive_key) or "not placed yet, gave up waiting"))
         if Diag.auto_shuffle then
           pcall(rest_all)
           AP.log("[shuffle] start-up hold over, nodes resting on real levels")
@@ -144,6 +161,9 @@ function Diag.shuffle_apply(AP, startup)
             end
           end)
         end
+      end
+      ExecuteWithDelay(Diag.startup_hold_ms or 1500, function() ExecuteInGameThread(function()
+        hold_over(Diag.startup_hold_ms or 1500)
       end) end)
     else
       rest_all()
@@ -422,6 +442,8 @@ function Diag.hook_camera(AP)
       local t = Diag.now_ms()
       if fn == "ArrivedAtLocation" then
         Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil
+        Diag.arrive_key = nil
+        pcall(function() Diag.arrive_key = node_name(loc:get()) end)
         pcall(Diag.restore_blanked, AP) -- safety: a node blanked earlier is never left blank behind us
       end
       if fn == "PlayerLeftLocation" then Diag.t_left = t; pcall(Diag.restore_blanked, AP) end

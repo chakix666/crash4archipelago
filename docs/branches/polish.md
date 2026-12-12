@@ -452,3 +452,14 @@ tooltip / level info widgets' Construct and the map's start states) log "[shuffl
 log has that line (not tonight, not in the 18:02 bug report). They fail silently (pcall). Owner also: the routes are
 not redrawn after leaving a level any more, which worked before.
 Round: log why the hooks fail (once per hook, with the error).
+CORRECTION (12:10 test): the hold DOES run. "[shuffle]" lines are never written at all: main.lua's quiet mode
+(`AP.quiet`, on in developer mode too) drops that tag, so "no [shuffle] line" proved nothing. The 12:10 log:
+5-1 OK; Truck Stopped WRONG; 7-3 from node 2-3 WRONG (a normal level again).
+What fits: the hold is a fixed 1.5 s from the map's start-up. On a normal return the game places the player at
+once (inside the hold); on the slow start the player stands on FBNode_01 at 1.5 s (`nudge ... on FBNode_01`) and is
+put on a node about 2-4 s later, after the hold, when every node rests on its real level, so the game finds the
+played level on its own node.
+Round: the hold lasts until the game has put the player on a level node (an arrival after the hold began), at least
+1.5 s, at most 8 s. New visible log tag `[hold]`: "start-up hold begins" and "start-up hold over after N ms: the
+player was placed on node X" (or "gave up waiting"). The routes (owner, 12:07: not drawn after a level any more):
+the 8 s pass skips the path Unlock() call once you walked; looked at after this round.
