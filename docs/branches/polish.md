@@ -754,3 +754,14 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   19 to `Panel` (12 stay). A test checks samples.
 - Game test: a locked node shows what it needs and cannot be entered; an open node's panel shows the checks left
   (gem outlines, the "Checks:" line); a boss / final boss node's lock text; enter and finish a level.
+
+### Item 12, round 6: the map shuffle and the core file (2026-12-12)
+
+- Round 5 tested OK by the owner (17:21: locks, panel, a level).
+- Moved: `map_shuffle.lua` 25 names to `Map` (20 stay), `diagnostics.lua` 30 to `Core` (25 stay).
+- Found by the tests: hooks.lua uses what `require("diagnostics")` returns as the shared table (`Diag.install`,
+  `Diag.level_gen`, `Diag.apply_effect`, ...), so diagnostics.lua still returns Diag, keeps `install` and `level_gen`
+  on it, and its own table is `Diag.core` (for the tests).
+- Item 12 done: 13 files have their own tables; about 300 names left the shared table.
+- Game test: start the game (the map opens: routes, islands, green levels); walk around; enter a level and come back
+  to the right node; a map cutscene is skipped (e.g. Hook, Line, and Sinker); F1 / F2 once.

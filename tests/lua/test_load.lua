@@ -117,6 +117,8 @@ run_delayed(6)
 local Diag = require("diag")
 local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
 local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
+local Core = require("diagnostics").core -- (item 12: diagnostics.lua's own names)
+local Map = require("map_shuffle") -- (item 12: map_shuffle.lua's own names)
 local Panel = require("level_panel") -- (item 12: level_panel.lua's own names)
 local Locks = require("locks") -- (item 12: locks.lua's own names)
 local Common = require("ui_common") -- (item 12: ui_common.lua's own names)
@@ -176,6 +178,17 @@ do
     and Panel.level_has_nverted_todo and Diag.is_node_locked and Diag.lock_message and Diag.apply_level_overlay,
     "item 12 round 5: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
+-- item 12, round 6: the map shuffle and the core file keep their own names; hooks.lua's shared ones stay on Diag
+do
+  local left = {}
+  for _, name in ipairs({ "load_all_islands", "check_return", "count_closed_nodes", "cinematic_ended",
+      "newsave_to_map" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Map.load_all_islands and Map.check_return and Core.cinematic_ended and Core.newsave_to_map
+    and Diag.install and Diag.level_gen and Diag.on_map and Diag.map_ready and Diag.apply_effect,
+    "item 12 round 6: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
 -- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
 do
   local gone = {}
@@ -201,7 +214,7 @@ do
   FindAllOf = function(cls) if cls == "LavaOverlandMapPath" then return { path, path, path } end return {} end
   local lines = {}
   Diag.map_gen = 7
-  Diag.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "8 s pass")
+  Core.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "8 s pass")
   check(calls == 3 and lines[1]:find("Unlock() on 3 paths (8 s pass)", 1, true),
     "routes: the 8 s pass calls every path's own Unlock() (logged)")
   -- slow starts: the mod waits until the game has opened the map itself before it opens the rest
@@ -251,8 +264,8 @@ do
   Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
   FName = function(k) return { k = k } end
   local lines = {}
-  Diag.map_gen, Diag.slow_start_gen, Diag.visit = 11, 11, nil
-  local slow, unseen = Diag.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
+  Diag.map_gen, Diag.slow_start_gen, Map.visit = 11, 11, nil
+  local slow, unseen = Map.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
   check(slow == true and #unseen == 2
     and lines[1]:find("SLOW start", 1, true) and not lines[1]:find("save writes", 1, true)
     and lines[1]:find("levels whose unlock cinematic is not seen: 2", 1, true)
@@ -269,15 +282,15 @@ do
   Diag.on_map = function() return true end
   Diag.current_node = function() return { TargetLevel = { RowName = { ToString = function() return "2-3B" end } } } end
   Diag.node_keys = function() return stood end
-  Diag.return_expected = { node = "1-2", level = "2-3B" }
-  check(Diag.check_return(ap) == true and lines[1]:find("back on node 1-2 (it holds 2-3B) after 2-3B (entered from "
-    .. "node 1-2): OK", 1, true) and Diag.return_expected == nil,
+  Map.return_expected = { node = "1-2", level = "2-3B" }
+  check(Map.check_return(ap) == true and lines[1]:find("back on node 1-2 (it holds 2-3B) after 2-3B (entered from "
+    .. "node 1-2): OK", 1, true) and Map.return_expected == nil,
     "return spot: back on the node entered from: OK, once")
   stood = "2-3"
-  Diag.return_expected = { node = "1-2", level = "2-3B" }
-  check(Diag.check_return(ap) == false and lines[2]:find("back on node 2-3", 1, true)
+  Map.return_expected = { node = "1-2", level = "2-3B" }
+  check(Map.check_return(ap) == false and lines[2]:find("back on node 2-3", 1, true)
     and lines[2]:find("WRONG NODE", 1, true), "...another node: WRONG NODE in the log")
-  check(Diag.check_return(ap) == nil and #lines == 2, "...nothing more until the next level")
+  check(Map.check_return(ap) == nil and #lines == 2, "...nothing more until the next level")
   Diag.current_node, Diag.node_keys, Diag.on_map = o_cur, o_keys, o_on
 end
 local ran = 0
@@ -378,7 +391,7 @@ do
   ExecuteWithDelay = function(_, fn) queued[#queued + 1] = fn end
   Diag.on_map = function() return false end
   local lines = {}
-  Diag.newsave_to_map({ log = function(m) lines[#lines + 1] = m end }, "/Game/L134.Flow", sm)
+  Core.newsave_to_map({ log = function(m) lines[#lines + 1] = m end }, "/Game/L134.Flow", sm)
   check(#unlocked >= 40 and lines[1]:find("unlocked " .. #unlocked .. " levels in the save before the first map", 1,
     true) and loads == 0 and #queued == 2,
     "new save: every level unlocked in the save before the map; the movie watch and the tries are set up")
@@ -400,7 +413,7 @@ do
   check(loads == 1, "...a fallback try while it plays")
   playing = false
   queued = {}
-  Diag.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
+  Core.cinematic_ended({ log = function() end }, "LevelIntroCinematicMovieController_C_0")
   check(loads == 1 and #queued == 1, "...the movie has ended: a request 1.5 s later is set up")
   table.remove(queued, 1)()
   check(loads == 2, "...then the map is asked for (the try during the movie does not count)")
@@ -493,10 +506,10 @@ check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_t
 do
   local touched = false
   local dead = setmetatable({}, { __index = function() touched = true; error("deleted object read") end })
-  Diag.held, Diag.gameflow, Diag.panel_path = { node = dead }, dead, "/Old/Panel"
+  Map.held, Diag.gameflow, Diag.panel_path = { node = dead }, dead, "/Old/Panel"
   Diag.ov_cache, Diag.blanked_now = { panel = dead }, { node = dead }
   Diag.forget_map_objects()
-  check(not touched and Diag.held == nil and Diag.gameflow == nil and Diag.panel_path == nil and Diag.ov_cache == nil
+  check(not touched and Map.held == nil and Diag.gameflow == nil and Diag.panel_path == nil and Diag.ov_cache == nil
     and Diag.blanked_now == nil and Diag.on_map() == false,
     "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
 end
@@ -514,54 +527,54 @@ do
   Diag.map_gen = 40
   local n = Diag.index_map_cinematics({ log = function() end })
   local before = searches
-  local got = Diag.map_cinematics(Diag.map_cinematic_names("9-3B"))
+  local got = Core.map_cinematics(Core.map_cinematic_names("9-3B"))
   check(n == 2 and #got == 1 and got[1].name == "Start_9-3" and got[1].c == a and searches == before,
     "cinematic index: Start_/Enter_ ones indexed once; picking a level finds the wanted one by path (no search)")
   local o_delay, delays = ExecuteWithDelay, 0
   ExecuteWithDelay = function() delays = delays + 1 end
-  Diag.map_cinematic_found, Diag.map_cinematic_renamed = false, nil
+  Core.map_cinematic_found, Core.map_cinematic_renamed = false, nil
   Diag.skip_map_cinematic_soon({ log = function() end })
   check(delays == 0, "...a level without a map cinematic: no skip tries at all")
-  Diag.map_cinematic_found, Diag.map_cinematic_renamed = true, "Start_9-3_skip"
+  Core.map_cinematic_found, Core.map_cinematic_renamed = true, "Start_9-3_skip"
   Diag.skip_map_cinematic_soon({ log = function() end })
   check(delays == 0, "...renamed already: no skip tries either")
-  ExecuteWithDelay, FindAllOf, Diag.cine_index = o_delay, o_all, nil
+  ExecuteWithDelay, FindAllOf, Core.cine_index = o_delay, o_all, nil
 end
 -- Polish item 3: a character level's running map cinematic is skipped once (owner: the map jump only)
 do
   local skipped = {}
-  Diag.cine_index = nil -- (no index: the search path; the index has its own test below)
+  Core.cine_index = nil -- (no index: the search path; the index has its own test below)
   local function ctrl(name, running)
     return { IsValid = function() return true end, IsInCinematic = function() return running end,
       FriendlyName = { ToString = function() return name end },
       BP_SkipCinematic = function(_, why) skipped[#skipped + 1] = name .. ":" .. why end }
   end
-  local o_all, o_on = FindAllOf, Diag.skip_map_cinematic_on
+  local o_all, o_on = FindAllOf, Core.skip_map_cinematic_on
   local asked
   FindAllOf = function(cls) asked = cls; return { ctrl("Start_9-2", false), ctrl("Start_9-3", true) } end
   local lines = {}
   local ap = { log = function(m) lines[#lines + 1] = m end }
   local o_entered = Diag.entered_level
   Diag.entered_level = "9-3B" -- The Crate Escape
-  Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped = true, false
+  Core.skip_map_cinematic_on, Core.map_cinematic_skipped = true, false
   FindAllOf = function(cls) asked = cls
     return { ctrl("Start_5-3B", true), ctrl("Start_9-2", true), ctrl("Start_9-3", true) } end
-  Diag.skip_map_cinematic(ap)
+  Core.skip_map_cinematic(ap)
   check(asked == "LavaCinematicController" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
     and lines[1]:find("skipped the map cinematic Start_9-3 (9-3B)", 1, true),
     "map cinematic: the entered level's one (9-3B -> Start_9-3) is skipped, not the first running one")
-  Diag.skip_map_cinematic(ap)
+  Core.skip_map_cinematic(ap)
   check(#skipped == 2, "...tried again at the next look (a skip sent too early does nothing)")
-  Diag.map_cinematic_skipped = true -- the game said it ended (BP_EndCinematic)
-  Diag.skip_map_cinematic(ap)
+  Core.map_cinematic_skipped = true -- the game said it ended (BP_EndCinematic)
+  Core.skip_map_cinematic(ap)
   check(#skipped == 2, "...once it has ended: no more tries")
-  check(table.concat(Diag.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3,Enter_5-3B"
-    and table.concat(Diag.map_cinematic_names("3-2"), ",") == "Start_3-2,Enter_3-2",
+  check(table.concat(Core.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3,Enter_5-3B"
+    and table.concat(Core.map_cinematic_names("3-2"), ",") == "Start_3-2,Enter_3-2",
     "...names: exact key first, then without B, then the story one (Enter_3-2: Hook, Line, and Sinker)")
   skipped = {}
-  Diag.map_cinematic_skipped = false
+  Core.map_cinematic_skipped = false
   FindAllOf = function() return { ctrl("Start_9-3", false) } end
-  Diag.skip_map_cinematic(ap)
+  Core.skip_map_cinematic(ap)
   check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
   -- round 4: the entered level's controller is renamed before the game handles the pick
   local c93 = ctrl("Start_9-3", false)
@@ -570,22 +583,22 @@ do
   FName = function(x) return { ToString = function() return x end } end
   FindAllOf = function() return { ctrl("Start_9-2", false), c93 } end
   lines = {}
-  Diag.rename_map_cinematic_on = true
+  Core.rename_map_cinematic_on = true
   Diag.rename_map_cinematic(ap, "9-3B")
-  check(c93.FriendlyName:ToString() == "Start_9-3_skip" and Diag.map_cinematic_renamed == "Start_9-3_skip"
+  check(c93.FriendlyName:ToString() == "Start_9-3_skip" and Core.map_cinematic_renamed == "Start_9-3_skip"
     and lines[1]:find("renamed Start_9-3 -> Start_9-3_skip", 1, true),
     "map cinematic: the entered level's one is renamed so the game does not start it (logged)")
   FName = o_fname
   -- the game's "cinematic ended": only a map cinematic ("Start_...") stops the skip tries
   lines = {}
-  Diag.map_cinematic_skipped = false
-  Diag.cinematic_ended(ap, "Generic_LevelStart")
-  check(Diag.map_cinematic_skipped == false and lines[1]:find("ended: Generic_LevelStart", 1, true),
+  Core.map_cinematic_skipped = false
+  Core.cinematic_ended(ap, "Generic_LevelStart")
+  check(Core.map_cinematic_skipped == false and lines[1]:find("ended: Generic_LevelStart", 1, true),
     "cinematic ended: another cinematic is logged and does not stop the skip tries")
-  Diag.cinematic_ended(ap, "Start_9-3_skip")
-  check(Diag.map_cinematic_skipped == true, "...the entered level's map cinematic ending stops them")
-  FindAllOf, Diag.skip_map_cinematic_on, Diag.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
-  Diag.map_cinematic_renamed = nil
+  Core.cinematic_ended(ap, "Start_9-3_skip")
+  check(Core.map_cinematic_skipped == true, "...the entered level's map cinematic ending stops them")
+  FindAllOf, Core.skip_map_cinematic_on, Core.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
+  Core.map_cinematic_renamed = nil
 end
 -- Polish item 3: with a seed, every node's first-arrival cinematic is marked as seen (once per session)
 do
@@ -598,17 +611,17 @@ do
   local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
   Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
   FName = function(x) return { ToString = function() return x end } end
-  Diag.arrival_marked = {}
+  Map.arrival_marked = {}
   local lines = {}
   local ap = { log = function(m) lines[#lines + 1] = m end }
   local nodes = { node("Arrive5-1"), node("None"), node(""), node("Arrive1-1"), node("Arrive5-1") }
-  Diag.mark_arrival_cinematics_seen(ap, nodes)
+  Map.mark_arrival_cinematics_seen(ap, nodes)
   check(#set == 1 and set[1] == "Arrive5-1=true" and lines[1]:find("marked as seen (1): Arrive5-1", 1, true),
     "arrival cinematics: not yet seen ones marked as seen (empty names and seen ones left alone)")
-  Diag.mark_arrival_cinematics_seen(ap, nodes)
+  Map.mark_arrival_cinematics_seen(ap, nodes)
   check(#set == 1, "...once per game session: the next map load calls nothing")
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
-  Diag.arrival_marked = {}
+  Map.arrival_marked = {}
 end
 -- Branch 3, item 6: F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
 do
@@ -650,30 +663,30 @@ do
 end
 -- Branch 3, item 9: game update safety (the game's own functions the mod needs, and the exe's size)
 do
-  local o_sfo, o_size, o_local = StaticFindObject, Diag.file_size, Diag.feed_local
+  local o_sfo, o_size, o_local = StaticFindObject, Core.file_size, Diag.feed_local
   local fed, lines = {}, {}
   local ap = { log = function(m) lines[#lines + 1] = m end, game_dir = "C:/Game/Win64/" }
   Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
   local alive = { IsValid = function() return true end }
   StaticFindObject = function() return alive end
-  Diag.file_size = function(p) return p == "C:/Game/Win64/CrashBandicoot4.exe" and Diag.game_exe_bytes or nil end
-  local missing = Diag.game_check(ap)
-  local n = #Diag.game_needs
+  Core.file_size = function(p) return p == "C:/Game/Win64/CrashBandicoot4.exe" and Core.game_exe_bytes or nil end
+  local missing = Core.game_check(ap)
+  local n = #Core.game_needs
   check(#missing == 0 and #fed == 0 and lines[1]:find("game check: " .. n .. " of " .. n, 1, true)
     and lines[1]:find("the build the mod was made for", 1, true),
     "game check: all found, same build: log only, nothing shown")
   fed, lines = {}, {}
-  Diag.file_size = function() return 73000000 end
-  Diag.game_check(ap)
+  Core.file_size = function() return 73000000 end
+  Core.game_check(ap)
   check(#fed == 1 and fed[1]:find("the game was updated", 1, true), "...another exe size: a note in the feed")
   fed, lines = {}, {}
   StaticFindObject = function(p) if p:find("SetHasGem", 1, true) then return nil end return alive end
-  missing = Diag.game_check(ap)
+  missing = Core.game_check(ap)
   check(#missing == 1 and missing[1] == "Lava.LavaSaveManager:SetHasGem"
     and fed[1]:find("may not match the mod", 1, true)
     and lines[1]:find("MISSING: Lava.LavaSaveManager:SetHasGem", 1, true),
     "...a game function missing: named in the log, a warning in the feed")
-  StaticFindObject, Diag.file_size, Diag.feed_local = o_sfo, o_size, o_local
+  StaticFindObject, Core.file_size, Diag.feed_local = o_sfo, o_size, o_local
 end
 -- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
 -- results / loading screen and used to time out before the map appeared)
@@ -1594,7 +1607,7 @@ do
   local ap2 = { log = function(t) logs[#logs + 1] = t end }
   check(Diag.on_map(), "leaving the map: on the map before Enter")
   Diag.feed_host = { kind = "map", overlay = { IsValid = function() return true end } }
-  Diag.leaving_map_start(ap2)
+  Map.leaving_map_start(ap2)
   check(not Diag.on_map() and logs[#logs]:find("leaves the map alone", 1, true), "...after Enter: not on the map any more")
   Feed.on = true
   Diag.feed_msgs = Diag.feed_msgs or {}
@@ -1604,7 +1617,7 @@ do
   check(logs[#logs]:find("map set-up skipped", 1, true), "...the map set-up is skipped")
   local o_now = Diag.now_ms
   local t = Diag.leaving_map
-  Diag.now_ms = function() return t + Diag.LEAVING_MAP_MS end
+  Diag.now_ms = function() return t + Map.LEAVING_MAP_MS end
   later2[1]()
   check(Diag.leaving_map == nil and Diag.on_map(), "...no level loaded within 10 s: back on the map")
   Diag.now_ms = o_now

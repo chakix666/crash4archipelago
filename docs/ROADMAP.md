@@ -110,7 +110,9 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
         the map-events research hooks); slow lookups by name are logged in developer mode only.
 - [x] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`): now
       `lock_nodes` and `lock_text`.
-- [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).
+- [x] 12. Split the shared `Diag` table gradually (tested in game after every round): every file keeps its own
+      names in its own table (`Chat`, `Box`, `Items`, `Status`, `Feed`, `Probes`, `Effects`, `Results`, `Common`,
+      `Locks`, `Panel`, `Map`, `Core`); only names other files use stay on `Diag`, listed at the top of each file.
 - [ ] 13. Optional: read only the new inbox lines (if item 2's measuring shows it matters).
 
 #### Branch 4: Admin
