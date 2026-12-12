@@ -136,14 +136,15 @@ end
 do
   local o_all = FindAllOf
   local calls = 0
-  local path = { IsValid = function() return true end, Unlock = function() calls = calls + 1 end }
+  local path = { IsValid = function() return true end, bUnlocked = true }
+  path.Unlock = function(self) if not self.bUnlocked then calls = calls + 1; self.bUnlocked = true end end
   FindAllOf = function(cls) if cls == "LavaOverlandMapPath" then return { path, path, path } end return {} end
   local lines = {}
   Diag.map_gen = 7
   local n = Diag.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "the player was just placed")
   check(n == 3 and calls == 3 and Diag.paths_unlocked_gen == 7
-    and lines[1]:find("Unlock() on 3 paths (the player was just placed)", 1, true),
-    "routes: every path's own Unlock() is called when the player is placed (logged, marked done for this map)")
+    and lines[1]:find("Unlock() on 3 paths, 3 unlocked by the game (the player was just placed)", 1, true),
+    "routes: every path is marked locked, then the game's own Unlock() (it ignores unlocked ones) when placed")
   -- a slow map start (every node closed when the map is ready) is remembered, so the 4 s pass draws the routes again
   local function closed() return { IsValid = function() return true end, bUnlocked = false,
     GetFullName = function() return tostring(math.random()) end } end

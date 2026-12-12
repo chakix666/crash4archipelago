@@ -505,3 +505,9 @@ OnLocationArrive`), grouped per burst into one line `[mapevents] the game called
 out: `Diag.our_map_calls`), and the map start-up steps (`State_OLMap_DefaultState / GrabPlayer BP_Enter`, the panel
 widgets' Construct) are now logged as `[mapevents] map start-up step: ...` (they were hidden by the quiet "[shuffle]"
 tag). Goal: find the game's last step of a slow start and redraw the routes right after it.
+Owner's test 12:46-12:49: routes after the 4 returns: no, no, yes, yes. The two "no" were slow starts (Unlock() at
+placement and at 8 s both ran), the two "yes" normal returns. The research hooks logged NOTHING from the game
+(no `[mapevents] the game called` line): the game does not go through those events here. The likely reason the
+Unlock() calls did nothing: the mod had already marked every path unlocked at 1.5 s (open_everything), and the
+game's Unlock() skips a path that is already unlocked. Round: `Diag.unlock_paths` marks each path locked first, then
+calls Unlock(), and logs how many the game really unlocked: `... on 106 paths, 106 unlocked by the game (...)`.

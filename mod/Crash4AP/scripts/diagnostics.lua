@@ -228,14 +228,26 @@ end
 -- camera), so after a level the routes often stayed hidden. It is now called once per map load right when the start-up
 -- hold has placed the player (before they can walk); the 8 s pass is the fallback.
 function Diag.unlock_paths(AP, why)
-  local n = 0
+  -- 2026-12-12 (owner's test: routes still hidden after slow starts although Unlock() was called): the mod had
+  -- already marked every path unlocked (open_everything), and the game's Unlock() does nothing for a path that is
+  -- already unlocked. So each path is marked locked again first, then unlocked by the game, which then does its whole
+  -- unlock, drawing included. "done" counts the paths the game really unlocked.
+  local n, done = 0, 0
   Diag.our_map_calls = true
   for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
-    pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
+    pcall(function()
+      if p:IsValid() then
+        p.bUnlocked = false
+        p:Unlock()
+        n = n + 1
+        if p.bUnlocked == true then done = done + 1 end
+      end
+    end)
   end
   Diag.our_map_calls = false
   Diag.paths_unlocked_gen = Diag.map_gen
-  AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths (" .. tostring(why) .. ")")
+  AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths, " .. done .. " unlocked by the game (" ..
+    tostring(why) .. ")")
   return n
 end
 
