@@ -686,3 +686,5 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   Used for: the connect box, the chat box, the feed lines, the items rows, the level panel's gems.
 - Test: F1 and F2 twice each on the map; walk onto a few nodes; play a level and quit it from the pause menu
   (the old crash case); back on the map, F1 again.
+- Result (16:00, owner: "looks good"): F1 now 20-54 ms the first time, 0-3 ms after; the panel update 1-61 ms
+  (was ~750 ms); no slow lookups of our own widgets; level entered and quit from the pause menu, no crash.
