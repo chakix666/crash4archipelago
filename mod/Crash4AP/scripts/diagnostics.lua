@@ -223,6 +223,20 @@ function Diag.game_check(AP)
   return missing, size
 end
 
+-- THE ROUTES (owner 2026-12-12: not drawn after a level any more): the game draws the map's paths with each path's
+-- own Unlock(). It was called only at the 8 s map pass, and skipped once the player had walked (it can move the
+-- camera), so after a level the routes often stayed hidden. It is now called once per map load right when the start-up
+-- hold has placed the player (before they can walk); the 8 s pass is the fallback.
+function Diag.unlock_paths(AP, why)
+  local n = 0
+  for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
+    pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
+  end
+  Diag.paths_unlocked_gen = Diag.map_gen
+  AP.log("[routes] called the game's own path Unlock() on " .. n .. " paths (" .. tostring(why) .. ")")
+  return n
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
@@ -275,6 +289,7 @@ function Diag.install(AP)
     -- checking again every 0.5 s.
     local map_gen = (Diag.map_gen or 0) + 1
     Diag.map_gen = map_gen
+    Diag.paths_unlocked_gen = nil
     local function repeat_pass(ms, tries)
       if Diag.leaving_map then AP.log("[mapready] pass at " .. ms .. " ms skipped: entering a level"); return end
       if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
@@ -289,15 +304,12 @@ function Diag.install(AP)
       pcall(Diag.open_everything, AP, true)
       -- the paths' own Unlock() also moves the camera: only if you have not walked anywhere since the map loaded
       local moved = Diag.t_left ~= nil and Diag.t_left > map_t
-      if ms == 8000 and Diag.paths_unlock_call and moved then
+      if ms == 8000 and Diag.paths_unlock_call and Diag.paths_unlocked_gen == map_gen then
+        -- (already done when the player was placed: Diag.unlock_paths from the start-up hold)
+      elseif ms == 8000 and Diag.paths_unlock_call and moved then
         AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
-      end
-      if ms == 8000 and Diag.paths_unlock_call and not moved then
-        local n = 0
-        for _, p in ipairs(FindAllOf("LavaOverlandMapPath") or {}) do
-          pcall(function() if p:IsValid() then p:Unlock(); n = n + 1 end end)
-        end
-        AP.log("[mapready] called the game's own path Unlock() on " .. n .. " paths")
+      elseif ms == 8000 and Diag.paths_unlock_call then
+        pcall(Diag.unlock_paths, AP, "8 s pass")
       end
       if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
       AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))

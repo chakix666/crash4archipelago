@@ -132,6 +132,20 @@ do
     and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
     "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
 end
+-- the routes: the game's own path Unlock() on every path, once per map load (remembered for the 8 s pass)
+do
+  local o_all = FindAllOf
+  local calls = 0
+  local path = { IsValid = function() return true end, Unlock = function() calls = calls + 1 end }
+  FindAllOf = function(cls) if cls == "LavaOverlandMapPath" then return { path, path, path } end return {} end
+  local lines = {}
+  Diag.map_gen = 7
+  local n = Diag.unlock_paths({ log = function(m) lines[#lines + 1] = m end }, "the player was just placed")
+  check(n == 3 and calls == 3 and Diag.paths_unlocked_gen == 7
+    and lines[1]:find("Unlock() on 3 paths (the player was just placed)", 1, true),
+    "routes: every path's own Unlock() is called when the player is placed (logged, marked done for this map)")
+  FindAllOf = o_all
+end
 -- the return spot: one line says where the player came back after a level, and whether it is the node entered from
 do
   local o_cur, o_keys, o_on = Diag.current_node, Diag.node_keys, Diag.on_map

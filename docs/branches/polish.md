@@ -479,3 +479,11 @@ widget), islands 48-51 ms, the 2 s loop's "panel" part 35-37 ms (the same widget
 mod's timer (Diag.now_ms = os.clock) is the PROCESS's CPU time, all threads together, so during loading (the game
 loads on other threads) every number is inflated. Next: an A/B test with the mod switched off, then remove the
 widget searches at map return (Round B's panel names fit here).
+
+### The routes (owner 2026-12-12: not drawn after a level any more)
+The game draws a path with its own `Unlock()`. The mod called it only at the 8 s map pass and skipped it once the
+player had walked (it can move the camera: 2026-11-28), so after a level the routes often stayed hidden. Now
+`Diag.unlock_paths` runs once per map load right when the start-up hold has placed the player (before they can walk),
+log `[routes] called the game's own path Unlock() on 106 paths (the player was just placed)`; the 8 s pass is the
+fallback (skipped when already done). Lua test. Owner decided (12:27): routes first, then Round B together with
+removing the widget searches at map return.

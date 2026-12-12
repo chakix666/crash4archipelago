@@ -145,6 +145,7 @@ function Diag.shuffle_apply(AP, startup)
               -- after a shuffled level the wrong island was loaded. Ask every node to load its island, then
               -- the node you stand on last.
               if Diag.uncull_all then pcall(Diag.load_all_islands, AP) end
+              if Diag.paths_unlock_call then pcall(Diag.unlock_paths, AP, "the player was just placed") end
               local okp, errp = pcall(function() best:PreArrive(false) end)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
