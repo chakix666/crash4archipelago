@@ -637,3 +637,14 @@ threads, so right after a load every number is inflated by the game's loading th
 a request 1.5 s later, then every 2.5 s while the level is still there; (2) a start counts as slow only if 20+ nodes
 are closed at first (no 10 s wait and no second island load on a new save's first map). Lua tests.
 Owner's test 15:14 (new save): "all works great" (movie skipped, map soon after, no long wait, FPS fine).
+
+### Item 10, Round B1: the level panel by name (2026-12-12; owner: push, close the map-loading issue, then Round B)
+Pushed `feature/polish`; GitHub issue #2 (islands after a load from the menu) closed with the explanation; ROADMAP
+ticked.
+B1: the map's level panel is kept by NAME (`Diag.panel_path`, from the game's DataUpdate), looked up on each use;
+`Diag.live_panel()` never searches; `live_panel(true)` may search once per map load, only for the 2 s loop's late
+redraw after a return (the 35-95 ms widget searches at each return are gone: the first arrival's overlay waits for
+the game's DataUpdate instead). The gem outline cache (`Diag.ov_cache`) keeps the panel's and the 12 gem widgets'
+names; the outline materials are asked for on each draw (never kept). The 14-step title watch after each arrival
+runs in developer mode only. Proof: no `[slow]` panel lines at returns; `[time] ArrivedAtLocation` at a return a few
+ms (was ~95). Lua tests.

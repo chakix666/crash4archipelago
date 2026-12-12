@@ -354,14 +354,44 @@ do
   FindAllOf = o_all
   ExecuteWithDelay, Diag.on_map = o_delay, o_on
 end
+-- Round B, the level panel: kept by name; no widget search unless asked; the gem outlines drawn through names
+do
+  local o_all, searches = FindAllOf, 0
+  FindAllOf = function() searches = searches + 1; return {} end
+  local drawn = 0
+  local function gem(path)
+    local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
+    return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
+      SetValue = function() end, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
+      GetDynamicMaterial = function() return mid end } })
+  end
+  local panel = { IsValid = function() return true end }
+  for n = 1, 6 do
+    panel["Normal_Gem_00" .. n] = gem("/Map/Panel.Normal_Gem_00" .. n)
+    panel["Nverted_Gem_00" .. n] = gem("/Map/Panel.Nverted_Gem_00" .. n)
+  end
+  test_object("/Map/Panel", panel)
+  Diag.panel_path, Diag.ov_cache, Diag.map_gen = nil, nil, 50
+  check(Diag.live_panel() == nil and searches == 0, "level panel: none handed over yet: no widget search")
+  Diag.panel_path = "/Map/Panel"
+  check(Diag.live_panel() == panel and searches == 0, "...handed over (DataUpdate): found by its name")
+  Diag.apply_level_overlay({ log = function() end }, "1-1", true)
+  check(drawn == 12 and type(Diag.ov_cache.gems[1]) == "string",
+    "...the 12 gem outlines are drawn through names (no widget object kept)")
+  test_objects["/Map/Panel"] = nil
+  check(Diag.live_panel() == nil and Diag.panel_path == nil, "...gone (map left): nil, nothing read")
+  check(Diag.live_panel(true) == nil and searches == 1 and Diag.live_panel(true) == nil and searches == 1,
+    "...the 2 s loop's late redraw may search, once per map load")
+  FindAllOf, Diag.ov_cache = o_all, nil
+end
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false
   local dead = setmetatable({}, { __index = function() touched = true; error("deleted object read") end })
-  Diag.held, Diag.gameflow, Diag.panel_cache = { node = dead }, dead, dead
+  Diag.held, Diag.gameflow, Diag.panel_path = { node = dead }, dead, "/Old/Panel"
   Diag.ov_cache, Diag.blanked_now = { panel = dead }, { node = dead }
   Diag.forget_map_objects()
-  check(not touched and Diag.held == nil and Diag.gameflow == nil and Diag.panel_cache == nil and Diag.ov_cache == nil
+  check(not touched and Diag.held == nil and Diag.gameflow == nil and Diag.panel_path == nil and Diag.ov_cache == nil
     and Diag.blanked_now == nil and Diag.on_map() == false,
     "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
 end

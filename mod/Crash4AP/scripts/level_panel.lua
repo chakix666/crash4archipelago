@@ -23,25 +23,28 @@ Diag.mask_textures = {
 --  DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game. Do not call it again.)
 Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
 
--- The live level-info panel, cached (a full FindAllOf scan every call was slow).
-Diag.panel_cache = nil
-function Diag.live_panel()
-  local p = Diag.panel_cache
-  if p then
-    local ok = false
-    pcall(function() ok = p:IsValid() end)
-    if ok then return p end
-    Diag.panel_cache = nil
-  end
+-- The live level-info panel. ROUND B (Branch 3, the crash rule): kept by NAME (Diag.panel_path), looked up on each
+-- use, never kept as an object. The game hands us the panel it shows in DataUpdate (hook_panel). PERFORMANCE: no search
+-- by default (searching every widget cost 35-95 ms at each return to the map); live_panel(true) may search, once per
+-- map load, for the 2 s loop's redraw after coming back when the game has not handed one over yet.
+Diag.panel_path = nil
+function Diag.live_panel(may_search)
+  local p = Diag.panel_path and U.find(Diag.panel_path)
+  if p then return p end
+  Diag.panel_path = nil
+  if not may_search or Diag.panel_search_gen == Diag.map_gen then return nil end
+  Diag.panel_search_gen = Diag.map_gen
   for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
     pcall(function()
       if w:IsValid() then
         local fn = w:GetFullName()
-        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then Diag.panel_cache = w end
+        if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then
+          Diag.panel_path = U.path_of(w)
+        end
       end
     end)
   end
-  return Diag.panel_cache
+  return Diag.panel_path and U.find(Diag.panel_path)
 end
 
 -- Leaving a node: hide our top line and forget our text at once (called straight from the "player left" hook).
@@ -124,53 +127,32 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
   sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
-  local c = Diag.ov_cache
-  local valid = false
-  if c and c.panel then pcall(function() valid = c.panel:IsValid() end) end
-  -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_cache). Levels of other
+  -- (Round B: the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
+  -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_path). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
   -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
-  local shown = Diag.panel_cache
-  local shown_ok = false
-  if shown then pcall(function() shown_ok = shown:IsValid() end) end
-  if valid and shown_ok then
-    local same = false
-    pcall(function() same = shown:GetFullName() == c.panel_name end)
-    if not same then valid = false end
-  end
+  local c = Diag.ov_cache
+  local shown = Diag.live_panel()
+  if not shown then return end -- no panel handed over yet: the game's DataUpdate will draw it
+  local valid = c ~= nil and c.panel_path == Diag.panel_path
   if not force and valid and c.sig == sig then return end
-  if not valid then -- (force only redraws; it reuses the cached widgets instead of scanning every widget again)
-    c = { gems = {} }
-    if shown_ok then c.panel = shown end
-    if not c.panel then
-      for _, w in ipairs(FindAllOf("UI_SP_Map_Level_Info_C") or {}) do
-        pcall(function()
-          if w:IsValid() then
-            local fn = w:GetFullName()
-            if not fn:find("WidgetArchetype", 1, true) and fn:find("Crash_C_", 1, true) then c.panel = w end
-          end
-        end)
-      end
+  if not valid then -- (force only redraws; it reuses the cached names instead of finding the widgets again)
+    c = { gems = {}, panel_path = Diag.panel_path }
+    if c.panel_path ~= Diag.ov_logged_panel then
+      Diag.ov_logged_panel = c.panel_path
+      AP.log("[overlay] gem outlines drawn on panel ..." .. c.panel_path:sub(-70))
     end
-    if not c.panel then c.panel = Diag.live_panel() end
-    if not c.panel then Diag.ov_cache = nil; return end
-    pcall(function() c.panel_name = c.panel:GetFullName() end)
-    if c.panel_name and c.panel_name ~= Diag.ov_logged_panel then
-      Diag.ov_logged_panel = c.panel_name
-      AP.log("[overlay] gem outlines drawn on panel ..." .. c.panel_name:sub(-70))
-    end
-    local p = c.panel
     for n = 1, 6 do
-      pcall(function() c.gems[n] = p["Normal_Gem_00" .. n] end)
-      pcall(function() c.gems[6 + n] = p["Nverted_Gem_00" .. n] end)
+      pcall(function() c.gems[n] = U.path_of(shown["Normal_Gem_00" .. n]) end)
+      pcall(function() c.gems[6 + n] = U.path_of(shown["Nverted_Gem_00" .. n]) end)
     end
     Diag.ov_cache = c
   end
   local setv = 0
   for i = 1, 12 do
-    local w = c.gems[i]
+    local w = c.gems[i] and U.find(c.gems[i])
     pcall(function()
-      if w and w:IsValid() then
+      if w then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
         -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a
@@ -183,12 +165,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
         local img = w.OutlineColor
         pcall(function() img:SetRenderScale({ X = Diag.outline_scale, Y = Diag.outline_scale }) end)
         img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
-        local mid = c.mids and c.mids[i]
-        if not (mid and mid:IsValid()) then
-          mid = img:GetDynamicMaterial()
-          c.mids = c.mids or {}
-          c.mids[i] = mid
-        end
+        local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
         mid:SetScalarParameterValue(FName("UseGlobal"), 1)
         mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
         mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
@@ -468,7 +445,7 @@ function Diag.hook_panel(AP)
     local t = Diag.now_ms()
     local panel
     pcall(function() panel = self:get() end)
-    if panel then Diag.panel_cache = panel; pcall(Diag.on_panel_update, AP, panel) end
+    if panel then Diag.panel_path = U.path_of(panel); pcall(Diag.on_panel_update, AP, panel) end
     if Diag.timing_on then AP.log(string.format("[time] our DataUpdate work took %.1f ms", Diag.now_ms() - t)) end
   end)
   local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)

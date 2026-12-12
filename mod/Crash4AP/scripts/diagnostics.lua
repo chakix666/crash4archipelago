@@ -642,7 +642,7 @@ function Diag.install(AP)
       -- just back on the map: redraw the panel of the node you stand on once the new panel exists
       if on_map and Diag.redraw_after_map and (Diag.redraw_key or Diag.overlay_key) and not Diag.lock_pending then
         Diag.redraw_after_map = Diag.redraw_after_map > 1 and Diag.redraw_after_map - 1 or nil
-        local live = Diag.live_panel()
+        local live = Diag.live_panel(Diag.redraw_after_map == nil or Diag.redraw_after_map <= 2) -- (search: late tries)
         if live then
           Diag.redraw_after_map = nil
           local key = Diag.redraw_key or Diag.overlay_key
@@ -653,9 +653,7 @@ function Diag.install(AP)
         end
       end
       if on_map and Diag.overlay_key and not Diag.lock_pending then
-        local pc, alive = Diag.panel_cache, false
-        if pc then pcall(function() alive = pc:IsValid() end) end
-        if alive then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
+        if Diag.live_panel() then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
       end
       lap("panel")
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong

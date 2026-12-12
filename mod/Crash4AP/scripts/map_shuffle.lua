@@ -195,7 +195,7 @@ function Diag.forget_map_objects()
   shuffle_state = nil
   Diag.held = nil
   Diag.gameflow = nil
-  Diag.panel_cache = nil
+  Diag.panel_path = nil
   Diag.ov_cache = nil
   Diag.blanked_now = nil
 end
@@ -477,7 +477,8 @@ function Diag.hook_camera(AP)
       body(self, loc)
       if Diag.timing_on then
         AP.log(string.format("[time] %s: our code took %.1f ms", fn, Diag.now_ms() - t))
-        if fn == "ArrivedAtLocation" then Diag.watch_title(AP) end
+        -- (the title watch reads the panel 14 times after each arrival: developer mode only)
+        if fn == "ArrivedAtLocation" and Diag.dev_mode then Diag.watch_title(AP) end
       end
     end)
     AP.log("[cam] hook " .. fn .. ": " .. tostring(ok))
