@@ -469,3 +469,13 @@ FIXED (the slow starts this time placed the player within 1.75 s; the hold would
 New: Hook, Line, and Sinker (3-2, a normal level) played its story map cinematic `Enter_3-2` on entry. Round: the
 skip / rename also looks for "Enter_" + key, among every cinematic controller (`LavaCinematicController`; the class
 of the Enter_ ones is not known yet), and the end hook now logs each ended cinematic's class.
+Owner's test 12:22-12:24: works. `renamed Enter_3-2 -> Enter_3-2_skip ... ok` twice, no cinematic; The Crate Escape's
+skip still works; all returns OK. (Ended cinematics' class logged: LevelIntroCinematicSequenceController_C, the
+in-level intros.)
+Owner: frames seem to drop on loading screens. What the log has around loading: entering a level, the 2 s loop's
+"level end" part 19-22 ms (one StaticFindObject and a flag read: the work is tiny, so the time is mostly the game
+loading); back on the map, the first arrival's panel work 93-96 ms (no panel known yet: a FindAllOf over every
+widget), islands 48-51 ms, the 2 s loop's "panel" part 35-37 ms (the same widget search, live_panel). NOTE: the
+mod's timer (Diag.now_ms = os.clock) is the PROCESS's CPU time, all threads together, so during loading (the game
+loads on other threads) every number is inflated. Next: an A/B test with the mod switched off, then remove the
+widget searches at map return (Round B's panel names fit here).
