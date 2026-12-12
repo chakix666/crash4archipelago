@@ -531,3 +531,11 @@ Routes: yes, no, yes, yes: missing exactly on the slow start. Big improvement (b
 unlock cinematics were a cause, not the only one. The marking stays (it is the fix for that part).
 Test 2 (log only): the [mapstart] line also says the level, the node, finished or not, deaths and seconds in the
 level, to find what the remaining slow starts have in common.
+Owner's test 13:07-13:13 (test 2): every map start SLOW except the last: the load from the menu, 9-3B (quit, 1 death),
+7-3 (quit, 0 deaths), 2-1 (finished, 1 death, 199 s), 1-1 from 1-1 twice (quit, 0 deaths), then 1-1 again: normal.
+Unseen unlock cinematics: 0 throughout. So the 3-of-4 normal starts at 13:03 were not the marking's doing either;
+no pattern in level, node, finishing, deaths or time (1-1 from 1-1, the same 15 s quit, gave slow, slow, normal).
+It looks like a race inside the game's map loading. Test 3: OBSERVE-ONLY mode: with `observe_only.txt` in the
+bridge folder the mod does nothing but log `[observe] map load N: X of 53 nodes closed at 1.5 s -> SLOW / normal`.
+If slow starts happen without the mod working, they are the game's own; if not, something the mod does during
+loading (the per-widget notification on every UMG widget, the work at the map flow's creation) makes them happen.
