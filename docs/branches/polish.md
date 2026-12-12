@@ -700,3 +700,10 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   the slow-lookup log, now in developer mode only.
 - Left as it is: the cinematic index (~90 ms once per map load, during loading): not worth the risk.
 - Test: start the game, load the save, play one level and come back; F1 and F2 once.
+
+### Item 11: the lock switches renamed (2026-12-12)
+
+- `Diag.lock_invalid_test` -> `Diag.lock_nodes`, `Diag.lock_text_test` -> `Diag.lock_text` (diagnostics.lua, the two
+  uses in map_shuffle.lua), each with a one-line comment on what it does. Names only: nothing else changed.
+- Test (Lua): the new names are on and the old ones are gone.
+- Game test: walk onto a locked node (it shows what it needs and cannot be entered) and an open one (it can).

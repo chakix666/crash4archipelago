@@ -108,7 +108,8 @@ the owner 2026-12-11 (mask data moved to Branch 5, mask pictures to Branch 7, N.
         widgets are kept with a "guard" (the screen part they live in): the first lookup of a new name was slow.
       - [x] Tidy-up: the slow-starts research removed (observe-only mode, `test_off.txt`, the save-write counters,
         the map-events research hooks); slow lookups by name are logged in developer mode only.
-- [ ] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`).
+- [x] 11. Rename the "..._test" switches that are real features (`lock_invalid_test`, `lock_text_test`): now
+      `lock_nodes` and `lock_text`.
 - [ ] 12. Split the shared `Diag` table gradually (one file per round, tested in game).
 - [ ] 13. Optional: read only the new inbox lines (if item 2's measuring shows it matters).
 

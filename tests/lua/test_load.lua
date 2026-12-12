@@ -425,6 +425,9 @@ do
   check(lookups["/UI/Overlay.Box"] == 1, "...all forgotten when the game flow changes")
   StaticFindObject, test_objects["/UI/Overlay"], test_objects["/UI/Overlay.Box"] = o_sfo, nil, nil
 end
+-- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
+check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
+  and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
 -- the crash rule for the map: leaving it drops every kept map object without touching it
 do
   local touched = false

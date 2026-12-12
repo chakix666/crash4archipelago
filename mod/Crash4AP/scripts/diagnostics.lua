@@ -26,7 +26,8 @@ require("debug_probes")
 -- one back a moment later (the panel and loader read the target after that).
 -- SWITCHES, all IN USE by the randomiser (do not switch off). The always-off experiment switches were removed in the
 -- clean-up (Branch 3 item 10); they and their code are in the git history.
---   lock_invalid_test + lock_text_test: despite the names, these ARE how a node is locked and its lock text shown
+--   lock_nodes + lock_text: how a locked node is locked and its lock text shown (named lock_invalid_test and
+--   lock_text_test until Branch 3 item 11)
 -- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
@@ -41,8 +42,8 @@ Diag.auto_skip_intro = true -- new save + Archipelago seed: skip Rude Awakening,
 Diag.unlock_levels = true -- unlock every level in the save at map load (needed for islands on new saves)
 Diag.camera_world_trick = true -- load every dimension's world through the camera controller at map load
 Diag.keep_islands = true -- empty every node's 'islands to switch off on arrival' list at map load
-Diag.lock_invalid_test = true
-Diag.lock_text_test = true
+Diag.lock_nodes = true -- a locked node shows the row "Locked" (nothing valid to enter) and is closed (bUnlocked off)
+Diag.lock_text = true -- a locked node's panel shows what it needs (Diag.lock_message)
 Diag.timing_on = true -- TIMING LOG: '[time]' lines measuring each node move in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 

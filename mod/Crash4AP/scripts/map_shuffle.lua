@@ -384,7 +384,7 @@ function Diag.hook_camera(AP)
         local show, rest = e.orig, e.new
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
         local locked_here = false
-        if Diag.lock_invalid_test and Diag.is_node_locked(e.orig, e.new) then
+        if Diag.lock_nodes and Diag.is_node_locked(e.orig, e.new) then
           Diag.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
           locked_here = true
@@ -454,7 +454,7 @@ function Diag.hook_camera(AP)
             local okl = pcall(function() e.node.bUnlocked = not locked end)
             AP.log("[lock] node " .. e.orig .. " shows " .. show .. ": bUnlocked set to " .. tostring(not locked) ..
               " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
-            if locked and Diag.lock_text_test then
+            if locked and Diag.lock_text then
               -- Slim path: no panel/widget scans. The panel hooks do the drawing; we only supply the text.
               Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new)
               Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
