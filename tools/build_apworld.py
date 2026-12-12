@@ -51,8 +51,9 @@ def add(z: zipfile.ZipFile, name: str, data: bytes) -> None:
     z.writestr(info, data)
 
 
-def main() -> int:
-    os.makedirs(OUT_DIR, exist_ok=True)
+def main(out: str = OUT) -> int:
+    """Build the apworld into `out` (tools/package_release.py builds it into the release folder)."""
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     files = []
     for root, dirs, names in os.walk(os.path.join(SRC, "crash4")):
         dirs[:] = [d for d in dirs if d != "__pycache__"]
@@ -65,7 +66,7 @@ def main() -> int:
     with open(os.path.join(SRC, "crash4", "archipelago.json"), encoding="utf-8") as mf:
         manifest = json.load(mf)
     manifest.update({"version": 7, "compatible_version": 7})  # the apworld container format (worlds/Files.py)
-    with zipfile.ZipFile(OUT, "w") as z:
+    with zipfile.ZipFile(out, "w") as z:
         for name, full in sorted(files):  # always the same order
             with open(full, "rb") as fh:
                 add(z, name, fh.read())
@@ -73,7 +74,7 @@ def main() -> int:
         add(z, "crash4/archipelago.json", json.dumps(manifest, indent=2).encode())
     print("manifest:", manifest)
     print("build:", build)
-    print("wrote", OUT)
+    print("wrote", out)
     return 0
 
 

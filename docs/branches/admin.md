@@ -1,0 +1,45 @@
+# Branch 4: Admin (`feature/admin`)
+
+Release 1.0's last branch before the release candidate: packaging, the docs, a clean-install check and
+housekeeping. Started 2026-12-12 from `main` after Branch 3 (pull request #9).
+
+## Scope (owner, 2026-12-12)
+
+In:
+- **Packaging and the release page:** one script builds everything a player downloads (the apworld, the mod zip, the
+  example YAML) plus the text for a GitHub release page.
+- **Docs refresh:** ROADMAP.md up to date, DESIGN.md's "[planned]" marks, CLAUDE.md's mention of `GLOSSARY.md` and
+  `docs/adr/` (they do not exist), then every document reviewed one by one with the owner (keep, change, remove).
+- **Clean-install check:** Claude walks the setup guide against the owner's install through the bridge and lists what
+  is wrong or unclear; the owner only tests the steps that change.
+- **Housekeeping:** delete merged and unused branches (each one confirmed first), the submission paperwork (docs,
+  guide, descriptions), and a review of Branches 5 and 6 (one branch or two).
+
+Out:
+- The README graphic (owner: no graphic; dropped from the roadmap).
+
+Decisions:
+- Version: **1.0.0**. The apworld's `world_version` goes from 0.2.0 to 1.0.0; release candidates are tagged
+  `v1.0.0-rc1`, `rc2`, ... on `release/1.0` (the roadmap's "Release candidate" step).
+
+## Plan
+
+1. [x] Packaging script and release notes (no game test).
+2. [ ] Docs refresh: ROADMAP.md, DESIGN.md, CLAUDE.md.
+3. [ ] Clean-install check against the setup guide.
+4. [ ] Housekeeping: branches, submission paperwork, Branches 5/6 review.
+5. [ ] Document review with the owner, one by one.
+6. [ ] Polish, code review, fixes, merge (as every branch).
+
+## Work log
+
+### 1. Packaging (2026-12-12)
+
+- `tools/package_release.py` builds `dist/release/`: `crash4.apworld`, `Crash4AP_mod_v<version>.zip` (a `Crash4AP`
+  folder with `enabled.txt`, the Lua scripts and a `VERSION.txt`; no developer files), `Crash4_Player.yaml` and
+  `RELEASE_NOTES.md`. The version is the apworld's `world_version`, now **1.0.0**; the build stops if
+  `docs/release_notes.md` does not start with it. Fixed zip dates and order: the same commit gives the same files.
+- `tools/build_apworld.py` can build into another folder (`main(out)`).
+- `docs/release_notes.md`: the text for the GitHub release page (downloads, what you get, known issues, bug reports).
+- The example YAML's header is for players now (was "first real test seed").
+- Test: `tests/test_package.py` (what is in each file, nothing else, same bytes twice).
