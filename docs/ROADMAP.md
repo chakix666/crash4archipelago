@@ -147,6 +147,8 @@ Current branch: `feature/admin`, working file [`docs/branches/admin.md`](branche
 #### Release candidate
 - [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1`, play-test from a clean install. Only fixes go into
       `release/1.0` (`rc2`, ...), merged back into `main`. Then tag `v1.0.0` and publish the GitHub release.
+- [ ] After the release: the Archipelago Wiki page (plan and draft in `docs/branches/admin.md`), then link it from
+      the README.
 
 ### Release 1.0.1 (optional)
 - [x] Islands when a save is loaded straight from the menu (GitHub issue #2): islands of dimensions you have not

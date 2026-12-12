@@ -78,3 +78,49 @@ Decisions:
   notice goes with it and it is credited). The packaging and the setup guide change with the install check.
 - License: **MIT** (owner, 2026-12-12), "Copyright (c) 2026 Chaki": `LICENSE`, the README, and a copy inside the
   apworld and the mod zip.
+
+### The Archipelago Wiki page (owner, 2026-12-12)
+
+The community wiki (https://archipelago.miraheze.org, not run by the Archipelago project) has a page per game
+("implementation"). Found on the wiki (2026-12-12):
+- **When:** a custom game is notable once it is **publicly released** and its apworld and mod can be downloaded
+  **without an account** (GitHub release: yes). So: after the `v1.0.0` GitHub release, not before.
+- **How:** make a wiki account (editing anonymously shows your IP address), then type the page name
+  `Crash Bandicoot 4: It's About Time` into the "Create Implementation Page" box on the main page. It starts from
+  `Template:Game Scaffold` (an infobox) and the page is then laid out as Resources, Features, Guides and tips.
+- **Rules worth knowing:** the infobox should include the AI disclosure (`ap-aidisclosure`) when the developer has
+  given one; the Features text must be written fresh, not copied from the info pages or the developer docs.
+- **After it is live:** link it from the README (Overview or Getting started).
+
+Draft (to adjust when the release exists; the IGDB id is still to look up on igdb.com):
+
+```
+{{Infobox game
+|series = {{series|Crash Bandicoot}}
+|platform = {{platform|Personal computer|PC}}
+|genre = {{genre|Platformer}}
+|developer = {{wp|Toys for Bob}}
+|publisher = {{wp|Activision}}
+|ap-maintainer = Chaki
+|ap-status = Custom
+|ap-infolink = [https://github.com/chakix666/crash4archipelago/blob/main/docs/HOW_IT_WORKS.md GitHub]
+|ap-setuplink = [https://github.com/chakix666/crash4archipelago/blob/main/worlds/crash4/docs/setup_en.md GitHub]
+|ap-download = [https://github.com/chakix666/crash4archipelago/releases GitHub]
+|ap-aidisclosure = [https://github.com/chakix666/crash4archipelago#ai-usage Read here]
+|igdbid =
+}}
+
+'''{{PAGENAME}}''' is a [[custom]] implementation.
+
+== Resources ==
+* Bug reports: F3 in the game makes a zip to attach to a GitHub issue.
+
+== Features ==
+(Written fresh for the wiki: the shuffled map and the dimension passes, the locks, which checks and items there
+are, the goal with the final boss keys, the in-game panel, feed and tracker, Death Link.)
+
+== Guides and tips ==
+
+{{Navbox Crash Bandicoot}}
+[[Category:Implementations with Death Link]]
+```
