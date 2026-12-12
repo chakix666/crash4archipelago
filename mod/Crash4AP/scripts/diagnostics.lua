@@ -61,15 +61,16 @@ end
 -- clean-up, Branch 3 item 10; they are in the git history.)
 function Diag.cinematic_ended(AP, name)
   AP.log("[cinematic] ended: " .. tostring(name))
-  if tostring(name):find("^Start_") then Diag.map_cinematic_skipped = true end
+  if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Diag.map_cinematic_skipped = true end
 end
 function Diag.cinematic_hooks(AP)
   if Diag.cine_hooked then return end
   Diag.cine_hooked = true
   local ok = pcall(RegisterHook, "/Script/Lava.LavaCinematicController:BP_EndCinematic", function(self)
-    local name = "?"
+    local name, cls = "?", "?"
     pcall(function() name = self:get().FriendlyName:ToString() end)
-    pcall(Diag.cinematic_ended, AP, name)
+    pcall(function() cls = self:get():GetClass():GetFName():ToString() end)
+    pcall(Diag.cinematic_ended, AP, name .. " (" .. cls .. ")")
   end)
   AP.log("[cinematic] end hook: " .. tostring(ok))
 end
@@ -81,28 +82,40 @@ end
 -- a running one and calls its own skip (BP_SkipCinematic, what the skip button does). A short search on the map,
 -- only after picking a level. Nothing is kept between looks (the crash rule).
 Diag.skip_map_cinematic_on = true
-Diag.map_cinematic_class = "OLMap_BuddyStartCinematic_C"
 Diag.map_cinematic_tries_ms = { 200, 500, 900, 1500 }
 -- The cinematic of the level entered: named "Start_" + its save key, without the B of a hub's second level
 -- (The Crate Escape 9-3B -> "Start_9-3"; owner's test). Every controller answered IsInCinematic() true, so the first
 -- running one was the wrong one (Start_5-3B skipped while Start_9-3 played, owner's test 2026-12-11).
+-- 2026-12-12 (owner): Hook, Line, and Sinker (3-2) played "Enter_3-2", a story cinematic of a normal level, so
+-- "Enter_" + the key is looked for too.
 function Diag.map_cinematic_names(key)
   key = tostring(key or "")
   local names = { "Start_" .. key }
   local plain = key:gsub("B$", "")
   if plain ~= key then names[#names + 1] = "Start_" .. plain end
+  names[#names + 1] = "Enter_" .. key
   return names
+end
+-- The map's cinematic controllers to look through: the "Start_" ones' class first; the "Enter_" ones' class is not
+-- known yet, so also every cinematic controller (the base class; the end hook logs each ended one's class).
+Diag.map_cinematic_classes = { "OLMap_BuddyStartCinematic_C", "LavaCinematicController" }
+function Diag.map_cinematics()
+  local list, seen = {}, {}
+  for _, cls in ipairs(Diag.map_cinematic_classes) do
+    for _, c in ipairs(FindAllOf(cls) or {}) do
+      local name
+      pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
+      if name and not seen[name] then seen[name] = true; list[#list + 1] = { c = c, name = name } end
+    end
+  end
+  return list
 end
 function Diag.skip_map_cinematic(AP)
   if not Diag.skip_map_cinematic_on or Diag.map_cinematic_skipped or not Diag.entered_level then return end
   local wanted = Diag.map_cinematic_names(Diag.entered_level)
   if Diag.map_cinematic_renamed then table.insert(wanted, 1, Diag.map_cinematic_renamed) end
   local by_name = {}
-  for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
-    local name
-    pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
-    if name then by_name[name] = c end
-  end
+  for _, e in ipairs(Diag.map_cinematics()) do by_name[e.name] = e.c end
   for _, name in ipairs(wanted) do
     local c = by_name[name]
     local running = false
@@ -129,10 +142,9 @@ function Diag.rename_map_cinematic(AP, key)
   if not Diag.rename_map_cinematic_on then return end
   local wanted = {}
   for _, n in ipairs(Diag.map_cinematic_names(key)) do wanted[n] = true end
-  for _, c in ipairs(FindAllOf(Diag.map_cinematic_class) or {}) do
-    local name
-    pcall(function() if c:IsValid() then name = c.FriendlyName:ToString() end end)
-    if name and wanted[name] then
+  for _, e in ipairs(Diag.map_cinematics()) do
+    local c, name = e.c, e.name
+    if wanted[name] then
       local new = name .. "_skip"
       local ok, err = pcall(function() c.FriendlyName = FName(new) end)
       local now = "?"

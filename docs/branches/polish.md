@@ -463,3 +463,9 @@ Round: the hold lasts until the game has put the player on a level node (an arri
 1.5 s, at most 8 s. New visible log tag `[hold]`: "start-up hold begins" and "start-up hold over after N ms: the
 player was placed on node X" (or "gave up waiting"). The routes (owner, 12:07: not drawn after a level any more):
 the 8 s pass skips the path Unlock() call once you walked; looked at after this round.
+Owner's test 12:14-12:18: "I think it worked". Log: 8 returns, all OK (3-1, 3-2, 4-2, 3-3 twice, The Crate Escape
+three times), each `[hold] start-up hold over after 1500/1750 ms: the player was placed on node ...`. RETURN SPOT
+FIXED (the slow starts this time placed the player within 1.75 s; the hold would have waited up to 8 s).
+New: Hook, Line, and Sinker (3-2, a normal level) played its story map cinematic `Enter_3-2` on entry. Round: the
+skip / rename also looks for "Enter_" + key, among every cinematic controller (`LavaCinematicController`; the class
+of the Enter_ ones is not known yet), and the end hook now logs each ended cinematic's class.

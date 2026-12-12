@@ -259,7 +259,7 @@ do
   FindAllOf = function(cls) asked = cls
     return { ctrl("Start_5-3B", true), ctrl("Start_9-2", true), ctrl("Start_9-3", true) } end
   Diag.skip_map_cinematic(ap)
-  check(asked == "OLMap_BuddyStartCinematic_C" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
+  check(asked == "LavaCinematicController" and #skipped == 1 and skipped[1]:find("^Start_9%-3:")
     and lines[1]:find("skipped the map cinematic Start_9-3 (9-3B)", 1, true),
     "map cinematic: the entered level's one (9-3B -> Start_9-3) is skipped, not the first running one")
   Diag.skip_map_cinematic(ap)
@@ -267,8 +267,9 @@ do
   Diag.map_cinematic_skipped = true -- the game said it ended (BP_EndCinematic)
   Diag.skip_map_cinematic(ap)
   check(#skipped == 2, "...once it has ended: no more tries")
-  check(table.concat(Diag.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3"
-    and table.concat(Diag.map_cinematic_names("5-2"), ",") == "Start_5-2", "...names: exact key first, then without B")
+  check(table.concat(Diag.map_cinematic_names("5-3B"), ",") == "Start_5-3B,Start_5-3,Enter_5-3B"
+    and table.concat(Diag.map_cinematic_names("3-2"), ",") == "Start_3-2,Enter_3-2",
+    "...names: exact key first, then without B, then the story one (Enter_3-2: Hook, Line, and Sinker)")
   skipped = {}
   Diag.map_cinematic_skipped = false
   FindAllOf = function() return { ctrl("Start_9-3", false) } end
