@@ -738,3 +738,11 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   `Feed` (10 stay), `debug_probes.lua` 4 to `Probes` (5 stay). A test checks samples of each.
 - Game test: the tracker panel on the map (items, pictures); the connection status line; messages in the feed
   (send one with F2); in developer mode F9 still dumps.
+
+### Item 12, round 4: effects, level results, UI helpers (2026-12-12)
+
+- Round 3 tested OK by the owner (17:01: tracker, status, F1, F2, feed, a level).
+- Moved: `effects.lua` 48 names to `Effects` (12 stay), `level_results.lua` 14 to `Results` (13 stay),
+  `ui_common.lua` 1 to `Common` (13 stay: it is mostly shared helpers). A test checks samples.
+- Game test: receive an item and a trap (or use the debug keys) in a level; finish a level: the gems and the
+  checks are sent; a time trial relic if handy.
