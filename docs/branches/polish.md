@@ -857,3 +857,6 @@ L9 = author "Chaki" everywhere (GitHub links keep the account name chakix666); L
 - Tests: the save without the detector; one lookup function.
 - Game test: receive an item and a trap in a level; a DeathLink (or `/deathlink` test from another player) kills
   once; finish a level (checks sent); F1 / F2 once; back on the map.
+- Round 7 tested OK by the owner (19:12): an extra (Wumpa Bundle) and a trap (Nitro Countdown) worked in a level.
+- Every point of both reviews is fixed, decided (D1, F2) or on the roadmap (the rare unfillable seed, the
+  reviewers' suggestions). Branch 3 is ready to merge.
