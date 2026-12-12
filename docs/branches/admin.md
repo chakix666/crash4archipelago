@@ -66,3 +66,14 @@ Decisions:
   48x48 launcher icon. Merging into Archipelago's own repository needs the "world maintainer" responsibilities;
   shipping the apworld ourselves needs none of that.
 - Before the clean-install test, the owner wants more doc clean-up first (step 5 brought forward).
+
+### 5. Document review: README (2026-12-12)
+
+- README is for players, with the owner's headers (Overview, Getting started, Creating an Archipelago multiworld,
+  Reporting problems, AI usage, License and credits). Developer parts moved to the new `docs/DEVELOPMENT.md`.
+- Owner's changes (19:39): a default game takes about 4.5 hours on average; a new `docs/HOW_IT_WORKS.md` explains
+  the mechanics (draft, next to review); the AI usage text is shorter (AI for the implementation; decisions and
+  tests by the maintainer); credits without the game-data sources.
+- Decision: **UE4SS ships inside our release** (players do not install it themselves; UE4SS is MIT, so its license
+  notice goes with it and it is credited). The packaging and the setup guide change with the install check.
+- License: to decide (MIT suggested).

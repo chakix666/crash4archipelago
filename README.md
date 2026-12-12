@@ -16,17 +16,18 @@ round.
   left and what is behind them, and F1 / F2 connect and chat without leaving the game. The game starts and closes the
   Archipelago client for you.
 
+With the default settings a game takes about **4.5 hours** on average.
+
 ## Getting started
 
 1. **Download** the latest release from the [releases page](https://github.com/chakix666/crash4archipelago/releases):
-   `crash4.apworld` (the Archipelago world), the mod zip, and an example settings file.
-2. **Install** everything by following the [setup guide](worlds/crash4/docs/setup_en.md): UE4SS (the mod loader)
-   and its settings for this game, the mod, and the apworld.
+   `crash4.apworld` (the Archipelago world), the game files, and an example settings file.
+2. **Install** them by following the [setup guide](worlds/crash4/docs/setup_en.md).
 3. **Play:** start the game. The first time, a connect box opens on the world map: enter the server, your slot name
    and the password (if the room has one).
 
-How the randomiser works, all the settings, the checks and every item that can be sent are explained in the
-[game page](worlds/crash4/docs/en_Crash%20Bandicoot%204.md).
+How the randomiser works (the map, locks, checks, items and the goal) is explained in
+[How it works](docs/HOW_IT_WORKS.md).
 
 In the game:
 
@@ -63,10 +64,8 @@ Known issues are listed in the release notes.
 
 ## AI usage
 
-This project was made with a lot of help from AI: Anthropic's Claude wrote most of the code, the tests and the
-documentation, working from the maintainer's decisions. Every design decision was made by the maintainer, every
-change to the game mod was tested in the game by a person before it was merged, and outside code reviews checked
-each part of the project.
+AI (Anthropic's Claude) was used for the implementation. Every design decision was made by the maintainer, and every
+change was tested in the game by the maintainer before it was released.
 
 Working on the project? [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) explains how it fits together and how to run
 the tests.
@@ -76,10 +75,9 @@ the tests.
 License: *to be decided* (see below).
 
 - **[Archipelago](https://github.com/ArchipelagoMW/Archipelago)**: the multiworld system this plugs into.
-- **[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS)**: the mod loader the game mod runs in.
-- Game data: level order and tapes from PowerPyx's guides, gem objectives from Activision's support pages, relic
-  times, box counts and masks from the Crash Bandicoot fan wikis (Bandipedia), and the difficulty ratings partly
-  from community "hardest levels" lists (WhatCulture, GamingBolt, Game Rant, WatchMojo, Fandom).
+- **[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS)** (MIT license): the mod loader the game mod runs in, included in
+  the release's game files.
+- Some of the tests copy Archipelago's own checks for worlds, so they run without an Archipelago install.
 
 Crash Bandicoot 4: It's About Time is © Activision. This is a fan project, not affiliated with or endorsed by
 Activision or Toys for Bob. You need your own copy of the game.
