@@ -11,8 +11,8 @@ The version is the apworld's world_version (worlds/crash4/archipelago.json). The
 that version, so a forgotten version bump stops the build. Zips get fixed dates and a fixed file order, so the
 same commit always gives the same files (like the apworld).
 
-Only what a player needs goes into the mod zip: enabled.txt and the Lua scripts. Developer files (debug_panel.py,
-__pycache__) stay out.
+Only what a player needs goes into the mod zip: enabled.txt, the Lua scripts and the license. Developer files
+(debug_panel.py, __pycache__) stay out.
 """
 import json
 import os
@@ -50,6 +50,8 @@ def build_mod_zip(out: str, ver: str) -> None:
         for name, path in mod_files():
             with open(path, "rb") as f:
                 build_apworld.add(z, name, f.read())
+        with open(os.path.join(ROOT, "LICENSE"), "rb") as f:  # (MIT: the license goes with every copy)
+            build_apworld.add(z, "Crash4AP/LICENSE.txt", f.read())
         # which release this is, for bug reports (the mod has no version of its own)
         build_apworld.add(z, "Crash4AP/VERSION.txt",
                           f"Crash4AP {ver} ({build_apworld.build_name()})\n".encode())

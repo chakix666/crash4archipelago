@@ -72,7 +72,8 @@ the tests.
 
 ## License and credits
 
-License: *to be decided* (see below).
+This project is released under the [MIT License](LICENSE): you may use, change and share it, as long as the
+license and the copyright notice go with it.
 
 - **[Archipelago](https://github.com/ArchipelagoMW/Archipelago)**: the multiworld system this plugs into.
 - **[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS)** (MIT license): the mod loader the game mod runs in, included in

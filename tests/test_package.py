@@ -21,18 +21,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
     with zipfile.ZipFile(paths["apworld"]) as z:
         manifest = json.loads(z.read("crash4/archipelago.json"))
+        apworld_license = z.read("crash4/LICENSE").decode()
     check(manifest["world_version"] == ver and manifest["authors"] == ["Chaki"],
           "the apworld's manifest has the release version and the author")
 
     with zipfile.ZipFile(paths["mod"]) as z:
         names = z.namelist()
         version_txt = z.read("Crash4AP/VERSION.txt").decode()
+        mod_license = z.read("Crash4AP/LICENSE.txt").decode()
     scripts = sorted(f for f in os.listdir(os.path.join(ROOT, "mod", "Crash4AP", "scripts")) if f.endswith(".lua"))
     check(sorted(n[len("Crash4AP/scripts/"):] for n in names if n.startswith("Crash4AP/scripts/")) == scripts
           and "Crash4AP/enabled.txt" in names, "the mod zip: every Lua script and enabled.txt, in a Crash4AP folder")
     check(not any(n.endswith(".py") or "__pycache__" in n or n.endswith(".pyc") for n in names),
           "...and no developer files (debug_panel.py, __pycache__)")
     check(version_txt.startswith(f"Crash4AP {ver} ("), "...with VERSION.txt naming the release")
+    check(mod_license.startswith("MIT License") and apworld_license == mod_license and "Chaki" in mod_license,
+          "the MIT license goes with the mod zip and the apworld")
 
     yaml_text = open(paths["yaml"], encoding="utf-8").read()
     notes = open(paths["notes"], encoding="utf-8").read()

@@ -76,4 +76,5 @@ Decisions:
   tests by the maintainer); credits without the game-data sources.
 - Decision: **UE4SS ships inside our release** (players do not install it themselves; UE4SS is MIT, so its license
   notice goes with it and it is credited). The packaging and the setup guide change with the install check.
-- License: to decide (MIT suggested).
+- License: **MIT** (owner, 2026-12-12), "Copyright (c) 2026 Chaki": `LICENSE`, the README, and a copy inside the
+  apworld and the mod zip.

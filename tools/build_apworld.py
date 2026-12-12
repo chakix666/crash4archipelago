@@ -71,6 +71,8 @@ def main(out: str = OUT) -> int:
             with open(full, "rb") as fh:
                 add(z, name, fh.read())
         add(z, "crash4/build_info.py", f'BUILD = "{build}"\n'.encode())
+        with open(os.path.join(ROOT, "LICENSE"), "rb") as fh:  # (MIT: the license goes with every copy)
+            add(z, "crash4/LICENSE", fh.read())
         add(z, "crash4/archipelago.json", json.dumps(manifest, indent=2).encode())
     print("manifest:", manifest)
     print("build:", build)
