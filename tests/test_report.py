@@ -17,7 +17,9 @@ from checks import check, done  # noqa: E402  (records failures, lists them at t
 
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    # newline="": the file gets exactly these bytes (on Windows "\n" would become "\r\n" and change sizes and
+    # contents; the first Windows run of the GitHub checks, 2026-12-12)
+    with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
 
 
