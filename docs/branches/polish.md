@@ -707,3 +707,14 @@ or menu starts (`Diag.forget_map_objects`). Lua tests.
   uses in map_shuffle.lua), each with a one-line comment on what it does. Names only: nothing else changed.
 - Test (Lua): the new names are on and the old ones are gone.
 - Game test: walk onto a locked node (it shows what it needs and cannot be entered) and an open one (it can).
+
+### Item 12, round 1: the chat box gets its own table (2026-12-12)
+
+- The plan for item 12: one file per round. Each file keeps its own names in its own table (returned by
+  `require`), and only the names other files use stay on the shared `Diag` table.
+- Round 1, `ui_chat.lua` (the smallest UI file with few outside users): 17 names moved to `Chat` (e.g.
+  `Diag.chat_close` -> `Chat.close`, `Diag.chat_route` -> `Chat.route`, `Diag.report_key` -> `Chat.report_key`).
+  Still on Diag: `Diag.chat` (the open box), `Diag.typing`, `Diag.chat_install`, `Diag.chat_key`, `Diag.chat_tick`,
+  `Diag.chat_write` (used by ui_connectbox, ui_common, ui_feed, ui_status, diagnostics).
+- Tests reach the moved names through `require("ui_chat")`; a test checks the moved names are off Diag.
+- Game test: F2 on the map, type a message, Enter; Up brings it back; Esc closes; F3 makes a bug report.

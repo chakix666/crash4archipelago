@@ -115,6 +115,17 @@ run_delayed(6)
 
 -- ---------------------------------------------------------------- level generation (code review D4)
 local Diag = require("diag")
+local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
+-- item 12: the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
+do
+  local left = {}
+  for _, name in ipairs({ "chat_close", "chat_open", "chat_send", "chat_line", "chat_route", "chat_history",
+      "chat_hist_step", "chat_remember", "chat_hint", "chat_help", "report_key" }) do
+    if Diag[name] ~= nil then left[#left + 1] = name end
+  end
+  check(#left == 0 and Chat.close and Chat.route and Diag.chat_key and Diag.chat_write and Diag.chat_install,
+    "item 12: the chat's own names are in its file (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+end
 -- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
 do
   local gone = {}
@@ -557,9 +568,9 @@ do
   Diag.feed_local = function(segs) fed[#fed + 1] = segs[1][2] end
   local ap = { log = function() end }
   Diag.typing = true
-  check(Diag.report_key(ap) == false and #written == 0, "F3 while typing in a box: nothing (no report)")
+  check(Chat.report_key(ap) == false and #written == 0, "F3 while typing in a box: nothing (no report)")
   Diag.typing = false
-  check(Diag.report_key(ap) == true and written[1]:find("^/report") and fed[1]:find("bug report", 1, true),
+  check(Chat.report_key(ap) == true and written[1]:find("^/report") and fed[1]:find("bug report", 1, true),
     "F3: '/report' goes to the client (chat.txt) and the feed says a report is being made")
   Diag.chat_write, Diag.feed_local = o_write, o_local
 end
@@ -1674,8 +1685,8 @@ do
 end
 
 -- ---------------------------------------------------------------- chat box (ui_chat.lua)
-check(Diag.chat_line("  hello there \n") == "hello there" and Diag.chat_line("a\r\nb") == "a b"
-  and Diag.chat_line("   ") == nil and Diag.chat_line(nil) == nil, "chat: one clean line per message, empty = nothing")
+check(Chat.line("  hello there \n") == "hello there" and Chat.line("a\r\nb") == "a b"
+  and Chat.line("   ") == nil and Chat.line(nil) == nil, "chat: one clean line per message, empty = nothing")
 local chdir = tmp .. "_chat/"
 make_dir(chdir)
 Diag.chat_write({ root = chdir }, "hi"); Diag.chat_write({ root = chdir }, "!hint Akano")
@@ -1684,9 +1695,9 @@ check(chf and chf:read("*a") == "hi\n!hint Akano\n", "chat: messages are added t
 if chf then chf:close() end
 os.remove(chdir .. "chat.txt")
 local chat_sent, chat_closed, chat_fed = nil, nil, 0
-local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status
+local old_write, old_close2, old_local2, old_status2 = Diag.chat_write, Chat.close, Diag.feed_local, Diag.status
 Diag.chat_write = function(_, line) chat_sent = line; return true end
-Diag.chat_close = function(_, why) chat_closed = why; Diag.chat = nil end
+Chat.close = function(_, why) chat_closed = why; Diag.chat = nil end
 Diag.feed_local = function() chat_fed = chat_fed + 1 end
 local box_text = "  !hint Akano "
 local fake_box = { GetText = function() return { ToString = function() return box_text end } end,
@@ -1708,13 +1719,13 @@ Diag.chat_write = function() return false end
 Diag.chat_key({ log = function() end }, "enter")
 check(chat_closed == nil and Diag.chat ~= nil, "chat: a message that could not be written keeps the box and the text")
 Diag.chat = nil
-Diag.chat_write, Diag.chat_close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
+Diag.chat_write, Chat.close, Diag.feed_local, Diag.status = old_write, old_close2, old_local2, old_status2
 -- what happens to a typed line
-check(Diag.chat_route("/restart", "closed", false) == "restart" and Diag.chat_route("/RESTART", "connected", true) == "restart",
+check(Chat.route("/restart", "closed", false) == "restart" and Chat.route("/RESTART", "connected", true) == "restart",
   "chat: /restart is the game's own (works with or without a client)")
-check(Diag.chat_route("/show", "not_connected", true) == "send" and Diag.chat_route("/show", nil, false) == "offline",
+check(Chat.route("/show", "not_connected", true) == "send" and Chat.route("/show", nil, false) == "offline",
   "chat: /commands need only a running client, not the server")
-check(Diag.chat_route("hi", "refused", true) == "not_connected" and Diag.chat_route("!hint x", "connected", true) == "send",
+check(Chat.route("hi", "refused", true) == "not_connected" and Chat.route("!hint x", "connected", true) == "send",
   "chat: chat and !commands need the server")
 -- /restart: start now when no client runs; else ask it to close and start a fresh one once it is gone
 do
@@ -1748,31 +1759,31 @@ do
 end
 -- chat history (Up / Down)
 local hist = { "first", "second", "third" }
-local p1, t1 = Diag.chat_hist_step(hist, nil, -1)
-local p2, t2 = Diag.chat_hist_step(hist, p1, -1)
-local p3, t3 = Diag.chat_hist_step(hist, 1, -1)
+local p1, t1 = Chat.hist_step(hist, nil, -1)
+local p2, t2 = Chat.hist_step(hist, p1, -1)
+local p3, t3 = Chat.hist_step(hist, 1, -1)
 check(t1 == "third" and t2 == "second" and p3 == 1 and t3 == "first", "chat history: Up goes back, newest first, stops at the oldest")
-local p4, t4 = Diag.chat_hist_step(hist, 2, 1)
-local p5, t5 = Diag.chat_hist_step(hist, 3, 1)
+local p4, t4 = Chat.hist_step(hist, 2, 1)
+local p5, t5 = Chat.hist_step(hist, 3, 1)
 check(t4 == "third" and p5 == nil and t5 == nil, "chat history: Down goes forward; past the newest = the line being typed")
-check(select(1, Diag.chat_hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
-Diag.chat_history = {}
-for i = 1, Diag.chat_history_max + 5 do Diag.chat_remember("m" .. i) end
-Diag.chat_remember("m" .. (Diag.chat_history_max + 5))
-check(#Diag.chat_history == Diag.chat_history_max and Diag.chat_history[#Diag.chat_history] == "m" .. (Diag.chat_history_max + 5),
-  "chat history: kept to the last " .. Diag.chat_history_max .. ", a repeat is stored once")
-Diag.chat_history = {}
+check(select(1, Chat.hist_step({}, nil, -1)) == nil, "chat history: empty = nothing happens")
+Chat.history = {}
+for i = 1, Chat.history_max + 5 do Chat.remember("m" .. i) end
+Chat.remember("m" .. (Chat.history_max + 5))
+check(#Chat.history == Chat.history_max and Chat.history[#Chat.history] == "m" .. (Chat.history_max + 5),
+  "chat history: kept to the last " .. Chat.history_max .. ", a repeat is stored once")
+Chat.history = {}
 local shown = {}
 local hbox = { GetText = function() return { ToString = function() return "half typed" end } end,
   SetText = function(_, t) shown[#shown + 1] = t end }
 local o_ftext = FText
 FText = function(s) return s end
-Diag.chat_history = { "one", "two" }
+Chat.history = { "one", "two" }
 Diag.chat = { widget = hbox }
 Diag.chat_key({}, "up"); Diag.chat_key({}, "up"); Diag.chat_key({}, "down"); Diag.chat_key({}, "down")
 check(shown[1] == "two" and shown[2] == "one" and shown[3] == "two" and shown[4] == "half typed",
   "chat history: Up, Up, Down, Down shows two, one, two, then what was being typed")
-FText, Diag.chat, Diag.chat_history = o_ftext, nil, {}
+FText, Diag.chat, Chat.history = o_ftext, nil, {}
 
 -- ---------------------------------------------------------------- collected-items panel (ui_items.lua)
 local have = { mask = { Akano = true }, character = {}, pass = { ["Salty Wharf"] = true } }
