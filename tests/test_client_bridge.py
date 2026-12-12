@@ -27,6 +27,37 @@ class _CommonContext:
         self.locations_info = {}
         self.sent = []      # every message sent to the "server"
         self.deaths_sent = 0
+        # (code review 2026-12-12, H1) logging in, as Archipelago 0.6.8's CommonClient does it
+        self.password, self.username, self.auth = password, None, None
+        self.input_requests, self.input_queue = 0, asyncio.Queue()
+        self.connects_sent = []  # (slot, password) of every Connect packet
+
+    async def server_auth(self, password_requested=False):  # CommonClient 0.6.8, lines 525-529
+        if password_requested and not self.password:
+            self.password = await self.console_input()
+            return self.password
+
+    async def get_username(self):  # CommonClient 0.6.8, lines 531-536
+        if not self.auth:
+            self.auth = self.username
+            if not self.auth:
+                self.auth = await self.console_input()
+
+    async def console_input(self):  # CommonClient 0.6.8, lines 561-565 (no window here)
+        self.input_requests += 1
+        return await self.input_queue.get()
+
+    async def send_connect(self, **kwargs):
+        self.connects_sent.append((self.auth, self.password))
+
+    async def disconnect(self, allow_autoreconnect=False):
+        for _ in range(3):  # closing the socket and waiting for the server task: other tasks run meanwhile
+            await asyncio.sleep(0)
+        self.auth = None  # (reset_server_state)
+
+    async def connect(self, address=None):  # CommonClient 0.6.8: disconnect first, then the server task
+        await self.disconnect()
+        self.connected_with = (address, self.username, self.password)
 
     async def send_msgs(self, msgs):
         self.sent += msgs
@@ -379,6 +410,24 @@ with tempfile.TemporaryDirectory() as root:
     check(cb.hidden(), "a client the game started has no window")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
+    # code review 2026-12-12, H1: the old connection waits at a password prompt (the room needs one, none was known);
+    # the player types it into the F1 box. The let-go prompt must not wipe the new password, nor send a Connect.
+    cp = client.Crash4Context(None, None, root)
+    cp.auth = "OldSlot"
+
+    async def password_race():
+        old = asyncio.create_task(cp.server_auth(password_requested=True))
+        await asyncio.sleep(0)
+        waiting = cp.input_requests
+        await cp.connect_from_game({"server": "new.host:2", "slot": "NewSlot", "password": "hunter2"})
+        await old
+        return waiting
+    waiting = asyncio.run(password_race())
+    check(waiting == 1 and cp.refused == "" and cp.password == "hunter2"
+          and cp.connected_with == ("new.host:2", "NewSlot", "hunter2"),
+          "F1 at a password prompt: the typed password survives the old prompt being let go (connects with it)")
+    check(cp.connects_sent == [], "...and the old prompt sends no Connect for the connection being closed")
+
     # code review 2026-11-29: the request is TAKEN (renamed) before it is read, so a newer request the game writes
     # meanwhile is not deleted unread
     with open(req_path, "w") as f:
@@ -423,6 +472,44 @@ with tempfile.TemporaryDirectory() as root:
         check(survived, "a bridge file that cannot be written never escapes on_package (no lost connection)")
     finally:
         client.os.replace = real_replace
+
+    # code review 2026-12-12 (M1): active.txt cannot be written at Connected (the game holds it): DeathLink and the
+    # scouting still happen, and the bridge loop writes the files once it can, so the game switches to the new seed
+    real_atomic = client._atomic_write
+    held = [1]
+    def held_active(path, text):
+        if held[0] and path.endswith("active.txt"):
+            held[0] -= 1
+            raise PermissionError("the game has active.txt open")
+        return real_atomic(path, text)
+    client._atomic_write = held_active
+    try:
+        rb = client.Crash4Context(None, None, root)
+        rb.seed_name, rb.slot = "retry_seed", 1
+        rb.missing_locations = {4941140}
+        dl = []
+        async def fake_dl(on):
+            dl.append(on)
+        rb.update_death_link = fake_dl
+        async def connected():
+            rb.on_package("Connected", {"slot_data": {"death_link": True}})
+            await asyncio.sleep(0)
+        asyncio.run(connected())
+        scouted = [m for m in rb.sent if m.get("cmd") == "LocationScouts"]
+        check(dl == [True] and scouted and rb.bridge_files_pending,
+              "active.txt held at Connected: DeathLink is still on, the locations still scouted, the files pending")
+        rb.exit_event = asyncio.Event()
+        async def one_round():
+            async def stop_soon():
+                await asyncio.sleep(0.1)
+                rb.exit_event.set()
+            await asyncio.gather(client.bridge_loop(rb), stop_soon())
+        asyncio.run(one_round())
+        active = open(os.path.join(root, "active.txt")).read().strip()
+        check(not rb.bridge_files_pending and active == os.path.basename(rb.bridge_dir),
+              "...the bridge loop writes them once it can: active.txt names the new seed folder")
+    finally:
+        client._atomic_write = real_atomic
 
     # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
     chat_path = os.path.join(root, "chat.txt")

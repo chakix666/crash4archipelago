@@ -231,6 +231,9 @@ class Crash4Context(CommonContext):
         self.sent_this_connection: set = set()
         self.scouted: set = set()  # locations already asked about (LocationScouts) this connection
         self.goal_sent = False
+        self.bridge_files_pending = False  # slot_data.lua / active.txt still to write (code review M1)
+        self.bridge_fail_logged = False
+        self.connect_gen = 0  # counts the game's connect requests (connect_from_game): old questions see it change
         self.session = 0
         self.feed_number = 0  # number of the last feed.txt line written (only ever grows)
         self.refused = ""  # why the server refused the last login, in plain words (cleared on the next try)
@@ -266,9 +269,14 @@ class Crash4Context(CommonContext):
     async def server_auth(self, password_requested: bool = False) -> None:
         # the server asks for a password and none is known yet: it is needed, not wrong (a wrong one is refused with
         # InvalidPassword, see REFUSAL_WORDS)
+        gen = self.connect_gen
         self.refused = "password needed" if password_requested and not self.password else ""
         if password_requested and not self.password:
             await super().server_auth(password_requested)
+        # (code review 2026-12-12, H1) the game asked for a NEW connection while this question waited: it belongs to
+        # the old connection, which is being closed. Send nothing for it.
+        if self.connect_gen != gen:
+            return
         await self.get_username()
         await self.send_connect()
 
@@ -292,11 +300,13 @@ class Crash4Context(CommonContext):
             # millisecond got the same number: a flaky test, 2026-12-11)
             self.session = max(int(time.time() * 1000), self.session + 1)
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
-            self._open_bridge()
+            # (code review 2026-12-12, M1) DeathLink and scouting first: they do not need the bridge files, and a
+            # bridge file that cannot be written yet (below) must not skip them
             if self.slot_data.get("death_link"):
                 self._spawn(self.update_death_link(True))
             self.scouted = set()
             self._scout_missing()
+            self._open_bridge()
         elif cmd in ("ReceivedItems", "RoomUpdate", "LocationInfo"):
             if cmd == "ReceivedItems":
                 self.inbox_wait_until = 0.0  # the item list is complete again
@@ -461,6 +471,7 @@ class Crash4Context(CommonContext):
         self.server_address = details["server"]
         self.username = details["slot"]
         self.password = details["password"] or None
+        self.auth = None  # (the slot name of the old connection must not be reused: get_username takes the new one)
         self.refused, self.last_error = "", ""
 
     async def connect_from_game(self, details: dict) -> None:
@@ -468,11 +479,17 @@ class Crash4Context(CommonContext):
         logger.info(f"The game asks to connect: {details['slot']} at {details['server']}")
         # a question still waiting for typed input (slot name, password) can never be answered without a window:
         # let it go first, or the old connection would wait on it for ever
+        self.connect_gen += 1
         while getattr(self, "input_requests", 0) > 0:
             self.input_requests -= 1
             self.input_queue.put_nowait(None)
+        # (code review 2026-12-12, H1) close the old connection FIRST: the question let go above carries on while it
+        # closes, and Archipelago's server_auth then writes None into self.password. The new details set AFTER that
+        # win (before, the password typed in the connect box was wiped and the game asked for it again).
+        await self.disconnect()
+        await asyncio.sleep(0)  # (one more turn for a let-go question)
         self.use_details(details)
-        await self.connect(details["server"])  # Archipelago's own: disconnects first, then connects
+        await self.connect(details["server"])  # Archipelago's own (its disconnect has nothing left to do)
 
     def take_chat(self) -> List[str]:
         """Lines from the game's chat box: chat.txt is moved aside first (the game may append to a new one at once),
@@ -679,6 +696,8 @@ class Crash4Context(CommonContext):
         if not is_inside(self.bridge_root, folder):
             raise ValueError(f"bridge folder {folder!r} is not inside {self.bridge_root!r}")
         self.bridge_dir = folder
+        self.bridge_files_pending = True  # until slot_data.lua and active.txt are written (_write_bridge_files)
+        self.bridge_fail_logged = False
         os.makedirs(self.bridge_dir, exist_ok=True)
         outbox = os.path.join(self.bridge_dir, "outbox.txt")
         open(outbox, "a").close()
@@ -688,10 +707,18 @@ class Crash4Context(CommonContext):
         self._save_state()
         self.sent_this_connection = set()
         self.goal_sent = False
-        # Settings first, then active.txt: when the game sees the new seed, its settings are already there.
+        self._write_bridge_files()
+
+    def _write_bridge_files(self) -> None:
+        """The seed's settings (slot_data.lua), then active.txt: the game switches to this seed folder when it sees
+        active.txt, and its settings are already there. (Code review 2026-12-12, M1: Windows can refuse a write
+        while the game or a virus scanner holds the file; bridge_loop calls this again until it works, so the game
+        never stays on the old seed.)"""
+        name = os.path.basename(self.bridge_dir)
         _atomic_write(os.path.join(self.bridge_dir, "slot_data.lua"),
                       slot_data_file(self.slot_data, name, self.slot))
         _atomic_write(os.path.join(self.bridge_root, "active.txt"), name)
+        self.bridge_files_pending = False
         logger.info(f"Bridge ready at {self.bridge_dir}. Start Crash 4 with the Crash4AP mod.")
 
     def _save_state(self) -> None:
@@ -762,6 +789,15 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             await ctx.poll_outbox()
         except Exception:
             logger.exception("Bridge poll failed")
+        if ctx.bridge_files_pending and ctx.bridge_dir and ctx.slot is not None:
+            try:
+                ctx._write_bridge_files()
+            except Exception:
+                # tried again every round; logged once, so a file held for long does not flood the log
+                if not ctx.bridge_fail_logged:
+                    ctx.bridge_fail_logged = True
+                    logger.exception("The bridge files (slot_data.lua / active.txt) could not be written yet: "
+                                     "trying again every 0.5 s")
         try:
             ctx.write_status()
         except Exception:
