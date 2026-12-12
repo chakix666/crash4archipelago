@@ -493,3 +493,8 @@ slow start the game sets the map up again a few seconds later and that hides the
 was first added, for a save loaded from the menu). Round: a slow start (10+ nodes closed when the map is ready) is
 noted (`Diag.slow_start_gen`), and the 4 s pass (it waits until the player stands still) calls Unlock() again:
 `[routes] ... (4 s pass, after a slow map start)`. Lua tests.
+Owner's test 12:35-12:36: "now it did not work at all". Both returns were slow starts; the second Unlock() ran at
+4 s (`4 s pass, after a slow map start`) and the routes still stayed hidden: 4 s is before the game's late set-up.
+The old working call was at 8 s. Round: after a slow start the second call is at the 8 s pass (waits until the
+player stands still on a node, then calls Unlock() even if they walked): `[routes] ... (8 s pass, after a slow map
+start)`.

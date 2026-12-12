@@ -304,12 +304,12 @@ function Diag.install(AP)
       pcall(Diag.open_everything, AP, true)
       -- the paths' own Unlock() also moves the camera: only if you have not walked anywhere since the map loaded
       local moved = Diag.t_left ~= nil and Diag.t_left > map_t
-      if ms == 4000 and Diag.paths_unlock_call and Diag.slow_start_gen == map_gen then
-        -- a slow map start: the game set the map up again after the player was placed and the routes were hidden
-        -- again; draw them once more now (this pass waited until the player stands still on a node)
-        pcall(Diag.unlock_paths, AP, "4 s pass, after a slow map start")
-      end
-      if ms == 8000 and Diag.paths_unlock_call and Diag.paths_unlocked_gen == map_gen then
+      if ms == 8000 and Diag.paths_unlock_call and Diag.slow_start_gen == map_gen then
+        -- a slow map start: the game sets the map up again after the player was placed, which hides the routes
+        -- again (at 4 s that was still too early: owner's test 12:36); draw them once more now, also if the player
+        -- walked (this pass waited until they stand still on a node)
+        pcall(Diag.unlock_paths, AP, "8 s pass, after a slow map start")
+      elseif ms == 8000 and Diag.paths_unlock_call and Diag.paths_unlocked_gen == map_gen then
         -- (already done when the player was placed: Diag.unlock_paths from the start-up hold)
       elseif ms == 8000 and Diag.paths_unlock_call and moved then
         AP.log("[mapready] skipped the path Unlock() call: you already walked on the map")
