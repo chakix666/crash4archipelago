@@ -222,3 +222,54 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   the `core.lua` rename (`test_load.lua`, played in game), and the comment clean-up (proved code-identical).
 - **No release candidate (owner):** after the merge, `v1.0.0` is tagged on `main` and released straight away, so
   people can play and the wiki page can go up; fixes come as patch releases (1.0.1 ...).
+
+### 8. The wiki page
+- Checked on the wiki: the "Create Implementation Page" box fills in `Template:Game Scaffold` (the infobox fields
+  below, `{{game stub}}` and the "custom implementation" line). The other Crash pages (e.g. N. Sane Trilogy) add
+  `{{Navbox Crash Bandicoot}}` and the Death Link category. The AI disclosure field is one link to the developer's
+  own statement (the README's "AI usage"), shown without comment (the wiki's Manual of style, AI disclosure).
+- IGDB id: 135254 (read from igdb.com's game page; the same way gives 26196 for the N. Sane Trilogy, which matches
+  that wiki page).
+- No page for Crash 4 exists yet. After it exists: add it to "Crash Bandicoot (series)" (6 implementations) and to
+  `Template:Navbox Crash Bandicoot`.
+- The page (Features written fresh, not copied from our docs):
+
+```
+{{Infobox game
+|series = {{series|Crash Bandicoot}}
+|platform = {{platform|Personal computer|PC}}
+|genre = {{genre|Platformer}}
+|developer = {{wp|Toys for Bob}}
+|publisher = {{wp|Activision}}
+|ap-maintainer = Chaki
+|ap-status = Custom
+|ap-infolink = [https://github.com/chakix666/crash4archipelago/blob/main/docs/HOW_IT_WORKS.md GitHub]
+|ap-setuplink = [https://github.com/chakix666/crash4archipelago/blob/main/worlds/crash4/docs/setup_en.md GitHub]
+|ap-download = [https://github.com/chakix666/crash4archipelago/releases GitHub]
+|ap-aidisclosure = [https://github.com/chakix666/crash4archipelago#ai-usage Read here]
+|igdbid = 135254
+}}
+
+'''{{PAGENAME}}''' is a [[custom]] implementation for the Steam (PC) version of the game. It needs a mod, which the release ships ready to unzip into the game folder.
+
+== Features ==
+* The 38 regular levels are shuffled between the world map's level spots; the bosses keep their places.
+* Only N. Sanity Island is open at the start. Each Progressive Dimension Pass opens one more dimension, in an order chosen per seed.
+* Most levels are locked behind a number of collectibles of one type (gems, relics, Flashback Tapes, N. Sane relics and so on). The map shows what a locked level asks for.
+* Locations: clearing a level, each gem, Flashback Tapes, Time Trial relics (you pick which tiers count), N. Sane relics, and N. Verted clears and gems.
+* Items: Progressive Dimension Passes, Progressive Final Boss Keys, every gem, relic and tape, N. Brio's Potion (opens N. Verted), the Triple Spin, helpful extras and traps.
+* Goal: gather enough Progressive Final Boss Keys and defeat the final boss.
+* Everything is shown in the game: a panel of what you have collected, a message feed, the connection status, and a level panel listing the locations left in each level. The game starts and closes the client by itself; F1 connects and F2 opens a chat box.
+* Supports Death Link and the Universal Tracker. Presets from Easy to Extreme; a game with the default settings takes about four and a half hours.
+
+== Guides and tips ==
+* The mod writes over the game's save. Back up your save folder before installing and play Archipelago on a new save slot.
+* Pressing F3 in the game saves a bug report you can attach to a GitHub issue.
+
+{{Navbox Crash Bandicoot}}
+[[Category:Implementations with Death Link]]
+```
+- **Live** (made by the owner): https://archipelago.miraheze.org/wiki/Crash_Bandicoot_4:_It%27s_About_Time. Checked:
+  the infobox, the headings and the categories (Crash Bandicoot, PC, Platformer, AI disclosures, Custom, Death Link)
+  are right. The series page says 6 implementations and lists it; the games bar shows "Crash 4". The owner put the
+  link in the GitHub About box as the website instead of the README.

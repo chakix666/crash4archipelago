@@ -84,10 +84,10 @@ The first version was built in phases, straight on `main` and one feature branch
       (the in-game client moved to Branch 8).
 
 ### The release
-- [ ] Tag `v1.0.0` on `main` and publish the GitHub release. (No release candidate, owner: the clean-install test
+- [x] Tag `v1.0.0` on `main` and publish the GitHub release. (No release candidate, owner: the clean-install test
       was done in Branch 4, and fixes come as patch releases, 1.0.1 and on.)
-- [ ] After the release: the Archipelago Wiki page (plan and draft in `docs/branches/admin.md`), then link it from
-      the README.
+- [x] The Archipelago Wiki page, live: https://archipelago.miraheze.org/wiki/Crash_Bandicoot_4:_It%27s_About_Time
+      (linked as the website in the GitHub About box; added to the wiki's Crash series page and games bar).
 
 ## Release 1.1
 
