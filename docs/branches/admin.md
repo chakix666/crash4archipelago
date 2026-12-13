@@ -269,3 +269,7 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
 {{Navbox Crash Bandicoot}}
 [[Category:Implementations with Death Link]]
 ```
+- **Live** (made by the owner): https://archipelago.miraheze.org/wiki/Crash_Bandicoot_4:_It%27s_About_Time. Checked:
+  the infobox, the headings and the categories (Crash Bandicoot, PC, Platformer, AI disclosures, Custom, Death Link)
+  are right. The series page says 6 implementations and lists it; the games bar shows "Crash 4". The owner put the
+  link in the GitHub About box as the website instead of the README.
