@@ -31,6 +31,8 @@ Double-click `crash4.apworld`. Archipelago installs it into its `custom_worlds` 
 3. Unzip `Crash4AP_game_files_v<version>.zip` into that folder, so that `dwmapi.dll` sits next to
    `CrashBandicoot4.exe` and the mod is in `Mods\Crash4AP`.
 
+If the game closes by itself the first time you start it after installing, start it again.
+
 The zip includes [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (the tool that lets the mod run inside the game),
 already set up for Crash 4, so there is nothing else to install. If you already use UE4SS for other mods, this
 replaces your UE4SS files and `UE4SS-settings.ini`; your other mods stay.

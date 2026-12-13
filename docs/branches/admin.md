@@ -156,4 +156,6 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   start: the game closed by itself (no crash report). Second start: works (UE4SS finds engine 4.24 on scan attempt
   17, "No mods.txt file found" then Crash4AP starts from `enabled.txt`, connected, levels and deaths logged). The
   first start's `UE4SS.log` was overwritten by the second, so the cause is unknown (a first-run-only step by Windows
-  or UE4SS is likely).
+  or UE4SS is likely). The setup guide now says: if the game closes the first time, start it again (owner).
+- Owner agreed the guide's save step: start Archipelago on a new game in an empty save slot.
+- README AI usage: added that no assets were generated with AI (owner).

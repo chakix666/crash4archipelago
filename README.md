@@ -68,7 +68,8 @@ Known issues are listed in the release notes.
 ## AI usage
 
 AI (Anthropic's Claude) was used for the implementation. Every design decision was made by the maintainer, and every
-change was tested in the game by the maintainer before it was released.
+change was tested in the game by the maintainer before it was released. No assets (images, sounds, models or other
+media) were generated with AI.
 
 Working on the project? [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) explains how it fits together and how to run
 the tests.
