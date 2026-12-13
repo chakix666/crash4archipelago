@@ -2,7 +2,7 @@
 
 Needs a copy of Archipelago's source (git clone https://github.com/ArchipelagoMW/Archipelago) with this repo's
 worlds/crash4 copied into its worlds/ folder, and Archipelago's requirements installed (or pure-Python copies of
-schema and jellyfish on PYTHONPATH, see docs/ROADMAP.md "E2").
+schema and jellyfish on PYTHONPATH; SKIP_REQUIREMENTS_UPDATE=1 stops Generate.py asking to install packages).
 
     python tools/real_generate.py <archipelago folder> [seeds per option set, default 5]
 
@@ -11,7 +11,7 @@ import os, subprocess, sys, tempfile, yaml
 AP = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "Archipelago"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = yaml.safe_load(open(os.path.join(HERE, "examples", "Crash4_Player.yaml")))["Crash Bandicoot 4"]
-# Option sets (Branch 2 options). "_other": also add one APQuest player (default options) to the multiworld.
+# Option sets. "_other": also add one APQuest player (default options) to the multiworld.
 SETS = {
     "example yaml (defaults)": {},
     "preset Easy": {"difficulty_curve": "easy", "final_boss_keys_needed": 3, "relic_checks": "sapphire",

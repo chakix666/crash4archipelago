@@ -54,7 +54,7 @@ AP = new_main()
 loop()
 check(AP.held[4941100] and #AP.pending_effects == 2, "after a game restart the held check and the effects are back")
 
--- Branch 2 (round B1): progressive passes and keys are counted; gems are split into normal / N. Verted / any;
+-- progressive passes and keys are counted; gems are split into normal / N. Verted / any;
 -- the log names items like the generator does
 do
   local D = require("generated_data")
@@ -74,14 +74,14 @@ do
     and AP.item_label(D.items[4940061]) == "N. Brio's Potion",
     "item names in the log match the generator's: " .. AP.item_label(D.items[4950106]))
 end
--- Branch 1 step 5: the Triple Spin and N. Verted Pass items are remembered as flags
+-- the Triple Spin and N. Verted Pass items are remembered as flags
 check(AP.received.triplespin ~= true and AP.received.nvunlock ~= true, "no Triple Spin / N. Verted Pass at the start")
 do
   local dirB = root .. "seed_items/"
   make_dir(dirB)
   write(root .. "active.txt", "seed_items\n")
   write(dirB .. "slot_data.lua", "return { include_nverted = true }\n")
-  -- (a second Triple Spin / N. Verted Pass, e.g. sent twice: owner's test 2026-12-01 stopped every item after it)
+  -- (a second Triple Spin / N. Verted Pass, e.g. sent twice, must not stop every item after it)
   write(dirB .. "inbox.txt", "SEED seed items\nSESSION 1\nITEM 0 4940060\nITEM 1 4940061\nITEM 2 4940060\n" ..
     "ITEM 3 4940061\nITEM 4 4940200\n")
   local apB = new_main()
@@ -95,7 +95,7 @@ do
   loop()
 end
 
--- code review 2026-11-29 (H1): the save scan finds the final boss beaten (an old save) while the re-sync is pending:
+-- the save scan finds the final boss beaten (an old save) while the re-sync is pending:
 -- no GOAL (the server could never take it back)
 AP.goal(true)
 check(count(read(dir .. "outbox.txt"), "GOAL") == 0 and not AP.goal_sent,
@@ -127,7 +127,7 @@ AP.dir = real_dir
 AP.flush_held()
 check(count(read(dir .. "outbox.txt"), "LOC 4941101") == 1 and AP.sent[4941101], "...and written on the next try")
 
--- code review 2026-11-29, round 5: a write that FAILS after the file opened (full disk) is not taken as done
+-- a write that FAILS after the file opened (full disk) is not taken as done
 do
   local real_open = io.open
   io.open = function(path, mode)
@@ -192,7 +192,7 @@ do
     and read(root .. "keep.txt.old") == "" and read(root .. "keep.txt.tmp") == "", "...and when it works, the new one is in place, nothing left over")
 end
 
--- code review 2026-11-29, round 6 (M2): the "don't send back the death we caused" is a window of a few seconds
+-- the "don't send back the death we caused" is a window of a few seconds
 do
   AP.suppress_next_death(1000)
   check(AP.death_is_ours(1002), "a death 2 s after our DeathLink kill: ours, not sent back")
@@ -214,7 +214,7 @@ local before = AP.dir
 loop()
 check(AP.dir == before, "active.txt holding a path is ignored")
 
--- code review 2026-12-12 (L1): 20 checks held during the re-sync are written in one tick with ONE save of
+-- 20 checks held during the re-sync are written in one tick with ONE save of
 -- lua_state.txt (it was a whole-file rewrite per check, in one game frame), and all 20 are in it as SENT
 do
   local SF = require("safefile")
@@ -247,7 +247,7 @@ AP.server.missing[4941100] = true
 AP.held[4941100] = true
 check(Sync.wanted(AP)[4941100] == true, "a held level clear counts as done for the save re-sync")
 
--- kinds.lua builds from generated_data.lua the tables that used to be typed in by hand (code review D3).
+-- kinds.lua builds its tables from generated_data.lua (not typed in by hand).
 -- These are the old hand-written tables: the built ones must match them exactly, in the same order.
 local Kinds = require("kinds")
 local old_kinds = {
@@ -279,8 +279,8 @@ check(same, "save gem fields built from generated_data match the old hand-writte
 check(Kinds.by_key.tape[2] == 30 and Kinds.by_key.r4[2] == 43 and Kinds.relic(2) == 41 and Kinds.nv_gem(6) == 17,
   "named kind lookups: tape 30, Developer relic 43, Gold relic 41, N. Verted Hidden Gem 17")
 
--- code review 2026-11-29 (H2): a new seed folder whose inbox has not been read yet counts as "re-sync pending".
--- It used to count as "not pending", and checks from the save were then sent with no server list to filter them.
+-- a new seed folder whose inbox has not been read yet counts as "re-sync pending".
+-- Otherwise checks from the save would be sent with no server list to filter them.
 do
   local dir2 = root .. "seed_2/"
   make_dir(dir2)
@@ -313,7 +313,7 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
--- received DeathLinks that arrive together are ONE death (owner's decision, code review 2026-12-11, B CR4-003)
+-- received DeathLinks that arrive together are ONE death
 do
   local dir4 = root .. "seed_4/"
   make_dir(dir4)
@@ -333,7 +333,7 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
--- code review 2026-12-12 (L2): the save overlap detector is gone; a save is plain and complete
+-- the save overlap detector is gone; a save is plain and complete
 do
   local AP5 = new_main()
   loop()
@@ -345,7 +345,7 @@ do
     "save_state: no overlap check any more, the state file still written in full")
 end
 
--- code review CR4-001: a level the re-sync could not read (or a change that failed) is tried again, up to a limit
+-- a level the re-sync could not read (or a change that failed) is tried again, up to a limit
 do
   local Sync = require("sync")
   local D = require("generated_data")
@@ -389,8 +389,8 @@ do
   FindFirstOf = o_find
 end
 
--- round 5 (2026-12-11): the 2 s loop only hands its work to the game thread (round 3's check caught two saves of
--- lua_state.txt at once), and a received extra is on the effects list before the state file is saved
+-- the 2 s loop only hands its work to the game thread (so lua_state.txt is never saved twice at once), and a received
+-- extra is on the effects list before the state file is saved
 do
   local dir6 = root .. "seed_6/"
   make_dir(dir6)
@@ -416,7 +416,7 @@ do
   write(root .. "active.txt", "seed_1\n")
 end
 
--- Branch 3, item 5: a player's log keeps what diagnoses a problem and drops the moment-to-moment traces
+-- a player's log keeps what diagnoses a problem and drops the moment-to-moment traces
 do
   local A = new_main()
   local lines, o_print = {}, print
@@ -453,7 +453,7 @@ do
     "...the cost of a line: the largest time it reports; time since arrival is not a cost")
 end
 
--- Branch 3, item 6: mod_info.txt tells the client where the mod and the game's log are
+-- mod_info.txt tells the client where the mod and the game's log are
 do
   local A = new_main()
   local t = A.mod_info_text("@C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\\main.lua")

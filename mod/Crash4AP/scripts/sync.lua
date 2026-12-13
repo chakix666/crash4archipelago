@@ -30,8 +30,8 @@ local NG = Kinds.gem_count      -- 6 gems; gem kinds are 1..NG
 local NV = D.nv_gem_offset      -- N. Verted gem kind = NV + gem kind
 local function is_relic(kind) return kind >= K.relic_base and kind < K.relic_base + Kinds.RELIC_TIERS end
 
--- id -> { level = level table, key = save key, kind = number }: only the 20 check kinds a level can have (it used
--- to hold all 100 numbers per level, 4,300 entries for about 860 real ones; code review A 3.7)
+-- id -> { level = level table, key = save key, kind = number }: only the 20 check kinds a level can have (not all
+-- 100 numbers per level: 4,300 entries for about 860 real ones)
 local by_id = {}
 for _, lv in ipairs(D.levels) do
   for _, ck in ipairs(Kinds.check_kinds) do
@@ -40,7 +40,7 @@ for _, lv in ipairs(D.levels) do
 end
 Sync.by_id = by_id -- (for the tests)
 
--- A level's save row, read once per pass (shared by the re-sync and enforce; code review A 3.7).
+-- A level's save row, read once per pass (shared by the re-sync and enforce).
 -- nil = could not be read (the save manager answered with an error or nothing).
 local function level_data(sm, cache, key)
   if cache[key] == nil then
@@ -102,7 +102,7 @@ local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); ret
 local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
 
 local function map_loaded()
-  -- the mod already knows (the game tells it when the map is created): no search (Branch 3, item 2)
+  -- the mod already knows (the game tells it when the map is created): no search
   if Diag.on_map then return Diag.on_map() == true end
   local gf = FindFirstOf("LavaOverlandMapGameFlow")
   local ok = false
@@ -131,7 +131,7 @@ end
 
 -- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
 -- items arrive and after every level (the game writes what you collected; that is taken out again unless its
--- item was received). Checks never come from here: they come from the level's own results (diagnostics.lua).
+-- item was received). Checks never come from here: they come from the level's own results (core.lua).
 function Sync.enforce(AP)
   if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
   local sm = Diag.save_manager()
@@ -163,7 +163,7 @@ function Sync.enforce(AP)
   if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
 end
 
--- Called every 2 s on the game thread (diagnostics watcher).
+-- Called every 2 s on the game thread (core.lua's watcher).
 function Sync.tick(AP)
   if not AP.sync_pending or not AP.sync_pending() then return end
   if not (AP.slot and AP.server) then return end -- pending because the settings / inbox are not read yet: wait
@@ -232,13 +232,12 @@ function Sync.tick(AP)
       else fail_n = fail_n + 1; AP.log("[sync]   FAILED " .. c.e.level.name .. " (" .. c.label .. "): " .. tostring(res)) end
     end
     AP.log(string.format("[sync] wrote %d changes into the save (%d failed, %d not written)", ok_n, fail_n, notyet))
-    -- CR4-001: a level that could not be read, or a change that failed, may leave progress in the save that is not
+    -- A level that could not be read, or a change that failed, may leave progress in the save that is not
     -- this seed's (and the scan below would then send it as a check). So: keep sending paused and try the whole
     -- compare again on the next tick (2 s), up to Sync.max_tries times. After that carry on anyway, so a level the
-    -- game never answers for cannot stop every check for good. (Code review 2026-12-12, F2: the known cost is that
-    -- old progress left in such a level could later be sent as a check. Owner's decision: accept it for now, as it
-    -- needs a level that fails five times in a row, never seen in testing; blocking only those levels is on the
-    -- roadmap. tests/lua/test_main.lua keeps the carry-on behaviour.)
+    -- game never answers for cannot stop every check for good. (The known cost, accepted: old progress left in such a
+    -- level could later be sent as a check. It needs a level that fails five times in a row, never seen in testing;
+    -- blocking only those levels is on the roadmap. tests/lua/test_main.lua keeps the carry-on behaviour.)
     local names = {}
     for n in pairs(unread) do names[#names + 1] = n end
     table.sort(names)

@@ -1,4 +1,4 @@
-"""Connection status for the game (in-game UI step 3).
+"""Connection status for the game.
 
 The client writes <bridge_root>/status.txt every few seconds (in the main bridge folder, not a seed folder: the
 game needs it before any seed is known):
@@ -38,7 +38,7 @@ REFUSAL_WORDS = {
 }
 
 
-# Archipelago's connection error messages, in plain words for the game's feed (owner: short status on the
+# Archipelago's connection error messages, in plain words for the game's feed (a short status on the
 # map, the wordy part in the feed). Checked in this order; the first match wins.
 FRIENDLY_ERRORS = (
     ("connection refused by the server", "nothing answered at that address (is the server running?)"),
@@ -113,7 +113,7 @@ def game_time(text: Optional[str]) -> Optional[int]:
 
 def tasklist_answer(returncode: Optional[int], stdout: Optional[str]) -> Optional[bool]:
     """What a `tasklist` run tells us: True / False, or None when the run failed (a failed
-    run used to read as "the game is gone" and closed the client while the game still ran; None lets the game.txt
+    run must not read as "the game is gone" and close the client while the game still runs; None lets the game.txt
     heartbeat decide instead)."""
     if returncode != 0:
         return None

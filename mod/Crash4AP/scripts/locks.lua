@@ -1,9 +1,9 @@
 -- LOCKS AND CHECK STATE: what a level needs (masks, characters, Dimension Passes, gem / relic / tape counts, the
 -- final boss requirement), the text of a locked node, which checks of a level are still to do, the seed's settings
--- (apply_slot) and the N. Verted switch. Part of the game-side mod; diagnostics.lua loads it.
+-- (apply_slot) and the N. Verted switch. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Locks; only the names other files use stay on the
+-- (This file's own names live in its own table, Locks; only the names other files use stay on the
 -- shared Diag table: Diag.apply_nverted_block, Diag.apply_slot, Diag.apply_triple_spin, Diag.check_kind,
 -- Diag.check_kinds, Diag.check_state, Diag.clear_icon, Diag.count_kinds, Diag.cur_lock_name, Diag.cur_lock_top,
 -- Diag.dim_locked, Diag.dim_names, Diag.is_node_locked, Diag.key_to_name, Diag.level_has_relic, Diag.level_has_tape,
@@ -43,8 +43,7 @@ function Locks.has_char(c)
 end
 -- d = dimension number of the NODE (1 = N. Sanity Island, always open)
 -- The n-th Progressive Dimension Pass opens the n-th dimension of the seed's order (slot data dimension_order);
--- dimension_passes = 0 means every dimension is open. (Seeds from before Branch 2 are not supported: owner's
--- decision.)
+-- dimension_passes = 0 means every dimension is open.
 function Locks.dim_rank(d)
   local order = Diag.AP and Diag.AP.slot and Diag.AP.slot.dimension_order
   if type(order) ~= "table" then return nil end
@@ -63,7 +62,7 @@ function Diag.dim_locked(d)
   end
   return Diag.dev_mode and Diag.lock_dims ~= nil and Diag.lock_dims[d] == true
 end
--- Branch 2 log line (round B1 proof): when the number of passes or keys changes, say what that opens, e.g.
+-- Log line: when the number of passes or keys changes, say what that opens, e.g.
 -- "[progress] passes 2 (open: N. Sanity Island, The Hazardous Wastes, Tranquility Falls), keys 1/4 (final boss locked)"
 function Locks.progress_text()
   if not Diag.seed_mode() then return nil end
@@ -119,7 +118,7 @@ function Locks.final_boss_missing()
   if have < need then out[#out + 1] = have .. "/" .. need .. " Final Boss Keys" end
   return out
 end
--- Branch 2: the final boss opens with the keys alone, whichever dimensions are open (the generator connects it
+-- The final boss opens with the keys alone, whichever dimensions are open (the generator connects it
 -- straight from the start), so its node never takes Cortex Island's dimension lock.
 function Locks.node_dim_locked(node_key)
   if Diag.seed_mode() and node_key == Locks.final_boss_key then return false end
@@ -209,7 +208,7 @@ function Diag.lock_message(node_key, shown_level)
           end
           label = #ics > 0 and table.concat(ics, "/") or "relics"
         elseif kind == "anygems" then
-          -- Branch 2: any gem, normal or N. Verted:  0/5 [gem]/[N. Verted gem]
+          -- any gem, normal or N. Verted:  0/5 [gem]/[N. Verted gem]
           label = Diag.use_text_icons and '<img id="Gem"/>/<img id="GemNverted"/>' or "gems"
         elseif kind:match("^relics_") then
           local t
@@ -230,9 +229,8 @@ function Diag.lock_message(node_key, shown_level)
   return Diag.cur_lock_name
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
--- What a level lock can count: things you RECEIVE as items (gems, relics, tapes). (Level clears were here for early
--- tests; a clear is a check you make, not an item, so the generator never makes such a lock. Removed.)
--- (the owner's new lock kind, option "Lock Weight: N. Sane Relics")
+-- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane relics; not level clears,
+-- which are checks you make).
 -- (the seed's lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are the
 -- debug panel's and developer mode's)
 Diag.count_kinds = { "gems", "nvgems", "anygems", "relics", "sapphire", "gold", "relics_sapphire", "relics_gold",
@@ -456,7 +454,7 @@ function Diag.apply_triple_spin(AP)
       (want and " (Triple Spin received)" or " (not received yet: taken out of the save)") ..
       (ok and "" or (" FAILED (" .. tostring(err) .. "), will try again")))
     -- an error is tried again. (Reading the value back right after does NOT
-    -- work: the game still reads the old value while the change has worked, owner's test.)
+    -- work: the game still reads the old value while the change has worked.)
     if not ok then return end
   end
   Locks.triple_spin_done = key
@@ -497,7 +495,7 @@ function Diag.check_state(key, ck, past_lock)
     if srv and (next(srv.missing) or next(srv.checked)) and not srv.missing[id] then return "off" end
   end
   -- Platinum / Developer: the generator counts on them only after the Triple Spin, so before it they are not shown
-  -- as checks (owner's call). Earning one anyway still sends it.
+  -- as checks. Earning one anyway still sends it.
   if rt and tonumber(rt) >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
   return "todo"
 end

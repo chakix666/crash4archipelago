@@ -1,4 +1,4 @@
-"""The test files' shared check() (code review 2026-12-11, A 4.1).
+"""The test files' shared check().
 
 A failed check is printed and remembered, and the test carries on, so one run shows EVERY broken thing, not just the
 first. done() at the end lists the failures and exits with an error code (the GitHub checks then show a red cross).

@@ -1,8 +1,8 @@
 -- LEVEL INFO PANEL: the map's level panel (title, "Checks:" / "Items:" line, gem outlines coloured by check state),
--- its hooks and the timing helpers. Part of the game-side mod; diagnostics.lua loads it.
+-- its hooks and the timing helpers. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Panel; only the names other files use stay on the
+-- (This file's own names live in its own table, Panel; only the names other files use stay on the
 -- shared Diag table: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top, Diag.hook_panel,
 -- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.title_last, Diag.tmark.
 -- Tests reach the rest through require("level_panel").)
@@ -24,11 +24,11 @@ Panel.mask_textures = {
   ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
   ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004",
 }
--- (The icon-table probe was removed: reading DataTable rows from Lua is not possible here, and calling
---  DataTableFunctionLibrary:GetDataTableRowNames CRASHED the game. Do not call it again.)
+-- (Reading DataTable rows from Lua is not possible here, and calling DataTableFunctionLibrary:GetDataTableRowNames
+--  CRASHES the game. Do not call it.)
 Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
 
--- The live level-info panel. ROUND B (Branch 3, the crash rule): kept by NAME (Diag.panel_path), looked up on each
+-- The live level-info panel. The crash rule: kept by NAME (Diag.panel_path), looked up on each
 -- use, never kept as an object. The game hands us the panel it shows in DataUpdate (hook_panel). PERFORMANCE: no search
 -- by default (searching every widget cost 35-95 ms at each return to the map); live_panel(true) may search, once per
 -- map load, for the 2 s loop's redraw after coming back when the game has not handed one over yet.
@@ -148,7 +148,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
   sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
-  -- (Round B: the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
+  -- (the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_path). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
   -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
@@ -269,15 +269,15 @@ end
 Diag.show_items = true -- from slot data (show_level_items); default on
 -- Display groups, in this order. icon = rich-text image id (nil = word). One entry per group, counted.
 local ITEM_GROUPS = {
-  -- Branch 2: Progressive Dimension Pass and Progressive Final Boss Key (no rich-text icons for them: words)
+  -- Progressive Dimension Pass and Progressive Final Boss Key (no rich-text icons for them: words)
   { id = "progpass", word = { "Pass", "Passes" } }, { id = "bosskey", word = { "Key", "Keys" } },
   { id = "mask", word = { "Mask", "Masks" } },
   { id = "char_Tawna", icon = "Tawna" }, { id = "char_Dingodile", icon = "Dingo" }, { id = "char_Cortex", icon = "Cortex" },
-  { id = "gem", icon = "Gem" }, { id = "nvgem", icon = "GemNverted" }, -- (Branch 2: N. Verted gems told apart)
+  { id = "gem", icon = "Gem" }, { id = "nvgem", icon = "GemNverted" }, -- (N. Verted gems told apart)
   { id = "relic1", icon = "RelicT1" }, { id = "relic2", icon = "RelicT2" }, { id = "relic3", icon = "RelicT3" },
   { id = "relic4", icon = "TFB" },
   { id = "nsane", icon = "Nsane" }, { id = "tape", icon = "VHS" },
-  -- the Branch 1 unlocks (they showed as "Item"): N. Brio's Potion with the N. Verted
+  -- the unlock items: N. Brio's Potion with the N. Verted
   -- Clear's Wumpa Berry, the Triple Spin as words (no rich-text icon for it)
   { id = "nvunlock", icon = "BERRY" }, { id = "triplespin", word = { "Triple Spin", "Triple Spins" } },
   { id = "filler", icon = "WUMPA" }, -- every filler item (Extra Life, Wumpa Bundle, ...) shown as one Wumpa type
@@ -334,7 +334,7 @@ end
 
 -- PANEL HOOKS (speed + polish). The level-info panel is a Blueprint with its own functions:
 --   DataUpdate  = the game has (re)filled the panel for the node you stand on  -> write our text right after it
---   PlayOutro   = the panel is going away -> hide our top line at once (it used to stay up with no title under it)
+--   PlayOutro   = the panel is going away -> hide our top line at once (or it stays up with no title under it)
 -- LevelRowName on the panel is the level key it shows ("1-2", or our blank "Locked" row), so this also covers the
 -- first node when the map loads (no "arrived" event happens then).
 function Panel.on_panel_update(AP, self)

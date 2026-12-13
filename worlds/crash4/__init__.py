@@ -43,19 +43,19 @@ try:  # Launcher integration; harmless if the launcher API changes.
         launch_subprocess(launch, name="Crash4Client", args=args)
 
     # supports_uri + game_name: the website's slot links (archipelago://...?game=Crash%20Bandicoot%204) open this
-    # client through the Launcher (Branch 2, Stage C).
+    # client through the Launcher.
     components.append(Component("Crash Bandicoot 4 Client", func=_launch_client, component_type=Type.CLIENT,
                                 game_name="Crash Bandicoot 4", supports_uri=True))
 except ImportError:  # pragma: no cover  (no launcher here: the tests' stand-ins, a bare generator)
     pass
 except Exception:  # pragma: no cover
-    # (code review 2026-12-12, L5) said, not hidden: otherwise the client would just be missing from the launcher
+    # said, not hidden: otherwise the client would just be missing from the launcher
     import logging
     logging.getLogger(__name__).warning("Crash 4: could not add the client to the launcher", exc_info=True)
 
 
 # --------------------------------------------------------------------------------------------- the design's numbers
-# (Branch 2 research, docs/branches/archipelago-updates.md, round 2)
+# (the research: docs/branches/archipelago-updates.md)
 # A lock asks for this share of the tokens of its kind that the levels before it are expected to hold (65% had the
 # most seeds in 3-5 h and still left room to skip levels), and never fewer than LOCK_MIN.
 LOCK_SHARE = 0.65
@@ -66,8 +66,8 @@ WAVES_BY_SIZE = {1: [1], 2: [1, 1], 3: [1, 1, 2], 4: [1, 1, 2], 5: [1, 2, 2], 6:
 # The kinds a lock can ask for, all equally likely (a kind the seed doesn't have is skipped; "any gem" only when the
 # seed has both gem kinds, "any relic" only with two or more relic tiers, so no kind is the same as another).
 LOCK_KINDS = ("gems", "nvgems", "anygems", "sapphire", "gold", "relics", "tapes", "nsane")
-# Running counts kept in the CollectionState (see collect / remove): a lock asking for 30 gems used to add up
-# hundreds of item counts every time Archipelago checked it.
+# Running counts kept in the CollectionState (see collect / remove), so a lock asking for 30 gems does not add up
+# hundreds of item counts every time Archipelago checks it.
 COUNTER = {kind: f"_crash4_count_{kind}" for kind in LOCK_KINDS}
 # Difficulty curve: random spread added to each level's rating (1.0..10.0) before sorting (2 easy, 3 balanced).
 CURVE_SPREAD = {2: 2.0, 3: 20.0}
@@ -156,7 +156,7 @@ class Crash4World(World):
     SLOT_OPTIONS = ("include_gems", "include_wumpa_gems", "include_nverted", "include_tapes", "include_nsane",
                     "relic_checks", "dimension_passes", "difficulty_curve", "level_locks", "shuffle_masks",
                     "shuffle_characters", "death_link", "show_level_items")
-    # (code review 2026-12-12, F3) what decides the extras and traps in the item pool: Universal Tracker rebuilds
+    # what decides the extras and traps in the item pool: Universal Tracker rebuilds
     # the pool with them too. Not read by the mod.
     FILLER_OPTIONS = ("trap_percentage", "extra_weights", "trap_weights")
 
@@ -266,7 +266,7 @@ class Crash4World(World):
         for name in self.SLOT_OPTIONS:
             if name in slot:
                 getattr(self.options, name).value = int(slot[name])
-        for name in self.FILLER_OPTIONS:  # (slot data from before 2026-12-12 has none: the defaults stay)
+        for name in self.FILLER_OPTIONS:  # (older slot data has none: the defaults stay)
             if name in slot:
                 value = slot[name]
                 getattr(self.options, name).value = ({k: int(n) for k, n in value.items()} if isinstance(value, dict)
@@ -281,7 +281,7 @@ class Crash4World(World):
         self.locks = {k: {kind: int(n) for kind, n in v.items()} for k, v in slot.get("locks", {}).items()}
         self.dim_order = [DIMENSIONS.index(d) + 1 for d in slot.get("dimension_order", [])]
         self.dim_rank = {d: i for i, d in enumerate(self.dim_order, start=1)}
-        self.map_order = self._map_order()  # (code review L6: write_spoiler needs it in a rebuilt world too)
+        self.map_order = self._map_order()  # (write_spoiler needs it in a rebuilt world too)
         keys = slot.get("final_boss_keys", {})
         self.keys_total = int(keys.get("in_seed", self.options.final_boss_keys.value))
         self.keys_needed = int(keys.get("needed", self.options.final_boss_keys_needed.value))
@@ -366,7 +366,7 @@ class Crash4World(World):
             early[TRIPLE_SPIN] = 1
 
     def _make_locks(self, pool: Dict[str, int], seed: int) -> None:
-        """Locks by dimension (Branch 2 design). Every level except the starting ones and the final boss is locked.
+        """Locks by dimension. Every level except the starting ones and the final boss is locked.
         Dimensions are taken in the seed's order; inside a dimension the levels (map order) are cut into waves by
         the dimension's size. A level's lock asks for LOCK_SHARE of the tokens of one kind (picked at random) that
         the levels before its wave are expected to hold, worked out from their number of checks and how common the

@@ -1,4 +1,4 @@
--- Run by tools/lua_check.py with texlua: loads the whole mod (main.lua -> hooks.lua -> diagnostics.lua and the rest)
+-- Run by tools/lua_check.py with texlua: loads the whole mod (main.lua -> hooks.lua -> core.lua and the rest)
 -- with stand-ins for the UE4SS API, then runs its set-up, the 2 s loops, the "game flow created" events of a level and
 -- of the map, and the delayed callbacks they start. The game objects do not exist here (every search finds nothing),
 -- so this cannot test what the mod does in game; it catches errors in the code paths themselves: a call to a missing
@@ -67,7 +67,7 @@ end
 
 -- ---------------------------------------------------------------- load
 local ok, err = pcall(require, "main")
-check(ok, "main.lua loads (and with it hooks.lua, diagnostics.lua, sync.lua, generated_data.lua)" ..
+check(ok, "main.lua loads (and with it hooks.lua, core.lua, sync.lua, generated_data.lua)" ..
   (ok and "" or (": " .. tostring(err))))
 check(#loops >= 2, "the 2 s loops are started (bridge poll and the game-side watcher): " .. #loops)
 check(next(hooks) ~= nil, "hooks are registered")
@@ -113,22 +113,26 @@ for _, fn in ipairs(loops) do guard("loop", fn) end
 for path, fn in pairs(hooks) do guard("hook " .. path, fn, fake("self")) end
 run_delayed(6)
 
--- ---------------------------------------------------------------- level generation (code review D4)
+-- ---------------------------------------------------------------- level generation
 local Diag = require("diag")
-local Chat = require("ui_chat") -- (item 12: the chat box's own names, ui_chat.lua)
-local Box = require("ui_connectbox") -- (item 12: the connect box's own names, ui_connectbox.lua)
-local Core = require("diagnostics").core -- (item 12: diagnostics.lua's own names)
-local Map = require("map_shuffle") -- (item 12: map_shuffle.lua's own names)
-local Panel = require("level_panel") -- (item 12: level_panel.lua's own names)
-local Locks = require("locks") -- (item 12: locks.lua's own names)
-local Common = require("ui_common") -- (item 12: ui_common.lua's own names)
-local Results = require("level_results") -- (item 12: level_results.lua's own names)
-local Effects = require("effects") -- (item 12: effects.lua's own names)
-local Probes = require("debug_probes") -- (item 12: debug_probes.lua's own names)
-local Feed = require("ui_feed") -- (item 12: ui_feed.lua's own names)
-local Status = require("ui_status") -- (item 12: ui_status.lua's own names)
-local Items = require("ui_items") -- (item 12: ui_items.lua's own names)
--- item 12: the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
+local Chat = require("ui_chat") -- (the chat box's own names, ui_chat.lua)
+local Box = require("ui_connectbox") -- (the connect box's own names, ui_connectbox.lua)
+local Core = require("core").core -- (core.lua's own names)
+-- the core file is core.lua (it was diagnostics.lua; hooks.lua must load it by its new name)
+check(type(Core) == "table" and package.loaded["diagnostics"] == nil and
+  not io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "diagnostics.lua", "r"),
+  "the core file is core.lua: loaded under that name, and no diagnostics.lua left beside it")
+local Map = require("map_shuffle") -- (map_shuffle.lua's own names)
+local Panel = require("level_panel") -- (level_panel.lua's own names)
+local Locks = require("locks") -- (locks.lua's own names)
+local Common = require("ui_common") -- (ui_common.lua's own names)
+local Results = require("level_results") -- (level_results.lua's own names)
+local Effects = require("effects") -- (effects.lua's own names)
+local Probes = require("debug_probes") -- (debug_probes.lua's own names)
+local Feed = require("ui_feed") -- (ui_feed.lua's own names)
+local Status = require("ui_status") -- (ui_status.lua's own names)
+local Items = require("ui_items") -- (ui_items.lua's own names)
+-- the chat box's own names moved off the shared Diag table into ui_chat.lua's own table
 do
   local left = {}
   for _, name in ipairs({ "chat_close", "chat_open", "chat_send", "chat_line", "chat_route", "chat_history",
@@ -147,7 +151,7 @@ do
   check(#left == 0 and Box.open and Box.key and Diag.cbox_install and Diag.cbox_auto_open,
     "item 12: the connect box's own names are in its file (" .. table.concat(left, " ") .. "), the shared on Diag")
 end
--- item 12, round 3: the tracker panel, the status line, the feed and the developer probes keep their own names
+-- the tracker panel, the status line, the feed and the developer probes keep their own names
 do
   local left = {}
   for _, name in ipairs({ "items_draw", "items_current_rows", "client_autostart", "client_command", "feed_add",
@@ -158,7 +162,7 @@ do
     and Diag.items_tick and Diag.status_tick and Diag.feed_install and Diag.load_debug_state,
     "item 12 round 3: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
--- item 12, round 4: the effects, the level results and the shared UI helpers keep their own names
+-- the effects, the level results and the shared UI helpers keep their own names
 do
   local left = {}
   for _, name in ipairs({ "lives_rules", "level_rules", "level_nsane", "time_trial_result", "ui_level_screen_ready" }) do
@@ -168,7 +172,7 @@ do
     and Diag.apply_effect and Diag.level_results and Diag.ui_boxes_forget,
     "item 12 round 4: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
--- item 12, round 5: the locks and the level panel keep their own names
+-- the locks and the level panel keep their own names
 do
   local left = {}
   for _, name in ipairs({ "final_boss_missing", "dim_rank", "items_summary", "level_has_nverted_todo" }) do
@@ -178,7 +182,7 @@ do
     and Panel.level_has_nverted_todo and Diag.is_node_locked and Diag.lock_message and Diag.apply_level_overlay,
     "item 12 round 5: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
--- item 12, round 6: the map shuffle and the core file keep their own names; hooks.lua's shared ones stay on Diag
+-- the map shuffle and the core file keep their own names; hooks.lua's shared ones stay on Diag
 do
   local left = {}
   for _, name in ipairs({ "load_all_islands", "check_return", "count_closed_nodes", "cinematic_ended",
@@ -189,7 +193,7 @@ do
     and Diag.install and Diag.level_gen and Diag.on_map and Diag.map_ready and Diag.apply_effect,
     "item 12 round 6: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
--- Branch 3 item 10 (clean-up): the finished research code is gone and stays gone
+-- the finished research code is gone and stays gone
 do
   local gone = {}
   for _, name in ipairs({ "skip_at_start", "log_map_location", "hook_level_end", "map_load", "disable_culling",
@@ -206,7 +210,7 @@ do
     and type(Diag.reset_arrival_cutscenes) == "function" and type(Diag.load_debug_state) == "function",
     "...the developer tools that help find problems are kept (F9 snapshot, Ctrl+O scan, F5, debug panel)")
 end
--- polish of the polish, item 5 (owner's test 2026-12-12: routes fine without it): the 8 s pass's path Unlock() is gone
+-- the 8 s pass makes no path Unlock() call (the game draws the routes itself)
 check(Core.unlock_paths == nil and Core.paths_unlock_call == nil, "routes: no path Unlock() call of the mod's own")
 do
   local o_all = FindAllOf
@@ -306,7 +310,7 @@ check(Diag.level_gen == gen + 1, "entering a level counts up the level number")
 for _, fn in ipairs(stale) do guard("delayed callback", fn) end
 check(ran == 1, "delayed work from the level before is skipped once a new level started")
 delayed = {}
-local AP_main = Diag.AP -- main.lua's AP table (diagnostics.lua keeps it)
+local AP_main = Diag.AP -- main.lua's AP table (core.lua keeps it)
 check(AP_main ~= nil, "AP.on_level_end exists")
 if AP_main then
   AP_main.on_level_end(); AP_main.on_level_end(); AP_main.on_level_end()
@@ -351,7 +355,7 @@ Diag.feed_local({ { "white", "hello" } })
 check(Diag.feed_host == kept_host and Diag.feed_dirty == true,
   "a line from the mod keeps the feed's place and only asks for a redraw (no slow search: the click hitch)")
 Diag.feed_host, Diag.feed_dirty, Diag.feed_msgs = nil, false, {}
--- 2026-11-29: back at the main menu another save can be loaded: the re-sync is due again
+-- back at the main menu another save can be loaded: the re-sync is due again
 do
   local ap = { synced_session = "123", log = function() end }
   Diag.sync = Diag.sync or {}
@@ -360,7 +364,7 @@ do
   check(ap.synced_session == nil and Diag.sync.dry_done == nil,
     "back at the main menu: the save re-sync runs again for the next save loaded")
 end
--- 2026-12-11 (crashes quitting a level, UE4SS+87a0d4): a drawing place keeps only NAMES; its overlay is looked up on
+-- (crashes quitting a level, UE4SS+87a0d4): a drawing place keeps only NAMES; its overlay is looked up on
 -- every read and is nil once the game deleted the screen, so a deleted widget is never read
 do
   local U = require("util")
@@ -422,7 +426,7 @@ do
   FindAllOf = o_all
   ExecuteWithDelay, Diag.on_map = o_delay, o_on
 end
--- Round B, the level panel: kept by name; no widget search unless asked; the gem outlines drawn through names
+-- the level panel: kept by name; no widget search unless asked; the gem outlines drawn through names
 do
   local o_all, searches = FindAllOf, 0
   FindAllOf = function() searches = searches + 1; return {} end
@@ -452,7 +456,7 @@ do
     "...the 2 s loop's late redraw may search, once per map load")
   FindAllOf, Diag.ov_cache = o_all, nil
 end
--- Round B: U.named keeps game objects by name (the connect / chat boxes); plain values stay as they are
+-- U.named keeps game objects by name (the connect / chat boxes); plain values stay as they are
 do
   local U = require("util")
   local box = test_object("/UI/ChatBox", { IsValid = function() return true end })
@@ -493,13 +497,13 @@ do
   check(lookups["/UI/Overlay.Box"] == 1, "...all forgotten when the game flow changes")
   StaticFindObject, test_objects["/UI/Overlay"], test_objects["/UI/Overlay.Box"] = o_sfo, nil, nil
 end
--- item 11: the lock switches are real features, named as such (the old "_test" names are gone)
+-- the lock switches are real features, named as such (the old "_test" names are gone)
 check(Diag.lock_nodes == true and Diag.lock_text == true and Diag.lock_invalid_test == nil
   and Diag.lock_text_test == nil, "locked nodes and their lock text are on, under their feature names")
--- code review 2026-12-12 (L4): one lookup by name for the whole mod (util.lua's)
+-- one lookup by name for the whole mod (util.lua's)
 check(Diag.by_path == require("util").find and Diag.obj_path == require("util").path_of,
   "one way to look a game object up by name: Diag.by_path / obj_path are util.lua's find / path_of")
--- code review 2026-12-12 (H3): the level watch keeps no save manager; every poll looks it up by name
+-- the level watch keeps no save manager; every poll looks it up by name
 do
   local o_sm, o_entered, o_names = Diag.save_manager, Diag.entered_level, Diag.key_to_name
   local done = false
@@ -524,7 +528,7 @@ do
   Diag.save_manager, Diag.entered_level, Diag.key_to_name = o_sm, o_entered, o_names
   Diag.level_watch = nil
 end
--- polish of the polish: the map's game flow is kept by name; once the game deleted it, it is never touched
+-- the map's game flow is kept by name; once the game deleted it, it is never touched
 do
   local touched = false
   test_object("/Map/Flow2", { IsValid = function() touched = true; return true end })
@@ -537,7 +541,7 @@ do
     "...deleted: off the map, the old object never touched, its name forgotten")
   Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = o_path, o_leave, o_ok
 end
--- polish of the polish: the level panel is kept with a guard from the SAME map screen (a part the feed looks up)
+-- the level panel is kept with a guard from the SAME map screen (a part the feed looks up)
 do
   local o_feed, o_items = Diag.feed_host, Diag.items_host
   Diag.feed_host = { overlay_path = "/T.Engine:GI.Screen_7.WidgetTree_0.Overlay_Bottom_Left" }
@@ -585,7 +589,7 @@ do
   check(delays == 0, "...renamed already: no skip tries either")
   ExecuteWithDelay, FindAllOf, Core.cine_index = o_delay, o_all, nil
 end
--- Polish item 3: a character level's running map cinematic is skipped once (owner: the map jump only)
+-- a character level's running map cinematic is skipped once
 do
   local skipped = {}
   Core.cine_index = nil -- (no index: the search path; the index has its own test below)
@@ -621,7 +625,7 @@ do
   FindAllOf = function() return { ctrl("Start_9-3", false) } end
   Core.skip_map_cinematic(ap)
   check(#skipped == 0, "...none running (a Crash level, or already over): nothing is touched")
-  -- round 4: the entered level's controller is renamed before the game handles the pick
+  -- the entered level's controller is renamed before the game handles the pick
   local c93 = ctrl("Start_9-3", false)
   c93.FriendlyName = { ToString = function() return "Start_9-3" end }
   local o_fname = FName
@@ -645,7 +649,7 @@ do
   FindAllOf, Core.skip_map_cinematic_on, Core.map_cinematic_skipped, Diag.entered_level = o_all, o_on, nil, o_entered
   Core.map_cinematic_renamed = nil
 end
--- Polish item 3: with a seed, every node's first-arrival cinematic is marked as seen (once per session)
+-- with a seed, every node's first-arrival cinematic is marked as seen (once per session)
 do
   local set = {}
   local sm = { IsValid = function() return true end,
@@ -668,7 +672,7 @@ do
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
   Map.arrival_marked = {}
 end
--- Branch 3, item 6: F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
+-- F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
 do
   local written, fed = {}, {}
   local o_write, o_local = Diag.chat_write, Diag.feed_local
@@ -682,7 +686,7 @@ do
     "F3: '/report' goes to the client (chat.txt) and the feed says a report is being made")
   Diag.chat_write, Diag.feed_local = o_write, o_local
 end
--- Branch 3, item 8: a time trial that ties a goal time counts it as earned (<=) and says so in the log
+-- a time trial that ties a goal time counts it as earned (<=) and says so in the log
 do
   local GD = require("generated_data")
   local goals = GD.relic_times["A Real Grind"]
@@ -706,7 +710,7 @@ do
   check(not tie and #sent == 1, "...a hundredth slower: Sapphire only, no tie line")
   Results.tt_run_time, Results.tt_level_key, Diag.relic_enabled, Diag.tt_reported = o_run, o_key, o_enabled, false
 end
--- Branch 3, item 9: game update safety (the game's own functions the mod needs, and the exe's size)
+-- game update safety (the game's own functions the mod needs, and the exe's size)
 do
   local o_sfo, o_size, o_local = StaticFindObject, Core.file_size, Diag.feed_local
   local fed, lines = {}, {}
@@ -733,8 +737,8 @@ do
     "...a game function missing: named in the log, a warning in the feed")
   StaticFindObject, Core.file_size, Diag.feed_local = o_sfo, o_size, o_local
 end
--- owner 2026-11-29: a line's 10 s only start once the player can see it (a finish-line check arrives during the
--- results / loading screen and used to time out before the map appeared)
+-- a line's 10 s only start once the player can see it (a finish-line check arrives during the
+-- results / loading screen and would otherwise time out before the map appears)
 do
   local alive = { IsValid = function() return true end }
   Feed.add({ { "", "check sent at the finish line" } }, 1000)
@@ -754,7 +758,7 @@ do
   check(#Diag.feed_msgs == 0, "...and goes once it has been seen and faded")
   Diag.feed_host, Diag.feed_msgs, Diag.feed_level_over = nil, {}, false
 end
--- crash 2026-11-30: after the finish line nothing of ours touches the level's screen (it is taken down soon)
+-- after the finish line nothing of ours touches the level's screen (it is taken down soon)
 do
   local touched = 0
   local hud = { IsValid = function() return true end, AddChildToOverlay = function() touched = touched + 1 end }
@@ -870,7 +874,7 @@ do
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
     -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
-    -- forgotten at once (second crash of 2026-11-29)
+    -- forgotten at once
     local function flow(class) return { GetClass = function() return { GetFName = function() return
       { ToString = function() return class end } end } end } end
     local fake_root = { IsValid = function() return true end }
@@ -917,7 +921,7 @@ if gf then gf:close() end
 Diag.client_start_tried = false
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "gone/ArchipelagoLauncher.exe" },
   now_s, fake_run) == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
--- code review 2026-11-29, round 6: a command that RAN but failed is reported as failed (not "Starting the client...")
+-- a command that RAN but failed is reported as failed (not "Starting the client...")
 local fl2 = assert(io.open(fake_launcher, "w")); fl2:write("x"); fl2:close()
 Diag.client_start_tried = false
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
@@ -942,7 +946,7 @@ os.remove(fake_launcher); os.remove(sdir .. "game.txt")
 Diag.client_start_tried = false
 Diag.feed_local = old_local
 
--- code review 2026-11-29, round 6 (CR4-009): an effect whose game objects are not loaded yet waits on the list
+-- an effect whose game objects are not loaded yet waits on the list
 do
   local o_in, o_delay, o_run, o_save = Effects.in_level, ExecuteWithDelay, Effects.run_effect, nil
   local later, ran_fx = {}, {}
@@ -964,7 +968,7 @@ do
   Effects.flushing, Effects.effect_waits = false, 0
 end
 
--- code review A 1.1: an error inside the effect queue used to leave "flushing" on until the game restarted
+-- an error inside the effect queue never leaves "flushing" on until the game restarts
 do
   local o_in, o_delay, o_run, o_ready = Effects.in_level, ExecuteWithDelay, Effects.run_effect, Effects.effect_ready
   local later, ran_fx, logs = {}, {}, {}
@@ -1001,7 +1005,7 @@ do
   Diag.reset_effect_queue()
 end
 
--- issue #1 (Branch 1, 2026-11-30): the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
+-- issue #1: the lives / Wumpa counters belong to the LEVEL's own rules, not a leftover copy
 do
   local function obj(full) return { GetFullName = function() return full end } end
   local pawn = obj("BP_Crash_C /L077/Maps/L077_MASTER.L077_MASTER:PersistentLevel.BP_Crash_C_1")
@@ -1019,7 +1023,7 @@ do
   check(Effects.level_rules(obj("nothing"), "ObjectRules_PlayerLives", nil, all) == nil, "no level: nothing")
 end
 
--- Branch 3, item 1: the rules come from the level's own rules list (no search over every object)
+-- the rules come from the level's own rules list (no search over every object)
 do
   local function obj(full, isa)
     return { IsValid = function() return true end, GetFullName = function() return full end,
@@ -1089,7 +1093,7 @@ do
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
 end
 
--- stutter fix (2026-11-30): objects are found once per level and remembered until the next game flow
+-- objects are found once per level and remembered until the next game flow
 do
   local found = 0
   local thing = test_object("/Test/Thing.Thing_1", { IsValid = function() return true end })
@@ -1114,7 +1118,7 @@ do
   Effects.level_cache = { gen = -1 }
 end
 
--- Branch 1 step 3: the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
+-- the new extras and traps (on stand-ins for Crash, his movement, the masks and the lives)
 do
   local logs = {}
   local ap = { log = function(t) logs[#logs + 1] = t end }
@@ -1181,7 +1185,7 @@ do
   Effects.timed = {}
 end
 
--- Branch 1 step 4: the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
+-- the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
 do
   local ap = { log = function() end }
   local pawn = { IsValid = function() return true end, GetAddress = function() return 7 end }
@@ -1209,7 +1213,7 @@ do
   check(Effects.nitro.need == 20 and Effects.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
   check(Effects.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
-  -- code review 2026-11-30 (#2): a second one never asks for more crates than the level still has
+  -- a second one never asks for more crates than the level still has
   scored, total = 85, 100; later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
   Effects.run_effect(ap, "Nitro Countdown Trap")
@@ -1223,7 +1227,7 @@ do
     "...none to spare: the running one carries on as it was, the new one waits for the next level")
   ap.pending_effects, Effects.nitro_defer_gen, Effects.nitro = nil, nil, nil
   scored, total = 25, 100; later = {}
-  -- readiness (code review 2026-11-30): Nitro waits for the crate count, Low Gravity for the movement part
+  -- readiness: Nitro waits for the crate count, Low Gravity for the movement part
   do
     local o_cache = Effects.level_cache
     Effects.level_cache = { gen = 300 }
@@ -1266,7 +1270,7 @@ do
   Diag.death_count = (Diag.death_count or 0) + 1
   tick()
   check(Effects.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
-  -- a time trial (owner 2026-11-30): the countdown is text in the feed, the game's clock is never touched
+  -- a time trial: the countdown is text in the feed, the game's clock is never touched
   do
     local says, timer_calls = {}, 0
     local o_tt, o_sfo, o_rules = Effects.in_time_trial, StaticFindObject, Effects.level_rules
@@ -1296,7 +1300,7 @@ do
     for _ = 1, 25 do tick() end
     check(Effects.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
     check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
-    -- code review 2026-11-30 (CR4-002): the time trial rules not found when it starts, 7 s already frozen: the
+    -- the time trial rules not found when it starts, 7 s already frozen: the
     -- first read is the start, so those 7 s do not count
     do
       local o_lr = Effects.level_rules
@@ -1363,7 +1367,7 @@ do
     Effects.in_level, Effects.effect_ready, Effects.run_effect = o_in, o_ready, o_run
     ap.pending_effects, Effects.nitro_defer_gen, Effects.flushing = nil, nil, false
   end
-  -- polish: feed lines when an effect does nothing, ends, or waits
+  -- feed lines when an effect does nothing, ends, or waits
   do
     local said = {}
     Diag.ap_say = function(text) said[#said + 1] = text end
@@ -1377,7 +1381,7 @@ do
   Effects.level_cache, Effects.nitro = { gen = -1 }, nil
 end
 
--- N. Sane relics as a lock kind (owner 2026-11-29, code review round 7): the map counts and shows them
+-- N. Sane relics as a lock kind: the map counts and shows them
 do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
@@ -1391,7 +1395,7 @@ do
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
 end
--- Branch 2 (round B1): progressive passes open dimensions in the seed's order; the final boss opens with keys alone
+-- progressive passes open dimensions in the seed's order; the final boss opens with keys alone
 do
   local ap = Diag.AP
   local o_slot, o_rec, o_log = ap.slot, ap.received, ap.log
@@ -1444,7 +1448,7 @@ do
   check(Diag.cur_lock_top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
   Diag.lock_message("2-3", "2-3")
   check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
-  -- round B2: the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
+  -- the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
   ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
   local rows = Items.current_rows(ap)
   local seen, white = {}, {}
@@ -1473,7 +1477,7 @@ do
   check(Locks.counts_now().gems == 1, "gem locks count normal gems only (N. Verted gems are their own kind)")
   ap.slot, ap.received, ap.log = o_slot, o_rec, o_log
 end
--- Branch 1 step 5: N. Verted and the triple spin follow their items
+-- N. Verted and the triple spin follow their items
 do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
@@ -1490,7 +1494,7 @@ do
   check(Locks.triple_spin_wanted() == false, "Triple Spin not received: the triple spin is taken out")
   ap.received.triplespin = true
   check(Locks.triple_spin_wanted() == true, "...received: it is turned on")
-  -- polish: the items panel's Unlocks row, and the level panel's N. Verted requirement
+  -- the items panel's Unlocks row, and the level panel's N. Verted requirement
   do
     local slot = { include_nverted = true }
     local row = Items.unlock_row(slot, { triplespin = true })
@@ -1499,7 +1503,7 @@ do
     check(row[4][2] == "N. Brio's Potion" and row[4].owned == false and row[4].pic == "unlock:N. Brio's Potion",
       "...and N. Brio's Potion (Wumpa Berry picture; owner moved it back from the passes)")
     check(#Items.unlock_row({}, {}) == 2, "...N. Brio's Potion only with N. Verted checks on")
-    -- Branch 2 (round B2): "Progression" with the keys as a picture and a count
+    -- "Progression" with the keys as a picture and a count
     local b2 = { include_nverted = true, final_boss_keys = { in_seed = 8, needed = 4 } }
     row = Items.unlock_row(b2, { triplespin = true, bosskeys = 2 })
     check(row[1][2] == "Progression: " and row[6][2] == "2/4 " and row[6][1] == "grey"
@@ -1524,7 +1528,7 @@ do
     Diag.check_state = function(_, ck) return ck[1] == "g3" and "todo" or "done" end
     check(not Panel.level_has_nverted_todo("1-1"), "...a level with only normal checks left does not")
     Diag.check_state = o_state
-    -- (owner's test 2026-11-30: N. Verted closed = its checks show "off", so the requirement must look past that)
+    -- (N. Verted closed = its checks show "off", so the requirement must look past that)
     local o_unl = Locks.nverted_unlocked
     Locks.nverted_unlocked = function() return false end
     check(Diag.check_state("1-1", Diag.check_kind.nvclear) == "off" and Diag.check_state("1-1", Diag.check_kind.nvclear, true) == "todo",
@@ -1532,7 +1536,7 @@ do
     check(Panel.level_has_nverted_todo("1-1"), "...so Rude Awakening says Requires: N. Verted Pass")
     Locks.nverted_unlocked = o_unl
   end
-  -- owner 2026-12-11: Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
+  -- Platinum / Developer are not checks until the Triple Spin arrives ("Requires: Triple Spin")
   do
     local o_enabled, o_nv = Diag.relic_enabled, Locks.nverted_enabled
     Diag.relic_enabled = { true, true, true, true }
@@ -1558,7 +1562,7 @@ do
     check(Panel.level_requires("1-1") == nil, "...and nothing is required")
     Diag.relic_enabled, Locks.nverted_enabled = o_enabled, o_nv
   end
-  -- code review 2026-11-30 (CR4-003): a triple spin change that did not happen is tried again
+  -- a triple spin change that did not happen is tried again
   do
     local status, fail_next = false, true
     local sm = { IsValid = function() return true end,
@@ -1580,8 +1584,8 @@ do
     Effects.level_cache, Diag.ui_level_gen, ap.log, Locks.triple_spin_done = o_cache, o_gen, o_log, nil
     Diag.save_manager = o_sm
   end
-  -- Branch 3, item 2: the save manager is found by a search once, then looked up by its NAME (never kept itself:
-  -- keeping it crashed the game when leaving a level, owner's test 2026-12-11); forgotten at the main menu
+  -- the save manager is found by a search once, then looked up by its NAME (never kept itself:
+  -- keeping it crashed the game when leaving a level); forgotten at the main menu
   do
     local o_first, o_path = FindFirstOf, Diag.save_mgr_path
     local searches = 0
@@ -1603,7 +1607,7 @@ do
       "...deleted by the game: the name finds nothing, the old object is never read")
     FindFirstOf, Diag.save_mgr_path = o_first, o_path
   end
-  -- code review 2026-11-30 (#9): the level panel's "Items:" line names the unlock items
+  -- the level panel's "Items:" line names the unlock items
   do
     local o_server, o_state = ap.server, Diag.check_state
     Diag.check_state = function() return "todo" end
@@ -1616,7 +1620,7 @@ do
       "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")
     ap.server, Diag.check_state = o_server, o_state
   end
-  -- polish: a feed line when the item arrives while playing, not at every game start
+  -- a feed line when the item arrives while playing, not at every game start
   local said = {}
   local o_say = Diag.ap_say
   Diag.ap_say = function(text) said[#said + 1] = text end
@@ -1630,7 +1634,7 @@ do
   Diag.ap_say, Locks.items_seen = o_say, nil
   ap.slot, ap.received = o_slot, o_rec
 end
--- crash reports 2026-12-01: the finish line is kept by name; once the game deletes it, nothing of it is read
+-- the finish line is kept by name; once the game deletes it, nothing of it is read
 do
   local lap = { log = function() end }
   test_object("/Test/Level.LevelEnd_1", { IsValid = function() return true end, LevelEnded = false })
@@ -1642,7 +1646,7 @@ do
   Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
   check(Diag.level_end_path == nil, "...and the map forgets the old level's finish line")
 end
--- code review 2026-11-30 (#5): from Enter on an open level the mod leaves the map alone
+-- from Enter on an open level the mod leaves the map alone
 do
   local logs, later2 = {}, {}
   local o_delay, o_gt, o_gf = ExecuteWithDelay, ExecuteInGameThread, Diag.gameflow_path
@@ -1733,7 +1737,7 @@ Box.key({ log = function() end }, "enter")
 check(submitted2 == 1, "connect box: Enter on the Connect button connects (like Enter on the password)")
 Box.submit = old_submit2
 Diag.cbox = nil
--- developer mode (code review 2026-11-29): test keys only with dev_mode.txt, and they pause while typing
+-- developer mode: test keys only with dev_mode.txt, and they pause while typing
 local fired = 0
 local saved_rkb = RegisterKeyBind
 local bound
@@ -1746,7 +1750,7 @@ Diag.test_key("F7", function() fired = fired + 1 end)
 RegisterKeyBind = saved_rkb
 Diag.typing = true; bound(); Diag.typing = false; bound()
 check(fired == 1, "developer mode: test keys work, and do nothing while the player types in the connect box")
--- Branch 3, item 4: the object scan moved from F11 (F11 also leaves fullscreen) to Ctrl+O: a key with a modifier
+-- the object scan moved from F11 (F11 also leaves fullscreen) to Ctrl+O: a key with a modifier
 do
   local got = {}
   local o_rkb = RegisterKeyBind
@@ -1757,7 +1761,7 @@ do
   Diag.dev_mode = false
   check(got[1] == "O" and type(got[2]) == "table" and got[2][1] == "CONTROL" and type(got[3]) == "function",
     "developer mode: a test key with a modifier (Ctrl+O) is registered with it")
-  local src = io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "", "r")
+  local src = io.open(arg and arg[1] and (arg[1] .. "/core.lua") or "", "r")
   if src then
     local text = src:read("*a"); src:close()
     check(not text:find("Key.F11", 1, true), "no test key on F11 any more (it also leaves fullscreen)")
@@ -1771,7 +1775,7 @@ do
   os.remove(root .. "dev_mode.txt")
   Diag.dev_mode_load(root)
 end
--- Branch 1 research keys (extras_probe.lua) were removed before the merge (code review 2026-11-30)
+-- no research keys (extras_probe.lua) are left in the mod
 check(Diag.extras_probe == nil, "the Branch 1 research keys are gone")
 -- the made-up test locks only show in developer mode; without a seed a player sees the plain game
 do
@@ -1822,7 +1826,7 @@ check(chat_sent == "!hint Akano" and chat_closed == "sent" and Diag.chat == nil,
 Diag.chat = { widget = fake_box }
 Diag.chat_key({ log = function() end }, "escape")
 check(chat_closed == "Esc" and Diag.chat == nil, "chat: Esc closes without sending")
--- code review 2026-11-29, round 5: chat.txt could not be written: the box and the text stay
+-- chat.txt could not be written: the box and the text stay
 Diag.chat = { widget = fake_box }
 chat_closed = nil
 Diag.chat_write = function() return false end
@@ -1928,7 +1932,7 @@ Items.tex = { Akano = {} }
 Diag.items_tick({ slot = {}, received = {} }, 0)
 check(Items.tex == nil, "items panel: off the map the pictures are forgotten too")
 Diag.on_map = old_on_map
--- Polish (2026-12-11): the map-return freeze. Pictures are loaded a few per step, and the panel is drawn a few rows
+-- the map-return freeze: pictures are loaded a few per step, and the panel is drawn a few rows
 -- per step, never all in one frame
 do
   local o_load, loads = LoadAsset, 0

@@ -1,6 +1,5 @@
-"""Multiworld check with the real Archipelago generator (Branch 2, Stage A7). First used to compare the "label fix"
-(dropped) and tokens skipping progression balancing (dropped): see docs/branches/archipelago-updates.md. Kept to
-compare future changes: add a variant below and patch the world in child().
+"""Multiworld check with the real Archipelago generator: compares variants of the world over many seeds (earlier
+results: docs/branches/archipelago-updates.md). To compare a change: add a variant below and patch the world in child().
 
     python tools/multiworld_check.py <archipelago folder> [seeds per setup, default 15] [variant name filter]
 

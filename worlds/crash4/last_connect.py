@@ -1,4 +1,4 @@
-"""The last connection details that worked (in-game UI step 4a).
+"""The last connection details that worked.
 
 <bridge_root>/last_connect.txt, written by the client after every successful login:
 

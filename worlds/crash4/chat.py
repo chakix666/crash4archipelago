@@ -1,4 +1,4 @@
-"""Chat from the game (in-game UI step 5).
+"""Chat from the game.
 
 The game's chat box (F2 on the world map) appends one line per message to <bridge_root>/chat.txt. The client moves
 the file aside (so the game can start a new one at once), reads it, deletes it and handles each line exactly like a

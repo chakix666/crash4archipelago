@@ -1,7 +1,7 @@
--- CHAT BOX (in-game UI step 5): F2 opens a one-line box at the bottom left: on the world map just above the game's
+-- CHAT BOX: F2 opens a one-line box at the bottom left: on the world map just above the game's
 -- "Enter PLAY LEVEL" prompt, in a level where the feed's newest line would be (the feed moves up a line meanwhile).
--- Owner's choices: F2; first map only, then levels too (for a lost connection mid-level; the level keeps
--- running, a freeze was tried and removed as the relic timer kept going).
+-- On the map and in levels (for a lost connection mid-level; the level keeps running, as a freeze cannot stop the
+-- relic timer).
 -- * Commands: chat and "!" commands need the server; "/" commands are the client's own and only need it running
 --   (their answers come back into the feed); "/restart" is the game's own: it starts a fresh client (a closed client
 --   cannot answer). Players learn them from the box's grey hint and a feed line the first time F2 is opened.
@@ -17,7 +17,7 @@
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
--- (Branch 3 item 12: the chat box's own names live in this file's table, Chat; only what other files use stays on
+-- (The chat box's own names live in this file's table, Chat; only what other files use stays on
 -- the shared Diag table: Diag.chat (the open box), Diag.typing, Diag.chat_install, Diag.chat_key, Diag.chat_tick,
 -- Diag.chat_write. Tests reach the rest through require("ui_chat").)
 local Chat = {}
@@ -30,7 +30,7 @@ Chat.history = {}     -- messages sent this session, oldest first
 Chat.history_max = 20
 -- Telling players what they can type: the box's own grey hint, and once per session a feed line.
 Chat.hint = "Chat, !hint <item> or /help. Enter to send, Esc to close"
--- (/report: a bug report zip, Branch 3 item 6; F3 does the same)
+-- (/report: a bug report zip; F3 does the same)
 Chat.help = "Commands: !hint <item>, !help (server) / /report <what happened> (or F3), /show, /hide, " ..
   "/restart (client)"
 
@@ -120,7 +120,7 @@ function Chat.open(AP)
       slot:SetPadding({ Left = pad.left, Top = 0, Right = 0, Bottom = pad.bottom })
     end
   end)
-  -- (Round B: the box and the controller kept by name, with the screen part as guard: util.lua)
+  -- (the box and the controller kept by name, with the screen part as guard: util.lua)
   local c = U.named({ widget = box, where = where }, host.overlay_path)
   Diag.chat = c
   Diag.typing = true
@@ -224,7 +224,7 @@ function Diag.chat_install(AP)
     if not okc then AP.log("[chat] error: " .. tostring(err)) end
   end) end)
   AP.log("[chat] chat box: F2 on the map " .. (ok and "ready" or "could NOT be bound"))
-  -- F3 (Branch 3, item 6; owner: a key that works for every player): a bug report, as if "/report" were typed in
+  -- F3 (a key that works for every player): a bug report, as if "/report" were typed in
   -- the chat box. The client makes the zip and answers in the feed. Nothing while the player types in a box.
   local okr = pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function()
     pcall(Chat.report_key, AP)

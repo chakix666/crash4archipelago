@@ -1,4 +1,4 @@
--- SMALL HELPERS shared by the game-side mod files (moved here from diagnostics.lua).
+-- SMALL HELPERS shared by the game-side mod files.
 
 local function try(f)
   local ok, v = pcall(f)
@@ -14,7 +14,7 @@ local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
 
 
 -- F6: open every path between map nodes by setting ALavaOverlandMapPath.bUnlocked.
--- Experiment: can the player then walk to levels that are still locked, and what
+-- A test: can the player then walk to levels that are still locked, and what
 -- happens when they try to enter one? (Property write only; no Unlock() call, to
 -- avoid triggering cutscenes.)
 local function node_name(n)
@@ -47,8 +47,8 @@ local function path_of(o)
   pcall(function() p = o:GetFullName():match("^%S+%s+(.+)$") end)
   return p
 end
--- (owner 2026-12-12: F1/F2 slow on the map, one lookup by name seemed to take ~200 ms. A slow lookup is reported
--- to `slow_find` (set by main.lua: logs `[time] slow lookup by name`) so the slow kind of name can be found.)
+-- (A slow lookup is reported to `slow_find` (set by main.lua: logs `[time] slow lookup by name`), so a slow kind of
+-- name shows in the log.)
 local M = {}
 local function raw_find(path)
   if not path then return nil end
@@ -62,12 +62,12 @@ local function raw_find(path)
   return nil
 end
 
--- KEPT WIDGETS WITH A GUARD (owner 2026-12-12: the FIRST lookup of a new widget's name costs 50-210 ms; F1 took
--- ~850 ms). A widget the mod made (or one inside a game panel) is kept together with the name of the screen part it
--- lives in, its "guard". It is handed out only while the guard is still found by name (a cheap, repeated lookup):
--- the game deletes a screen's widgets together with the screen, so a found guard means the widget is still there.
--- The mod forgets a kept widget the moment it takes it off the screen itself (U.drop), and all of them when the
--- game flow changes (U.drop_all from Diag.forget_map_objects).
+-- KEPT WIDGETS WITH A GUARD (the FIRST lookup of a new widget's name costs 50-210 ms). A widget the mod made (or one
+-- inside a game panel) is kept together with the name of the screen part it lives in, its "guard". It is handed out
+-- only while the guard is still found by name (a cheap, repeated lookup): the game deletes a screen's widgets together
+-- with the screen, so a found guard means the widget is still there. The mod forgets a kept widget the moment it takes
+-- it off the screen itself (U.drop), and all of them when the game flow changes (U.drop_all from
+-- Diag.forget_map_objects).
 local kept = {}
 local function keep(o, guard)
   local p = path_of(o)
@@ -88,8 +88,8 @@ local function find(path)
 end
 -- A drawing place (the feed, the status marker, the chat / connect boxes, the items panel): only the NAMES of its
 -- overlay and widget tree are kept; host.overlay / host.tree look them up on every read and are nil once the game
--- has deleted the screen. Kept widgets crashed the game when a level was quit (owner's tests 2026-12-11,
--- UE4SS+87a0d4: the feed checked its kept level-screen widget every 250 ms while the game took the screen down).
+-- has deleted the screen. Kept widgets crashed the game when a level was quit (the feed checked
+-- its kept level-screen widget every 250 ms while the game took the screen down).
 local HOST_MT = { __index = function(t, k)
   if k == "overlay" then return find(rawget(t, "overlay_path")) end
   if k == "tree" then return find(rawget(t, "tree_path")) end
@@ -99,7 +99,7 @@ local function host(overlay, tree, kind, gen)
   return setmetatable({ overlay_path = path_of(overlay), tree_path = path_of(tree), kind = kind, gen = gen }, HOST_MT)
 end
 
--- A table whose GAME OBJECTS are kept by name (Round B, the crash rule): assigning a game object stores its name;
+-- A table whose GAME OBJECTS are kept by name (the crash rule): assigning a game object stores its name;
 -- reading it looks the object up again (nil once the game has deleted it). Plain values (numbers, text, true/false,
 -- Lua tables) are kept as they are. Used for the connect box and the chat box (their widgets and the controller).
 local function is_game_object(v)

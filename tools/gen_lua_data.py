@@ -50,7 +50,7 @@ def render() -> str:
     lines.append("}")
     lines.append("D.tape_levels = { " + ", ".join(
         f"[{n}] = {q(l)}" for n, l in data.TAPE_LEVELS.items()) + " }")
-    lines.append("-- names in story order (one place for them: data.py; code review 2026-11-29, L6)")
+    lines.append("-- names in story order (one place for them: data.py)")
     lines.append("D.dimensions = { " + ", ".join(q(d) for d in data.DIMENSIONS) + " }")
     lines.append("D.masks = { " + ", ".join(q(m) for m in data.MASKS) + " }")
     lines.append("D.characters = { " + ", ".join(q(c) for c in data.CHARACTERS) + " }")
@@ -60,15 +60,15 @@ def render() -> str:
 
     lines.append("-- item id -> { kind, name }")
     lines.append("D.items = {")
-    # (the nine named dimension passes, ITEM_ID_DIMENSION_PASS + index, were retired in Branch 2)
+    # (the nine named dimension passes, ITEM_ID_DIMENSION_PASS + index, are retired)
     for i, m in enumerate(data.MASKS):
         lines.append(f"  [{data.ITEM_ID_MASK + i}] = {{ kind = \"mask\", name = {q(m)} }},")
     for i, c in enumerate(data.CHARACTERS):
         lines.append(f"  [{data.ITEM_ID_CHARACTER + i}] = {{ kind = \"character\", name = {q(c)} }},")
-    # (the Final Boss Pass, id ITEM_ID_FINAL_BOSS_PASS, was retired in Branch 2)
+    # (the Final Boss Pass, id ITEM_ID_FINAL_BOSS_PASS, is retired)
     lines.append(f"  [{data.ITEM_ID_TRIPLE_SPIN}] = {{ kind = \"triplespin\", name = \"Triple Spin\" }},")
     lines.append(f"  [{data.ITEM_ID_NVERTED_PASS}] = {{ kind = \"nvunlock\", name = \"N. Brio's Potion\" }},")
-    # Branch 2: the n-th Progressive Dimension Pass opens the n-th dimension of the seed (slot data "dimension_order");
+    # the n-th Progressive Dimension Pass opens the n-th dimension of the seed (slot data "dimension_order");
     # the goal counts Progressive Final Boss Keys
     lines.append(f"  [{data.ITEM_ID_PROGRESSIVE_PASS}] = "
                  "{ kind = \"progpass\", name = \"Progressive Dimension Pass\" },")

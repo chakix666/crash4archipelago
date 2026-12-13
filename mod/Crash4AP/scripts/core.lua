@@ -1,12 +1,12 @@
--- diagnostics.lua: development aids. Nothing here sends checks; it only writes to
--- UE4SS.log so we can see what the game is doing.
---   F9 = one snapshot (world, player state, level table rows, key probe).
+-- core.lua: the game-side core of the mod. It loads one file per feature (the list below and in
+-- docs/DEVELOPMENT.md), sets everything up when the game starts (Diag.install) and runs the 2 s watcher loop: level
+-- starts and ends, the map's shuffle and locks, the panels, the save re-sync and the effects queue.
 -- Hooks on busy functions only COUNT their calls. They never dump, because
 -- UpdateCrateCounts fires on every crate and a dump per call froze the game.
 
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Core; only the names other files use stay on the
+-- (This file's own names live in its own table, Core; only the names other files use stay on the
 -- shared Diag table: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
 -- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
 -- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic, Diag.results_reset_ok,
@@ -22,7 +22,7 @@ require("level_panel")
 require("map_shuffle")
 require("level_results")
 require("effects")
-require("ui_common") -- shared UI helpers (UI experiment 1, the former ui_overlay.lua, is in the git history)
+require("ui_common") -- shared UI helpers
 require("ui_feed")
 require("ui_items")
 require("ui_status")
@@ -32,10 +32,8 @@ require("debug_probes")
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
--- SWITCHES, all IN USE by the randomiser (do not switch off). The always-off experiment switches were removed in the
--- clean-up (Branch 3 item 10); they and their code are in the git history.
---   lock_nodes + lock_text: how a locked node is locked and its lock text shown (named lock_invalid_test and
---   lock_text_test until Branch 3 item 11)
+-- SWITCHES, all IN USE by the randomiser (do not switch off).
+--   lock_nodes + lock_text: how a locked node is locked and its lock text shown
 -- LOG ONLY: timing_on ('[time]' lines)
 Diag.cam_fix = true
 Diag.cam_invert = true
@@ -50,7 +48,7 @@ Diag.lock_text = true -- a locked node's panel shows what it needs (Diag.lock_me
 Diag.timing_on = true -- TIMING LOG: '[time]' lines measuring each node move in milliseconds
 Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); dimension locks cover the rest
 
--- Back at the main menu (found in the owner's test): from here ANOTHER save can be loaded, a new one or
+-- Back at the main menu: from here ANOTHER save can be loaded, a new one or
 -- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
 -- loaded this way, could then have sent GOAL at once. So the re-sync is due again: until the next map, checks and
 -- GOAL from the save wait (AP.sync_pending), then the loaded save is matched to the seed like after a connect.
@@ -63,9 +61,8 @@ function Diag.save_may_change(AP)
   Diag.save_mgr_path = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 
--- POLISH ITEM 3: the game's "a cinematic has ended" call. The map-cinematic skip below keeps trying until the
--- entered level's one ("Start_...") has ended. (The research hooks that found how cinematics work were removed in the
--- clean-up, Branch 3 item 10; they are in the git history.)
+-- The game's "a cinematic has ended" call. The map-cinematic skip below keeps trying until the entered level's one
+-- ("Start_...") has ended.
 function Core.cinematic_ended(AP, name)
   AP.log("[cinematic] ended: " .. tostring(name))
   -- a new save's intro movie has ended: the game takes the map request now
@@ -86,19 +83,18 @@ function Core.cinematic_hooks(AP)
   AP.log("[cinematic] end hook: " .. tostring(ok))
 end
 
--- POLISH ITEM 3: entering a Tawna / Dingodile / Cortex level from the map plays its map cinematic first: the game
--- moves the camera to where the level happens in the story ("Start_9-3", class OLMap_BuddyStartCinematic_C; owner's
--- test 2026-12-11). The owner's choice: skip that one only (the level's own intro stays). The game never told us when
--- one starts (BP_OnCinematicStarted did not fire), so after a level is picked the mod looks a few times over 1.5 s for
--- a running one and calls its own skip (BP_SkipCinematic, what the skip button does). A short search on the map,
--- only after picking a level. Nothing is kept between looks (the crash rule).
+-- Entering a Tawna / Dingodile / Cortex level from the map plays its map cinematic first: the game moves the camera
+-- to where the level happens in the story ("Start_9-3", class OLMap_BuddyStartCinematic_C). Only that one is skipped
+-- (the level's own intro stays). The game does not say when one starts (BP_OnCinematicStarted did not fire), so after a
+-- level is picked the mod looks a few times over 1.5 s for a running one and calls its own skip (BP_SkipCinematic, what
+-- the skip button does). A short search on the map, only after picking a level. Nothing is kept between looks (the
+-- crash rule).
 Core.skip_map_cinematic_on = true
 Core.map_cinematic_tries_ms = { 200, 500, 900, 1500 }
 -- The cinematic of the level entered: named "Start_" + its save key, without the B of a hub's second level
--- (The Crate Escape 9-3B -> "Start_9-3"; owner's test). Every controller answered IsInCinematic() true, so the first
--- running one was the wrong one (Start_5-3B skipped while Start_9-3 played, owner's test 2026-12-11).
--- 2026-12-12 (owner): Hook, Line, and Sinker (3-2) played "Enter_3-2", a story cinematic of a normal level, so
--- "Enter_" + the key is looked for too.
+-- (The Crate Escape 9-3B -> "Start_9-3"). Every controller answers IsInCinematic() true, so the first running one
+-- is not necessarily the right one: they are found by name. Some normal levels have a story cinematic named
+-- "Enter_" + the key (Hook, Line, and Sinker 3-2: "Enter_3-2"), so that name is looked for too.
 function Core.map_cinematic_names(key)
   key = tostring(key or "")
   local names = { "Start_" .. key }
@@ -110,11 +106,9 @@ end
 -- The map's cinematic controllers to look through: the "Start_" ones' class first; the "Enter_" ones' class is not
 -- known yet, so also every cinematic controller (the base class; the end hook logs each ended one's class).
 Core.map_cinematic_classes = { "OLMap_BuddyStartCinematic_C", "LavaCinematicController" }
--- PERFORMANCE (owner 2026-12-12: a big hitch when entering a level): picking a level searched every object in the
--- game twice (two FindAllOf) to rename the cinematic, and the skip looked 4 more times over 1.5 s (8 more searches),
--- for every level, also those without a map cinematic. Now the map's Start_ / Enter_ cinematics are indexed ONCE per
--- map load (names and object paths, map_ready); picking a level looks up only the wanted names by path, and the skip
--- tries run only if a wanted cinematic exists and the rename did not work.
+-- PERFORMANCE: searching every object in the game when a level is picked caused a big hitch. So the map's Start_ /
+-- Enter_ cinematics are indexed ONCE per map load (names and object paths, map_ready); picking a level looks up only
+-- the wanted names by path, and the skip tries run only if a wanted cinematic exists and the rename did not work.
 Core.cine_index = nil
 function Diag.index_map_cinematics(AP)
   local t0 = Diag.now_ms()
@@ -176,13 +170,11 @@ function Core.skip_map_cinematic(AP)
     end
   end
 end
--- ROUND 4 (experiment, owner 2026-12-11: the camera still jumped to the cinematic's first frame before the skip):
--- the game asks for a level's map cinematic BY NAME when a level is picked. Just before the game handles the pick
--- (the LevelSelect hook runs first), the entered level's controller gets another name, so the game should not find
--- it and play nothing. The skip above stays as the fallback (it also looks for the new name). The map is made again
--- when it next loads, so the rename does not last.
--- Owner's tests 2026-12-11: no cinematic and no camera jump; the player comes back on the right node (the one wrong
--- return after The Crate Escape happened with the plain skip too, and not again since). The final choice.
+-- Skipping alone still let the camera jump to the cinematic's first frame. So: the game asks for a level's map
+-- cinematic BY NAME when a level is picked. Just before the game handles the pick (the LevelSelect hook runs first),
+-- the entered level's controller gets another name, so the game should not find it and play nothing. The skip above
+-- stays as the fallback (it also looks for the new name). The map is made again when it next loads, so the rename does
+-- not last. Result: no cinematic, no camera jump, and the player comes back on the right node.
 Core.rename_map_cinematic_on = true
 function Diag.rename_map_cinematic(AP, key)
   Core.map_cinematic_renamed = nil
@@ -212,7 +204,7 @@ function Diag.skip_map_cinematic_soon(AP)
   end
 end
 
--- GAME UPDATE SAFETY (Branch 3, item 9): at start-up, check that the game's own classes and functions the mod relies
+-- GAME UPDATE SAFETY: at start-up, check that the game's own classes and functions the mod relies
 -- on are still there, and which build of the game this is. A game patch that renames or removes one would otherwise
 -- make a feature fail without a word. Only built-in (/Script/) classes and functions: they exist from the start
 -- (blueprint screens and panels load later). Properties cannot be looked up by name, so for those (the level's rules
@@ -286,10 +278,10 @@ function Core.newsave_to_map(AP, flow_path, sm)
     if pcall(function() sm:SetLevelUnocked(k, true) end) then unlocked = unlocked + 1 end
   end
   AP.log("[newsave] unlocked " .. unlocked .. " levels in the save before the first map")
-  -- (owner's tests 14:54 / 15:02: the game ignores LoadLevel while the intro movie plays (13-14 s), and the movie
-  -- had not started yet 1 s in. So the mod watches for the movie every 0.5 s (found once by a search, then by name)
-  -- and skips it as soon as it plays (its own BP_SkipCinematic); the moment it has ended (Core.cinematic_ended) the
-  -- map is asked for at once. Tries every 5 s are the fallback; requests made while the movie played do not count.)
+  -- (The game ignores LoadLevel while the intro movie plays (13-14 s), and the movie has not started yet 1 s in. So the
+  -- mod watches for the movie every 0.5 s (found once by a search, then by name) and skips it as soon as it plays (its
+  -- own BP_SkipCinematic); the moment it has ended (Core.cinematic_ended) the map is asked for at once. Tries every 5 s
+  -- are the fallback; requests made while the movie played do not count.)
   local last_ok, t_start, movie_path, movie_done, skip_logged = nil, Diag.now_ms(), nil, false, false
   local function request(why, force)
     if Core.skip_gen ~= g or Diag.on_map() then return false end -- map reached (or a newer attempt)
@@ -302,8 +294,8 @@ function Core.newsave_to_map(AP, flow_path, sm)
       tostring(ok), tostring(err)))
     return true
   end
-  -- (owner's test 15:08: a request the moment the movie ended was ignored too; one 6 s later worked. So after the
-  -- movie: a request 1.5 s later, then every 2.5 s until the level is gone, i.e. the map is loading)
+  -- (A request the moment the movie ends is ignored too; one 6 s later works. So after the movie: a request 1.5 s
+  -- later, then every 2.5 s until the level is gone, i.e. the map is loading)
   local function after_movie(i)
     if i > 6 or not request("after the intro movie, try " .. i, true) then return end
     ExecuteWithDelay(2500, function() ExecuteInGameThread(function() after_movie(i + 1) end) end)
@@ -374,11 +366,9 @@ function Diag.install(AP)
     Core.redraw_after_map = 5 -- tries, one per 2 s watcher round
     pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
     pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
-    -- (the "Crash 4 AP: message feed ready" line at the first map was removed, owner: the status line
-    -- already shows the mod is there)
     -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
-    -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that held the node's real level (17:34 test:
-    -- back from Rude Awakening on node 2-3B it showed Truck Stopped's checks, so the relics looked not counted).
+    -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that holds the node's real level (back from
+    -- Rude Awakening on node 2-3B it would show Truck Stopped's checks, and the relics would look not counted).
     Core.redraw_key = Core.came_from_level and Diag.entered_level or nil
     Core.came_from_level = false
     ExecuteWithDelay(500, function() ExecuteInGameThread(function()
@@ -409,8 +399,8 @@ function Diag.install(AP)
       end
       -- (not before the game has opened the map itself: Diag.open_when_game_ready)
       if Diag.map_game_ready_gen == map_gen then pcall(Diag.open_everything, AP, true) end
-      -- (the 8 s pass no longer calls every path's own Unlock(): since the mod waits for the game to open the map,
-      -- the game draws the routes itself; the call also moved the camera. Removed after the owner's test 2026-12-12)
+      -- (no call to every path's own Unlock() here: the game draws the routes itself once it has opened the map, and
+      -- the call moved the camera)
       if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
       AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))
     end
@@ -479,15 +469,15 @@ function Diag.install(AP)
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
-      pcall(Core.cinematic_hooks, AP) -- Polish item 3: when the map cinematic ends
+      pcall(Core.cinematic_hooks, AP) -- when the map cinematic ends
       -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
         pcall(Diag.watch_level_start, AP)
-        pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped (code review A 1.1)
+        pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
-        -- the effects' lookups, done now so the first extra or trap of the level does not stall play (Polish item 1)
+        -- the effects' lookups, done now so the first extra or trap of the level does not stall play
         ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
         ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
       end
@@ -505,11 +495,10 @@ function Diag.install(AP)
           pcall(function() sm:SetLevelComplete("1-2", true) end)
           Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
           AP.log("[newsave] intro levels marked completed; going to the world map")
-          -- 2026-12-12 (owner: shorten the intro cutscene and the 5 s wait; a crash at the map start after a new
-          -- save): (1) every level is unlocked in the save BEFORE the map loads, so the game draws the first map
-          -- with every level open (green); it used to happen at the map's start-up, too late for the first map.
-          -- (2) The first map request goes out right after that (about 1 s in, not 5 s). (3) Another request only
-          -- if the level is still there 6 s after a request that worked, so two loads never overlap. (4) The level's
+          -- (1) Every level is unlocked in the save BEFORE the map loads, so the game draws the first map with every
+          -- level open (green); at the map's start-up it would be too late for the first map. (2) The first map
+          -- request goes out right after that (about 1 s in). (3) Another request only if the level is still there 6 s
+          -- after a request that worked, so two loads never overlap. (4) The level's
           -- game flow is kept by name, not as an object (the crash rule).
           pcall(Core.newsave_to_map, AP, U.path_of(obj), sm)
         end
@@ -524,12 +513,10 @@ function Diag.install(AP)
       Diag.dump(AP, "F9")
     end)
   end)
-  -- Ctrl+O: object scan (a finished research probe). Was F1 (now the connect box), then F11 (F11 also leaves
-  -- fullscreen; moved in Branch 3, owner). Developer mode only, like every test key.
+  -- Ctrl+O: object scan (a finished research probe). Not F11: that also leaves fullscreen. Developer mode only, like
+  -- every test key.
   pcall(Diag.test_key, Key.O, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end,
     { ModifierKey.CONTROL })
-  -- (the F2 intro-levels test was removed: F2 is the chat box, and the automatic intro skip it tested
-  --  works; it is in the git history)
   -- Developer mode only (Diag.test_key registers nothing otherwise):
   -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
   pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
@@ -552,7 +539,7 @@ function Diag.install(AP)
   -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
   pcall(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
   pcall(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
-  -- (only in developer mode: otherwise nothing was bound, and "F9 keybind: true" in the log was misleading)
+  -- (only in developer mode: otherwise nothing is bound, and "F9 keybind: true" would mislead)
   if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
 
   -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
@@ -560,7 +547,7 @@ function Diag.install(AP)
     ExecuteInGameThread(function()
       local t0 = Diag.now_ms()
       Core.tick = (Core.tick or 0) + 1
-      -- (Polish item 2) where the time goes: each part taking 2 ms or more is named in the "[time] background
+      -- where the time goes: each part taking 2 ms or more is named in the "[time] background
       -- check took" line, e.g. "[save scan 31, panel 74]"
       local laps, last = {}, t0
       local function lap(name)
@@ -581,7 +568,6 @@ function Diag.install(AP)
       if Diag.dev_mode then pcall(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
       pcall(Diag.poll_level_end, AP)
       lap("level end")
-      -- (text_test removed: finished experiment that read a file every 2 s)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
       -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
       local on_map = Diag.on_map()
@@ -608,8 +594,8 @@ function Diag.install(AP)
       end
       lap("panel")
       pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
-      pcall(Diag.apply_triple_spin, AP)   -- once per level and value (Branch 1 step 5)
-      pcall(Diag.log_progress, AP)        -- Branch 2: logs passes / keys / open dimensions when they change
+      pcall(Diag.apply_triple_spin, AP)   -- once per level and value
+      pcall(Diag.log_progress, AP)        -- logs passes / keys / open dimensions when they change
       lap("unlocks")
       if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
       lap("re-sync")
@@ -646,7 +632,7 @@ function Diag.install(AP)
   AP.log("[diag] watcher loop: " .. tostring(ok2) .. (ok2 and "" or (" " .. tostring(err2))))
 end
 
--- (hooks.lua uses what require("diagnostics") returns as the shared table: Diag.install, Diag.level_gen,
+-- (hooks.lua uses what require("core") returns as the shared table: Diag.install, Diag.level_gen,
 -- Diag.apply_effect...; this file's own table is reachable as Diag.core, for the tests)
 Diag.core = Core
 return Diag

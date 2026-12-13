@@ -1,0 +1,2 @@
+# UE4SS files shipped in the release: keep the exact bytes (no line-ending changes)
+vendor/** -text

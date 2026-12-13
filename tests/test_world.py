@@ -85,7 +85,7 @@ check(
     "group Progression",
 )
 check("Unlocks" not in g, "the old group Unlocks is now Progression")
-# the debug panel reads its dimension / mask / character names from generated_data.lua (code review L6)
+# the debug panel reads its dimension / mask / character names from generated_data.lua
 _spec = importlib.util.spec_from_file_location("debug_panel", os.path.join(ROOT, "mod", "Crash4AP", "debug_panel.py"))
 debug_panel = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(debug_panel)
@@ -409,7 +409,7 @@ check(
     "spoiler log: pass order, map with locks, early items, goal",
 )
 
-# --------------------------------------------------- extras and traps (Branch 1, owner 2026-11-30)
+# --------------------------------------------------- extras and traps
 mw, w = build(seed=5, trap_percentage=50)
 fill = Counter(i.name for i in mw.itempool if i.name in item_mod.FILLER_ITEMS or i.name in item_mod.TRAP_ITEMS)
 check("Nitro Trap" not in fill, f"the dropped Nitro Trap is never in a seed ({dict(fill)})")
@@ -436,7 +436,7 @@ check(
     "the retired passes (nine named ones, Final Boss Pass) are gone and their ids are not reused",
 )
 
-# --------------------------------------------------- check kinds are named once (code review 2026-12-11, A 1.2 / A 3.2)
+# --------------------------------------------------- check kinds are named once
 import re  # noqa: E402
 
 lua = open(os.path.join(ROOT, "mod", "Crash4AP", "scripts", "generated_data.lua"), encoding="utf-8").read()
@@ -486,7 +486,7 @@ for ov in (
         "final_boss_keys": 12,
         "final_boss_keys_needed": 7,
     },
-    # code review 2026-12-12 (F3): the extras and traps are rebuilt too
+    # the extras and traps are rebuilt too
     {
         "trap_percentage": 60,
         "extra_weights": {"Extra Life": 0, "Wumpa Bundle": 0, "Aku Aku": 100, "Invincibility": 0, "Shrink": 0},

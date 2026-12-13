@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Setup guide
+    url: https://github.com/chakix666/crash4archipelago/blob/main/worlds/crash4/docs/setup_en.md
+    about: Installing, backing up your save, connecting, and the in-game keys.
+  - name: How it works
+    url: https://github.com/chakix666/crash4archipelago/blob/main/docs/HOW_IT_WORKS.md
+    about: The map, locks, checks, items and the goal.

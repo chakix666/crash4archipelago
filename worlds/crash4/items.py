@@ -35,7 +35,7 @@ NVERTED_PASS = "N. Brio's Potion"    # opens N. Verted (was "N. Verted Pass"; th
 # ------------------------------------------------------------- tokens (collectibles)
 # Every gem / relic / N. Sane relic / tape LOCATION has its own ITEM ("token"), tied to the same level, so the mod
 # can tick that exact gem / relic / tape in the game's save when it arrives. The name starts with the kind of token
-# (owner: "Token (Location - type of check, if any)"):
+# ("Token (Location - type of check, if any)"):
 #   location "Rude Awakening - Hidden Gem"     <->  item "Gem (Rude Awakening - Hidden)"
 #   location "Rude Awakening - Sapphire Relic" <->  item "Sapphire Relic (Rude Awakening)"
 def _gem_type(objective: str) -> str:
@@ -93,8 +93,8 @@ def relic_tier(name: str) -> Optional[str]:
 
 ITEM_TABLE: Dict[str, ItemData] = {}
 
-# (The nine named dimension passes, the Final Boss Pass and the Nitro Trap were removed in Branch 2: seeds from
-#  before it are not supported. Their ids stay reserved in data.py.)
+# (The retired items, the nine named dimension passes, the Final Boss Pass and the Nitro Trap, keep their ids
+#  reserved in data.py.)
 ITEM_TABLE[PROGRESSIVE_PASS] = ItemData(ITEM_ID_PROGRESSIVE_PASS, ItemClassification.progression)
 ITEM_TABLE[FINAL_BOSS_KEY] = ItemData(ITEM_ID_FINAL_BOSS_KEY, ItemClassification.progression)
 # Triple Spin: progression when Platinum / Developer relic checks are on (they need it in logic), an extra (useful)
@@ -112,8 +112,8 @@ for _i, _ch in enumerate(CHARACTERS):
         ITEM_ID_CHARACTER + _i, ItemClassification.useful)
 
 # Tokens: locks count them, so they are progression (a kind no lock asks for is made useful in the world's
-# create_item). They take part in progression balancing: the multiworld check (Branch 2, A7) showed a little more to
-# do early for Crash, at no cost. (The "label fix", keeping only some copies progression, was dropped there too.)
+# create_item). They take part in progression balancing: a multiworld check showed a little more to do early for
+# Crash, at no cost. (Keeping only some copies progression was tried and dropped.)
 for _name, _c in COLLECTIBLES.items():
     ITEM_TABLE[_name] = ItemData(collectible_item_id(_c.level, _c.kind),
                                  ItemClassification.progression)
@@ -146,7 +146,7 @@ ITEM_GROUPS: Dict[str, set] = {
     "Progression": {TRIPLE_SPIN, NVERTED_PASS, PROGRESSIVE_PASS, FINAL_BOSS_KEY},
     "Extras": set(FILLER_ITEMS),
     "Traps": set(ACTIVE_TRAPS),
-    # masks and characters: hidden options (Branch 5)
+    # masks and characters: hidden options (see the roadmap)
     "Masks": {mask_item_name(m) for m in MASKS},
     "Characters": set(CHARACTERS),
 }

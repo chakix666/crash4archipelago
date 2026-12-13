@@ -1,9 +1,9 @@
 -- LEVEL RESULTS (checks from playing): level end (finish line, end-of-level hook), gems of this run, tapes,
 -- time-trial relics, N. Sanely Perfect relics, the level watch (clears seen during a visit, e.g. bosses). Part of the
--- game-side mod; diagnostics.lua loads it.
+-- game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Results; only the names other files use stay on the
+-- (This file's own names live in its own table, Results; only the names other files use stay on the
 -- shared Diag table: Diag.eol_called, Diag.eol_fresh, Diag.eol_hooks, Diag.level_later, Diag.level_results,
 -- Diag.poll_level_end, Diag.prepare_level_nsane, Diag.prepare_level_tape, Diag.relic_hooks, Diag.tt_completed,
 -- Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
@@ -13,8 +13,8 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
--- LEVEL GENERATION (code review D4): Diag.level_gen goes up by one each time a level is entered
--- (diagnostics.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
+-- LEVEL GENERATION: Diag.level_gen goes up by one each time a level is entered
+-- (core.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
 -- the results, the N. Sane relic) remembers the number it started with; if a NEW level has started by the time it
 -- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
 -- not count as a new level, so results read on the map still work.
@@ -71,9 +71,9 @@ function Results.time_trial_result(AP, why)
     return true
   end
   local earned = 0
-  -- a time EQUAL to a goal time earns that relic here (<=). Not confirmed in game (code review L14) and not
-  -- testable in play: a run would have to land on the goal time to the hundredth. Owner (Branch 3, item 8): keep
-  -- <=, and write a clear line when a run ties a goal time (within 0.005 s), so a report would show it at once.
+  -- a time EQUAL to a goal time earns that relic here (<=). Not confirmed in game and not testable in play: a run
+  -- would have to land on the goal time to the hundredth. So: <=, and a clear line when a run ties a goal time (within
+  -- 0.005 s), so a report would show it at once.
   local NAMES = { "Sapphire", "Gold", "Platinum", "Developer" }
   for i = 1, 4 do
     if t <= goals[i] then earned = i end
@@ -127,8 +127,8 @@ function Diag.watch_level_start(AP)
     local r = sm:GetLevelCompletionData(key)
     done, bz = r.bCompleted == true, r.bBizarroCompleted == true
   end)
-  -- (code review 2026-12-12, H3: the save manager itself is NOT kept here; keeping it crashed the game when leaving
-  -- a level, UE4SS+87a0d4. Each poll looks it up by name: Diag.save_manager, diag.lua.)
+  -- (the save manager itself is NOT kept here: keeping it crashed the game when leaving a level. Each poll looks it up
+  -- by name: Diag.save_manager, diag.lua.)
   if ok then Diag.level_watch = { key = key, name = name, done = done, bz = bz } end
 end
 function Diag.watch_level_poll(AP, why)
@@ -202,7 +202,7 @@ function Diag.eol_hooks(AP)
     local ok = pcall(RegisterHook, "/Script/Lava.ObjectRules_SPEndOfLevel:" .. fn, function(self)
       local first = not Diag.eol_fresh
       Diag.eol_fresh = true
-      pcall(function() Diag.eol_rules = U.path_of(self:get()) end) -- (Round B: its NAME, looked up when read)
+      pcall(function() Diag.eol_rules = U.path_of(self:get()) end) -- (its NAME, looked up when read)
       Diag.eol_called = Diag.eol_called or {}
       if not Diag.eol_called[fn] then
         Diag.eol_called[fn] = true
@@ -350,9 +350,8 @@ function Results.level_tape(AP, name)
   end
 end
 
--- (crash reports 11:57 / 17:35 16:28: all crashed inside UE4SS reading a deleted game
---  object while going between a level and the map. The finish-line object used to be KEPT and read every 2 s, also
---  after Quit to Map, on the loading screen and on the map. Now only its name is kept, looked up for each read.)
+-- (only the finish-line object's name is kept, looked up for each read: keeping the object itself and reading it
+--  every 2 s, also after Quit to Map, on the loading screen and on the map, crashed the game inside UE4SS)
 function Diag.poll_level_end(AP)
   if not Diag.level_end_path or Diag.level_end_reported then return end
   local a = Diag.by_path(Diag.level_end_path)
@@ -379,8 +378,8 @@ function Diag.poll_level_end(AP)
   -- From here it counts as played, so it is held if the re-sync is still waiting. The save scan still finds clears
   -- too (bosses, and anything missed here); a check is only ever sent once. Not after a completed Time Trial run.
   if name and AP.check_clear and not Diag.tt_completed then AP.check_clear(name, bz) end
-  -- (Time-trial relics: only from the game's "Time Trial completed" hook. A level-end fallback was removed:
-  -- picking up the clock and dying cancels the Time Trial, and the normal run then looked like one.)
+  -- (Time-trial relics: only from the game's "Time Trial completed" hook, never from the level end: picking up the
+  -- clock and dying cancels the Time Trial, and the normal run would then look like one.)
   if name then
     pcall(Results.level_tape, AP, name)
     Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)

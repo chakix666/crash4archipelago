@@ -4,7 +4,7 @@
 2. UNDEFINED NAMES: every global name a file uses (read from texluac's bytecode listing: GETTABUP/SETTABUP on _ENV)
    must be a Lua built-in or a UE4SS function. In Lua a name that is not a local is silently a global, so a helper
    that was moved to another file, or a typo, does not fail when the file loads: it fails in game, only when that
-   line runs. This catches it here instead. (Needed for the phase D split of diagnostics.lua.)
+   line runs. This catches it here instead.
 3. LOAD TEST: tests/lua/test_load.lua loads every module and runs the mod's set-up with stand-ins for UE4SS.
 
 Exit code 1 on any problem.
@@ -85,7 +85,7 @@ def main() -> int:
         problems += 1
     if lua:
         # run in a temporary folder: main.lua writes files next to "." when there is no LOCALAPPDATA (Linux), and a
-        # file named ".\\Crash4AP\\mod_info.txt" ended up in the repository that way (code review 2026-12-12, H2)
+        # file named ".\\Crash4AP\\mod_info.txt" once ended up in the repository that way
         with tempfile.TemporaryDirectory() as tmp:
             res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_load.lua"), SCRIPTS],
                                  capture_output=True, text=True, cwd=tmp)

@@ -1,4 +1,4 @@
--- CONNECTION STATUS (in-game UI step 3, DESIGN.md "In-game client UI"): is the Python client running, and is it
+-- CONNECTION STATUS (DESIGN.md "In-game client UI"): is the Python client running, and is it
 -- connected to the Archipelago server?
 --
 -- The client rewrites <bridge root>\status.txt every 2 s (worlds/crash4/status.py):
@@ -9,7 +9,7 @@
 --   * on the world map: a short line under the collected-items panel ("Archipelago: Connected"), then the key hints
 --     "[F1] Connect  [F2] Chat" (ui_items.lua adds Diag.status_row and Diag.status_hint_row);
 --   * on the map and in levels: a fuller message-feed line whenever the status changes (e.g. "Refused: wrong slot
---     name. Press F1 to change it."). Owner's design: short on the map, the wordy part in the feed;
+--     name. Press F1 to change it."): short on the map, the wordy part in the feed;
 --   * in levels: the same short line, with the F1 / F2 hints, at the bottom right of the level screen at all times,
 --     so a lost connection is not missed once its feed line faded.
 --
@@ -20,7 +20,7 @@
 --   * every 5 s the game writes <bridge root>\game.txt ("TIME <seconds>"); a client the game started closes itself
 --     when that stops (worlds/crash4/status.py game_gone): closing the game closes its client.
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Status; only the names other files use stay on the
+-- (This file's own names live in its own table, Status; only the names other files use stay on the
 -- shared Diag table: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running, Diag.status,
 -- Diag.status_hint_row, Diag.status_row, Diag.status_tick. Tests reach the rest through require("ui_status").)
 local Status = {}
@@ -63,10 +63,10 @@ local function cut(text)
   return text
 end
 
--- What to show for a status at time now_s (seconds). Pure, so it can be tested. Owner's design: a short
--- line on the map ("Archipelago:" in orange, then one or two words in the status colour) and the wordy part in the
--- feed, once per change (orange "Archipelago:", then white words). Returns key, map segments, feed segments (nil:
--- no feed line, e.g. for "Connecting..." which is usually followed by "Connected" a moment later).
+-- What to show for a status at time now_s (seconds). Pure, so it can be tested. A short line on the map ("Archipelago:"
+-- in orange, then one or two words in the status colour) and the wordy part in the feed, once per change (orange
+-- "Archipelago:", then white words). Returns key, map segments, feed segments (nil: no feed line, e.g. for
+-- "Connecting..." which is usually followed by "Connected" a moment later).
 local function server_name(s) return ((s or ""):gsub("^%a+://", "")) end
 
 local function sentence(text)
@@ -132,8 +132,8 @@ Status.level_pad = { right = 60, bottom = 40 }
 Status.level_retry_ms = 10000 -- looking for the level screen costs: at most this often, and only when needed
 Diag.status_level = nil            -- { widget, sig, host }
 
--- Should the status line show? (pure, tested) In every level, connected or not (owner: at all times; at
--- first it showed only while not connected). Not on the map, the title screen or the menus.
+-- Should the status line show? (pure, tested) In every level, connected or not. Not on the map, the title screen or the
+-- menus.
 function Status.level_wanted(on_map, map_segs, in_level)
   return in_level and not on_map and map_segs ~= nil and map_segs[2] ~= nil
 end
@@ -239,8 +239,8 @@ function Status.launcher_ok(path)
 end
 
 -- What os.execute's answer means: Lua 5.4 gives true / nil (+ "exit", code),
--- older Lua a number (0 = worked). Before, only "did it throw an error" was looked at, so a command that ran and
--- FAILED still said "Starting the client...". Pure, so it can be tested.
+-- older Lua a number (0 = worked). Not just "did it throw an error": a command that ran and FAILED must not say
+-- "Starting the client...". Pure, so it can be tested.
 function Status.command_worked(a)
   return a == true or a == 0
 end

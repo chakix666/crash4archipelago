@@ -1,4 +1,4 @@
--- COLLECTED-ITEMS PANEL (in-game UI step 2, DESIGN.md "In-game client UI"): on the world map, top right below the
+-- COLLECTED-ITEMS PANEL (DESIGN.md "In-game client UI"): on the world map, top right below the
 -- lives counter and the Tab prompt: the masks, characters and Dimension Passes of this seed as pictures, the ones
 -- you have in full colour and the missing ones faded (names in white / grey if a picture is not found). Only the
 -- kinds that are shuffled in this seed are listed. Done and tested in game.
@@ -9,7 +9,7 @@
 -- (Items.top, tuned in game). Rebuilt when what you own changes or a new map screen appears.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Items; only the names other files use stay on the
+-- (This file's own names live in its own table, Items; only the names other files use stay on the
 -- shared Diag table: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host, Diag.items_new_screen,
 -- Diag.items_size, Diag.items_tick. Tests reach the rest through require("ui_items").)
 local Items = {}
@@ -29,10 +29,10 @@ Items.widgets = {}
 Items.status_widgets = {} -- the status and key-hint lines under the items (drawn on their own)
 Items.icons = true  -- pictures for masks / characters when the game's textures are found (else names)
 Items.icon_size = 44 -- default picture size
--- Per kind, if ever wanted (20:39 tried masks 60 / characters 48; 20:47 owner preferred all at 44).
+-- Per kind, if ever wanted (44 for all looks best).
 Items.icon_sizes = {}
-Items.pic_label_size = 22 -- label on a picture row (20:39 tried 30; owner preferred the normal 22)
-Items.pic_gap = " " -- space between two pictures (21:02 owner: a bit less than the two spaces between names)
+Items.pic_label_size = 22 -- label on a picture row (the normal text size)
+Items.pic_gap = " " -- space between two pictures (a bit less than the two spaces between names)
 Items.missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
 Items.sig = nil
@@ -106,12 +106,10 @@ function Items.current_rows(AP)
   if unlock then rows[#rows + 1] = unlock end
   return rows
 end
--- Polish: the Branch 1 unlock items in their own row (white / see-through = have / not yet): the Triple
--- Spin (Aku Aku's picture, the owner's pick: the game has no Triple Spin picture) and
--- N. Brio's Potion (was the N. Verted Pass; the Wumpa Berry, like the N. Verted Clear check; only with N. Verted
--- checks on). Branch 2 (round B2): the row is called "Progression" and ends with the Progressive Final Boss Keys:
--- a count then the key picture, e.g. "2/4 [key]" (owner: a count, not a picture per key; the count
--- first). The picture is white once you have enough keys.
+-- The "Progression" row (white / see-through = have / not yet): the Triple Spin (Aku Aku's picture: the game has no
+-- Triple Spin picture), N. Brio's Potion (the Wumpa Berry, like the N. Verted Clear check; only with N. Verted checks
+-- on), then the Progressive Final Boss Keys as a count then the key picture, e.g. "2/4 [key]". The key picture is
+-- white once you have enough keys.
 function Items.unlock_row(slot, rec)
   local names = {}
   names[#names + 1] = { "Triple Spin", rec.triplespin == true }
@@ -135,7 +133,7 @@ function Items.unlock_row(slot, rec)
   return row
 end
 
--- A line for the log saying what the Progression and Passes rows show (round B2 proof), e.g.
+-- A line for the log saying what the Progression and Passes rows show, e.g.
 -- "Progression: Triple Spin no, N. Brio's Potion yes, keys 2/4; Passes: 3 of 9 open".
 function Items.summary_text(AP)
   local slot, rec = AP and AP.slot, AP and AP.received
@@ -156,22 +154,20 @@ function Items.summary_text(AP)
   return text
 end
 
--- PICTURES (experiment): the game's loaded textures whose names mention a mask or character are
+-- PICTURES: the game's loaded textures whose names mention a mask or character are
 -- logged once ("[items] texture ..."). Mask pictures: UI_OptionsMasks_001..004 = Lani-Loli, Kupuna-Wa, Akano,
--- Ika-Ika (found in the FModel export, confirmed by the owner); they are NOT loaded on the map (20:28 log), so they
--- need loading by path: the FModel export has them in UserInterfaceArtProduction/Content/Textures/ICONS, i.e.
--- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N (21:xx, found by the agent). Characters: the rich-text icons, loaded on the map
--- (found in the 20:28 log): RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
-Items.tex = nil -- item name -> the picture's object NAME (Round B), for the CURRENT map screen only.
--- Never keep these over a level visit (crash, twice, map loaded after a level): the game frees map
+-- Ika-Ika (from the FModel export); they are NOT loaded on the map, so they are loaded by path:
+-- /UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_00N. Characters: the rich-text icons, loaded on the map:
+-- RichIcons_Tawna, RichIcons_Dingo, RichIcons_NeoCortex.
+Items.tex = nil -- item name -> the picture's object NAME, for the CURRENT map screen only.
+-- Never keep these over a level visit (it crashes the game when the map loads after a level): the game frees map
 -- pictures (and the ones we loaded) while in a level, so a kept list points at freed memory and the game crashes
 -- drawing it. Cleared off the map and on every new map screen; found again on the next map.
 local function icon(n) return "/UserInterfaceArtProduction/Textures/ICONS/" .. n .. "." .. n end
 local MASK_TEX = { ["Lani-Loli"] = icon("UI_OptionsMasks_001"), ["Kupuna-Wa"] = icon("UI_OptionsMasks_002"),
                    ["Akano"] = icon("UI_OptionsMasks_003"), ["Ika-Ika"] = icon("UI_OptionsMasks_004") }
 Items.mask_tex = MASK_TEX -- (for the tests)
--- Passes: a skin portrait for each dimension (owner's picks 20:53, changed 20:58 and 21:18; Shreddin' the Gnar for
--- The 11th Dimension confirmed 21:18). The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
+-- Passes: a skin portrait for each dimension. The game's skin list (SPSkinDataTable_PC) names them; all 512x512.
 local function portrait(n) return "/UserInterfaceArtProduction/Textures/Portraits/" .. n .. "." .. n end
 local PASS_TEX = {
   ["The Hazardous Wastes"] = portrait("UI_Portrait_Crash_RawkitHed_2160PlatformOnly"),
@@ -185,13 +181,13 @@ local PASS_TEX = {
   ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
   -- (the Final Boss Pass portrait, Through the Wringer, went with the pass: keys are in the Progression row)
 }
--- the Branch 1 unlocks: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); the
--- N. Verted Pass the Wumpa Berry, like the N. Verted Clear check (128x128). Owner's picks.
+-- the unlock items: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); N. Brio's
+-- Potion the Wumpa Berry, like the N. Verted Clear check (128x128).
 local UNLOCK_TEX = { ["Triple Spin"] = icon("UI_AkuAku_001"),
   ["N. Brio's Potion"] = "/UserInterfaceArtProduction/Textures/RICH/RichIcons_WumpaBerry.RichIcons_WumpaBerry" }
--- Progressive Final Boss Key: the game has no key picture. Owner's pick after a trial of five: the final
--- boss's world-map icon. (Also tried: the locked-level padlock UI_GEM_Lock_Base, the boss forcefield, N. Tropy's boss
--- portrait, Uka Uka's mask skin; there is no flat Uka Uka picture in the UI files.)
+-- Progressive Final Boss Key: the game has no key picture, so the final boss's world-map icon. (Also tried: the
+-- locked-level padlock UI_GEM_Lock_Base, the boss forcefield, N. Tropy's boss portrait, Uka Uka's mask skin; there is
+-- no flat Uka Uka picture in the UI files.)
 local KEY_TEX = { ["Final Boss Key"] = icon("UI_Map_Icon_Boss_Neo2") }
 Items.key_tex = KEY_TEX -- (for the tests)
 Items.pass_tex = PASS_TEX -- (for the tests)
@@ -213,10 +209,10 @@ local function get_texture(path)
   return nil
 end
 
--- SPREAD OVER STEPS (Polish item 2/3, owner's test 2026-12-11): the game frees some of these pictures during a
--- level, and loading them all at once took 317-342 ms when the map came back (plus 84-273 ms to draw the panel: one
--- 400-600 ms freeze). Now at most Items.tex_loads_per_step pictures are LOADED per step (a step every 250 ms
--- while there is work; pictures the game still has are found at once and cost nothing).
+-- SPREAD OVER STEPS: the game frees some of these pictures during a level, and loading them all at once when the map
+-- comes back (plus drawing the panel) froze the game for 400-600 ms. So at most Items.tex_loads_per_step pictures are
+-- LOADED per step (a step every 250 ms while there is work; pictures the game still has are found at once and cost
+-- nothing).
 Items.tex_loads_per_step = 2
 Items.rows_per_step = 2
 local function texture_list()
@@ -247,7 +243,7 @@ function Items.load_textures_step(AP, budget)
       loads = loads + 1
       t, how = get_texture(path)
     end
-    if t then job.tex[name] = path end -- (Round B: the picture's NAME; looked up when drawn)
+    if t then job.tex[name] = path end -- (the picture's NAME; looked up when drawn)
     job.report[#job.report + 1] = name .. "=" .. (how or "MISSING")
     job.i = job.i + 1
   end
@@ -274,9 +270,9 @@ function Items.icon_size_of(pic)
 end
 
 -- One picture (UImage) with the game texture; see-through when the item is missing.
--- Tried and dropped: an outline made of 8 nudged copies of each picture (20:59; it cannot be
--- white, as UI colours only multiply, and the ~150 extra pictures made the map's paths disappear) and a white round
--- badge behind owned pictures (21:11, the map's UI_Map_Icon_Boss_Base; owner did not like the look). Plain it is.
+-- Tried and dropped: an outline made of 8 nudged copies of each picture (it cannot be white, as UI colours only
+-- multiply, and the ~150 extra pictures made the map's paths disappear) and a white round badge behind owned pictures
+-- (the map's UI_Map_Icon_Boss_Base; it did not look good). Plain it is.
 function Items.image(tree, texture, owned, size)
   size = size or Items.icon_size
   local img = new_widget("/Script/UMG.Image", tree)
@@ -329,7 +325,7 @@ function Diag.items_find_host()
   return nil
 end
 
--- (Round B, the crash rule: the drawn rows are kept by NAME and looked up to be removed)
+-- (the crash rule: the drawn rows are kept by NAME and looked up to be removed)
 local function clear(list)
   for _, p in ipairs(list) do
     local w = U.find(p)

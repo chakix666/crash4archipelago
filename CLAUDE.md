@@ -3,9 +3,13 @@
 An Archipelago multiworld randomiser for Crash Bandicoot 4 (PC): an **apworld** (`worlds/crash4/`, Python, the
 generation logic), a **client** (`worlds/crash4/client.py`, talks to the Archipelago server) and a **UE4SS Lua mod**
 (`mod/Crash4AP/scripts/`, runs inside the game). Client and mod talk through files in `%LOCALAPPDATA%\Crash4AP\`
-(see the top of `client.py`). Start with `README.md`; `docs/DESIGN.md` (what and why) and `docs/ROADMAP.md`
-(progress, test history, how each game part works) are the source of truth; `docs/FINDING_HOOKS.md` sums up what
-works for reading and changing the game.
+(see the top of `client.py`). Players get UE4SS from our release: `vendor/ue4ss/` holds it, with its Crash 4
+settings.
+
+Start with `docs/DEVELOPMENT.md` (how it fits together, where everything is, trying a change in the game, the tests,
+making a release; `README.md` is for players). `docs/DESIGN.md` (what and why) and `docs/ROADMAP.md` (what is done
+and what comes next) are the source of truth; `docs/FINDING_HOOKS.md` says how the mod reads and changes the game,
+with the findings and dead ends; `docs/branches/` holds each branch's full story.
 
 ## Rules
 
@@ -21,20 +25,25 @@ works for reading and changing the game.
   `python tools/gen_lua_data.py`, commit both (`test_world.py` checks they match).
 - Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per
   round, add a log line that proves it worked, and say exactly what to do in game and what to look for. Check Lua
-  syntax with `texluac -p`.
-- Build the apworld with `python tools/build_apworld.py` (writes `dist/crash4.apworld`).
+  syntax with `texluac -p` (`python tools/lua_check.py` checks syntax, undefined names and loads the whole mod).
+- The crash rule: the mod never keeps a game object between uses. Keep its name (path) and look it up again each
+  time (`util.lua`: `find`, `named`, `keep`); asking a deleted object anything, even `IsValid()`, can crash
+  the game (`docs/FINDING_HOOKS.md`).
+- Build the apworld with `python tools/build_apworld.py` (writes `dist/crash4.apworld`); the release files with
+  `python tools/package_release.py` (writes `dist/release/`, see `docs/DEVELOPMENT.md`).
+- Never change the files in `vendor/ue4ss/` without the owner play-testing the result; `tests/test_package.py` checks
+  their SHA-256 (update it and `vendor/ue4ss/README.md` together).
 - The owner is learning: explain changes in plain, step-by-step language (commit messages too).
+- Code comments say what the code does now and why. The story of a change (branch, round, review ids, dates, who
+  tested what) goes in the branch file and the commit message, not in the code.
 - Commits end with the attribution lines the session gives; push only when asked.
 - Every branch has its own working file `docs/branches/<branch name>.md`: its checklist, decisions, tries and
-  findings (owner, 2026-11-30). Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
-- Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge (owner, 2026-11-30;
-  polish added 2026-12-04).
+  findings. Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
+- Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge.
 - Never redirect to `nul` (`> nul`): outside Windows' own shell it makes a real file named `nul`, which Windows cannot
   check out. Use `> /dev/null` in bash, `> $null` in PowerShell.
 
 ## Agent skills
-
-(`GLOSSARY.md` and `docs/adr/` below do not exist yet.)
 
 ### Issue tracker
 
@@ -43,7 +52,3 @@ Issues live in GitHub Issues for chakix666/crash4archipelago, managed with the `
 ### Triage labels
 
 Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

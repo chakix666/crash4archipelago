@@ -1,8 +1,9 @@
-# Player settings for a Crash Bandicoot 4 test seed.
-# Put this file in Archipelago's "Players" folder, then run "Generate" from the Archipelago Launcher.
+# Example player settings for Crash Bandicoot 4.
+# Change "name" to your slot name and the settings below to your liking, put this file in Archipelago's "Players"
+# folder, then run "Generate" from the Archipelago Launcher (or send the file to whoever hosts the game).
 name: Crash
 game: Crash Bandicoot 4
-description: Crash 4 first real test seed
+description: Crash Bandicoot 4 (example settings)
 
 Crash Bandicoot 4:
   # Six gems per level (40/60/80% Wumpa, All Crates, Deaths 3 or Fewer, Hidden Gem)

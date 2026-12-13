@@ -96,7 +96,7 @@ D.relic_times = {
   ["Seeing Double"] = { 167.97, 145.39, 85.11, 68.77 },
 }
 D.tape_levels = { [1] = "Crash Compactor", [2] = "Hit the Road", [3] = "Booty Calls", [4] = "Jetboard Jetty", [5] = "Give It a Spin", [6] = "Draggin' On", [7] = "Off-Balance", [8] = "Off Beat", [9] = "Run It Bayou", [10] = "Snow Way Out", [11] = "Stay Frosty", [12] = "Bears Repeating", [13] = "Blast to the Past", [14] = "Dino Dash", [15] = "Out for Launch", [16] = "Stowing Away", [17] = "Crash Landed", [18] = "Food Run", [19] = "Nitro Processing", [20] = "Toxic Tunnels", [21] = "Cortex Castle" }
--- names in story order (one place for them: data.py; code review 2026-11-29, L6)
+-- names in story order (one place for them: data.py)
 D.dimensions = { "N. Sanity Island", "The Hazardous Wastes", "Salty Wharf", "Tranquility Falls", "Mosquito Marsh", "The 11th Dimension", "Eggipus Dimension", "Bermugula's Orbit", "The Sn@xx Dimension", "Cortex Island" }
 D.masks = { "Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika" }
 D.characters = { "Tawna", "Dingodile", "Cortex" }
