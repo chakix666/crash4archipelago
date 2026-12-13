@@ -208,3 +208,6 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   release's game files once, then copy the scripts over); tests section says how to read the output and when to test
   against real Archipelago; "Making a release" as numbered steps; history removed (Branch 2 seed counts, "UI
   experiment 1").
+- CLAUDE.md reviewed: UE4SS ships from `vendor/ue4ss/`; the release build; new rules: the crash rule (written down
+  for the first time here, it was only in FINDING_HOOKS.md), never change `vendor/ue4ss/` without a play-test,
+  comments say what the code does now (the history goes in branch files and commits); `lua_check.py` named.
