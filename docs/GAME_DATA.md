@@ -1,6 +1,8 @@
-# Game data read from the FModel export
+# Game data read from the game files
 
-Source: FModel JSON export of the PC paks (`Output/Exports/Lava/Plugins/Levels/SinglePlayer`), read 2026-11-26.
+Which map folder holds which level, and which Quantum Masks each map hands out. This is where the mask data in
+`worlds/crash4/data.py` (`LEVEL_MASK_REQUIREMENTS`) comes from. Read from an FModel export of the PC game files
+(`Output/Exports/Lava/Plugins/Levels/SinglePlayer`).
 
 ## Map folder -> level
 
@@ -78,4 +80,7 @@ mask (default when unset: PhaseShift). Pickups were found in the `design`, `desi
 | L091 | all four |
 | none | L134, L045, L057, L074, L068, L082, L094 (boss script), L076, L090, L047, L036, L096 |
 
-Open: for the pair folders it is not yet known which pickups belong to the B level's Crash section.
+Still open: in a pair folder it is not known which pickups belong to which of the two levels. Where the fan wiki
+confirms one level of the pair, that level gets the masks; the other six (Truck Stopped, Potion Commotion, Dino Dash,
+Rock Blocked, Shipping Error, Seeing Double) need no mask in logic until they are checked in the game (on the
+roadmap, Branch 5).
