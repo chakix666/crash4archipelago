@@ -73,8 +73,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [ ] Every document reviewed with the owner: README, How it works and the game page done; the developer documents
       in progress.
 - [x] The setup guide checked against a clean install, with UE4SS included in the release.
-- [ ] Delete merged and unused branches (`feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` on GitHub;
-      `docs/roadmap-merged` here; `docs/release-plan`).
+- [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
+- [ ] Polish: move the GitHub checks to the newer `actions/checkout` and `actions/setup-python` (the old ones use
+      Node.js 20, which GitHub is retiring).
 - [ ] Review what goes into Branches 5 and 6, and whether they should be one branch.
 
 ### Release candidate

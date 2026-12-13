@@ -159,3 +159,11 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   or UE4SS is likely). The setup guide now says: if the game closes the first time, start it again (owner).
 - Owner agreed the guide's save step: start Archipelago on a new game in an empty save slot.
 - README AI usage: added that no assets were generated with AI (owner).
+
+### 5. Housekeeping
+- Branches: every old branch had 0 commits not on `main`. Deleted here, and the owner deleted the seven on GitHub
+  (`ci/github-checks`, `docs/release-plan`, `feature/archipelago-updates`, `feature/ingame-ui`, `feature/polish`,
+  `feature/traps-and-extras`, `spike/map-probe`); the agent proxy may not delete GitHub branches. Left: `main`,
+  `feature/admin`.
+- `feature/admin` pushed; all GitHub checks green. They warn that `actions/checkout@v4` and `actions/setup-python@v5`
+  run on Node.js 20, which GitHub is retiring: owner agreed to update them in the polish step.
