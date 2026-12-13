@@ -1,0 +1,59 @@
+name: Bug report
+description: Something went wrong in the game, the client or generating a seed.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The quickest way to help: **press F3 in the game** (or type `/report what happened`
+        in the F2 chat box). That saves a zip with the logs in `%LOCALAPPDATA%\Crash4AP\reports`; attach it below.
+
+        The zip never contains your password, but file paths in it show your Windows user name. Look through it
+        before you attach it if that matters to you.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - In the game (map, level, panels, items, traps)
+        - The connection or the client
+        - Generating or hosting a seed
+        - Installing
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you were doing just before.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Can you make it happen again? How?
+      description: Step by step, if you know. "Only once" is a fine answer too.
+  - type: input
+    id: version
+    attributes:
+      label: Crash4AP version
+      description: The line in `Mods\Crash4AP\VERSION.txt` in the game folder, e.g. "Crash4AP 1.0.0 (...)".
+    validations:
+      required: true
+  - type: input
+    id: archipelago
+    attributes:
+      label: Archipelago version
+      description: Shown at the top of the Archipelago Launcher, e.g. 0.6.8.
+  - type: textarea
+    id: files
+    attributes:
+      label: Bug report zip and YAML
+      description: Drag the F3 zip here. For a problem when generating, attach your YAML settings file instead.

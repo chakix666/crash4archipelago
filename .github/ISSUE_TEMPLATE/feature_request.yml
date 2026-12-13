@@ -1,0 +1,19 @@
+name: Idea or suggestion
+description: Something you would like the randomiser to do.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! The [roadmap](https://github.com/chakix666/crash4archipelago/blob/main/docs/ROADMAP.md)
+        lists what is already planned: have a quick look first.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why? What would it make better?

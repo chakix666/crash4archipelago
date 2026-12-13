@@ -70,16 +70,16 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the example YAML and the
       release notes. Version 1.0.0.
 - [x] License: MIT.
-- [ ] Every document reviewed with the owner: README, How it works and the game page done; the developer documents
-      in progress.
+- [x] Every document reviewed with the owner (README, How it works, the game page, the setup guide, DESIGN,
+      ROADMAP, FINDING_HOOKS, GAME_DATA, DEVELOPMENT, CLAUDE).
 - [x] The setup guide checked against a clean install, with UE4SS included in the release.
 - [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
 - [x] Code tidy: comments say what the code does now (the history is in the branch files and git), and
       `diagnostics.lua` is renamed `core.lua` (checked in game by the owner).
 - [x] Polish: the GitHub checks use `actions/checkout@v6` and `actions/setup-python@v6` (Node.js 24; the old ones
       used Node.js 20, which GitHub is retiring).
-- [ ] Polish: a description and topics in the GitHub page's About box (the owner sets them; text in
-      `docs/branches/admin.md`).
+- [x] Polish: a description and topics in the GitHub page's About box (set by the owner).
+- [x] Polish: forms for new GitHub issues (a bug report asking for the F3 zip, an idea form).
 - [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
       (the in-game client moved to Branch 8).
 

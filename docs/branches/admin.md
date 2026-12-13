@@ -211,3 +211,9 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
 - CLAUDE.md reviewed: UE4SS ships from `vendor/ue4ss/`; the release build; new rules: the crash rule (written down
   for the first time here, it was only in FINDING_HOOKS.md), never change `vendor/ue4ss/` without a play-test,
   comments say what the code does now (the history goes in branch files and commits); `lua_check.py` named.
+- About box set by the owner.
+- **Issue forms** (`.github/ISSUE_TEMPLATE/`): "Bug report" (where it happened, what happened, what was expected,
+  how to repeat it, the Crash4AP version from `VERSION.txt`, the Archipelago version, the F3 zip; labels `bug` and
+  `needs-triage`), "Idea or suggestion" (labels `enhancement` and `needs-triage`, points to the roadmap), and links
+  to the setup guide and How it works. Blank issues stay allowed. The labels already exist on GitHub, matching
+  `docs/agents/triage-labels.md`. GitHub shows the forms once they are on `main`.
