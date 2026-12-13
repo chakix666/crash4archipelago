@@ -220,3 +220,5 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
 - **Code review skipped (owner):** the branch changed little code. The code that did change is covered by tests:
   the release build (`package_release.py`, `build_apworld.py`: `test_package.py`, byte checks of every UE4SS file),
   the `core.lua` rename (`test_load.lua`, played in game), and the comment clean-up (proved code-identical).
+- **No release candidate (owner):** after the merge, `v1.0.0` is tagged on `main` and released straight away, so
+  people can play and the wiki page can go up; fixes come as patch releases (1.0.1 ...).

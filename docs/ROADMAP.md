@@ -83,9 +83,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
       (the in-game client moved to Branch 8).
 
-### Release candidate
-- [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1` and play-test from a clean install. Only fixes go into
-      `release/1.0` (`rc2`, ...), merged back into `main`. Then tag `v1.0.0` and publish the GitHub release.
+### The release
+- [ ] Tag `v1.0.0` on `main` and publish the GitHub release. (No release candidate, owner: the clean-install test
+      was done in Branch 4, and fixes come as patch releases, 1.0.1 and on.)
 - [ ] After the release: the Archipelago Wiki page (plan and draft in `docs/branches/admin.md`), then link it from
       the README.
 
