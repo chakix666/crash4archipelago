@@ -67,12 +67,12 @@ The first version was built in phases, straight on `main` and one feature branch
       merged.
 
 ### Branch 4: Admin ([`admin.md`](branches/admin.md)) - current
-- [x] Release packaging: `tools/package_release.py` builds the apworld, the mod zip, the example YAML and the
+- [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the example YAML and the
       release notes. Version 1.0.0.
 - [x] License: MIT.
 - [ ] Every document reviewed with the owner: README, How it works and the game page done; the developer documents
       in progress.
-- [ ] The setup guide checked against a clean install; UE4SS included in the release.
+- [ ] The setup guide checked against a clean install. (UE4SS is now included in the release.)
 - [ ] Delete merged and unused branches (`feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` on GitHub;
       `docs/roadmap-merged` here; `docs/release-plan`).
 - [ ] Review what goes into Branches 5 and 6, and whether they should be one branch.

@@ -137,3 +137,18 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   `assets/CustomGameConfigs/Crash Bandicoot 4/VTableLayout.ini` (added by GhostyPool, "Add config for Crash
   Bandicoot 4"). The owner's copy is the same file byte for byte (SHA-256 4d6b7d68...). UE4SS is MIT-licensed, so it
   can ship in our release with UE4SS's license and a credit.
+
+### 4. UE4SS in the release, and the save warning
+
+- **One game files zip** (`Crash4AP_game_files_v<version>.zip`) replaces the mod zip. It is unzipped into
+  `Lava\Binaries\Win64` and holds UE4SS v3.0.1 (`dwmapi.dll`, `UE4SS.dll`, taken from the owner's game folder: the
+  v3.0.1 release from 2024-02-14), the tested `UE4SS-settings.ini` (default plus `HookInitGameState = 0`),
+  UE4SS's Crash 4 `VTableLayout.ini`, `UE4SS-LICENSE.txt` and `Mods/Crash4AP/` (scripts, `enabled.txt`, our
+  license, `VERSION.txt`). The files live in `vendor/ue4ss/` (README there: where each comes from and why);
+  `test_package.py` checks their SHA-256. `.gitattributes` keeps their bytes exact.
+- **No `Mods/mods.txt`:** the mod starts through its `enabled.txt`, and a player's own mod list stays untouched.
+  The clean-install test confirms UE4SS starts without one.
+- The shipped settings have `EnableHotReloadSystem = 0`, so the Ctrl+R note left the setup guide.
+- **Save warning (owner's request):** in bold in the README, the setup guide and the release notes: the mod
+  overwrites the save; back up the main save and never load it with the mod installed. The setup guide now walks
+  through: back up `SaveGames`, install the apworld, unzip the game files, uninstall, play.

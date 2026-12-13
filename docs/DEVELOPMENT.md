@@ -83,8 +83,8 @@ cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archip
 
 ## Making a release
 
-`python tools/package_release.py` builds `dist/release/`: the apworld, the mod zip, the example YAML and the release
-page's text (`docs/release_notes.md`, which must start with the version in `worlds/crash4/archipelago.json`).
+`python tools/package_release.py` builds `dist/release/`: the apworld, the game files zip (UE4SS from
+`vendor/ue4ss/`, see its README, plus the mod), the example YAML and the release page's text (`docs/release_notes.md`, which must start with the version in `worlds/crash4/archipelago.json`).
 
 The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
 but they are still stand-ins. Against real Archipelago (a copy of its source): `python -I tests/test_real_ap.py

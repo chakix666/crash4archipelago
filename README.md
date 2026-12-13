@@ -20,6 +20,9 @@ With the default settings a game takes about **4.5 hours** on average.
 
 ## Getting started
 
+> **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load
+> your main save while the mod is installed.** The [setup guide](worlds/crash4/docs/setup_en.md) shows how.
+
 1. **Download** the latest release from the [releases page](https://github.com/chakix666/crash4archipelago/releases):
    `crash4.apworld` (the Archipelago world), the game files, and an example settings file.
 2. **Install** them by following the [setup guide](worlds/crash4/docs/setup_en.md).
@@ -77,7 +80,8 @@ license and the copyright notice go with it.
 
 - **[Archipelago](https://github.com/ArchipelagoMW/Archipelago)**: the multiworld system this plugs into.
 - **[UE4SS](https://github.com/UE4SS-RE/RE-UE4SS)** (MIT license): the mod loader the game mod runs in, included in
-  the release's game files.
+  the release's game files, together with UE4SS's own Crash Bandicoot 4 config (`VTableLayout.ini`, from its custom
+  game configs).
 - Some of the tests copy Archipelago's own checks for worlds, so they run without an Archipelago install.
 
 Crash Bandicoot 4: It's About Time is © Activision. This is a fan project, not affiliated with or endorsed by

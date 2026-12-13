@@ -8,10 +8,13 @@ The first release of the Crash Bandicoot 4: It's About Time (PC / Steam) randomi
 | File | What it is |
 |---|---|
 | `crash4.apworld` | The Archipelago world. Double-click it (Archipelago 0.6.7 or newer) to install it. |
-| `Crash4AP_mod_v1.0.0.zip` | The game mod. Unzip it into the game's `Lava\Binaries\Win64\Mods\` folder (UE4SS needed). |
+| `Crash4AP_game_files_v1.0.0.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
 | `Crash4_Player.yaml` | Example player settings: rename the `name`, change what you like, put it in `Players`. |
 
-Setup, the UE4SS settings this game needs, and the in-game keys: the
+> **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load
+> your main save while the mod is installed.**
+
+How to install, back up your save and play, and the in-game keys: the
 [setup guide](https://github.com/chakix666/crash4archipelago/blob/main/worlds/crash4/docs/setup_en.md).
 
 ## What you get
@@ -39,3 +42,6 @@ Setup, the UE4SS settings this game needs, and the in-game keys: the
 Found a bug? Press F3 in the game (or type `/report what happened` in the chat box) and attach the zip to an
 [issue](https://github.com/chakix666/crash4archipelago/issues). The zip never contains your password, but it does
 show your Windows user name in file paths.
+
+UE4SS ([github.com/UE4SS-RE/RE-UE4SS](https://github.com/UE4SS-RE/RE-UE4SS), MIT license) is included in the game
+files, with its own Crash Bandicoot 4 config. Thank you to the UE4SS team.

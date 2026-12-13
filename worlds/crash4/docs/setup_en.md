@@ -1,27 +1,47 @@
 # Crash Bandicoot 4 Setup Guide
 
-Status: playable and tested end to end; a full check against a clean install is still to do (see docs/ROADMAP.md).
+> **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load
+> your main save while the mod is installed.**
 
 ## Requirements
 
-- Crash Bandicoot 4: It's About Time (Steam)
-- Archipelago (latest) with `crash4.apworld` in its `custom_worlds` folder
-- UE4SS, with the Crash4AP mod folder inside its `Mods` directory
+- Crash Bandicoot 4: It's About Time (PC, Steam)
+- [Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases) 0.6.7 or newer
+- From the [latest release](https://github.com/chakix666/crash4archipelago/releases): `crash4.apworld` and
+  `Crash4AP_game_files_v<version>.zip`
 
-## UE4SS settings for this game
+## 1. Back up your save
 
-Crash 4 crashes at the main menu with default UE4SS settings. In `UE4SS-settings.ini` set:
+1. Close the game.
+2. Press **Windows + R**, type `%LOCALAPPDATA%\CrashBandicoot4\Saved` and press Enter.
+3. Copy the `SaveGames` folder somewhere safe (for example your Desktop).
+4. When you play Archipelago, **start a new game in an empty save slot**. Never load your main save while the mod is
+   installed: the mod changes the save to match your Archipelago items.
 
-```
-HookInitGameState = 0
-HookLoadMap = 0
-```
+To play your main save again later, uninstall the mod (below) and copy your `SaveGames` folder back.
 
-If `EnableHotReloadSystem = 1` is set there, **Ctrl+R reloads every UE4SS mod**, this one included: handy for
-testing, but don't press it by accident while playing (the mod picks up where it was, but a running trap effect is
-lost).
+## 2. Install the Archipelago world
 
-## Playing
+Double-click `crash4.apworld`. Archipelago installs it into its `custom_worlds` folder. (Or copy it there yourself.)
+
+## 3. Install the game files
+
+1. In Steam, right-click Crash Bandicoot 4 > **Manage** > **Browse local files**.
+2. Open `Lava\Binaries\Win64` (the folder with `CrashBandicoot4.exe`).
+3. Unzip `Crash4AP_game_files_v<version>.zip` into that folder, so that `dwmapi.dll` sits next to
+   `CrashBandicoot4.exe` and the mod is in `Mods\Crash4AP`.
+
+The zip includes [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (the tool that lets the mod run inside the game),
+already set up for Crash 4, so there is nothing else to install. If you already use UE4SS for other mods, this
+replaces your UE4SS files and `UE4SS-settings.ini`; your other mods stay.
+
+### Uninstalling
+
+Delete these from `Lava\Binaries\Win64`: `dwmapi.dll`, `UE4SS.dll`, `UE4SS-settings.ini`, `VTableLayout.ini`,
+`UE4SS-LICENSE.txt`, `UE4SS.log` and the `Mods\Crash4AP` folder (or the whole `Mods` folder if you have no other
+UE4SS mods). The game is then back to normal.
+
+## 4. Playing
 
 1. Generate a seed and host it (or join a room someone else hosts).
 2. Start the game. The mod starts the Crash Bandicoot 4 client for you, without a window, and closes it again when
