@@ -1,4 +1,4 @@
-"""The release package (tools/package_release.py, Branch 4): what a player downloads, and nothing else."""
+"""The release package (tools/package_release.py): what a player downloads, and nothing else."""
 import hashlib
 import json
 import os

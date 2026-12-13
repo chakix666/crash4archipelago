@@ -163,11 +163,10 @@ def default_bridge_root() -> str:
     return os.path.join(base, "Crash4AP")
 
 
-# Code review (M1): on every (re)connect Archipelago empties its item list, and the server sends the items
-# right after "Connected" (in the same message batch, and only when there ARE items). An inbox written at Connected
-# had the new SESSION but no ITEM lines; a game that read that version re-synced the save as if nothing had been
-# received (every gem, relic and tape taken out until the next inbox). Now the inbox waits for the items, or this
-# long when none come.
+# On every (re)connect Archipelago empties its item list, and the server sends the items right after "Connected" (in
+# the same message batch, and only when there ARE items). An inbox written at Connected would have the new SESSION but
+# no ITEM lines, and a game that read that version would re-sync the save as if nothing had been received (every gem,
+# relic and tape taken out until the next inbox). So the inbox waits for the items, or this long when none come.
 INBOX_WAIT_S = 1.0
 
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
@@ -231,7 +230,7 @@ class Crash4Context(CommonContext):
         self.sent_this_connection: set = set()
         self.scouted: set = set()  # locations already asked about (LocationScouts) this connection
         self.goal_sent = False
-        self.bridge_files_pending = False  # slot_data.lua / active.txt still to write (code review M1)
+        self.bridge_files_pending = False  # slot_data.lua / active.txt still to write
         self.bridge_fail_logged = False
         self.connect_gen = 0  # counts the game's connect requests (connect_from_game): old questions see it change
         self.session = 0
@@ -273,7 +272,7 @@ class Crash4Context(CommonContext):
         self.refused = "password needed" if password_requested and not self.password else ""
         if password_requested and not self.password:
             await super().server_auth(password_requested)
-        # (code review 2026-12-12, H1) the game asked for a NEW connection while this question waited: it belongs to
+        # the game asked for a NEW connection while this question waited: it belongs to
         # the old connection, which is being closed. Send nothing for it.
         if self.connect_gen != gen:
             return
@@ -297,10 +296,10 @@ class Crash4Context(CommonContext):
             self.save_last_connect()
             self.slot_data = args.get("slot_data", {})
             # unique per connect, even after a client restart; always higher than the last one (two connects in one
-            # millisecond got the same number: a flaky test, 2026-12-11)
+            # millisecond must not get the same number)
             self.session = max(int(time.time() * 1000), self.session + 1)
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
-            # (code review 2026-12-12, M1) DeathLink and scouting first: they do not need the bridge files, and a
+            # DeathLink and scouting first: they do not need the bridge files, and a
             # bridge file that cannot be written yet (below) must not skip them
             if self.slot_data.get("death_link"):
                 self._spawn(self.update_death_link(True))
@@ -319,7 +318,7 @@ class Crash4Context(CommonContext):
     def _show_starting_items(self) -> None:
         """Once per seed: "You start with: ..." in the game's feed (shown when the map appears). Starting items are
         the ones Archipelago sends with location -2 (the YAML's start_inventory, and anything the generator gives at
-        the start). Nothing is shown when there are none (Branch 3, item 7)."""
+        the start). Nothing is shown when there are none."""
         if self.state.start_shown or not self.bridge_dir:
             return
         names = starting_item_names(self.items_received, self.slot,
@@ -416,7 +415,7 @@ class Crash4Context(CommonContext):
             return True
         return game_gone(text, now, self.started)
 
-    # ------------------------------------------------- remember the connection (UI step 4a)
+    # ------------------------------------------------- remember the connection
     def save_last_connect(self) -> None:
         """After a successful login: remember what worked, for the next time the game starts the client."""
         slot = getattr(self, "auth", None) or getattr(self, "username", None)
@@ -485,9 +484,9 @@ class Crash4Context(CommonContext):
         while getattr(self, "input_requests", 0) > 0:
             self.input_requests -= 1
             self.input_queue.put_nowait(None)
-        # (code review 2026-12-12, H1) close the old connection FIRST: the question let go above carries on while it
-        # closes, and Archipelago's server_auth then writes None into self.password. The new details set AFTER that
-        # win (before, the password typed in the connect box was wiped and the game asked for it again).
+        # close the old connection FIRST: the question let go above carries on while it closes, and Archipelago's
+        # server_auth then writes None into self.password. The new details set AFTER that win (otherwise the password
+        # typed in the connect box would be wiped and the game would ask for it again).
         await self.disconnect()
         await asyncio.sleep(0)  # (one more turn for a let-go question)
         self.use_details(details)
@@ -714,7 +713,7 @@ class Crash4Context(CommonContext):
 
     def _write_bridge_files(self) -> None:
         """The seed's settings (slot_data.lua), then active.txt: the game switches to this seed folder when it sees
-        active.txt, and its settings are already there. (Code review 2026-12-12, M1: Windows can refuse a write
+        active.txt, and its settings are already there. (Windows can refuse a write
         while the game or a virus scanner holds the file; bridge_loop calls this again until it works, so the game
         never stays on the old seed.)"""
         name = os.path.basename(self.bridge_dir)
@@ -871,7 +870,7 @@ def launch(*launch_args: str) -> None:
     async def main(args) -> None:
         ctx = Crash4Context(args.connect, args.password, args.bridge_dir)
         if args.slot:
-            ctx.username = args.slot  # from a website slot link (Branch 2, Stage C)
+            ctx.username = args.slot  # from a website slot link
         ctx.from_game = args.from_game
         started = " (started by the game)" if ctx.from_game else ""
         logger.info(f"Crash Bandicoot 4 client, build {build_name()}{started}")

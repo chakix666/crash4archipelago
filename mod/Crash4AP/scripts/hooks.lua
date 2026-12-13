@@ -8,10 +8,9 @@
 --     (testing), also sends gems and tapes from it.
 --   * Deaths: the death rule's OnPlayerDied (effects.lua). Item effects and DeathLink kills: effects.lua.
 --
--- Removed (code review D2): hooks on the save manager's Set* functions (SetLevelComplete,
--- SetHasGem, SetLevelCompletionData, ...), "learn mode" (observed_keys.txt), the setter probes and the
--- GameEvent_PlayerDied hook. None of them ever fired: the game writes its save through C++ calls that
--- UE4SS cannot see. See docs/FINDING_HOOKS.md for what does work.
+-- Not hooked: the save manager's Set* functions (SetLevelComplete, SetHasGem, SetLevelCompletionData, ...) and
+-- GameEvent_PlayerDied. They never fire: the game writes its save through C++ calls that UE4SS cannot see. See
+-- docs/FINDING_HOOKS.md for what does work.
 
 local D = require("generated_data")
 local Diag = require("diag") -- (Diag.test_key: test keys pause while typing)
@@ -34,7 +33,7 @@ end
 function Hooks.register(AP)
   -- developer mode first: it decides whether the test keys below and in diagnostics.lua are registered at all
   Diag.dev_mode_load(AP.root)
-  AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua, Branch 3 item 5)
+  AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
     and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9 and Ctrl+O, debug panel, test locks")
     or "off: test keys F4-F9 and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
@@ -115,7 +114,7 @@ function Hooks.register(AP)
 
   -- Called by diagnostics.lua when a level finishes. The save may be written a
   -- moment later, so scan a few times. The level-end Blueprint calls this once for EACH of its functions that runs
-  -- (several per finish), so only the first call per level visit starts the scans (code review D4). A second
+  -- (several per finish), so only the first call per level visit starts the scans. A second
   -- finish in the same visit (more than 15 s later) scans again.
   local last_gen, last_time = nil, -1000
   function AP.on_level_end()

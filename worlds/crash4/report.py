@@ -1,4 +1,4 @@
-"""Bug reports for players (Branch 3, item 6): one zip with what is needed to look into a problem.
+"""Bug reports for players: one zip with what is needed to look into a problem.
 
 /report [note] in the client window or the game's chat box (F2), or F3 in the game, makes
 <bridge_root>/reports/Crash4AP_report_<date-time>.zip with:
@@ -55,7 +55,7 @@ def without_password(text: str) -> str:
 
 
 def address_without_login(address: Optional[str]) -> str:
-    """A server address without a login in it (code review 2026-12-12, M2): the website's slot links look like
+    """A server address without a login in it: the website's slot links look like
     archipelago://Slot:password@host:port, and pasted into the F1 box or /connect, Archipelago keeps the whole thing
     as the server address. "ws://S:p@h:1" -> "ws://h:1", "S:p@h:1" -> "h:1"; "h:1" and "[::1]:38281" stay."""
     if not address:
@@ -157,8 +157,8 @@ def build_report(bridge_root: str, seed_dir: Optional[str], client_log: Optional
     text = summary(note, now, facts, mod_fingerprint(info.get("MOD_DIR")), files)
     out_dir = os.path.join(bridge_root, REPORTS_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    # a new file every time (code review 2026-12-12, F4/L7): two reports in the same second (F3 twice) got the same
-    # name and the second wrote over the first. "x" never writes over a file: the next free name is taken instead.
+    # a new file every time: two reports in the same second (F3 twice) must not get the same name, the second
+    # writing over the first. "x" never writes over a file: the next free name is taken instead.
     base = report_name(now)[:-len(".zip")]
     n = 1
     while True:
@@ -187,8 +187,8 @@ def keep_previous_log(bridge_root: str) -> Optional[str]:
     dst_dir = os.path.join(bridge_root, LOGS_DIR)
     os.makedirs(dst_dir, exist_ok=True)
     dst = os.path.join(dst_dir, PREVIOUS_LOG)
-    # copied in pieces (code review 2026-12-12, F5: reading the whole log at once needed as much memory as the log is
-    # big); the whole log is kept. Into a .tmp file first: a copy that fails half-way never replaces the last good one.
+    # copied in pieces (reading the whole log at once would need as much memory as the log is big); the whole log is
+    # kept. Into a .tmp file first: a copy that fails half-way never replaces the last good one.
     tmp = dst + ".tmp"
     with open(src, "rb") as f, open(tmp, "wb") as g:
         shutil.copyfileobj(f, g, 1024 * 1024)

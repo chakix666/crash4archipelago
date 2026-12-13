@@ -26,7 +26,7 @@ COLOURS = {
     "white": "FFFFFF",
 }
 
-# a hint's status in the same colours as Archipelago's own client (NetUtils.status_colors; code review L10):
+# a hint's status in the same colours as Archipelago's own client (NetUtils.status_colors):
 # 0 unspecified, 10 no priority, 20 avoid, 30 priority, 40 found
 HINT_STATUS_COLOURS = {0: "white", 10: "slateblue", 20: "salmon", 30: "plum", 40: "green"}
 

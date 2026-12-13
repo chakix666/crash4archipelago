@@ -27,7 +27,7 @@ class _CommonContext:
         self.locations_info = {}
         self.sent = []      # every message sent to the "server"
         self.deaths_sent = 0
-        # (code review 2026-12-12, H1) logging in, as Archipelago 0.6.8's CommonClient does it
+        # logging in, as Archipelago 0.6.8's CommonClient does it
         self.password, self.username, self.auth = password, None, None
         self.input_requests, self.input_queue = 0, asyncio.Queue()
         self.connects_sent = []  # (slot, password) of every Connect packet
@@ -192,7 +192,7 @@ with tempfile.TemporaryDirectory() as root:
     poll(ctx)
     check(ctx.deaths_sent == 3, "...and only once")
 
-    # code review 2026-12-12 (D1, owner: keep it): a death goes out AT MOST once. The outbox position is saved
+    # a death goes out AT MOST once. The outbox position is saved
     # before sending, so a send that fails (or a client that stops right there) loses that one death; it is never
     # sent twice (a DeathLink sent twice would kill everyone twice).
     real_send = ctx.send_death
@@ -352,7 +352,7 @@ with tempfile.TemporaryDirectory() as root:
     check(stopped == [True] and gc.exit_event.is_set(),
           "closing the client stops its window too, then ends the client (like Archipelago's /exit)")
 
-    # remembering the connection (UI step 4a)
+    # remembering the connection
     lc_path = os.path.join(root, "last_connect.txt")
     rm = connect(root)
     rm.server_address, rm.auth, rm.password = "wss://archipelago.gg:38281", "Chaki", None
@@ -360,7 +360,7 @@ with tempfile.TemporaryDirectory() as root:
     rm.on_package("Connected", {"slot_data": {}})
     check(open(lc_path).read() == "SERVER wss://archipelago.gg:38281\nSLOT Chaki\nPASSWORD \n",
           "a successful login saves the server and slot in last_connect.txt")
-    # code review M2: a slot link pasted as the server: the login never reaches last_connect.txt or status.txt
+    # a slot link pasted as the server: the login never reaches last_connect.txt or status.txt
     rm2 = connect(root)
     rm2.server_address, rm2.auth, rm2.password = "ws://Chaki:hunter2@archipelago.gg:38281", "Chaki", "hunter2"
     rm2.missing_locations = set()
@@ -385,7 +385,7 @@ with tempfile.TemporaryDirectory() as root:
     os.remove(lc_path)
     check(not client.Crash4Context(None, None, root).use_last_connect(), "nothing saved yet: nothing taken")
 
-    # code review 2026-11-29 (M1): a (re)connect empties Archipelago's item list; the items come right after
+    # a (re)connect empties Archipelago's item list; the items come right after
     # "Connected". The inbox must not show the new session with no items in between.
     rc = connect(root)
     rc.items_received = [types.SimpleNamespace(item=4940200)]
@@ -419,7 +419,7 @@ with tempfile.TemporaryDirectory() as root:
     check(f"SESSION {new_session}" in open(inbox_path, encoding="utf-8").read(),
           "no items came at all: the inbox is written once the wait is over")
 
-    # the game's connect box (UI step 4b): connect.txt is taken once, and the client connects with it
+    # the game's connect box: connect.txt is taken once, and the client connects with it
     req_path = os.path.join(root, "connect.txt")
     with open(req_path, "w") as f:
         f.write("SERVER other.host:40000\nSLOT Crash Fan\nPASSWORD pw\n")
@@ -442,7 +442,7 @@ with tempfile.TemporaryDirectory() as root:
     check(cb.hidden(), "a client the game started has no window")
     check(cb.take_connect_request() is None, "no request file: nothing to do")
 
-    # code review 2026-12-12, H1: the old connection waits at a password prompt (the room needs one, none was known);
+    # the old connection waits at a password prompt (the room needs one, none was known);
     # the player types it into the F1 box. The let-go prompt must not wipe the new password, nor send a Connect.
     cp = client.Crash4Context(None, None, root)
     cp.auth = "OldSlot"
@@ -460,7 +460,7 @@ with tempfile.TemporaryDirectory() as root:
           "F1 at a password prompt: the typed password survives the old prompt being let go (connects with it)")
     check(cp.connects_sent == [], "...and the old prompt sends no Connect for the connection being closed")
 
-    # code review 2026-11-29: the request is TAKEN (renamed) before it is read, so a newer request the game writes
+    # the request is TAKEN (renamed) before it is read, so a newer request the game writes
     # meanwhile is not deleted unread
     with open(req_path, "w") as f:
         f.write("SERVER first.host:1\nSLOT A\n")
@@ -481,7 +481,7 @@ with tempfile.TemporaryDirectory() as root:
           "a newer connect request written while the old one is taken survives and is taken next")
     check(not os.path.exists(req_path + ".taking"), "the taken request file is cleaned up")
 
-    # code review 2026-11-29 (H3): Windows refuses a replace while the game reads the file: tried again
+    # Windows refuses a replace while the game reads the file: tried again
     real_replace, fails = client.os.replace, [2]
     def flaky_replace(src, dst):
         if fails[0] and not dst.endswith(".taking"):
@@ -505,7 +505,7 @@ with tempfile.TemporaryDirectory() as root:
     finally:
         client.os.replace = real_replace
 
-    # code review 2026-12-12 (M1): active.txt cannot be written at Connected (the game holds it): DeathLink and the
+    # active.txt cannot be written at Connected (the game holds it): DeathLink and the
     # scouting still happen, and the bridge loop writes the files once it can, so the game switches to the new seed
     real_atomic = client._atomic_write
     held = [1]
@@ -543,7 +543,7 @@ with tempfile.TemporaryDirectory() as root:
     finally:
         client._atomic_write = real_atomic
 
-    # chat from the game (UI step 5): chat.txt taken once, each line handled like typed input
+    # chat from the game: chat.txt taken once, each line handled like typed input
     chat_path = os.path.join(root, "chat.txt")
     with open(chat_path, "w") as f:
         f.write("hello\n!hint Akano\n")
@@ -594,7 +594,7 @@ with tempfile.TemporaryDirectory() as root:
     check(len(after_lines) == len(before_lines) + 2 and after_lines[-1].endswith("\tAnswer two"),
           "a /command from the game runs while not connected, its answer goes to the feed (one line each)")
 
-    # Branch 3, item 7: "You start with: ..." once per seed, from the items Archipelago sends with location -2
+    # "You start with: ..." once per seed, from the items Archipelago sends with location -2
     def it(code, loc):
         return types.SimpleNamespace(item=code, location=loc, player=1)
     names = {4940070: "Progressive Dimension Pass", 4940060: "Triple Spin", 4940200: "Extra Life"}
@@ -631,7 +631,7 @@ with tempfile.TemporaryDirectory() as root:
     sess.on_package("Connected", {"slot_data": {}})
     check(s2 > s1 and sess.session > s2, "a connect right after another (same millisecond) gets a new, higher session")
 
-    # /report (Branch 3, item 6): from the game's chat box (or F3) the zip is made and the answer goes to the feed;
+    # /report: from the game's chat box (or F3) the zip is made and the answer goes to the feed;
     # no folder opens over the game. Typed in the client window, the folder opens.
     rp = connect(root)
     def report_processor(ctx):  # (like Archipelago's: "/report a b" -> _cmd_report("a", "b"))
@@ -674,7 +674,7 @@ with tempfile.TemporaryDirectory() as root:
     check(os.path.dirname(os.path.realpath(ctx3.bridge_dir)) == os.path.realpath(root),
           "a seed name with '..' still gets a folder inside the bridge root: " + os.path.basename(ctx3.bridge_dir))
 
-# Stage C: a website slot link opens the client (the Launcher passes the link as the first argument)
+# a website slot link opens the client (the Launcher passes the link as the first argument)
 a = client.parse_launch_args(["archipelago://Chaki:se%20cret@archipelago.gg:38281?game=Crash%20Bandicoot%204"])
 check(a.connect == "archipelago.gg:38281" and a.slot == "Chaki" and a.password == "se cret",
       "a slot link gives server host:port (no password in it), the slot name and the password")
@@ -697,7 +697,7 @@ try:
 except SystemExit:
     check(True, "a link that is not archipelago:// is refused")
 
-# code review 2026-12-11 (A 1.3): background jobs are kept until they end, and their errors are logged
+# background jobs are kept until they end, and their errors are logged
 async def _jobs():
     ctx4 = client.Crash4Context(None, None, root)
 

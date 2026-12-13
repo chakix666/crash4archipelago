@@ -30,16 +30,16 @@ function Diag.test_key(key, fn, mods)
   return RegisterKeyBind(key, run)
 end
 
--- THE SAVE MANAGER (Branch 3, item 2): searching for it (FindFirstOf) costs ~28 ms, and the mod did that in many
--- places on every level and map change (the owner's log: "unlocks 28", "save items 30"). Its NAME is kept, and it is
+-- THE SAVE MANAGER: searching for it (FindFirstOf) costs ~28 ms, and the mod needs it in many places on every level
+-- and map change. Its NAME is kept, and it is
 -- looked up by that name for every use (StaticFindObject, a direct lookup): the rule in docs/FINDING_HOOKS.md, never
--- keep a game object itself. Keeping the object crashed the game when leaving a level (owner's test 2026-12-11,
--- UE4SS+87a0d4, the same crash as the kept finish line in Branch 1). The name is forgotten at the main menu, where
+-- keep a game object itself. Keeping the object crashed the game when leaving a level (the same crash as
+-- a kept finish-line object). The name is forgotten at the main menu, where
 -- another save may be loaded (Diag.save_may_change). A new search is logged once per name found.
 function Diag.save_manager()
   local path = Diag.save_mgr_path
   if path then
-    local sm = require("util").find(path) -- (one lookup by name for the whole mod: code review 2026-12-12, L4)
+    local sm = require("util").find(path) -- (one lookup by name for the whole mod)
     if sm then return sm end
   end
   local sm, ok, full = FindFirstOf("LavaSaveManager"), false, nil

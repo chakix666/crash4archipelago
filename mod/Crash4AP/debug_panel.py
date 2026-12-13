@@ -37,7 +37,6 @@ def parse_name_list(generated_data_text, field):
 
 def _names(field):
     # dimension, mask and character names come from generated_data.lua (made from data.py): one place for them
-    # (code review 2026-11-29, L6; they used to be copied here by hand)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "generated_data.lua")
     try:
         with open(path, encoding="utf-8") as f:
@@ -258,7 +257,7 @@ def run_window(scripts_dir):
         sb.grid(row=i + 1, column=1, sticky="w")
         sb.bind("<KeyRelease>", save)
 
-    # --- save sync experiment ------------------------------------------------------------
+    # --- save sync test -----------------------------------------------------------------
     syn = ttk.LabelFrame(root, text="Save sync experiment - USE A SPARE SAVE SLOT (changes the real save's gem flags)",
                          padding=6)
     syn.pack(fill="x", padx=8, pady=(0, 4))

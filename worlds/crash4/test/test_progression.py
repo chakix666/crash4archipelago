@@ -1,4 +1,4 @@
-"""The Branch 2 rules, checked on worlds that Archipelago itself builds: the start, the dimension passes, the keys,
+"""The progression rules, checked on worlds that Archipelago itself builds: the start, the dimension passes, the keys,
 N. Brio's Potion, the Triple Spin and "open" dimensions."""
 from . import Crash4TestBase
 from .. import KEY_TO_LEVEL

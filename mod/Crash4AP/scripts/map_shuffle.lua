@@ -3,7 +3,7 @@
 -- game-side mod; diagnostics.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Map; only the names other files use stay on the
+-- (This file's own names live in its own table, Map; only the names other files use stay on the
 -- shared Diag table: Diag.arrive_clock, Diag.blank_node, Diag.blanked_now, Diag.current_node, Diag.entry_for,
 -- Diag.forget_map_objects, Diag.hook_auto_shuffle, Diag.hook_camera, Diag.hook_map_events, Diag.load_worlds_via_camera,
 -- Diag.map_game_ready_gen, Diag.map_open_paths, Diag.map_ready, Diag.node_keys, Diag.on_map, Diag.open_everything,
@@ -95,10 +95,10 @@ function Diag.shuffle_apply(AP, startup)
     end
     if startup then
       -- keep the shuffled levels while the game places the player on the node it entered, then rest.
-      -- 2026-12-12: the hold was a fixed 1.5 s. After some levels the map starts the slow way (as when a save is
-      -- loaded: the player first stands on FBNode_01 and is put on a node 2-4 s later), long after the hold was
-      -- over, so the game found the played level on its own node. The hold now lasts until the game has put the
-      -- player on a level node (an arrival after the hold began), at least 1.5 s and at most 8 s.
+      -- After some levels the map starts the slow way (as when a save is loaded: the player first stands on
+      -- FBNode_01 and is put on a node 2-4 s later); a fixed short hold would be over by then, and the game would
+      -- find the played level on its own node. So the hold lasts until the game has put the player on a level node
+      -- (an arrival after the hold began), at least 1.5 s and at most 8 s.
       local t0 = Diag.now_ms()
       Map.arrive_key = nil
       AP.log("[hold] start-up hold begins: nodes hold the seed's levels until the player is placed")
@@ -107,7 +107,7 @@ function Diag.shuffle_apply(AP, startup)
           and Map.arrive_key:match("^%d+%-") ~= nil
       end
       local function hold_over(waited)
-        -- (Round B: the map may be gone, a level entered during the hold: the kept nodes are not touched then)
+        -- (the map may be gone, a level entered during the hold: the kept nodes are not touched then)
         if Diag.leaving_map or not Diag.on_map() then AP.log("[hold] start-up hold ended: the map was left"); return end
         if not placed() and waited < (Diag.startup_hold_max_ms or 8000) then
           ExecuteWithDelay(250, function() ExecuteInGameThread(function() hold_over(waited + 250) end) end)
@@ -158,18 +158,18 @@ function Diag.shuffle_apply(AP, startup)
               AP.log("[camfix] PreArrive on " .. tostring(beste and beste.orig or node_name(best)) .. " ok=" .. tostring(okp) .. " " .. tostring(errp))
               -- The node we stand on keeps its SHUFFLED level (the panel/loader read it when selecting)
               -- until the player leaves it. Wait for the camera to settle first.
-              -- 2026-12-12 (owner: back from The Crate Escape on node 3-2 the panel said "Hook, Line, and Sinker",
-              -- the node's real level): the camera nudge above makes the game refill the panel from the node's
-              -- REAL level, and the shuffled one was only put back 1.2 s later. Now, once it is back, the node's own
-              -- "hovered" event asks the game to fill the panel again (from the shuffled level). The node is kept by
-              -- name, not as an object, across the wait (the crash rule).
+              -- The camera nudge above makes the game refill the panel from the node's REAL level (back from The
+              -- Crate Escape on node 3-2 it said "Hook, Line, and Sinker"), and the shuffled one is only put back
+              -- 1.2 s later. So once it is back, the node's own "hovered" event asks the game to fill the panel again
+              -- (from the shuffled level). The node is kept by name, not as an object, across the wait (the crash
+              -- rule).
               local held_path = beste and U.path_of(beste.node)
               local held_orig, held_new = beste and beste.orig, beste and beste.new
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
                 local nd = held_path and U.find(held_path)
                 if nd and Diag.auto_shuffle then
                   pcall(function() nd.TargetLevel.RowName = FName(held_new) end)
-                  Map.held = { path = held_path, orig = held_orig, new = held_new } -- (by name: Round B)
+                  Map.held = { path = held_path, orig = held_orig, new = held_new } -- (by name: the crash rule)
                   AP.log("[shuffle] standing on " .. held_orig .. ": holding shuffled level " .. held_new ..
                     " until you move")
                   local okh, errh = pcall(function() nd:OnLocationHovered() end)
@@ -191,12 +191,10 @@ function Diag.shuffle_apply(AP, startup)
   AP.log("[shuffle] applied to " .. count .. " nodes" .. (Diag.cam_invert and " (resting on real levels)" or ""))
 end
 
--- THE CRASH RULE for the map (crash 2026-12-12 14:40, new save: UE4SS+87a0d4, a deleted object read when the map
--- started): the shuffle list, the held node, the map flow and the level panel were kept as objects from one map to
--- the next, and the next map's start-up checked the OLD nodes with IsValid(), which itself reads the deleted object.
--- After a level it happened to work; after the main menu and a new save the memory was reused and the game crashed.
--- Now, the moment a level or menu starts (its game flow is created), every object kept from the map is dropped
--- WITHOUT touching it.
+-- THE CRASH RULE for the map: objects kept from one map to the next (the shuffle list, the held node, the map flow,
+-- the level panel) crash the game when the next map's start-up checks them with IsValid(), which itself reads the
+-- deleted object (after the main menu and a new save the memory is reused). So the moment a level or menu starts (its
+-- game flow is created), every object kept from the map is dropped WITHOUT touching it.
 function Diag.forget_map_objects()
   shuffle_state = nil
   Map.held = nil
@@ -263,7 +261,7 @@ Diag.blanked_now = nil -- { node = ..., row = real row }
 function Diag.blank_node(node, row)
   pcall(function() Map.blanked_orig[node:GetFullName()] = row end)
   node.TargetLevel.RowName = FName("Locked")
-  Diag.blanked_now = { path = U.path_of(node), row = row } -- (by name: Round B)
+  Diag.blanked_now = { path = U.path_of(node), row = row } -- (by name: the crash rule)
 end
 function Map.restore_blanked(AP)
   local b = Diag.blanked_now
@@ -275,8 +273,8 @@ end
 -- Are we on the world map? The game TELLS us when the map object is created (NotifyOnNewObject, set up in
 -- install), so normally no search is needed at all. Searching for it cost ~50 ms inside a level (the
 -- lag spike every 10 s). The search below is only a fallback if that notification could not be set up.
--- LEAVING THE MAP (code review, #5; crash 17:35: Enter on a level 4 s after arriving, just as
--- the map's 4 s pass redraws every path and moves the camera). From Enter on an open level until the next game flow,
+-- LEAVING THE MAP (a crash when Enter on a level came 4 s after arriving, just as the map's 4 s pass redraws every
+-- path and moves the camera). From Enter on an open level until the next game flow,
 -- the mod counts as "not on the map": the map passes, the feed and the items panel leave the map alone (the feed and
 -- the panel let go of it without touching it). If no level loads within LEAVING_MAP_MS, the map is back.
 Map.LEAVING_MAP_MS = 10000
@@ -290,8 +288,8 @@ function Map.leaving_map_start(AP)
     end
   end) end)
 end
--- The map's game flow, kept by NAME (polish of the polish, 2026-12-12: the last game object the mod kept between
--- uses; asking a deleted object IsValid() can crash, docs/FINDING_HOOKS.md). Found by name while the map exists.
+-- The map's game flow, kept by NAME (asking a deleted object IsValid() can crash, docs/FINDING_HOOKS.md). Found by name
+-- while the map exists.
 function Diag.map_flow()
   local gf = U.find(Diag.gameflow_path)
   if not gf then Diag.gameflow_path = nil end
@@ -431,7 +429,7 @@ function Diag.hook_camera(AP)
           -- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
           if alive and Diag.auto_shuffle and not locked_here then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
         end) end)
-        -- Lock experiment: after the game has finished arriving, set the node's own bUnlocked
+        -- Locks: after the game has finished arriving, set the node's own bUnlocked
         -- according to whether the SHUFFLED level (show) is in our test lock list.
         if Diag.cam_invert and Diag.lock_levels then
           local locked = Diag.is_node_locked(e.orig, e.new)
@@ -479,8 +477,7 @@ function Diag.hook_camera(AP)
   cam_hooked = any
 end
 
--- (2026-12-12: these hooks were found to never be set up: no "[shuffle]" line in any log. Each failure is now
--- logged once, with the reason, to find out why.)
+-- (each failure to set these hooks up is logged once, with the reason)
 local auto_fail_logged = {}
 function Diag.hook_auto_shuffle(AP)
   local okc, errc = pcall(Diag.hook_camera, AP)
@@ -536,12 +533,12 @@ function Diag.open_everything(AP, force_draw)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
   -- every node closed: the map started the slow way (as when a save is loaded); the game finishes setting the map
-  -- up a few seconds later and that hides the routes again (owner's test 2026-12-12), see the 4 s pass
+  -- up a few seconds later and that hides the routes again, see the 4 s pass
   if nn >= 10 then Diag.slow_start_gen = Diag.map_gen end
 end
--- Polish item 3: the story's FIRST-ARRIVAL cinematics (e.g. "Arrive5-1", played the first time a node is reached)
--- make no sense on a shuffled map, and the game refilled the level panel after one with the node's REAL level
--- (owner's test 2026-12-11: 5-1 showed Off Beat instead of Jetboard Jetty). With a seed, every node's one is marked as
+-- The story's FIRST-ARRIVAL cinematics (e.g. "Arrive5-1", played the first time a node is reached) make no sense on
+-- a shuffled map, and the game refills the level panel after one with the node's REAL level (5-1 showed Off Beat
+-- instead of Jetboard Jetty). With a seed, every node's one is marked as
 -- already seen in the save (SetHasSeenCinematic, the call the F5 test key undoes), so the game never plays it. Each
 -- name is done once per game session (no game calls on later map loads).
 Map.skip_arrival_cinematics = true
@@ -600,9 +597,8 @@ function Map.load_all_islands(AP, standing)
     pcall(function() if nd:IsValid() then nd:PreArrive(false); n = n + 1; order[#order + 1] = node_name(nd) end end)
   end
   AP.log("[islands] load order: " .. table.concat(order, " "))
-  -- (ActivateCullVolumes experiment removed: it needs 3 parameters and is not needed with the fix below.)
   if standing then pcall(function() standing:PreArrive(false) end) end
-  -- KEEP ISLANDS LOADED, step 2 (emptying the "switch off" lists alone was not enough): the node part also has a
+  -- KEEP ISLANDS LOADED, step 2 (emptying the "switch off" lists alone is not enough): the node part also has a
   -- master list of ALL islands it controls (CullVolumes); with its activation type it probably switches off
   -- every listed island that is not its own. Now that every island has been switched on above, empty that
   -- master list too, so later arrivals cannot switch anything off.
@@ -686,7 +682,7 @@ end
 -- MAP START LINE: one line per map start says whether the game opened the map late (a slow start: the mod then
 -- waits for it, Diag.open_when_game_ready) and where the player came from. Levels the mod unlocked in the save never
 -- had their "unlock cinematic" marked seen (Get/SetHasSeenUnlockCinematic): they are marked seen here, so the map
--- has nothing to show. (2026-12-12: this was a slow-starts suspect; it was not the cause, but it is harmless.)
+-- has nothing to show.
 function Map.unlock_cinematics_check(AP)
   local sm = Diag.save_manager()
   if not sm then return end
@@ -717,12 +713,10 @@ function Map.unlock_cinematics_check(AP)
   end
   return slow, unseen
 end
--- SLOW STARTS, the finding (2026-12-12, tests 1-5): with the mod idle the game had opened every node 1.5 s into the
--- map every time; with the mod, often not yet. A "slow start" is the game opening the map LATE, and the mod then
--- opened everything itself first (open_everything sets each node's and path's "unlocked" flag), so when the game got
--- there it found every path already unlocked and drew none (no routes), and placed the player after that. So the mod
--- now waits until the game has opened the map itself (fewer than 10 nodes still closed), checking every 250 ms, for
--- at most 10 s, and only then opens what is left.
+-- SLOW STARTS: sometimes the game opens the map LATE (normally every node is open 1.5 s into the map). If the mod
+-- opened everything itself first (open_everything sets each node's and path's "unlocked" flag), the game would find
+-- every path already unlocked and draw none (no routes). So the mod waits until the game has opened the map itself
+-- (fewer than 10 nodes still closed), checking every 250 ms, for at most 10 s, and only then opens what is left.
 function Map.count_closed_nodes()
   local closed = 0
   for _, nd in ipairs(FindAllOf("LavaOverlandMapLocation") or {}) do
@@ -753,9 +747,8 @@ function Diag.open_when_game_ready(AP)
     end
     Diag.map_game_ready_gen = gen
     pcall(Diag.open_everything, AP)
-    -- (owner 2026-12-12: on a new save's first map the islands were missing until a level was played, the
-    -- November problem: on a slow start the islands were loaded before the game had set the map up. Load them
-    -- again now that it has.)
+    -- (on a slow start the islands were loaded before the game had set the map up, and a new save's first map
+    -- would miss them until a level was played: load them again now that it has)
     if waited > 0 and Diag.uncull_all then
       pcall(Map.load_all_islands, AP, Diag.current_node())
       AP.log("[mapready] islands loaded again after a slow start (the game has set the map up)")
@@ -776,9 +769,9 @@ function Diag.map_ready(AP)
     ExecuteWithDelay(2500, function() ExecuteInGameThread(function() pcall(Map.check_return, AP) end) end)
   end
 end
--- THE RETURN SPOT (owner: after some alternate-character levels, e.g. The Crate Escape and Truck Stopped, the player
--- came back on another node than the one the level was entered from). Once the player is back on the map and placed,
--- one line says where the game put the player and where they should be. Always written (also for players' bug
+-- THE RETURN SPOT (after some alternate-character levels, e.g. The Crate Escape and Truck Stopped, the game can put
+-- the player back on another node than the one the level was entered from). Once the player is back on the map and
+-- placed, one line says where the game put the player and where they should be. Always written (also for players' bug
 -- reports): "[return] back on node X after <level> (entered from node Y): OK / WRONG NODE".
 function Map.check_return(AP)
   local want = Map.return_expected
@@ -863,7 +856,7 @@ function Diag.hook_map_events(AP)
         Map.visit = { node = orig, level = Diag.entered_level, deaths0 = Diag.death_count or 0, t0 = os.time() }
       end
       if key ~= "Locked" then
-        -- Polish item 3: a character level's map cinematic (the jump to its story spot) is skipped
+        -- a character level's map cinematic (the jump to its story spot) is skipped
         if Diag.rename_map_cinematic then pcall(Diag.rename_map_cinematic, AP, Diag.entered_level) end
         if Diag.skip_map_cinematic_soon then pcall(Diag.skip_map_cinematic_soon, AP) end
         pcall(Diag.prepare_level_tape, AP, Diag.entered_level)

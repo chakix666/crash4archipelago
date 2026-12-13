@@ -1,4 +1,4 @@
-"""Lets `python -m pytest tests` run the test scripts (code review 2026-11-30, CR4-006).
+"""Lets `python -m pytest tests` run the test scripts.
 
 The tests here are plain scripts, run one by one with `python -I tests/<name>.py` (that is how the GitHub checks run
 them too). They do their work when the file runs, so pytest must not import them. Instead, pytest gets one test per

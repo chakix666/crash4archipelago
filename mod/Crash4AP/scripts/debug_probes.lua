@@ -1,11 +1,10 @@
 -- DEVELOPER TOOLS (developer mode only, nothing here is needed to play): the debug panel file (debug_state.lua, from
 -- debug_panel.py), its save-sync button, and the test keys' work: F9 snapshot, Ctrl+O object scan, F5 replay of
--- the first-arrival cutscenes. The finished research probes that used to live here (results, time trial, deaths,
--- panel, icons, islands, input, culling...) were removed in the clean-up (Branch 3 item 10). What they found is in
--- docs/FINDING_HOOKS.md and the branch notes; their code is in the git history. diagnostics.lua loads this file.
+-- the first-arrival cutscenes. What the earlier research probes found is in docs/FINDING_HOOKS.md and the branch
+-- notes. diagnostics.lua loads this file.
 local D = require("generated_data")
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Probes; only the names other files use stay on the
+-- (This file's own names live in its own table, Probes; only the names other files use stay on the
 -- shared Diag table: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan, Diag.reset_arrival_cutscenes.
 -- Tests reach the rest through require("debug_probes").)
 local Probes = {}
@@ -90,7 +89,7 @@ function Diag.load_debug_state(AP)
     ExecuteInGameThread(function() pcall(Diag.apply_level_overlay, AP, k) end)
   end
 end
--- SAVE SYNC EXPERIMENT (debug panel button): make the save hold exactly N gem flags, so the game's own screens
+-- SAVE SYNC TEST (debug panel button): make the save hold exactly N gem flags, so the game's own screens
 -- show N gems. Sets the first N flags (normal levels, normal-mode gems first, then Bizarro) to true and the rest to
 -- false. Sending of Archipelago checks is paused for the rest of this game session so these are not reported.
 function Probes.sync_gems(AP, n)

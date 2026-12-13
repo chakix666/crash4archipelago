@@ -51,7 +51,7 @@ AP.last_active = nil
 -- debug tags are skipped while AP.quiet is on (developer mode too).
 AP.quiet = true
 local noisy = { "[cam]", "[lock]", "[overlay]", "[panel]", "[top]", "[title]", "[lockspecial]", "[shuffle]", "probe:" }
--- PLAYER LOG (Branch 3, item 5): moment-to-moment traces are written only in developer mode (AP.dev_log, set from
+-- PLAYER LOG: moment-to-moment traces are written only in developer mode (AP.dev_log, set from
 -- dev_mode.txt in hooks.lua); a third of a player's log was these. Kept for everyone, so a player's log still shows
 -- what went wrong: a trace line that reports a cost of AP.slow_ms or more ("took N ms", "in N ms", "(N ms)") is
 -- written as "[slow] ...", and a trace line naming a failure ("FAILED", "error", "search", "MISSING") is written as it
@@ -97,7 +97,7 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
--- (developer mode: report slow lookups by name, at most 40 lines per game start; found the F1/F2 slowdown)
+-- (developer mode: report slow lookups by name, at most 40 lines per game start)
 do
   local reported = 0
   pcall(function()
@@ -168,7 +168,7 @@ local function load_state()
 end
 
 -- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
--- disk can no longer leave an empty or half state file.
+-- disk cannot leave an empty or half state file.
 local function save_state_body()
   if not AP.dir then return end
   local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
@@ -185,8 +185,7 @@ local function save_state_body()
   local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
   if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
 end
--- (code review 2026-12-12, L2: the overlap detector that ran debug.getinfo on every save is gone; all the work runs
--- on the game thread, and the owner never saw a "[state] save overlap" line)
+-- (all the work runs on the game thread, so two saves never overlap)
 local function save_state()
   AP.state_dirty = 0 -- (whatever was waiting for the tick's save is in this one)
   save_state_body()
@@ -203,20 +202,18 @@ for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
--- Code review (H2): a seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not
--- been read yet also counts as pending. That used to read as "not pending", and a save scan in that gap (one 2 s
--- poll at most) could send the save's old progress unfiltered.
+-- A seed folder whose settings (slot_data.lua) or server list (inbox.txt) have not been read yet also counts as
+-- pending: otherwise a save scan in that gap (one 2 s poll at most) could send the save's old progress unfiltered.
 function AP.sync_pending()
   if AP.dir == nil then return false end -- no seed folder at all (nothing is ever written then)
   if AP.slot == nil or AP.server == nil then return true end
   return AP.server.session ~= AP.synced_session
 end
 
--- Write one check to the outbox. Fixed :
---   * a check made while the save re-sync is still waiting (connected while already in a level) used to be
---     dropped: it is now HELD and written once the re-sync is done (see AP.flush_held)
---   * a check was marked "sent" even when writing the outbox failed, so it was never tried again: it is now held
---     and retried every 2 s instead
+-- Write one check to the outbox. A check is HELD instead of lost:
+--   * made while the save re-sync is still waiting (connected while already in a level): written once the re-sync
+--     is done (see AP.flush_held)
+--   * when writing the outbox failed: it is only marked "sent" once written, and retried every 2 s
 -- Held checks are kept in lua_state.txt (HELD lines), so they also survive a game restart.
 -- from_save = true: the check was found by reading the SAVE (the save scan). Such a check is never held during the
 -- pending re-sync: the save may still hold another seed's or normal play's progress, which the re-sync is about to
@@ -241,8 +238,8 @@ local function send_location(id, from_save)
   end
   AP.sent[id] = true
   AP.held[id] = nil
-  -- (code review 2026-12-12, L1) saved once at the end of the tick, not once per check: held checks sent together
-  -- after a re-sync meant a whole-file rewrite for each one, in one game frame. Safe: a check written to the outbox
+  -- Saved once at the end of the tick, not once per check: held checks sent together after a re-sync would otherwise
+  -- mean a whole-file rewrite for each one, in one game frame. Safe: a check written to the outbox
   -- but not yet saved as SENT is written again after a crash, and the server ignores repeats.
   AP.state_dirty = (AP.state_dirty or 0) + 1
   log("check " .. id)
@@ -255,7 +252,7 @@ function AP.flush_held()
   for id in pairs(AP.held) do ids[#ids + 1] = id end
   table.sort(ids)
   for _, id in ipairs(ids) do send_location(id) end
-  if AP.save_if_dirty then AP.save_if_dirty() end -- (one save for all of them: review L1)
+  if AP.save_if_dirty then AP.save_if_dirty() end -- (one save for all of them)
 end
 
 -- Called by hooks.lua. level = level name exactly as in data.py.
@@ -294,10 +291,10 @@ function AP.check_relic(level, tier)
   send_location(location_id(lv.index, D.kind.relic_base + tier - 1))
 end
 
--- GOAL once per seed (the save scan finds the final boss beaten every 10 s: it used to write GOAL every time)
--- from_save = true: found by reading the save. Code review (H1): like a check from the save, it waits
--- for the save re-sync. Before, a save where the final boss was beaten (normal play, or an older seed) could send
--- GOAL to a new seed the moment it connected, and the server cannot take that back. After the re-sync the save's
+-- GOAL once per seed (the save scan finds the final boss beaten every 10 s; GOAL is written only once)
+-- from_save = true: found by reading the save. Like a check from the save, it waits for the save re-sync: otherwise a
+-- save where the final boss was beaten (normal play, or an older seed) could send GOAL to a new seed the moment it
+-- connected, and the server cannot take that back. After the re-sync the save's
 -- final boss clear is only still there if the server (or this game) has that clear, so it is a real one.
 function AP.goal(from_save)
   if not AP.dir or AP.goal_sent or AP.slot == nil then return end
@@ -318,9 +315,9 @@ end
 
 -- A death for DeathLink. If the outbox cannot be written right now it is kept (DEATHS_PENDING in lua_state.txt) and
 -- written by the 2 s loop (AP.flush_deaths), instead of being lost.
--- DEATHS WE CAUSE (a received DeathLink) are not sent back. Code review (M2): this was a flag set before
--- the kill and cleared by the next death; if the kill did not happen (a cutscene, an invulnerable moment) the flag
--- stayed on and the player's next REAL death was never sent. Now it is a window of a few seconds.
+-- DEATHS WE CAUSE (a received DeathLink) are not sent back, for a window of a few seconds after the kill. (Not a
+-- flag cleared by the next death: if the kill did not happen, in a cutscene or an invulnerable moment, the player's
+-- next REAL death would never be sent.)
 AP.SUPPRESS_DEATH_S = 4
 function AP.suppress_next_death(now)
   AP.suppress_death_until = (now or os.time()) + AP.SUPPRESS_DEATH_S
@@ -368,7 +365,7 @@ end
 -- Ownership (passes, masks, characters) is rebuilt from the WHOLE inbox list every time, so it is
 -- right again after a game restart. Only effects (filler / traps) use the "already applied" counter.
 local RELIC_TIER_KEYS = { "relics_sapphire", "relics_gold", "relics_platinum", "relics_developer" }
--- The lock kinds of Branch 2 seeds (worlds/crash4 LOCK_KINDS) that are not the old count names: a Sapphire relic also
+-- The lock kinds of the seed (worlds/crash4 LOCK_KINDS) that are not the old count names: a Sapphire relic also
 -- counts as "sapphire", a Gold relic as "gold" (the relics_* names are also kept: the debug panel and developer
 -- mode's test locks use them).
 local TIER_LOCK_KIND = { "sapphire", "gold" }
@@ -377,11 +374,11 @@ local function own_item(owned, code)
   if not item then return end
   local set = owned[item.kind]
   -- (only the kinds kept as lists: masks and characters, hidden options; owned.triplespin / nvunlock are plain
-  --  flags: a second copy of one of those indexed a boolean and stopped every item after it, owner's test)
+  --  flags, never indexed: a second copy of one of those must not stop every item after it)
   if type(set) == "table" and item.loc_kind == nil then set[item.name] = true end
-  if item.kind == "triplespin" then owned.triplespin = true end -- Branch 1: an item you keep
-  if item.kind == "nvunlock" then owned.nvunlock = true end     -- Branch 1: opens N. Verted (N. Brio's Potion)
-  -- Branch 2: how many Progressive Dimension Passes / Progressive Final Boss Keys arrived (every copy counts)
+  if item.kind == "triplespin" then owned.triplespin = true end -- an item you keep
+  if item.kind == "nvunlock" then owned.nvunlock = true end     -- opens N. Verted (N. Brio's Potion)
+  -- how many Progressive Dimension Passes / Progressive Final Boss Keys arrived (every copy counts)
   if item.kind == "progpass" then owned.progpass = (owned.progpass or 0) + 1 end
   if item.kind == "bosskey" then owned.bosskeys = (owned.bosskeys or 0) + 1 end
   if item.loc_kind then
@@ -390,7 +387,7 @@ local function own_item(owned, code)
     local c = owned.counts
     local function add(k) c[k] = (c[k] or 0) + 1 end
     if item.kind == "gem" then
-      -- Branch 2: normal and N. Verted gems are separate lock kinds; "anygems" counts both
+      -- normal and N. Verted gems are separate lock kinds; "anygems" counts both
       add(item.loc_kind > D.nv_gem_offset and "nvgems" or "gems")
       add("anygems")
     elseif item.kind == "tape" then add("tapes")
@@ -434,11 +431,10 @@ local function apply_item(code)
   log("received " .. item_label(item))
   -- Only extras (filler) and traps are effects. Every other kind (Progressive Dimension Pass, Progressive Final Boss
   -- Key, token, Triple Spin, N. Brio's Potion; masks and characters when shuffled) is something you own: own_item
-  -- handles it. (Code review: this used
-  -- to be "everything not already in AP.received", which sent the two new unlock items to the effects list.)
+  -- handles it.
   if item.kind == "filler" or item.kind == "trap" then
     -- (this already runs on the game thread, see the loop at the end: the effect is put on the list NOW, so the
-    --  state file saved after this inbox read holds it; a crash in between can no longer lose it - round 5)
+    --  state file saved after this inbox read holds it; a crash in between cannot lose it)
     Hooks.apply_effect(item, AP)
   end
 end
@@ -519,13 +515,13 @@ local function poll()
       changed = true
     end
     -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
-    -- dies ONCE: deaths that arrive together are one event (owner's decision, code review, B CR4-003).
+    -- dies ONCE: deaths that arrive together are one event.
     local n = line:match("^DEATHS (%d+)$")
     if n and tonumber(n) > AP.deaths_applied then
       AP.deaths_applied = tonumber(n)
       changed = true
       -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
-      -- later. Code review 2026-12-12, L2)
+      -- later)
       AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
       Hooks.kill_player(AP)
     end
@@ -547,9 +543,9 @@ function AP.save_if_dirty()
   if n > 1 then log("[state] lua_state.txt saved once for " .. n .. " checks") end
 end
 
--- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod: LoopAsync's own thread ran it
--- at the same time as the game thread's effects queue, and round 3's check caught two saves of lua_state.txt at
--- once (owner's test, 2026-12-11). One thread = the effects list and the state file are never changed twice at once.
+-- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod, not on LoopAsync's own thread
+-- (that ran at the same time as the game thread's effects queue and could save lua_state.txt twice at once). One
+-- thread = the effects list and the state file are never changed twice at once.
 local function tick()
   local t0 = os.clock()
   local ok, err = pcall(poll)
@@ -573,7 +569,7 @@ Hooks.register(AP)
 log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
   tostring(D.game_keys[D.final_level]) .. ")")
 
--- BUG REPORTS (Branch 3, item 6): tell the client where the mod and the game's log are (mod_info.txt; the client's
+-- BUG REPORTS: tell the client where the mod and the game's log are (mod_info.txt; the client's
 -- /report puts the log in the zip and keeps a copy when the game closes). The scripts folder comes from this file's
 -- own path: ...\Win64\Mods\Crash4AP\scripts\main.lua, so the log is three folders up: ...\Win64\UE4SS.log.
 function AP.mod_info_text(source)

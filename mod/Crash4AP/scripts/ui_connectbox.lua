@@ -1,6 +1,5 @@
--- CONNECT BOX (in-game UI step 4b): F1 on the world map opens a small form to connect to another Archipelago
--- server, without the client window. The owner's design: on a hotkey, for switching servers; day to
--- day the client connects by itself with the remembered details (step 4a).
+-- CONNECT BOX: F1 on the world map opens a small form to connect to another Archipelago server, without the client
+-- window. It is for switching servers; day to day the client connects by itself with the remembered details.
 --
 --   Connect to Archipelago
 --   Server   [archipelago.gg:38281        ]
@@ -11,26 +10,22 @@
 -- * Filled in with the last details that worked (<bridge root>\last_connect.txt, written by the client).
 -- * Enter or Tab moves to the next field (Enter on the password connects); the mouse pointer is shown while the form
 --   is open, so a click also picks a field; the text boxes' own shortcuts work (Ctrl+V paste, Ctrl+A, Ctrl+Z ...).
--- * The Connect button (owner's wish, instead of a line of instructions) does what Enter on the password
---   does: connect with what is in the form. (A Connect / Disconnect button was tried the same day; the owner wants
---   Connect only.) Lua cannot receive the button's own "clicked" event, so the form watches it 20 times a second: a
---   click is the button being pressed then let go, or the button taking the keyboard focus (a click gives it the
---   focus). Tab reaches the button too, and Enter on it works like a click.
+-- * The Connect button does what Enter on the password does: connect with what is in the form. Lua cannot receive
+--   the button's own "clicked" event, so the form watches it 20 times a second: a click is the button being pressed
+--   then let go, or the button taking the keyboard focus (a click gives it the focus). Tab reaches the button too, and Enter on it works like a click.
 -- * Connect: the mod writes <bridge root>\connect.txt (same lines as last_connect.txt); the client reads it, deletes
 --   it and connects (worlds/crash4/client.py). No client running: the mod starts one, and it uses connect.txt.
 -- * While the form is open the game gets no input ("UI only" input mode) and the mod's own test keys pause
 --   (Diag.typing).
--- * In levels too (owner, for a lost connection mid-level): at the right of the level screen, and the
---   level keeps running (a freeze was tried and removed: the relic timer kept going). A screen change forgets the
---   form (Diag.ui_boxes_forget).
+-- * In levels too (for a lost connection mid-level): at the right of the level screen, and the level keeps running
+--   (a freeze cannot stop the relic timer). A screen change forgets the form (Diag.ui_boxes_forget).
 --
--- EXPERIMENT 1 (F11, then moved to F1 as F11 also leaves fullscreen): every step worked. A UMG
--- EditableTextBox added to a map Overlay got keyboard focus at once and all typing (letters, w a s d, Backspace)
--- while "UI only" input kept Crash and the menus still; closing gave game input back. Enter did NOT start a level:
--- the box kept its text and gave up keyboard focus.
+-- How typing works: a UMG EditableTextBox added to a map Overlay gets keyboard focus at once and all typing
+-- (letters, w a s d, Backspace) while "UI only" input keeps Crash and the menus still; closing gives game input back.
+-- Enter does NOT start a level: the box keeps its text and gives up keyboard focus.
 local Diag = require("diag")
 local U = require("util")
--- (Branch 3 item 12: the connect box's own names live in this file's table, Box; only what other files use stays on
+-- (The connect box's own names live in this file's table, Box; only what other files use stays on
 -- the shared Diag table: Diag.cbox (the open box), Diag.cbox_install, Diag.cbox_auto_open, and the shared helpers
 -- defined here (Diag.ui_input_lib, Diag.ui_text_box). Tests reach the rest through require("ui_connectbox").)
 local Box = {}
@@ -239,7 +234,7 @@ function Box.open(AP)
   local names = { "Server", "Slot name", "Password" }
   -- grey hints in empty fields. No port: Archipelago itself uses 38281.
   local hints = { "archipelago.gg:38281", "your slot name", "only if the room has one" }
-  -- (Round B: the form's widgets and the controller are kept by name, U.named)
+  -- (the form's widgets and the controller are kept by name, U.named)
   local c = U.named({ root = root, fields = U.named(nil, host.overlay_path), focus = 1, where = where },
     host.overlay_path) -- (kept with the screen part as guard: U.named in util.lua)
   add(root, label(tree, "Connect to Archipelago", "orange", Box.label_size), 6)
@@ -357,7 +352,7 @@ function Box.tick(AP)
   local c = Diag.cbox
   if not c then return end
   local t0 = Diag.now_ms()
-  -- (owner 2026-12-12: a big slowdown after F1 on the map; one check took 200-230 ms. The parts are timed to find it.)
+  -- (the parts are timed, so a slow one shows in the log)
   local laps, last = {}, t0
   local function lap(name)
     local now = Diag.now_ms()

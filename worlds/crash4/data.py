@@ -62,8 +62,8 @@ LEVEL_BY_NAME: Dict[str, Level] = {lv.name: lv for lv in LEVELS}
 FINAL_LEVEL = "The Past Unmasked"
 
 # (In the game N. Verted unlocks after the N. Brio boss, "Trouble Brewing", save key 4-BOSS: the game's setting
-#  ULavaGameSettings.BZUnlockLevel. Since an item opens it instead (the N. Verted Pass, renamed N. Brio's
-#  Potion in Branch 2); the mod redirects that setting.)
+#  ULavaGameSettings.BZUnlockLevel. Here an item opens it instead (N. Brio's Potion); the mod redirects that
+#  setting.)
 
 # 21 Flashback Tapes, by the level each is hidden in (tape number -> level).
 # A tape only counts if you reach it without dying.
@@ -246,12 +246,12 @@ WUMPA_GEM_COUNT = 3
 BASE_ID = 4_940_000
 
 # Items
-ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index: the nine named passes, retired in Branch 2 (never reuse)
+ITEM_ID_DIMENSION_PASS = BASE_ID + 0      # + dimension index: the nine named passes, retired (never reuse)
 ITEM_ID_MASK = BASE_ID + 100              # + mask index
 ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
 ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
-ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass: retired in Branch 2 (never reuse this id)
+ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass: retired (never reuse this id)
 # Collectible items (gems, relics, N. Sane relics, tapes): one per location of that kind, using the SAME
 # level index * 100 + kind numbering as the locations, on their own base so item and location ids never meet.
 ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
@@ -259,16 +259,16 @@ ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 
 # Filler / trap names and their offsets from the bases above. Shared with the
 # Lua generator, which is why they live here and not in items.py.
-# Extras (filler) and traps (Branch 1 "Traps and Extras", owner). The number after each name is its item
+# Extras (filler) and traps. The number after each name is its item
 # id offset: never reuse or renumber one (old seeds name items by id).
 FILLER_NAMES = {"Extra Life": 0, "Wumpa Bundle": 1, "Aku Aku": 2, "Invincibility": 3, "Shrink": 4}
-# (offset 1 was the Nitro Trap: dropped, removed from the item list in Branch 2; never reuse it)
+# (offset 1 was the Nitro Trap, retired; never reuse it)
 TRAP_NAMES = {"Wumpa Drain Trap": 0, "Lose Aku Aku Trap": 2, "Nitro Countdown Trap": 3,
               "Lose a Life Trap": 4, "Low Gravity Trap": 5, "Grow Trap": 6}
-# Key items of their own (Branch 1)
+# Key items of their own
 ITEM_ID_TRIPLE_SPIN = BASE_ID + 60        # the final boss's reward: spin faster (an item you keep)
-ITEM_ID_NVERTED_PASS = BASE_ID + 61     # N. Brio's Potion (was "N. Verted Pass"): opens N. Verted
-# Branch 2: one progressive pass instead of nine named ones, and the goal's keys
+ITEM_ID_NVERTED_PASS = BASE_ID + 61     # N. Brio's Potion: opens N. Verted
+# One progressive pass (instead of nine named ones), and the goal's keys
 ITEM_ID_PROGRESSIVE_PASS = BASE_ID + 70   # Progressive Dimension Pass: the n-th opens the n-th dimension of the seed
 ITEM_ID_FINAL_BOSS_KEY = BASE_ID + 71     # Progressive Final Boss Key: the goal counts them
 

@@ -1,11 +1,11 @@
--- MESSAGE FEED (in-game UI step 1, DESIGN.md "In-game client UI"): the server messages that involve this slot,
+-- MESSAGE FEED (DESIGN.md "In-game client UI"): the server messages that involve this slot,
 -- in Archipelago's colours, bottom left, the newest at the bottom, each one fading after a few seconds.
 --
 -- Where the client puts them: feed.txt in the seed's bridge folder (worlds/crash4/feed.py), one message per line:
 --     <number> TAB <colour> TAB <text> TAB <colour> TAB <text> ...
 -- The number only grows: a line is shown once. At start-up the mod skips what is already in the file.
 --
--- How it is drawn (found by UI experiment 1; summary in ui_common.lua):
+-- How it is drawn (summary in ui_common.lua):
 --   * only widgets added to an OVERLAY panel are drawn (added to a CanvasPanel they never show);
 --   * map: the map screen's Overlay_Button_Bottom_Left (the area of the "Enter PLAY LEVEL" prompt);
 --   * level: the HUD screen's root Overlay (UI_SP_HUD_Screen_PC_C);
@@ -13,7 +13,7 @@
 -- When anything changes (a new message, one timing out, a new map / level) all lines are taken off and added again:
 -- adding is what is known to work, moving widgets that are already shown is not tested.
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Feed; only the names other files use stay on the
+-- (This file's own names live in its own table, Feed; only the names other files use stay on the
 -- shared Diag table: Diag.feed_dirty, Diag.feed_find_host, Diag.feed_install, Diag.feed_level_pad, Diag.feed_local,
 -- Diag.feed_map_gap, Diag.feed_msgs, Diag.feed_new_screen, Diag.feed_text, Diag.ui_slow_ms. Tests reach the rest
 -- through require("ui_feed").)
@@ -47,7 +47,7 @@ local function new_widget(class_path, outer)
   return nil
 end
 
--- One coloured text block (colour and font written into its own structs: what worked in experiment 1).
+-- One coloured text block (colour and font written into its own structs: the way that works).
 function Diag.feed_text(tree, text, colour)
   local tb = new_widget("/Script/UMG.TextBlock", tree)
   if not tb then return nil end
@@ -99,9 +99,9 @@ function Feed.read(AP, now)
   return added
 end
 
--- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. (Owner's
--- find: a check made at a level's finish line arrives during the results / loading screen, and its line had
--- timed out before the map appeared, so it was never seen.
+-- A new line starts UNSEEN (born = nil): its 10 s only start once it is drawn where the player can see it. (A check
+-- made at a level's finish line arrives during the results / loading screen, and its line would otherwise time out
+-- before the map appears.)
 function Feed.add(segs, now)
   table.insert(Diag.feed_msgs, { segs = segs, born = nil, added = now })
   while #Diag.feed_msgs > Feed.max do table.remove(Diag.feed_msgs, 1) end
@@ -295,8 +295,8 @@ function Diag.feed_install(AP)
 end
 
 -- A line from the mod itself (e.g. "connecting to ..."), shown like a server message. It only asks for a redraw at the next
--- tick: dropping the host here (as before) made every such line search all Overlays of the game again
--- (FindAllOf), a hitch the owner felt on every connect box click.
+-- tick: dropping the host here would make every such line search all Overlays of the game again (FindAllOf), a
+-- hitch on every connect box click.
 function Diag.feed_local(segs)
   Feed.add(segs, Diag.now_ms())
   Diag.feed_dirty = true

@@ -1,4 +1,4 @@
-"""Bug reports (worlds/crash4/report.py, Branch 3 item 6): what goes into the zip, and what never does."""
+"""Bug reports (worlds/crash4/report.py): what goes into the zip, and what never does."""
 import importlib.util
 import os
 import shutil
@@ -18,7 +18,7 @@ from checks import check, done  # noqa: E402  (records failures, lists them at t
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     # newline="": the file gets exactly these bytes (on Windows "\n" would become "\r\n" and change sizes and
-    # contents; the first Windows run of the GitHub checks, 2026-12-12)
+    # contents)
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(text)
 
@@ -35,7 +35,7 @@ try:
     write(os.path.join(game, "UE4SS.log"), "game log of this session\n")
     write(os.path.join(root, "mod_info.txt"),
           f"MOD_DIR {mods}\nUE4SS_LOG {os.path.join(game, 'UE4SS.log')}\n")
-    # (code review M2: a slot link pasted as the server carries the password in the address; older builds saved it)
+    # (a slot link pasted as the server carries the password in the address)
     write(os.path.join(root, "last_connect.txt"),
           "SERVER archipelago://Chaki:hunter2@localhost:38281\nSLOT Chaki\nPASSWORD hunter2\n")
     write(os.path.join(root, "connect.txt"), "SERVER x\nSLOT y\nPASSWORD secret\n")
@@ -95,7 +95,7 @@ try:
               "nothing known yet: a report with report.txt only")
     check(report.keep_previous_log(bare) is None, "no game log known: nothing copied, no error")
 
-    # code review 2026-12-12 (F4/L7): two reports in the same second are two files, each with its own note
+    # two reports in the same second are two files, each with its own note
     p1 = report.build_report(bare, None, None, "first", {}, now=1797000100)
     p2 = report.build_report(bare, None, None, "second", {}, now=1797000100)
     with zipfile.ZipFile(p1) as z1, zipfile.ZipFile(p2) as z2:
@@ -103,7 +103,7 @@ try:
     check(p1 != p2 and "first" in notes[0] and "second" in notes[1] and p2.endswith("_2.zip"),
           "two reports in the same second: two zips (the second gets _2), neither written over")
 
-    # code review 2026-12-12 (F5): the previous game log is copied in pieces, whole; a failed copy keeps the old one
+    # the previous game log is copied in pieces, whole; a failed copy keeps the old one
     big = os.path.join(game, "UE4SS.log")
     with open(big, "wb") as f:
         f.write(b"x" * (3 * 1024 * 1024 + 5))

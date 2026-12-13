@@ -68,7 +68,7 @@ check(status.process_listed("INFO: No tasks are running which match the specifie
       "tasklist finds nothing (any language): not running")
 check(status.process_listed('"crashbandicoot4.exe","1"') is True, "the name is compared without caring about case")
 check(status.process_listed(None) is None, "no output: unknown")
-# code review 2026-11-29: a tasklist run that FAILED says nothing about the game (it used to read as "gone")
+# a tasklist run that FAILED says nothing about the game (it must not read as "gone")
 check(status.tasklist_answer(1, "") is None, "tasklist failed (no output): unknown, so the heartbeat decides")
 check(status.tasklist_answer(0, "INFO: No tasks are running which match the specified criteria.\r\n") is False,
       "tasklist ran and found no game: not running")

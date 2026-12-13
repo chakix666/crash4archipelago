@@ -1,6 +1,6 @@
 -- SHARED UI HELPERS for the in-game UI files (ui_feed, ui_items, ui_status, ui_connectbox, ui_chat).
 --
--- What UI experiment 1 (the former ui_overlay.lua; its tries are in the git history) taught us:
+-- How the game draws our widgets:
 --   * Widgets we add are only drawn inside an Overlay panel: on the map the map screen's Overlay_Button_Bottom_Left
 --     (feed, chat) and Overlay_Button_Bottom_Right (items panel, status, connect box); in levels the HUD's root
 --     Overlay. Widgets added to a CanvasPanel never show, nor does a screen of our own.
@@ -8,7 +8,7 @@
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
 -- More in docs/FINDING_HOOKS.md ("Drawing on screen" and "UI from Lua").
 local Diag = require("diag")
--- (Branch 3 item 12: this file's own names live in its own table, Common; only the names other files use stay on the
+-- (This file's own names live in its own table, Common; only the names other files use stay on the
 -- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
 -- Diag.ui_game_flow_created, Diag.ui_hud_host, Diag.ui_in_level, Diag.ui_level_forget, Diag.ui_level_gen,
 -- Diag.ui_level_host, Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching. Tests reach the rest through
@@ -40,8 +40,8 @@ end
 -- restart with the level status line shown). So the mod watches every new widget the game creates (one class-name
 -- check each) and, on a new level screen:
 --   1. forgets everything on the old level screen without touching it (status line, feed lines, an open box);
---   2. a second later takes the new screen itself as the place to draw (no search: the status line used to wait
---      for a search that ran at most every 10 s, so it showed late).
+--   2. a second later takes the new screen itself as the place to draw (no search, which would run at most every
+--      10 s and show the status line late).
 -- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu): second crash
 -- of, a restart makes a new game flow first and the new level screen a few seconds later; in between the
 -- mod still drew on the freed old screen. Only in a level (Diag.ui_in_level, from the game flow's class) is a level
@@ -124,8 +124,8 @@ function Diag.ui_level_host(AP)
   return nil
 end
 
--- (Freezing the level while a box is open was tried: the game clock slowed to 0.0001 stopped enemies
--- but not the relic timer, so it was removed (owner). Boxes in levels only keep the keys from the game.)
+-- (The level does not freeze while a box is open: slowing the game clock to 0.0001 stops enemies but not the relic
+-- timer. Boxes in levels only keep the keys from the game.)
 
 -- The screen changed (map <-> level, or a new level) while a box was open: the box and its screen are gone. Forget
 -- it, never touch its widgets (a freed widget crashes the game, see the items panel crash of); give the
