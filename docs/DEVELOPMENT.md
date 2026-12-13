@@ -1,8 +1,11 @@
 # Developing Crash 4 Archipelago
 
 For players: see the [README](../README.md). This page is for working on the project: how the parts fit together,
-the layout, the tests and developer mode. The project's rules for working on it (also for AI helpers) are in
-[`CLAUDE.md`](../CLAUDE.md); `docs/DESIGN.md` says what and why, `docs/ROADMAP.md` where we are.
+where everything is, how to try a change in the game, the tests, developer mode and making a release.
+
+The project's rules for working on it (also for AI helpers) are in [`CLAUDE.md`](../CLAUDE.md).
+[`DESIGN.md`](DESIGN.md) says what the randomiser does and why, [`ROADMAP.md`](ROADMAP.md) what is done and what
+comes next, and [`FINDING_HOOKS.md`](FINDING_HOOKS.md) how the mod reads and changes the game.
 
 ## How it fits together
 
@@ -12,10 +15,14 @@ Three parts talk to each other:
 Archipelago server  <-websocket->  client (Python)  <-files ("bridge")->  game mod (UE4SS Lua, inside Crash 4)
 ```
 
-UE4SS Lua cannot open network connections, so the client and the mod share a folder,
-`%LOCALAPPDATA%\Crash4AP\<seed>_<slot>\` (inbox.txt, outbox.txt, slot_data.lua; see `worlds/crash4/client.py`).
+- The **apworld** (`worlds/crash4/`) is what Archipelago uses to generate a seed: the items, the checks, the locks
+  and the rules.
+- The **client** (`worlds/crash4/client.py`) talks to the Archipelago server.
+- The **game mod** (`mod/Crash4AP/`) runs inside the game through UE4SS. UE4SS Lua cannot open network connections,
+  so the client and the mod share a folder, `%LOCALAPPDATA%\Crash4AP\<seed>_<slot>\` (inbox.txt, outbox.txt,
+  slot_data.lua; the file list is at the top of `client.py`).
 
-## Layout
+## Where everything is
 
 ```
 worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dist/crash4.apworld)
@@ -29,42 +36,84 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   status.py               the connection status for the game (status.txt), closing with the game
   last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
   chat.py                 chat from the game (chat.txt)
-mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\Win64\Mods\ folder)
-  main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
-  sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
-  hooks.lua               save scan (what the save holds), effect / DeathLink entry points
-  core.lua                the game-side core: settings, set-up (install) and the 2 s watcher loop; loads:
-    diag.lua              the shared table (Diag.<name>): only names several files use; each file keeps its own
+  report.py               bug reports (/report, F3): the zip
+  docs/                   the game page and the setup guide that Archipelago shows
+  test/                   Archipelago-style tests of the world (run by tests/test_real_ap.py)
+mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
+  debug_panel.py          developer mode's debug panel (writes debug_state.lua)
+  scripts/
+    main.lua              bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
+    safefile.lua          safe file writes (a crash never leaves a half-written file)
+    sync.lua              makes the save match Archipelago (re-sync on connect, received items only)
+    hooks.lua             save scan (what the save holds), effect / DeathLink entry points
+    core.lua              the game-side core: set-up (install) and the 2 s watcher loop; loads:
+      diag.lua            the shared table (Diag.<name>): only names several files use; each file keeps its own
                           names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
-    util.lua              small helpers; game objects by name (find, named) and kept widgets with a guard (keep)
-    kinds.lua             check kind numbers and save field names, built from generated_data.lua
-    locks.lua             level requirements, locked-node text, check state, slot data
-    level_panel.lua       the map's level panel: text, items line, gem outlines
-    map_shuffle.lua       level shuffle on the map nodes, arrival / Enter hooks, islands
-    level_results.lua     level end, gems, tapes, relics, N. Sane relic, level watch
-    effects.lua           deaths, DeathLink, item effects, lives
-    ui_feed.lua           the in-game message feed (reads feed.txt; bottom left on the map and in levels)
-    ui_items.lua          the collected-items panel on the map (passes as pictures, Progression row; missing faded)
-    ui_common.lua         shared UI helpers (colours) and what UI experiment 1 taught us
-    ui_status.lua         the connection status (map and level line, feed lines) and starting / closing the client
-    ui_connectbox.lua     the connect box (F1, map and levels)
-    ui_chat.lua           the chat box (F2, map and levels; /show, /hide, /restart)
-    debug_probes.lua      developer tools: F9 snapshot, debug panel, test keys (developer mode only)
-  generated_data.lua      GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
-tools/                    gen_lua_data.py, build_apworld.py, check_apworld.py, difficulty_rating.py,
-                          lua_check.py, real_generate.py, multiworld_check.py
-tests/                    python -I tests/<file>.py for each test_*.py (no Archipelago install needed)
-docs/                     DESIGN.md (what and why), ROADMAP.md (progress, findings), GAME_DATA.md, FINDING_HOOKS.md
+      util.lua            small helpers; game objects by name (find, named) and kept widgets with a guard (keep)
+      kinds.lua           check kind numbers and save field names, built from generated_data.lua
+      locks.lua           level requirements, locked-node text, check state, slot data
+      level_panel.lua     the map's level panel: text, items line, gem outlines
+      map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
+      level_results.lua   level end, gems, tapes, relics, N. Sane relic, level watch
+      effects.lua         deaths, DeathLink, item effects, lives
+      ui_feed.lua         the in-game message feed (reads feed.txt; bottom left on the map and in levels)
+      ui_items.lua        the collected-items panel on the map (passes as pictures, Progression row)
+      ui_common.lua       shared UI helpers (colours, drawing places)
+      ui_status.lua       the connection status (map and level line, feed lines); starting / closing the client
+      ui_connectbox.lua   the connect box (F1, map and levels)
+      ui_chat.lua         the chat box (F2, map and levels; /show, /hide, /restart)
+      debug_probes.lua    developer tools: F9 snapshot, debug panel, test keys (developer mode only)
+    requirements.lua      made-up test locks, used only in developer mode without a seed
+    generated_data.lua    GENERATED from data.py: python tools/gen_lua_data.py (never edit by hand)
+vendor/ue4ss/             UE4SS and its Crash 4 settings, shipped in the release (see its README)
+examples/                 the example player YAML shipped in the release
+tools/
+  build_apworld.py        builds dist/crash4.apworld
+  package_release.py      builds the release files (see "Making a release")
+  gen_lua_data.py         writes generated_data.lua from data.py
+  lua_check.py            the mod's Lua: syntax, undefined names, the load test
+  check_apworld.py        checks a built apworld's manifest against a real Archipelago
+  real_generate.py        generates real seeds with a real Archipelago
+  multiworld_check.py     compares versions of the world over many real multiworlds
+  difficulty_rating.py    works out the levels' difficulty ratings for data.py
+tests/                    the tests (below); tests/lua/ holds the Lua ones
+docs/                     the documents above, plus GAME_DATA.md, HOW_IT_WORKS.md (for players),
+                          release_notes.md and branches/ (each branch's full story)
+.github/workflows/        the GitHub checks (tests.yml)
+LICENSE                   MIT
 ```
 
+## Trying a change in the game
+
+Once:
+
+1. Install the game files from a release as a player would (the
+   [setup guide](../worlds/crash4/docs/setup_en.md)): that puts UE4SS, its Crash 4 settings and the mod in
+   `...\Lava\Binaries\Win64\`.
+2. Create `dev_mode.txt` in `%LOCALAPPDATA%\Crash4AP\` for the test keys and fuller logs (see "Developer mode").
+
+After each change:
+
+- **Mod:** copy `mod/Crash4AP/scripts/` over `...\Win64\Mods\Crash4AP\scripts\` and start the game. The mod writes
+  its lines to `...\Win64\UE4SS.log`, each starting with `[Crash4AP]`.
+- **Game data** (`data.py`): run `python tools/gen_lua_data.py` first, and copy the new `generated_data.lua` too.
+- **Apworld or client:** `python tools/build_apworld.py`, then double-click `dist/crash4.apworld` to install it into
+  Archipelago.
+
+The first start after new files went into the game folder sometimes closes the game after a few seconds, with no
+error; starting again works.
+
 ## Tests
+
+Run every test after every change: `python -I tests/<name>.py` for each `tests/test_*.py` (no Archipelago install
+needed; the Lua ones need `texlua`). Each prints `ok` / `FAIL` lines and ends with "all good" or the list of
+failures. `python -m pytest tests` runs them too.
 
 ```
 python -I tests/test_world.py           generation logic on stand-ins for Archipelago (also checks generated_data.lua)
 python -I tests/test_ap_rules.py        Archipelago's own world checks (test/general), copied for our world
 python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, our world tests (worlds/crash4/test) and
-                                        real seeds (skips without a folder)
-ruff check                              the linter (ruff.toml): unused imports, undefined names, long lines
+                                        real seeds (skips without an Archipelago folder)
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
@@ -76,22 +125,20 @@ python -I tests/test_last_connect.py    remembered connection details and connec
 python -I tests/test_chat.py            chat lines from the game
 python -I tests/test_report.py          bug reports: what goes into the zip, and what never does
 python -I tests/test_package.py         the release files: what each holds, and nothing else
+ruff check                              the linter (ruff.toml): real mistakes and lines over 120 characters
+python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load test
 ```
 
-GitHub runs all of this by itself on every push and pull request (`.github/workflows/tests.yml`; green tick or red
-cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
-
-## Making a release
-
-`python tools/package_release.py` builds `dist/release/`: the apworld, the game files zip (UE4SS from
-`vendor/ue4ss/`, see its README, plus the mod), the example YAML and the release page's text (`docs/release_notes.md`, which must start with the version in `worlds/crash4/archipelago.json`).
-
 The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
-but they are still stand-ins. Against real Archipelago (a copy of its source): `python -I tests/test_real_ap.py
-<archipelago folder>` copies `worlds/crash4` in and runs Archipelago's `test/general` plus real seeds;
-`python tools/real_generate.py <archipelago folder> [seeds]` runs `Generate.py` on the option sets and presets;
-`python tools/multiworld_check.py <archipelago folder>` compares versions in real multiworlds (Branch 2: 360 real
-seeds and 780 multiworld seeds, no failures).
+but they are stand-ins. So when the apworld changes, also test against a real Archipelago (a copy of its source):
+
+- `python -I tests/test_real_ap.py <archipelago folder>`: Archipelago's `test/general`, our world tests and real
+  seeds;
+- `python tools/real_generate.py <archipelago folder> [seeds]`: `Generate.py` on every option set and preset;
+- `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
+
+GitHub runs the tests by itself on every push and pull request (`.github/workflows/tests.yml`; a green tick or a
+red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
 
 ## Developer mode
 
@@ -100,7 +147,24 @@ The mod's test tools are off for players. To switch them on, create an empty fil
 
 - test keys: F4 full shuffle on / off, F5 replay first-arrival cutscenes, F6 open every map path, F7 every lock
   off / on, F8 save scan, F9 snapshot, Ctrl+O object scan (all write to `UE4SS.log`)
+- the full trace log (a player's log keeps only what helps find a problem)
 - the debug panel (`mod/Crash4AP/debug_panel.py`, writes `debug_state.lua`) is read every 2 s
 - without a seed, the made-up test locks in `requirements.lua` show on the map
 
 F1 (connect), F2 (chat) and F3 (bug report) always work. The log says which mode is on: `[dev] developer mode ...`.
+
+## Making a release
+
+1. Set the new version in `worlds/crash4/archipelago.json` (`world_version`).
+2. Update `docs/release_notes.md`: its first line must name that version (the build stops otherwise), and it is the
+   text of the GitHub release page.
+3. Run every test, then `python tools/package_release.py`. It builds `dist/release/`:
+   - `crash4.apworld`: the Archipelago world;
+   - `Crash4AP_game_files_v<version>.zip`: UE4SS from `vendor/ue4ss/` plus the mod in `Mods/Crash4AP/`;
+   - `Crash4_Player.yaml`: the example settings;
+   - `RELEASE_NOTES.md`: the release page's text.
+
+   The same commit always gives the same files, byte for byte.
+4. Install the game files zip into a clean game folder and play a little (the setup guide, step by step).
+5. Tag the commit (`v<version>`) and make a GitHub release from the tag: the text from `RELEASE_NOTES.md`, the
+   other three files attached.

@@ -203,3 +203,8 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
     multiworld: a shuffled map, locked levels, gems and relics as items, and an in-game tracker and chat."
   - Website: empty for now (the Archipelago Wiki page once it is live).
   - Topics: archipelago, randomizer, crash-bandicoot, crash-bandicoot-4, multiworld, ue4ss, lua, game-mod.
+- DEVELOPMENT.md reviewed: the folder map now lists every file (vendor/, examples/, LICENSE, the workflow,
+  report.py, safefile.lua, requirements.lua, each tool); new "Trying a change in the game" section (install the
+  release's game files once, then copy the scripts over); tests section says how to read the output and when to test
+  against real Archipelago; "Making a release" as numbered steps; history removed (Branch 2 seed counts, "UI
+  experiment 1").
