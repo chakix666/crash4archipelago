@@ -217,3 +217,6 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   `needs-triage`), "Idea or suggestion" (labels `enhancement` and `needs-triage`, points to the roadmap), and links
   to the setup guide and How it works. Blank issues stay allowed. The labels already exist on GitHub, matching
   `docs/agents/triage-labels.md`. GitHub shows the forms once they are on `main`.
+- **Code review skipped (owner):** the branch changed little code. The code that did change is covered by tests:
+  the release build (`package_release.py`, `build_apworld.py`: `test_package.py`, byte checks of every UE4SS file),
+  the `core.lua` rename (`test_load.lua`, played in game), and the comment clean-up (proved code-identical).
