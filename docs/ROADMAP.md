@@ -72,7 +72,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] License: MIT.
 - [ ] Every document reviewed with the owner: README, How it works and the game page done; the developer documents
       in progress.
-- [ ] The setup guide checked against a clean install. (UE4SS is now included in the release.)
+- [x] The setup guide checked against a clean install, with UE4SS included in the release.
 - [ ] Delete merged and unused branches (`feature/ingame-ui`, `ci/github-checks`, `spike/map-probe` on GitHub;
       `docs/roadmap-merged` here; `docs/release-plan`).
 - [ ] Review what goes into Branches 5 and 6, and whether they should be one branch.
