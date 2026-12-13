@@ -83,4 +83,4 @@ mask (default when unset: PhaseShift). Pickups were found in the `design`, `desi
 Still open: in a pair folder it is not known which pickups belong to which of the two levels. Where the fan wiki
 confirms one level of the pair, that level gets the masks; the other six (Truck Stopped, Potion Commotion, Dino Dash,
 Rock Blocked, Shipping Error, Seeing Double) need no mask in logic until they are checked in the game (on the
-roadmap, Branch 5).
+roadmap, Branch 6).

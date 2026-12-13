@@ -76,7 +76,8 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
 - [ ] Polish: move the GitHub checks to the newer `actions/checkout` and `actions/setup-python` (the old ones use
       Node.js 20, which GitHub is retiring).
-- [ ] Review what goes into Branches 5 and 6, and whether they should be one branch.
+- [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
+      (the in-game client moved to Branch 8).
 
 ### Release candidate
 - [ ] Cut `release/1.0` from `main`, tag `v1.0.0-rc1` and play-test from a clean install. Only fixes go into
@@ -86,45 +87,54 @@ The first version was built in phases, straight on `main` and one feature branch
 
 ## Release 1.1
 
-### Branch 5: New Checks and Locks
-- [ ] **Skins** as checks and items (option, off by default). Read them from the save and never hook
+### Branch 5: New Checks
+New things in the game that send a check when you do them.
+- [ ] **Skin unlocks** as checks (option, off by default). Read them from the save and never hook
       `SetRewardUnLocked` (it crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`) gives each skin's
       name, character, the level that unlocks it and its portrait.
-- [ ] Skins and colour gems as lock conditions.
-- [ ] Colour gems, crates (every N, or each one) and flashback levels as checks.
-- [ ] Shuffle the bosses between the boss spots.
+- [ ] **Colour gems** as checks.
+- [ ] **Crates** as checks (every N crates, or each one).
+- [ ] **Flashback levels** as checks.
+
+### Branch 6: New Items
+New things you can receive from the multiworld.
+- [ ] **Skins as items:** a skin is only usable once you receive it.
+- [ ] **Progressive power-ups** that make your character easier or give new skills (design and research first):
+  - Progressive Speed Running: makes Time Trial relics easier.
+  - Progressive Crates: makes finding and breaking crates easier.
+  - Progressive Side Character.
+  - Progressive N. Verted: the first opens N. Verted, later ones make it easier (fewer mirror or visual effects,
+    extra checkpoints or lives). One item gating half the map made many seeds fail; today N. Brio's Potion is an
+    early item.
+  - Permanent upgrades, such as one free Aku Aku per level.
+  - Other ideas from the brainstorm.
 - [ ] **More extras and traps** (each idea first needs a quick test that the mod can trigger it; traps make a seed
-      harder, never impossible). Power-ups: Aku Aku at level start, a "Wumpa magnet", a checkpoint shield (the next
-      death does not count for the Deaths gem), a slow-motion burst (Kupuna-Wa's time slow), permanent upgrades such
-      as one free Aku Aku per level. Traps: Nitro rain or a Nitro next to you, reversed or slippery controls, heavy
-      gravity, a camera shake, a short HUD blackout. Options: power-up strength, a per-item on / off list, trap
-      durations.
+      harder, never impossible). Extras: Aku Aku at level start, a "Wumpa magnet", a checkpoint shield (the next
+      death does not count for the Deaths gem), a slow-motion burst (Kupuna-Wa's time slow). Traps: Nitro rain or a
+      Nitro next to you, reversed or slippery controls, heavy gravity, a camera shake, a short HUD blackout. Options:
+      strength, a per-item on / off list, trap durations.
+- [ ] **Masks and characters back** as items (the code and options exist, switched off): they made too many seeds
+      fail. Idea: the first dimension always has a level that needs nothing new.
+- [ ] **Mask data for the six shared-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
+      Shipping Error, Seeing Double): checked in the game with mask logging, no guessed data. Needed only once masks
+      unlock things again.
+
+### Branch 7: Locks and Goals
+What opens a level, and what wins the game.
+- [ ] **Skins and colour gems** as lock conditions.
 - [ ] **Lock ideas:** a second lock per level (e.g. for its N. Verted or relic checks, like Crash Team Racing's
       two-stage pads), locks that mix kinds, the lock share (65% now) as a player setting.
 - [ ] **Boss locks:** bosses are locked like any level in their dimension's last wave. Ideas once bosses hold more
       checks: "clear the dimension first", a two-kind lock, or the boss holding the next pass.
 - [ ] **Other goal modes** besides the Final Boss Keys.
-- [ ] **Progressive N. Verted items:** the first opens N. Verted, later ones make it easier (fewer mirror or visual
-      effects, extra checkpoints or lives). One item gating half the map made many seeds fail; today N. Brio's Potion
-      is an early item.
-- [ ] **Masks and characters back** (the code and options exist, switched off): they made too many seeds fail. Idea:
-      the first dimension always has a level that needs nothing new.
-- [ ] **Mask data for the six shared-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
-      Shipping Error, Seeing Double): checked in the game with mask logging, no guessed data. Needed only once masks
-      unlock things again.
-- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
-- [ ] **A client icon** in the Launcher: one the owner makes, or a free human-made one (credited); no AI-made art and
-      no game art.
 - [ ] **The game's own Triple Spin unlock:** beating the final boss still turns it on (the mod takes it away again at
       the next level without the item). Fine while the final boss is the goal; look again for other goals.
 
-### Branch 6: New Tokens (design and research first)
-- [ ] Progressive Speed Running: makes Time Trial relics easier.
-- [ ] Progressive Crates: makes finding and breaking crates easier.
-- [ ] Progressive Side Character.
-- [ ] Other ideas from the brainstorm.
-
 ### Not yet placed in a branch
+- [ ] **Shuffle the bosses** between the boss spots.
+- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
+- [ ] **A client icon** in the Launcher: one the owner makes, or a free human-made one (credited); no AI-made art and
+      no game art.
 - [ ] **A rare seed that cannot be filled:** about 1 default seed in 700. Only N. Sanity Island's 18 checks are open
       at the start, and almost every item is progression; making the first pass an early item made it worse. Idea:
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
@@ -136,7 +146,7 @@ The first version was built in phases, straight on `main` and one feature branch
 
 ## Release 2.0
 
-### Branch 7: Client inside the game
+### Branch 8: Client inside the game
 - [ ] **Mask pictures on the "Requires:" line.** The game's icon table for its text cannot be changed from Lua.
       Options: picture widgets next to the line, or a patch with extra icons (breaks on game updates).
 - [ ] **A real Archipelago client inside the game:** a UE4SS C++ mod using the C++ client library `apclientpp`.

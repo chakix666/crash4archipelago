@@ -167,3 +167,9 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   `feature/admin`.
 - `feature/admin` pushed; all GitHub checks green. They warn that `actions/checkout@v4` and `actions/setup-python@v5`
   run on Node.js 20, which GitHub is retiring: owner agreed to update them in the polish step.
+- Release 1.1 sorted by type (owner's split): Branch 5 New Checks (skin unlocks, colour gems, crates, flashback
+  levels), Branch 6 New Items (skins as items, progressive power-ups incl. Speed Running / Crates / Side Character /
+  N. Verted, extras and traps, masks and characters back), Branch 7 Locks and Goals (skin / colour gem locks, lock
+  ideas, boss locks, goal modes, the Triple Spin note). The in-game C++ client (Release 2.0) is now Branch 8.
+  Left unplaced, to decide with the owner: boss shuffle, tracker token counts, the client icon, the rare unfillable
+  seed, the save re-sync, code tidying.
