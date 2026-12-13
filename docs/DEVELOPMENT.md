@@ -33,7 +33,7 @@ mod/Crash4AP/scripts/     the UE4SS mod (copy mod/Crash4AP into the game's ...\W
   main.lua                bridge: reads inbox / slot data, writes checks to the outbox, keeps lua_state.txt
   sync.lua                makes the save match Archipelago (re-sync on connect, received items only)
   hooks.lua               save scan (what the save holds), effect / DeathLink entry points
-  diagnostics.lua         the game-side core: settings, set-up (install) and the 2 s watcher loop; loads:
+  core.lua                the game-side core: settings, set-up (install) and the 2 s watcher loop; loads:
     diag.lua              the shared table (Diag.<name>): only names several files use; each file keeps its own
                           names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
     util.lua              small helpers; game objects by name (find, named) and kept widgets with a guard (keep)

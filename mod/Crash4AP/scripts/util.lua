@@ -1,4 +1,4 @@
--- SMALL HELPERS shared by the game-side mod files (moved here from diagnostics.lua).
+-- SMALL HELPERS shared by the game-side mod files.
 
 local function try(f)
   local ok, v = pcall(f)

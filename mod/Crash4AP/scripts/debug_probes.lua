@@ -1,7 +1,7 @@
 -- DEVELOPER TOOLS (developer mode only, nothing here is needed to play): the debug panel file (debug_state.lua, from
 -- debug_panel.py), its save-sync button, and the test keys' work: F9 snapshot, Ctrl+O object scan, F5 replay of
 -- the first-arrival cutscenes. What the earlier research probes found is in docs/FINDING_HOOKS.md and the branch
--- notes. diagnostics.lua loads this file.
+-- notes. core.lua loads this file.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Probes; only the names other files use stay on the

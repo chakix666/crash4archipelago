@@ -1,6 +1,6 @@
 -- LOCKS AND CHECK STATE: what a level needs (masks, characters, Dimension Passes, gem / relic / tape counts, the
 -- final boss requirement), the text of a locked node, which checks of a level are still to do, the seed's settings
--- (apply_slot) and the N. Verted switch. Part of the game-side mod; diagnostics.lua loads it.
+-- (apply_slot) and the N. Verted switch. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Locks; only the names other files use stay on the

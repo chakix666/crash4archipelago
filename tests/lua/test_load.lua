@@ -1,4 +1,4 @@
--- Run by tools/lua_check.py with texlua: loads the whole mod (main.lua -> hooks.lua -> diagnostics.lua and the rest)
+-- Run by tools/lua_check.py with texlua: loads the whole mod (main.lua -> hooks.lua -> core.lua and the rest)
 -- with stand-ins for the UE4SS API, then runs its set-up, the 2 s loops, the "game flow created" events of a level and
 -- of the map, and the delayed callbacks they start. The game objects do not exist here (every search finds nothing),
 -- so this cannot test what the mod does in game; it catches errors in the code paths themselves: a call to a missing
@@ -67,7 +67,7 @@ end
 
 -- ---------------------------------------------------------------- load
 local ok, err = pcall(require, "main")
-check(ok, "main.lua loads (and with it hooks.lua, diagnostics.lua, sync.lua, generated_data.lua)" ..
+check(ok, "main.lua loads (and with it hooks.lua, core.lua, sync.lua, generated_data.lua)" ..
   (ok and "" or (": " .. tostring(err))))
 check(#loops >= 2, "the 2 s loops are started (bridge poll and the game-side watcher): " .. #loops)
 check(next(hooks) ~= nil, "hooks are registered")
@@ -117,7 +117,11 @@ run_delayed(6)
 local Diag = require("diag")
 local Chat = require("ui_chat") -- (the chat box's own names, ui_chat.lua)
 local Box = require("ui_connectbox") -- (the connect box's own names, ui_connectbox.lua)
-local Core = require("diagnostics").core -- (diagnostics.lua's own names)
+local Core = require("core").core -- (core.lua's own names)
+-- the core file is core.lua (it was diagnostics.lua; hooks.lua must load it by its new name)
+check(type(Core) == "table" and package.loaded["diagnostics"] == nil and
+  not io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "diagnostics.lua", "r"),
+  "the core file is core.lua: loaded under that name, and no diagnostics.lua left beside it")
 local Map = require("map_shuffle") -- (map_shuffle.lua's own names)
 local Panel = require("level_panel") -- (level_panel.lua's own names)
 local Locks = require("locks") -- (locks.lua's own names)
@@ -306,7 +310,7 @@ check(Diag.level_gen == gen + 1, "entering a level counts up the level number")
 for _, fn in ipairs(stale) do guard("delayed callback", fn) end
 check(ran == 1, "delayed work from the level before is skipped once a new level started")
 delayed = {}
-local AP_main = Diag.AP -- main.lua's AP table (diagnostics.lua keeps it)
+local AP_main = Diag.AP -- main.lua's AP table (core.lua keeps it)
 check(AP_main ~= nil, "AP.on_level_end exists")
 if AP_main then
   AP_main.on_level_end(); AP_main.on_level_end(); AP_main.on_level_end()
@@ -1757,7 +1761,7 @@ do
   Diag.dev_mode = false
   check(got[1] == "O" and type(got[2]) == "table" and got[2][1] == "CONTROL" and type(got[3]) == "function",
     "developer mode: a test key with a modifier (Ctrl+O) is registered with it")
-  local src = io.open(arg and arg[1] and (arg[1] .. "/diagnostics.lua") or "", "r")
+  local src = io.open(arg and arg[1] and (arg[1] .. "/core.lua") or "", "r")
   if src then
     local text = src:read("*a"); src:close()
     check(not text:find("Key.F11", 1, true), "no test key on F11 any more (it also leaves fullscreen)")

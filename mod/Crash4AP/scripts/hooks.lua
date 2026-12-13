@@ -1,4 +1,4 @@
--- hooks.lua: reads the game's save to find what has been earned, and hands the rest to diagnostics.lua.
+-- hooks.lua: reads the game's save to find what has been earned, and hands the rest to core.lua.
 --
 -- How progress is detected (all confirmed in game):
 --   * Level results (clears, gems, tapes, relics) come from the end-of-level screen and the level's own rules:
@@ -31,14 +31,19 @@ RegisterHook = function(path, ...)
 end
 
 function Hooks.register(AP)
-  -- developer mode first: it decides whether the test keys below and in diagnostics.lua are registered at all
+  -- developer mode first: it decides whether the test keys below and in core.lua are registered at all
   Diag.dev_mode_load(AP.root)
   AP.dev_log = Diag.dev_mode == true -- the full trace log in developer mode only (main.lua)
   AP.log("[dev] developer mode " .. (Diag.dev_mode
     and ("ON (" .. Diag.DEV_MODE_FILE .. " found): test keys F4-F9 and Ctrl+O, debug panel, test locks")
     or "off: test keys F4-F9 and Ctrl+O are not bound (F1 connect, F2 chat and F3 bug report always work)"))
-  local okd, diag = pcall(require, "diagnostics")
-  if okd then Hooks.diag = diag; diag.install(AP) else print("[Crash4AP] diagnostics not loaded: " .. tostring(diag) .. "\n") end
+  local okd, diag = pcall(require, "core")
+  if okd then
+    AP.log("[core] core.lua loaded")
+    Hooks.diag = diag; diag.install(AP)
+  else
+    print("[Crash4AP] core.lua not loaded: " .. tostring(diag) .. "\n")
+  end
 
   -- ---------------------------------------------------------------- POLLING
   -- The setters above never fired, so the game saves through direct C++ calls
@@ -112,7 +117,7 @@ function Hooks.register(AP)
   end
   AP.scan = scan
 
-  -- Called by diagnostics.lua when a level finishes. The save may be written a
+  -- Called by core.lua when a level finishes. The save may be written a
   -- moment later, so scan a few times. The level-end Blueprint calls this once for EACH of its functions that runs
   -- (several per finish), so only the first call per level visit starts the scans. A second
   -- finish in the same visit (more than 15 s later) scans again.
@@ -134,17 +139,17 @@ function Hooks.register(AP)
 end
 
 -- Effects for received filler / traps, and DeathLink deaths. Run on the game thread. The work is done in
--- diagnostics.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
+-- core.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
 function Hooks.apply_effect(item, AP)
   local Diag = Hooks.diag
   if Diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
-  else AP.log("[effect] " .. tostring(item.name) .. ": diagnostics not loaded") end
+  else AP.log("[effect] " .. tostring(item.name) .. ": core.lua not loaded") end
 end
 
 function Hooks.kill_player(AP)
   local Diag = Hooks.diag
   if Diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
-  else AP.suppress_death_until = nil; AP.log("[deathlink] diagnostics not loaded") end
+  else AP.suppress_death_until = nil; AP.log("[deathlink] core.lua not loaded") end
 end
 
 return Hooks

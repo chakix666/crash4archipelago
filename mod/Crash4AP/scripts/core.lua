@@ -1,6 +1,6 @@
--- diagnostics.lua: development aids. Nothing here sends checks; it only writes to
--- UE4SS.log so we can see what the game is doing.
---   F9 = one snapshot (world, player state, level table rows, key probe).
+-- core.lua: the game-side core of the mod. It loads one file per feature (the list below and in
+-- docs/DEVELOPMENT.md), sets everything up when the game starts (Diag.install) and runs the 2 s watcher loop: level
+-- starts and ends, the map's shuffle and locks, the panels, the save re-sync and the effects queue.
 -- Hooks on busy functions only COUNT their calls. They never dump, because
 -- UpdateCrateCounts fires on every crate and a dump per call froze the game.
 
@@ -632,7 +632,7 @@ function Diag.install(AP)
   AP.log("[diag] watcher loop: " .. tostring(ok2) .. (ok2 and "" or (" " .. tostring(err2))))
 end
 
--- (hooks.lua uses what require("diagnostics") returns as the shared table: Diag.install, Diag.level_gen,
+-- (hooks.lua uses what require("core") returns as the shared table: Diag.install, Diag.level_gen,
 -- Diag.apply_effect...; this file's own table is reachable as Diag.core, for the tests)
 Diag.core = Core
 return Diag

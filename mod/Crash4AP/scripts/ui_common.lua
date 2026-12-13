@@ -62,7 +62,7 @@ function Diag.ui_level_forget()
   end
 end
 
--- Called by diagnostics.lua the moment the game makes a new game flow.
+-- Called by core.lua the moment the game makes a new game flow.
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)

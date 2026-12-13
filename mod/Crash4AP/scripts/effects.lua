@@ -1,6 +1,6 @@
 -- EFFECTS AND DEATHS: death detection (DeathLink out), killing Crash (DeathLink in), received filler and
 -- trap effects (waiting for a level when needed), the lives reset at a seed's first level. Part of the game-side mod;
--- diagnostics.lua loads it.
+-- core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Effects; only the names other files use stay on the
@@ -414,7 +414,7 @@ local function game_paused(pawn)
   return paused
 end
 -- Is a time trial running? Diag.tt_active: set by the game's own time trial start (SetTimeTrialStartTime hook,
--- level_results.lua) and cleared at every new level visit (diagnostics.lua). No object search: free every second.
+-- level_results.lua) and cleared at every new level visit (core.lua). No object search: free every second.
 function Effects.in_time_trial()
   return Diag.tt_active == true
 end

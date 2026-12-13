@@ -175,3 +175,15 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   seed, the save re-sync, code tidying.
 - Owner placed the leftovers: boss shuffle and the rare unfillable seed to Branch 7, tracker token counts to
   Branch 6, the save re-sync to Branch 5; the client icon skipped (Dropped). Code tidying: discussed next.
+
+### 6. Code tidy (owner: do a and b, drop c and d)
+- **a) History out of the comments:** about 300 comment lines in the mod, apworld, tools and tests told how a line
+  came to be (branch / round / review ids, dates, "owner's test", "used to"). Each now says only what the code does
+  and why. Proof that no code changed: Lua compared with comments and spacing stripped (strings kept), Python by
+  syntax tree without docstrings; only `tools/gen_lua_data.py` differs (the comment it writes into
+  `generated_data.lua`). All tests, ruff, `lua_check.py` and the real Archipelago 0.6.8 check pass.
+- **b) `diagnostics.lua` renamed `core.lua`** (it is the core: set-up, the 2 s watcher, it loads every feature file).
+  `hooks.lua` loads `require("core")`; every mention updated; new header. Proof line in `UE4SS.log`:
+  `[core] core.lua loaded`; `test_load.lua` checks the name. Owner tests in game (mod change).
+- **c) tests as pytest, d) smaller stand-ins:** dropped (they already run under pytest through `tests/conftest.py`;
+  little gain for the work).

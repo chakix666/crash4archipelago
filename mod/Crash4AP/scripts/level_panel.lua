@@ -1,5 +1,5 @@
 -- LEVEL INFO PANEL: the map's level panel (title, "Checks:" / "Items:" line, gem outlines coloured by check state),
--- its hooks and the timing helpers. Part of the game-side mod; diagnostics.lua loads it.
+-- its hooks and the timing helpers. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Panel; only the names other files use stay on the

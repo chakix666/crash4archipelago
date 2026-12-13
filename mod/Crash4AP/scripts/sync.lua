@@ -131,7 +131,7 @@ end
 
 -- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
 -- items arrive and after every level (the game writes what you collected; that is taken out again unless its
--- item was received). Checks never come from here: they come from the level's own results (diagnostics.lua).
+-- item was received). Checks never come from here: they come from the level's own results (core.lua).
 function Sync.enforce(AP)
   if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
   local sm = Diag.save_manager()
@@ -163,7 +163,7 @@ function Sync.enforce(AP)
   if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
 end
 
--- Called every 2 s on the game thread (diagnostics watcher).
+-- Called every 2 s on the game thread (core.lua's watcher).
 function Sync.tick(AP)
   if not AP.sync_pending or not AP.sync_pending() then return end
   if not (AP.slot and AP.server) then return end -- pending because the settings / inbox are not read yet: wait

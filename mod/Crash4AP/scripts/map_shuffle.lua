@@ -1,6 +1,6 @@
 -- MAP: the level shuffle on the map nodes (shuffle_apply, the arrival / Enter hooks in hook_camera), blanking locked
 -- nodes, which node you are on, and loading every island / opening every path when the map loads. Part of the
--- game-side mod; diagnostics.lua loads it.
+-- game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Map; only the names other files use stay on the

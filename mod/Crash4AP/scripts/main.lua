@@ -5,7 +5,7 @@
 --   * remember which items were already applied, across game restarts
 --   * expose AP.check_* / AP.goal / AP.died for the game hooks to call
 -- The parts that DO depend on the game (level results, the map, locks, effects, the save) are in hooks.lua and
--- diagnostics.lua, which loads one file per feature (see the file list in docs/DEVELOPMENT.md).
+-- core.lua, which loads one file per feature (see the file list in docs/DEVELOPMENT.md).
 
 local D = require("generated_data")
 local Hooks = require("hooks")

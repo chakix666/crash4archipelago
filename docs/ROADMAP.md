@@ -74,6 +74,8 @@ The first version was built in phases, straight on `main` and one feature branch
       in progress.
 - [x] The setup guide checked against a clean install, with UE4SS included in the release.
 - [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
+- [ ] Code tidy: comments say what the code does now (the history is in the branch files and git), and
+      `diagnostics.lua` is renamed `core.lua` (in-game check by the owner).
 - [ ] Polish: move the GitHub checks to the newer `actions/checkout` and `actions/setup-python` (the old ones use
       Node.js 20, which GitHub is retiring).
 - [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
@@ -138,10 +140,6 @@ What opens a level, and what wins the game.
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
       hundreds of seeds before and after.
 
-### Not yet placed in a branch
-- [ ] **Code:** move the history out of code comments into the branch files, rename `diagnostics.lua` (it is the
-      core), tests as pytest, smaller Archipelago stand-ins in the tests.
-
 ## Release 2.0
 
 ### Branch 8: Client inside the game
@@ -157,4 +155,5 @@ What opens a level, and what wins the game.
 
 Co-op / second-player awareness. An outline or badge behind the tracker's pictures, a pause while F1 / F2 is open
 (it did not stop the relic timer), a Disconnect button. A client icon in the Launcher (optional for Archipelago;
-skipped).
+skipped). Converting the tests to pytest (they already run under it) and smaller Archipelago stand-ins in
+the tests: little gain for the work.
