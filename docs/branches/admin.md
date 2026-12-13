@@ -152,3 +152,8 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
 - **Save warning (owner's request):** in bold in the README, the setup guide and the release notes: the mod
   overwrites the save; back up the main save and never load it with the mod installed. The setup guide now walks
   through: back up `SaveGames`, install the apworld, unzip the game files, uninstall, play.
+- **Clean-install test (owner):** old UE4SS files moved aside, the game files zip unzipped into `Win64`. First
+  start: the game closed by itself (no crash report). Second start: works (UE4SS finds engine 4.24 on scan attempt
+  17, "No mods.txt file found" then Crash4AP starts from `enabled.txt`, connected, levels and deaths logged). The
+  first start's `UE4SS.log` was overwritten by the second, so the cause is unknown (a first-run-only step by Windows
+  or UE4SS is likely).
