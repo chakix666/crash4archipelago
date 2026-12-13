@@ -38,6 +38,8 @@ How to install, back up your save and play, and the in-game keys: the
 - About 1 seed in 700 with the default settings fails to generate ("No more spots to place ... items"). Generate
   again with another seed.
 - Masks and characters as items are hidden options and off: planned for 1.1.
+- The first time you start the game after installing (or updating) the game files, it may close by itself after a
+  few seconds, with no error. Start it again: it works from then on.
 
 Found a bug? Press F3 in the game (or type `/report what happened` in the chat box) and attach the zip to an
 [issue](https://github.com/chakix666/crash4archipelago/issues). The zip never contains your password, but it does

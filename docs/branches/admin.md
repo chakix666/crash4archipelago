@@ -187,3 +187,9 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   `[core] core.lua loaded`; `test_load.lua` checks the name. Owner tests in game (mod change).
 - **c) tests as pytest, d) smaller stand-ins:** dropped (they already run under pytest through `tests/conftest.py`;
   little gain for the work).
+- **In-game check (owner):** first start after the new files: the mod loaded fully (`[core] core.lua loaded`, every
+  part set up, no error), then the game closed ~2 s into its main loop with no crash report: the same as the first
+  start after the clean install (both runs' client logs match: the client starts, then finds the game gone). Then
+  two starts in a row worked. The old `diagnostics.lua` was deleted first. So: a first-start-after-install close,
+  cause unknown (outside the mod: it happened with unchanged code too). Release notes list it as a known issue;
+  the setup guide already says to start again.

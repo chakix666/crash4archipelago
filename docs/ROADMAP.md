@@ -74,8 +74,8 @@ The first version was built in phases, straight on `main` and one feature branch
       in progress.
 - [x] The setup guide checked against a clean install, with UE4SS included in the release.
 - [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
-- [ ] Code tidy: comments say what the code does now (the history is in the branch files and git), and
-      `diagnostics.lua` is renamed `core.lua` (in-game check by the owner).
+- [x] Code tidy: comments say what the code does now (the history is in the branch files and git), and
+      `diagnostics.lua` is renamed `core.lua` (checked in game by the owner).
 - [ ] Polish: move the GitHub checks to the newer `actions/checkout` and `actions/setup-python` (the old ones use
       Node.js 20, which GitHub is retiring).
 - [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
