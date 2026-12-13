@@ -193,3 +193,13 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   two starts in a row worked. The old `diagnostics.lua` was deleted first. So: a first-start-after-install close,
   cause unknown (outside the mod: it happened with unchanged code too). Release notes list it as a known issue;
   the setup guide already says to start again.
+
+### 7. Polish
+- GitHub checks: `actions/checkout@v4` -> `@v6`, `actions/setup-python@v5` -> `@v6` (both run on Node.js 24).
+- **About box (owner's idea).** The repository has no description, website or topics yet. The agent cannot change
+  repository settings (its GitHub access is read-only for settings), so the owner sets them: on the repository's
+  page, the gear icon next to "About". Draft:
+  - Description: "A randomiser for Crash Bandicoot 4: It's About Time (PC) that plays in an Archipelago
+    multiworld: a shuffled map, locked levels, gems and relics as items, and an in-game tracker and chat."
+  - Website: empty for now (the Archipelago Wiki page once it is live).
+  - Topics: archipelago, randomizer, crash-bandicoot, crash-bandicoot-4, multiworld, ue4ss, lua, game-mod.

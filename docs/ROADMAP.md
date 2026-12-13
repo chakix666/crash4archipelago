@@ -76,8 +76,10 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Delete the merged branches (all seven on GitHub, every one already in `main`).
 - [x] Code tidy: comments say what the code does now (the history is in the branch files and git), and
       `diagnostics.lua` is renamed `core.lua` (checked in game by the owner).
-- [ ] Polish: move the GitHub checks to the newer `actions/checkout` and `actions/setup-python` (the old ones use
-      Node.js 20, which GitHub is retiring).
+- [x] Polish: the GitHub checks use `actions/checkout@v6` and `actions/setup-python@v6` (Node.js 24; the old ones
+      used Node.js 20, which GitHub is retiring).
+- [ ] Polish: a description and topics in the GitHub page's About box (the owner sets them; text in
+      `docs/branches/admin.md`).
 - [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
       (the in-game client moved to Branch 8).
 
