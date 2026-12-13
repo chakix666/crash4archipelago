@@ -27,9 +27,8 @@ findings and dead ends; `docs/branches/` holds each branch's full story.
 - The owner is learning: explain changes in plain, step-by-step language (commit messages too).
 - Commits end with the attribution lines the session gives; push only when asked.
 - Every branch has its own working file `docs/branches/<branch name>.md`: its checklist, decisions, tries and
-  findings (owner, 2026-11-30). Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
-- Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge (owner, 2026-11-30;
-  polish added 2026-12-04).
+  findings. Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
+- Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge.
 - Never redirect to `nul` (`> nul`): outside Windows' own shell it makes a real file named `nul`, which Windows cannot
   check out. Use `> /dev/null` in bash, `> $null` in PowerShell.
 
