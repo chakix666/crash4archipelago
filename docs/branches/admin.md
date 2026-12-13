@@ -124,3 +124,16 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
 {{Navbox Crash Bandicoot}}
 [[Category:Implementations with Death Link]]
 ```
+
+### 3. Clean-install check: what UE4SS needs (owner's tests)
+
+- Test 1: UE4SS v3.0.1's default `UE4SS-settings.ini` with only `HookInitGameState = 0`, no `VTableLayout.ini`:
+  the game **crashed** right after UE4SS's "Event loop start", inside UE4SS (reading address 0). UE4SS found engine
+  version 4.24 by itself, so the engine-version override is not needed.
+- Test 2: the same, plus `VTableLayout.ini` back: **works** (map, islands, tracker, level panel; no errors).
+- So a player needs: UE4SS v3.0.1 (`dwmapi.dll`, `UE4SS.dll`), the default settings with `HookInitGameState = 0`,
+  `VTableLayout.ini`, and the mod. Not needed: the engine-version override, `GraphicsAPI = dx11`, the 120 s scan.
+- Where `VTableLayout.ini` comes from: UE4SS's own repository,
+  `assets/CustomGameConfigs/Crash Bandicoot 4/VTableLayout.ini` (added by GhostyPool, "Add config for Crash
+  Bandicoot 4"). The owner's copy is the same file byte for byte (SHA-256 4d6b7d68...). UE4SS is MIT-licensed, so it
+  can ship in our release with UE4SS's license and a credit.
