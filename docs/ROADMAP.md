@@ -95,6 +95,8 @@ New things in the game that send a check when you do them.
 - [ ] **Colour gems** as checks.
 - [ ] **Crates** as checks (every N crates, or each one).
 - [ ] **Flashback levels** as checks.
+- [ ] **The save re-sync:** a level it could not read or fix after five tries keeps its save-based checks back until
+      it is fixed, with a feed line (today the re-sync carries on; see DESIGN.md).
 
 ### Branch 6: New Items
 New things you can receive from the multiworld.
@@ -118,6 +120,7 @@ New things you can receive from the multiworld.
 - [ ] **Mask data for the six shared-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
       Shipping Error, Seeing Double): checked in the game with mask logging, no guessed data. Needed only once masks
       unlock things again.
+- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
 
 ### Branch 7: Locks and Goals
 What opens a level, and what wins the game.
@@ -129,18 +132,13 @@ What opens a level, and what wins the game.
 - [ ] **Other goal modes** besides the Final Boss Keys.
 - [ ] **The game's own Triple Spin unlock:** beating the final boss still turns it on (the mod takes it away again at
       the next level without the item). Fine while the final boss is the goal; look again for other goals.
-
-### Not yet placed in a branch
 - [ ] **Shuffle the bosses** between the boss spots.
-- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
-- [ ] **A client icon** in the Launcher: one the owner makes, or a free human-made one (credited); no AI-made art and
-      no game art.
 - [ ] **A rare seed that cannot be filled:** about 1 default seed in 700. Only N. Sanity Island's 18 checks are open
       at the start, and almost every item is progression; making the first pass an early item made it worse. Idea:
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
       hundreds of seeds before and after.
-- [ ] **The save re-sync:** a level it could not read or fix after five tries keeps its save-based checks back until
-      it is fixed, with a feed line (today the re-sync carries on; see DESIGN.md).
+
+### Not yet placed in a branch
 - [ ] **Code:** move the history out of code comments into the branch files, rename `diagnostics.lua` (it is the
       core), tests as pytest, smaller Archipelago stand-ins in the tests.
 
@@ -158,4 +156,5 @@ What opens a level, and what wins the game.
 ## Dropped
 
 Co-op / second-player awareness. An outline or badge behind the tracker's pictures, a pause while F1 / F2 is open
-(it did not stop the relic timer), a Disconnect button.
+(it did not stop the relic timer), a Disconnect button. A client icon in the Launcher (optional for Archipelago;
+skipped).

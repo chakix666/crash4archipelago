@@ -173,3 +173,5 @@ are, the goal with the final boss keys, the in-game panel, feed and tracker, Dea
   ideas, boss locks, goal modes, the Triple Spin note). The in-game C++ client (Release 2.0) is now Branch 8.
   Left unplaced, to decide with the owner: boss shuffle, tracker token counts, the client icon, the rare unfillable
   seed, the save re-sync, code tidying.
+- Owner placed the leftovers: boss shuffle and the rare unfillable seed to Branch 7, tracker token counts to
+  Branch 6, the save re-sync to Branch 5; the client icon skipped (Dropped). Code tidying: discussed next.
