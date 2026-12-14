@@ -244,6 +244,11 @@ end
 -- LEVEL START WARM-UP: the first game calls of a level cost ~50 ms however the objects are found. Doing every lookup
 -- the effects need once at level start (with the mod's other level start work) means the first extra or trap of a level
 -- finds them ready instead of stalling play. Cached per level.
+-- Then each kept NAME is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
+-- ~170 ms (the second costs nothing), and an extra or trap paid it in play (Wumpa Drain Trap: 352 ms, Extra Life:
+-- 182 ms; the third item onwards under 25 ms). Paid here, it falls in the level's intro.
+Effects.warm_name_ms = 400
+Effects.warm_names = { "pc", "ps", "lives", "wumpa" }
 function Diag.warm_level_lookups(AP)
   if not Effects.in_level() then return end
   local t0 = Diag.now_ms and Diag.now_ms()
@@ -255,6 +260,24 @@ function Diag.warm_level_lookups(AP)
   if AP and AP.log and t0 then
     AP.log(string.format("[rules] level start: lookups for the effects done in %.0f ms", Diag.now_ms() - t0))
   end
+  local gen, times, i = Effects.level_cache.gen, {}, 0
+  local function step()
+    if Effects.level_cache.gen ~= gen then return end -- a new level: its own warm-up does it
+    i = i + 1
+    local key = Effects.warm_names[i]
+    if not key then
+      if AP and AP.log then AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")") end
+      return
+    end
+    local path = Effects.level_cache[key]
+    if path then
+      local t = Diag.now_ms and Diag.now_ms()
+      Diag.by_path(path)
+      times[#times + 1] = string.format("%s %.0f ms", key, (t and Diag.now_ms() - t) or -1)
+    end
+    ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
+  end
+  ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
 end
 -- Redraw the Wumpa counter (shows the new count at once).
 function Effects.wumpa_redraw(pawn, pc)

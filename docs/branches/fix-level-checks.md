@@ -51,3 +51,24 @@ the log stops reporting them after 40 per game start, so this round only measure
 - `[time] inbox changed: ... (applying new items A ms, saving the state B ms)`.
 
 The fix follows once a log shows where the time goes.
+
+## Round 1 results (owner, a new solo seed hosted locally)
+
+- **Relics (#13): fixed.** Truck Stopped after a few deaths in the Time Trial: "96.83 s -> Gold ... the time came
+  from the finished run's own rules object; 2 rule object(s) with a time: 96.83, 317.02". The old code would have
+  taken 317.02 s.
+- **Gems (#12):** Truck Stopped (results screen left up) and Thar He Blows! (skipped fast) both read the results
+  screen fine this time, so the fallback was not needed; it is covered by the test. Skipping fast is not the cause.
+- **Loading (#15):** with the old settings file (UE4SS's Crash 4 config) the owner found loading fast again.
+- **Item lag (#14):** the cause is the FIRST lookup of each kept name (~170 ms; the second costs nothing). Wumpa
+  Drain Trap 352 ms = two first lookups (one in the "is the game ready" check, one in the effect: the Wumpa rules,
+  169 ms); Extra Life 182 ms = one; Aku Aku 23 ms, Wumpa Bundle 5 ms, Low Gravity 5 ms (names already looked up).
+
+## Round 2
+
+- **Item lag:** after the level start warm-up, each kept name (controller, player state, lives rules, Wumpa rules)
+  is looked up once more, one every 400 ms, so the slow first lookup falls in the level's intro instead of in play.
+  Proof line: `[rules] level start: names looked up once (pc N ms, ps N ms, lives N ms, wumpa N ms)`; then an
+  arriving item's `item check took` should stay small. Test: "level start names" in `test_load.lua`.
+- **Loading:** a variant of the old settings with UE4SS's two debug windows off (`ConsoleEnabled = 0`,
+  `GuiConsoleVisible = 0`), so players do not see them. If loading stays fast, that file ships in `vendor/ue4ss/`.

@@ -2066,6 +2066,40 @@ do
   FindAllOf, Diag.tt_rules, Diag.tt_completed = o_all, o_rules, false
 end
 
+-- level start: each kept name is looked up once more, one per step, so an arriving extra or trap does not pay the
+-- slow first lookup in play (seen: Wumpa Drain Trap 352 ms, Extra Life 182 ms)
+do
+  local o_in, o_pp, o_ps, o_lr, o_c, o_delay = Effects.in_level, Effects.player_pawn, Effects.player_state,
+    Effects.lives_rules, Effects.cached, ExecuteWithDelay
+  local o_cache, o_bypath = Effects.level_cache, Diag.by_path
+  local p = { IsValid = function() return true end }
+  Effects.in_level = function() return true end
+  Effects.player_pawn = function() return p, p end
+  Effects.player_state = function() end
+  Effects.lives_rules = function() end
+  Effects.cached = function() end
+  Effects.level_cache = { gen = 77, pc = "/T/PC", ps = "/T/PS", lives = "/T/Lives", wumpa = "/T/Wumpa" }
+  local later, looked, logs = {}, {}, {}
+  ExecuteWithDelay = function(_, fn) later[#later + 1] = fn end
+  Diag.by_path = function(path) looked[#looked + 1] = path end
+  Diag.warm_level_lookups({ log = function(m) logs[#logs + 1] = m end })
+  check(#looked == 0 and #later == 1, "level start names: none looked up straight away (one step queued)")
+  table.remove(later, 1)()
+  check(#looked == 1 and looked[1] == "/T/PC" and #later == 1, "...one name per step (the controller first)")
+  while #later > 0 do table.remove(later, 1)() end
+  check(table.concat(looked, " ") == "/T/PC /T/PS /T/Lives /T/Wumpa" and logs[#logs]:find("names looked up once", 1, true),
+    "...then the player state, lives and Wumpa rules, and a log line with the times")
+  -- a new level before the steps are done: the old level's steps stop
+  looked, later = {}, {}
+  Diag.warm_level_lookups({ log = function() end })
+  Effects.level_cache = { gen = 78 }
+  while #later > 0 do table.remove(later, 1)() end
+  check(#looked == 0, "...a new level started: the old level's names are not looked up")
+  Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached = o_in, o_pp, o_ps,
+    o_lr, o_c
+  ExecuteWithDelay, Effects.level_cache, Diag.by_path = o_delay, o_cache, o_bypath
+end
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 
