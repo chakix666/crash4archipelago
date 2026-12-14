@@ -66,7 +66,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Two code reviews fixed in seven rounds (the GitHub checks now also run on Windows and Archipelago 0.6.7),
       merged.
 
-### Branch 4: Admin ([`admin.md`](branches/admin.md)) - current
+### Branch 4: Admin ([`admin.md`](branches/admin.md))
 - [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the example YAML and the
       release notes. Version 1.0.0.
 - [x] License: MIT.
@@ -88,6 +88,17 @@ The first version was built in phases, straight on `main` and one feature branch
       was done in Branch 4, and fixes come as patch releases, 1.0.1 and on.)
 - [x] The Archipelago Wiki page, live: https://archipelago.miraheze.org/wiki/Crash_Bandicoot_4:_It%27s_About_Time
       (linked as the website in the GitHub About box; added to the wiki's Crash series page and games bar).
+
+### Patch 1.0.1: fixes from the first playthrough ([`fix-level-checks.md`](branches/fix-level-checks.md)) - current
+- [x] Gems not sent when the results screen cannot be read: the end-of-level object is the backup (#12).
+- [x] Time Trial relics read from the wrong copy of the Time Trial object after restarts (#13).
+- [x] Lag spike when an extra or trap arrives: the slow first lookups moved to the level's intro (#14).
+- [x] Slow loading: UE4SS's hidden debug window; the release's settings switch it off (#15).
+- [x] After a map cutscene, a spot showed and started its real level, not the shuffled one (#16).
+- [x] Polish, release notes and version 1.0.1.
+- [x] Code review (two reviewers): Time Trial relics hardened, map hold and warm-up order fixed, clearer log lines.
+- [x] In-game test of the review fixes (rounds 6 and 7).
+- [ ] Merge, release.
 
 ## Release 1.1
 

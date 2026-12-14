@@ -69,7 +69,11 @@ function Core.cinematic_ended(AP, name)
   if Core.newsave_request and tostring(name):find("LevelIntroCinematic", 1, true) then
     pcall(Core.newsave_request, "the intro movie ended")
   end
-  if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Core.map_cinematic_skipped = true end
+  if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Core.map_cinematic_skipped = true
+  elseif tostring(name):find("OLMap_", 1, true) and Diag.after_map_cinematic then
+    -- a map cutscene while travelling (not a level's start): the node keeps its shuffled level (issue #16)
+    pcall(Diag.after_map_cinematic, AP, name)
+  end
 end
 function Core.cinematic_hooks(AP)
   if Core.cine_hooked then return end
@@ -465,7 +469,7 @@ function Diag.install(AP)
         -- (no results reset: writing the results values never works (UpdateData fails); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false
-        Diag.tt_reported, Diag.tt_active, Diag.tt_completed = false, false, false
+        Diag.tt_reported, Diag.tt_active, Diag.tt_completed, Diag.tt_rules = false, false, false, nil
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)
@@ -478,8 +482,17 @@ function Diag.install(AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         -- the effects' lookups, done now so the first extra or trap of the level does not stall play
-        ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
-        ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
+        -- (its last step applies the items that arrived during loading; the later timer is a safety net for when
+        -- the warm-up could not run)
+        local warm_ms, safety_ms = 4500, 9000
+        pcall(function() local E = require("effects"); warm_ms, safety_ms = E.warm_start_ms, E.warm_safety_ms end)
+        ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
+        ExecuteWithDelay(safety_ms, function() ExecuteInGameThread(function()
+          if #(AP.pending_effects or {}) > 0 and AP.log then
+            AP.log("[rules] level start: safety timer, applying the items that came while loading")
+          end
+          pcall(Diag.flush_effects, AP)
+        end) end)
       end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does

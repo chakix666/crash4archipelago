@@ -166,15 +166,8 @@ function Diag.shuffle_apply(AP, startup)
               local held_path = beste and U.path_of(beste.node)
               local held_orig, held_new = beste and beste.orig, beste and beste.new
               ExecuteWithDelay(1200, function() ExecuteInGameThread(function()
-                local nd = held_path and U.find(held_path)
-                if nd and Diag.auto_shuffle then
-                  pcall(function() nd.TargetLevel.RowName = FName(held_new) end)
-                  Map.held = { path = held_path, orig = held_orig, new = held_new } -- (by name: the crash rule)
-                  AP.log("[shuffle] standing on " .. held_orig .. ": holding shuffled level " .. held_new ..
-                    " until you move")
-                  local okh, errh = pcall(function() nd:OnLocationHovered() end)
-                  AP.log("[hold] after the start-up hold: asked node " .. held_orig .. " to refill the panel (" ..
-                    held_new .. ") " .. (okh and "ok" or ("FAILED: " .. tostring(errh))))
+                if held_path and Diag.auto_shuffle then
+                  Map.hold(AP, held_path, held_orig, held_new, "after the start-up hold")
                 end
               end) end)
             end
@@ -320,6 +313,61 @@ function Diag.current_node()
   return valid and node or nil
 end
 
+-- AFTER A MAP CUTSCENE (e.g. "Forward_6B", class OLMap_CinematicController_C: the camera travels along a route to a
+-- new node). A node shows its shuffled level only for a short window after the player arrives (the arrival hook);
+-- a cutscene makes the game read the node's row AFTER it ends, when it is back on the node's REAL level, so the panel
+-- showed the real level and Enter started it (GitHub issue #16). So when a map cutscene ends, the node the player
+-- stands on holds its shuffled level (like after the start-up hold: until the player leaves it) and is asked to
+-- fill the panel again. Locked nodes are left alone (their own blank row stays).
+function Diag.after_map_cinematic(AP, name)
+  if not (Diag.auto_shuffle and Diag.on_map()) then return end
+  local node = Diag.current_node()
+  local e = node and Diag.entry_for(node)
+  if not e then return end
+  if Diag.is_node_locked(e.orig, e.new) then return end
+  local row = node_name(node)
+  local okh = Map.hold(AP, U.path_of(node), e.orig, e.new, "after " .. tostring(name))
+  AP.log("[cinematic] after " .. tostring(name) .. ": node " .. e.orig .. " (row was " .. tostring(row) ..
+    ") holds its shuffled level " .. e.new .. " until you move; panel refilled: " .. tostring(okh))
+end
+
+-- The end of the short window after arriving at a node: the node goes back to the level it rests on (`rest`).
+-- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
+-- A HELD node keeps its shuffled level (a map cutscene that ended inside the window held it).
+function Map.after_arrival_wait(AP, e, rest, locked_here)
+  if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going: the node is not touched)
+  if Map.held and Map.held.orig == e.orig then
+    AP.log("[cam] node " .. e.orig .. " is held: its shuffled level stays (not put back to " .. tostring(rest) .. ")")
+    return
+  end
+  local alive = false
+  pcall(function() alive = e.node:IsValid() end)
+  if alive and Diag.auto_shuffle and not locked_here then
+    pcall(function() e.node.TargetLevel.RowName = FName(rest) end)
+  end
+end
+
+-- HOLD a node on its shuffled level until the player leaves it (Map.held, by NAME: the crash rule), and ask it to
+-- fill the panel again. Only one node is held at a time: a node held before is put back on its real level first.
+-- Returns whether the panel refill call worked.
+function Map.hold(AP, path, orig, new, why)
+  local old = Map.held
+  if old and old.path ~= path then
+    local on = old.path and U.find(old.path)
+    if on then pcall(function() on.TargetLevel.RowName = FName(old.orig) end) end
+    AP.log("[hold] " .. old.orig .. " back to its real level (" .. tostring(why) .. ": " .. orig .. " is held now)")
+  end
+  local nd = path and U.find(path)
+  if not nd then Map.held = nil; return false end
+  pcall(function() nd.TargetLevel.RowName = FName(new) end)
+  Map.held = { path = path, orig = orig, new = new }
+  AP.log("[shuffle] standing on " .. orig .. ": holding shuffled level " .. new .. " until you move")
+  local okh, errh = pcall(function() nd:OnLocationHovered() end)
+  AP.log("[hold] " .. tostring(why) .. ": asked node " .. orig .. " to refill the panel (" .. new .. ") " ..
+    (okh and "ok" or ("FAILED: " .. tostring(errh))))
+  return okh
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -423,11 +471,7 @@ function Diag.hook_camera(AP)
         AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " ..
           Map.cam_delay_ms .. "ms")
         ExecuteWithDelay(Map.cam_delay_ms, function() ExecuteInGameThread(function()
-          if Diag.leaving_map or not Diag.on_map() then return end -- (the map is going: the node is not touched)
-          local alive = false
-          pcall(function() alive = e.node:IsValid() end)
-          -- A LOCKED node keeps its blank row (an entry cutscene reads the row late; it must still find nothing).
-          if alive and Diag.auto_shuffle and not locked_here then pcall(function() e.node.TargetLevel.RowName = FName(rest) end) end
+          Map.after_arrival_wait(AP, e, rest, locked_here)
         end) end)
         -- Locks: after the game has finished arriving, set the node's own bUnlocked
         -- according to whether the SHUFFLED level (show) is in our test lock list.

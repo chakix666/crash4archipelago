@@ -1997,6 +1997,271 @@ local mt = Items.mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")
 
+-- level gems: when the results screen cannot be read, the end-of-level object's answers are used (seen in a
+-- playthrough: Thar He Blows!, Ship Happens and Run It Bayou sent only their Clear)
+do
+  local o_all, o_later, o_nsane = FindAllOf, Diag.level_later, Results.level_nsane
+  local o_fresh, o_rules, o_tt = Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed
+  local later, sent, logs = {}, {}, {}
+  FindAllOf = function() return {} end -- no results blackboard
+  Diag.level_later = function(_, _, _, fn) later[#later + 1] = fn end
+  Results.level_nsane = function() end
+  local answers = { GetHasWumpaLowPctGem = true, GetHasWumpaMediumPctGem = true, GetHasWumpaHighPctGem = false,
+    GetHasCratesGem = false, GetHasLowDeathsGem = true, GetHasCollectiblesGem = true }
+  local eol = {}
+  for fn, v in pairs(answers) do eol[fn] = function() return v end end
+  eol.IsValid = function() return true end
+  test_object("/Test/EndOfLevel.Rules", eol)
+  local gap = { slot = {}, log = function(m) logs[#logs + 1] = m end,
+    check_gem = function(name, gem, bz) sent[#sent + 1] = name .. " - " .. gem .. (bz and " (NV)" or "") end }
+  Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = true, "/Test/EndOfLevel.Rules", false
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  table.sort(sent)
+  check(table.concat(sent, ", ") == "Thar He Blows! - 40% Fruit, Thar He Blows! - 60% Fruit, " ..
+    "Thar He Blows! - Deaths 3 or Fewer, Thar He Blows! - Hidden Gem",
+    "level gems: no results screen -> the end-of-level object's gems are sent (" .. table.concat(sent, ", ") .. ")")
+  local said = false
+  for _, m in ipairs(logs) do if m:find("gems read from the end-of-level object", 1, true) then said = true end end
+  check(said and #later == 0, "...with a log line saying so, and no waiting")
+  local cmp
+  for _, m in ipairs(logs) do if m:find("compare", 1, true) then cmp = m end end
+  check(cmp and cmp:find("results screen not readable", 1, true) and not cmp:find("DIFFERENT", 1, true),
+    "...the compare line says the results screen was not readable, not DIFFERENT (" .. tostring(cmp) .. ")")
+  -- a Time Trial run hands out no gems: the end-of-level object is not used then
+  sent, logs, later = {}, {}, {}
+  Diag.tt_completed = true
+  Diag.level_results(gap, "Thar He Blows!", false, 5)
+  check(#sent == 0 and logs[#logs]:find("a Time Trial run", 1, true), "...but not after a Time Trial run")
+  -- the object gone and no results screen: try again, then say so
+  sent, logs, later = {}, {}, {}
+  Diag.tt_completed = false
+  test_objects["/Test/EndOfLevel.Rules"] = nil
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  check(#sent == 0 and #later == 1, "...neither readable: nothing sent, tried again later")
+  -- the developer test switch: the results screen is not read even when it could be
+  test_object("/Test/EndOfLevel.Rules", eol)
+  local o_dev = Diag.dev_mode
+  local bb = { IsValid = function() return true end, GetFullName = function() return "X FrontendBlackboard" end,
+    GetData = function() return true end }
+  FindAllOf = function() return { bb } end
+  FindAllOf = function() return { bb, bb } end -- two blackboards: the log says so
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local two = false
+  for _, m in ipairs(logs) do if m:find("2 results blackboards found", 1, true) then two = true end end
+  check(two, "...more than one results blackboard: a log line says so")
+  FindAllOf = function() return { bb } end
+  local sw = dir .. Results.FALLBACK_TEST_FILE
+  local fw = assert(io.open(sw, "w")); fw:close()
+  sent, logs, later = {}, {}, {}
+  Diag.dev_mode, gap.root = true, dir
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local via = false
+  for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
+  check(#sent == 4 and via, "...the developer test switch file: gems from the end-of-level object (logged)")
+  -- the results screen with one answer not worked out (-1): the log names it
+  local o_dev2 = Diag.dev_mode
+  Diag.dev_mode = false
+  local bb2 = { IsValid = function() return true end, GetFullName = function() return "X FrontendBlackboard" end,
+    GetData = function(_, key, out) out._dataInt = (key == "hasCratesGem") and -1 or 1; return true end }
+  FindAllOf = function() return { bb2 } end
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local named = false
+  for _, m in ipairs(logs) do
+    if m:find("5 of 6 gem answers worked out; not worked out: All Crates = -1", 1, true) then named = true end
+  end
+  check(named, "...a gem answer the results screen did not work out is named in the log")
+  FindAllOf = function() return { bb } end
+  Diag.dev_mode = o_dev2
+  Diag.dev_mode = false
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  via = false
+  for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
+  check(not via, "...but only in developer mode")
+  os.remove(sw)
+  Diag.dev_mode = o_dev
+  test_objects["/Test/EndOfLevel.Rules"] = nil
+  FindAllOf, Diag.level_later, Results.level_nsane = o_all, o_later, o_nsane
+  Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = o_fresh, o_rules, o_tt
+end
+
+-- time trial: the time comes from the rules object the "completed" call ran on, not the biggest of all copies
+-- (seen in a playthrough: Truck Stopped's Gold runs read as 268 s and 151 s, an older copy's times)
+do
+  local o_all, o_rules = FindAllOf, Diag.tt_rules
+  local function ta(t) return { IsValid = function() return true end, GetTimeTrialSaveTime = function() return t end } end
+  local own = ta(98.5)
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
+  test_object("/Test/TimeAttack.Own", own)
+  Diag.tt_rules = "/Test/TimeAttack.Own"
+  local searched = 0
+  local o_find = FindAllOf
+  FindAllOf = function(cls) searched = searched + 1; return o_find(cls) end
+  local t, from = Results.tt_run_time()
+  check(t == 98.5 and from:find("own rules object", 1, true) and searched == 0,
+    "time trial: the finished run's own rules object gives the time, with no search of every object (" ..
+    tostring(t) .. "; " .. tostring(from) .. "; searches " .. searched .. ")")
+  FindAllOf = o_find
+  Diag.tt_rules = nil
+  t, from = Results.tt_run_time()
+  check(t == 0 and from:find("not known", 1, true) and from:find("268.06", 1, true),
+    "...not known and several copies have a time: no time is guessed, every time is in the note (" ..
+    tostring(t) .. "; " .. tostring(from) .. ")")
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(0), ta(121.4) } end end
+  t, from = Results.tt_run_time()
+  check(t == 121.4 and from:find("only time", 1, true), "...not known and only one copy has a time: that time (" ..
+    tostring(t) .. ")")
+  -- the own object still has no time: none taken from another copy (it would be an older run's)
+  local slow = ta(0)
+  test_object("/Test/TimeAttack.Slow", slow)
+  Diag.tt_rules = "/Test/TimeAttack.Slow"
+  t, from = Results.tt_run_time()
+  check(t == 0 and from:find("no time yet", 1, true), "...the own object has no time yet: 0, not another copy's time")
+  -- the finish is tried again (3 tries), then a log line says no relic was sent
+  local o_later, o_note = Diag.level_later, Results.tt_note
+  local later, logs = {}, {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  Diag.level_later = function(_, _, _, f) later[#later + 1] = f end
+  Diag.tt_reported, Diag.tt_attempt = false, 7
+  Results.tt_finish(ap, 1, 7)
+  check(#later == 1 and #logs == 0, "...a finish with no time yet is tried again")
+  while #later > 0 do table.remove(later, 1)() end
+  check(logs[#logs] and logs[#logs]:find("no usable time could be read after 3 tries", 1, true) ~= nil,
+    "...after 3 tries a log line says no relic was sent (" .. tostring(logs[#logs]) .. ")")
+  -- the time shows up on the second try: read then, once
+  local reads = 0
+  slow.GetTimeTrialSaveTime = function() reads = reads + 1; return reads >= 2 and 90.0 or 0 end
+  local o_res = Results.time_trial_result
+  local results = 0
+  Results.time_trial_result = function(a, w)
+    local r = o_res(a, w); if r then results = results + 1 end; return r
+  end
+  later, logs = {}, {}
+  Diag.tt_reported = false
+  Results.tt_finish(ap, 1, 7)
+  while #later > 0 do table.remove(later, 1)() end
+  check(results == 1 and Diag.tt_reported == true, "...a time that shows up on a later try is used, once")
+  -- a new attempt started: the old finish's tries stop
+  later, results = {}, 0
+  Diag.tt_reported, reads = false, 0
+  Results.tt_finish(ap, 1, 7)
+  Diag.tt_attempt = 8
+  while #later > 0 do table.remove(later, 1)() end
+  check(results == 0 and Diag.tt_reported == false, "...a new attempt stops the old finish's tries")
+  Results.time_trial_result, Diag.level_later, Results.tt_note = o_res, o_later, o_note
+  test_objects["/Test/TimeAttack.Slow"] = nil
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
+  -- the "completed" hook keeps the object's NAME
+  local fn = hooks["/Script/Lava.ObjectRules_TimeAttack:CompletedTimeAttack"]
+  local o_delay = ExecuteWithDelay
+  ExecuteWithDelay = function() end
+  if fn then fn({ get = function() return own end }) end
+  ExecuteWithDelay = o_delay
+  check(Diag.tt_rules == "/Test/TimeAttack.Own", "...the Time Trial completed hook keeps the rules object's name (" ..
+    tostring(Diag.tt_rules) .. ")")
+  test_objects["/Test/TimeAttack.Own"] = nil
+  FindAllOf, Diag.tt_rules, Diag.tt_completed = o_all, o_rules, false
+end
+
+-- level start: each kept name is looked up once more, one per step, so an arriving extra or trap does not pay the
+-- slow first lookup in play (seen: Wumpa Drain Trap 352 ms, Extra Life 182 ms)
+do
+  local o_in, o_pp, o_ps, o_lr, o_c, o_delay = Effects.in_level, Effects.player_pawn, Effects.player_state,
+    Effects.lives_rules, Effects.cached, ExecuteWithDelay
+  local o_cache, o_bypath = Effects.level_cache, Diag.by_path
+  local p = { IsValid = function() return true end }
+  Effects.in_level = function() return true end
+  Effects.player_pawn = function() return p, p end
+  Effects.player_state = function() end
+  Effects.lives_rules = function() end
+  Effects.cached = function() end
+  Effects.level_cache = { gen = 77, pc = "/T/PC", ps = "/T/PS", lives = "/T/Lives", wumpa = "/T/Wumpa" }
+  local later, looked, logs = {}, {}, {}
+  ExecuteWithDelay = function(_, fn) later[#later + 1] = fn end
+  Diag.by_path = function(path) looked[#looked + 1] = path end
+  Diag.warm_level_lookups({ log = function(m) logs[#logs + 1] = m end })
+  check(#looked == 0 and #later == 1, "level start names: none looked up straight away (one step queued)")
+  table.remove(later, 1)()
+  check(#looked == 1 and looked[1] == "/T/PC" and #later == 1, "...one name per step (the controller first)")
+  while #later > 0 do table.remove(later, 1)() end
+  check(table.concat(looked, " ") == "/T/PC /T/PS /T/Lives /T/Wumpa" and logs[#logs]:find("names looked up once", 1, true),
+    "...then the player state, lives and Wumpa rules, and a log line with the times")
+  -- a new level before the steps are done: the old level's steps stop
+  looked, later = {}, {}
+  Diag.warm_level_lookups({ log = function() end })
+  Effects.level_cache = { gen = 78 }
+  while #later > 0 do table.remove(later, 1)() end
+  check(#looked == 0, "...a new level started: the old level's names are not looked up")
+  -- the items that came while loading are applied by the last step, after every name is looked up
+  local o_flush = Diag.flush_effects
+  local order = {}
+  Diag.flush_effects = function() order[#order + 1] = "flush" end
+  Diag.by_path = function(path) order[#order + 1] = path end
+  Effects.level_cache = { gen = 79, pc = "/T/PC", ps = "/T/PS", lives = "/T/Lives", wumpa = "/T/Wumpa" }
+  later = {}
+  Diag.warm_level_lookups({ log = function() end, pending_effects = { "Wumpa Drain Trap" } })
+  while #later > 0 do table.remove(later, 1)() end
+  check(table.concat(order, " ") == "/T/PC /T/PS /T/Lives /T/Wumpa flush",
+    "...the items that came while loading are applied after the last name is looked up (" ..
+    table.concat(order, " ") .. ")")
+  Diag.flush_effects = o_flush
+  Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached = o_in, o_pp, o_ps,
+    o_lr, o_c
+  ExecuteWithDelay, Effects.level_cache, Diag.by_path = o_delay, o_cache, o_bypath
+end
+
+-- after a map cutscene ("Forward_6B"), the node the player stands on holds its shuffled level (issue #16)
+do
+  local o_cur, o_entry, o_onmap, o_locked, o_auto, o_held = Diag.current_node, Diag.entry_for, Diag.on_map,
+    Diag.is_node_locked, Diag.auto_shuffle, Map.held
+  local hovered = 0
+  local node = test_object("/Test/Map.MapLocation6-1", { IsValid = function() return true end,
+    TargetLevel = { RowName = "6-1" }, OnLocationHovered = function() hovered = hovered + 1 end })
+  local entry = { node = node, orig = "6-1", new = "3-2" }
+  local logs = {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  Diag.current_node = function() return node end
+  Diag.entry_for = function(n) return n == node and entry or nil end
+  Diag.on_map = function() return true end
+  Diag.is_node_locked = function() return false end
+  Diag.auto_shuffle = true
+  Core.cinematic_ended(ap, "Forward_6B (OLMap_CinematicController_C)")
+  check(node.TargetLevel.RowName == "3-2" and hovered == 1 and Map.held and Map.held.new == "3-2" and
+    Map.held.path == "/Test/Map.MapLocation6-1",
+    "map cutscene: the node holds its shuffled level, by name, and the panel is filled again")
+  check(logs[#logs]:find("holds its shuffled level 3-2", 1, true) ~= nil, "...with a log line")
+  -- the arrival's short window ends after the cutscene held the node: the held node keeps its shuffled level
+  Map.after_arrival_wait(ap, entry, "6-1", false)
+  check(node.TargetLevel.RowName == "3-2" and logs[#logs]:find("is held", 1, true) ~= nil,
+    "...the arrival's 'put the real level back' step leaves the held node alone (no #16 again)")
+  -- a node not held is put back as before
+  local other = test_object("/Test/Map.MapLocation7-1", { IsValid = function() return true end,
+    TargetLevel = { RowName = "2-3" }, OnLocationHovered = function() end })
+  Map.after_arrival_wait(ap, { node = other, orig = "7-1", new = "2-3" }, "7-1", false)
+  check(other.TargetLevel.RowName == "7-1", "...a node that is not held goes back to its real level as before")
+  -- holding another node puts the node held before back on its real level
+  Map.hold(ap, "/Test/Map.MapLocation7-1", "7-1", "2-3", "test")
+  check(node.TargetLevel.RowName == "6-1" and other.TargetLevel.RowName == "2-3" and Map.held.orig == "7-1",
+    "...holding another node puts the one held before back on its real level")
+  test_objects["/Test/Map.MapLocation7-1"] = nil
+  -- a locked node keeps its own (blank) row
+  node.TargetLevel.RowName, hovered, Map.held = "Locked", 0, nil
+  Diag.is_node_locked = function() return true end
+  Core.cinematic_ended(ap, "Forward_6B (OLMap_CinematicController_C)")
+  check(node.TargetLevel.RowName == "Locked" and hovered == 0 and Map.held == nil, "...a locked node is left alone")
+  -- leaving the map (a level's start cutscene): nothing changes
+  Diag.is_node_locked = function() return false end
+  Diag.on_map = function() return false end
+  node.TargetLevel.RowName = "6-1"
+  Core.cinematic_ended(ap, "Generic_LevelStart (OLMap_LevelStartCinematic_C)")
+  check(node.TargetLevel.RowName == "6-1" and hovered == 0, "...not when a level is starting (off the map)")
+  Diag.current_node, Diag.entry_for, Diag.on_map, Diag.is_node_locked, Diag.auto_shuffle, Map.held = o_cur, o_entry,
+    o_onmap, o_locked, o_auto, o_held
+  test_objects["/Test/Map.MapLocation6-1"] = nil
+end
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

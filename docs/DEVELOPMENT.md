@@ -150,6 +150,8 @@ The mod's test tools are off for players. To switch them on, create an empty fil
 - the full trace log (a player's log keeps only what helps find a problem)
 - the debug panel (`mod/Crash4AP/debug_panel.py`, writes `debug_state.lua`) is read every 2 s
 - without a seed, the made-up test locks in `requirements.lua` show on the map
+- with `test_gem_fallback.txt` also in that folder, the results screen is not used for gems: every level's gems come
+  from the end-of-level object (the backup), so it can be tried on any level
 
 F1 (connect), F2 (chat) and F3 (bug report) always work. The log says which mode is on: `[dev] developer mode ...`.
 

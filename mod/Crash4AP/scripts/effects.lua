@@ -244,6 +244,16 @@ end
 -- LEVEL START WARM-UP: the first game calls of a level cost ~50 ms however the objects are found. Doing every lookup
 -- the effects need once at level start (with the mod's other level start work) means the first extra or trap of a level
 -- finds them ready instead of stalling play. Cached per level.
+-- Then each kept NAME is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
+-- ~170 ms (the second costs nothing), and an extra or trap paid it in play (Wumpa Drain Trap: 352 ms, Extra Life:
+-- 182 ms; the third item onwards under 25 ms). Paid here, it falls in the level's intro.
+Effects.warm_name_ms = 400
+Effects.warm_names = { "pc", "ps", "lives", "wumpa" }
+Effects.warm_start_ms = 4500 -- (after the level start, see core.lua)
+-- The extras and traps that arrived during loading are applied by the warm-up's LAST step, so even the first of
+-- them finds every name looked up already (a timer set for the same moment ran before the last lookups: the
+-- steps' delays add up). If the warm-up cannot run (no player yet), a later safety timer applies them.
+Effects.warm_safety_ms = 9000
 function Diag.warm_level_lookups(AP)
   if not Effects.in_level() then return end
   local t0 = Diag.now_ms and Diag.now_ms()
@@ -255,6 +265,30 @@ function Diag.warm_level_lookups(AP)
   if AP and AP.log and t0 then
     AP.log(string.format("[rules] level start: lookups for the effects done in %.0f ms", Diag.now_ms() - t0))
   end
+  local gen, times, i = Effects.level_cache.gen, {}, 0
+  local function step()
+    if Effects.level_cache.gen ~= gen then return end -- a new level: its own warm-up does it
+    i = i + 1
+    local key = Effects.warm_names[i]
+    if not key then
+      if AP and AP.log then
+        AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")")
+        if #(AP.pending_effects or {}) > 0 then
+          AP.log("[rules] level start: warm-up over, applying the items that came while loading")
+        end
+      end
+      if AP then pcall(Diag.flush_effects, AP) end
+      return
+    end
+    local path = Effects.level_cache[key]
+    if path then
+      local t = Diag.now_ms and Diag.now_ms()
+      Diag.by_path(path)
+      times[#times + 1] = string.format("%s %.0f ms", key, (t and Diag.now_ms() - t) or -1)
+    end
+    ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
+  end
+  ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
 end
 -- Redraw the Wumpa counter (shows the new count at once).
 function Effects.wumpa_redraw(pawn, pc)
@@ -777,10 +811,16 @@ function Diag.flush_effects(AP)
     local t0 = Diag.now_ms and Diag.now_ms()
     local name = table.remove(q2, 1)
     if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
+    local t1 = Diag.now_ms and Diag.now_ms()
+    AP.timing_tag = "effect " .. tostring(name) -- (slow lookups during the effect are all logged, see main.lua)
     pcall(Effects.run_effect, AP, name)
-    if t0 then
+    AP.timing_tag = nil
+    if t0 and t1 then
       local ms = Diag.now_ms() - t0
-      if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] effect %s took %.0f ms", tostring(name), ms)) end
+      if ms >= (Diag.ui_slow_ms or 15) then
+        AP.log(string.format("[time] effect %s took %.0f ms (saving the state %.0f ms, the effect itself %.0f ms)",
+          tostring(name), ms, t1 - t0, Diag.now_ms() - t1))
+      end
     end
     ExecuteWithDelay(4000, function() ExecuteInGameThread(safe_step) end)
   end

@@ -52,7 +52,7 @@ end
 local M = {}
 local function raw_find(path)
   if not path then return nil end
-  local t0 = os.clock()
+  local t0 = os.clock() -- (wall time on Windows, where the game runs; CPU time in the Linux tests)
   local o
   pcall(function() o = StaticFindObject(path) end)
   local ok = valid(o)
