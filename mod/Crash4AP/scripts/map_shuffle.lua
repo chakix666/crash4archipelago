@@ -320,6 +320,26 @@ function Diag.current_node()
   return valid and node or nil
 end
 
+-- AFTER A MAP CUTSCENE (e.g. "Forward_6B", class OLMap_CinematicController_C: the camera travels along a route to a
+-- new node). A node shows its shuffled level only for a short window after the player arrives (the arrival hook);
+-- a cutscene makes the game read the node's row AFTER it ends, when it is back on the node's REAL level, so the panel
+-- showed the real level and Enter started it (GitHub issue #16). So when a map cutscene ends, the node the player
+-- stands on holds its shuffled level (like after the start-up hold: until the player leaves it) and is asked to
+-- fill the panel again. Locked nodes are left alone (their own blank row stays).
+function Diag.after_map_cinematic(AP, name)
+  if not (Diag.auto_shuffle and Diag.on_map()) then return end
+  local node = Diag.current_node()
+  local e = node and Diag.entry_for(node)
+  if not e then return end
+  if Diag.is_node_locked(e.orig, e.new) then return end
+  local row = node_name(node)
+  pcall(function() node.TargetLevel.RowName = FName(e.new) end)
+  Map.held = { path = U.path_of(node), orig = e.orig, new = e.new } -- (by name: the crash rule)
+  local okh = pcall(function() node:OnLocationHovered() end)
+  AP.log("[cinematic] after " .. tostring(name) .. ": node " .. e.orig .. " (row was " .. tostring(row) ..
+    ") holds its shuffled level " .. e.new .. " until you move; panel refilled: " .. tostring(okh))
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"

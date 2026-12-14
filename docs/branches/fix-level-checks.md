@@ -129,3 +129,17 @@ end-of-level object and were sent (outbox checked: Ship Happens 40/60/80 %, All 
 40/60/80 %, Deaths, Hidden Gem; Run It Bayou 40/60 %, Deaths). Tapes too (Crash Compactor, Run It Bayou: state 2,
 sent). Flaw found: in the test the "compare" line compared the end-of-level object with itself. Fixed: the results
 screen is still read (not used) in the test, and the compare line shows its answers ("?" when not readable).
+
+## Round 5: issue #16 (map cutscene shows the node's real level)
+
+Why: with the shuffle, a node holds its shuffled level only for a short window after the player arrives (the
+arrival hook sets the row, then puts the real level back after `Map.cam_delay_ms`); the game fills the panel and the
+Enter target in that window. After a map cutscene (`Forward_...`, class `OLMap_CinematicController_C`) the game reads
+the row when the cutscene ENDS, after the window, so it found the real level (the same reason locked nodes keep
+their blank row until the player leaves).
+
+Fix: when a map cutscene ends while on the map (`Core.cinematic_ended` -> `Diag.after_map_cinematic`), the node the
+player stands on holds its shuffled level until they leave (`Map.held`, by name, like after the start-up hold) and
+is asked to fill the panel again (`OnLocationHovered`, which worked for the hold). Locked nodes and level starts
+(off the map) are left alone. Test: "map cutscene" in `test_load.lua`. Proof line: `[cinematic] after Forward_...:
+node X (row was ...) holds its shuffled level Y until you move; panel refilled: true`.

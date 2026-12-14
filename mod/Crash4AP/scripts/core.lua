@@ -69,7 +69,11 @@ function Core.cinematic_ended(AP, name)
   if Core.newsave_request and tostring(name):find("LevelIntroCinematic", 1, true) then
     pcall(Core.newsave_request, "the intro movie ended")
   end
-  if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Core.map_cinematic_skipped = true end
+  if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Core.map_cinematic_skipped = true
+  elseif tostring(name):find("OLMap_", 1, true) and Diag.after_map_cinematic then
+    -- a map cutscene while travelling (not a level's start): the node keeps its shuffled level (issue #16)
+    pcall(Diag.after_map_cinematic, AP, name)
+  end
 end
 function Core.cinematic_hooks(AP)
   if Core.cine_hooked then return end

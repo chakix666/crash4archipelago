@@ -2123,6 +2123,42 @@ do
   ExecuteWithDelay, Effects.level_cache, Diag.by_path = o_delay, o_cache, o_bypath
 end
 
+-- after a map cutscene ("Forward_6B"), the node the player stands on holds its shuffled level (issue #16)
+do
+  local o_cur, o_entry, o_onmap, o_locked, o_auto, o_held = Diag.current_node, Diag.entry_for, Diag.on_map,
+    Diag.is_node_locked, Diag.auto_shuffle, Map.held
+  local hovered = 0
+  local node = test_object("/Test/Map.MapLocation6-1", { IsValid = function() return true end,
+    TargetLevel = { RowName = "6-1" }, OnLocationHovered = function() hovered = hovered + 1 end })
+  local entry = { node = node, orig = "6-1", new = "3-2" }
+  local logs = {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  Diag.current_node = function() return node end
+  Diag.entry_for = function(n) return n == node and entry or nil end
+  Diag.on_map = function() return true end
+  Diag.is_node_locked = function() return false end
+  Diag.auto_shuffle = true
+  Core.cinematic_ended(ap, "Forward_6B (OLMap_CinematicController_C)")
+  check(node.TargetLevel.RowName == "3-2" and hovered == 1 and Map.held and Map.held.new == "3-2" and
+    Map.held.path == "/Test/Map.MapLocation6-1",
+    "map cutscene: the node holds its shuffled level, by name, and the panel is filled again")
+  check(logs[#logs]:find("holds its shuffled level 3-2", 1, true) ~= nil, "...with a log line")
+  -- a locked node keeps its own (blank) row
+  node.TargetLevel.RowName, hovered, Map.held = "Locked", 0, nil
+  Diag.is_node_locked = function() return true end
+  Core.cinematic_ended(ap, "Forward_6B (OLMap_CinematicController_C)")
+  check(node.TargetLevel.RowName == "Locked" and hovered == 0 and Map.held == nil, "...a locked node is left alone")
+  -- leaving the map (a level's start cutscene): nothing changes
+  Diag.is_node_locked = function() return false end
+  Diag.on_map = function() return false end
+  node.TargetLevel.RowName = "6-1"
+  Core.cinematic_ended(ap, "Generic_LevelStart (OLMap_LevelStartCinematic_C)")
+  check(node.TargetLevel.RowName == "6-1" and hovered == 0, "...not when a level is starting (off the map)")
+  Diag.current_node, Diag.entry_for, Diag.on_map, Diag.is_node_locked, Diag.auto_shuffle, Map.held = o_cur, o_entry,
+    o_onmap, o_locked, o_auto, o_held
+  test_objects["/Test/Map.MapLocation6-1"] = nil
+end
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 
