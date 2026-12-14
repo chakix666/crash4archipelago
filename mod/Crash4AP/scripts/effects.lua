@@ -250,11 +250,10 @@ end
 Effects.warm_name_ms = 400
 Effects.warm_names = { "pc", "ps", "lives", "wumpa" }
 Effects.warm_start_ms = 4500 -- (after the level start, see core.lua)
--- When the warm-up is over: the extras and traps that arrived during loading are applied only then, so even the
--- first of them finds every name looked up already.
-function Diag.warm_done_ms()
-  return Effects.warm_start_ms + (#Effects.warm_names + 1) * Effects.warm_name_ms
-end
+-- The extras and traps that arrived during loading are applied by the warm-up's LAST step, so even the first of
+-- them finds every name looked up already (a timer set for the same moment ran before the last lookups: the
+-- steps' delays add up). If the warm-up cannot run (no player yet), a later safety timer applies them.
+Effects.warm_safety_ms = 9000
 function Diag.warm_level_lookups(AP)
   if not Effects.in_level() then return end
   local t0 = Diag.now_ms and Diag.now_ms()
@@ -272,7 +271,13 @@ function Diag.warm_level_lookups(AP)
     i = i + 1
     local key = Effects.warm_names[i]
     if not key then
-      if AP and AP.log then AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")") end
+      if AP and AP.log then
+        AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")")
+        if #(AP.pending_effects or {}) > 0 then
+          AP.log("[rules] level start: warm-up over, applying the items that came while loading")
+        end
+      end
+      if AP then pcall(Diag.flush_effects, AP) end
       return
     end
     local path = Effects.level_cache[key]

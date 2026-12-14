@@ -2179,9 +2179,19 @@ do
   Effects.level_cache = { gen = 78 }
   while #later > 0 do table.remove(later, 1)() end
   check(#looked == 0, "...a new level started: the old level's names are not looked up")
-  check(Diag.warm_done_ms() > Effects.warm_start_ms + #Effects.warm_names * Effects.warm_name_ms,
-    "...the items that came while loading are applied after the last name is looked up (" .. Diag.warm_done_ms() ..
-    " ms)")
+  -- the items that came while loading are applied by the last step, after every name is looked up
+  local o_flush = Diag.flush_effects
+  local order = {}
+  Diag.flush_effects = function() order[#order + 1] = "flush" end
+  Diag.by_path = function(path) order[#order + 1] = path end
+  Effects.level_cache = { gen = 79, pc = "/T/PC", ps = "/T/PS", lives = "/T/Lives", wumpa = "/T/Wumpa" }
+  later = {}
+  Diag.warm_level_lookups({ log = function() end, pending_effects = { "Wumpa Drain Trap" } })
+  while #later > 0 do table.remove(later, 1)() end
+  check(table.concat(order, " ") == "/T/PC /T/PS /T/Lives /T/Wumpa flush",
+    "...the items that came while loading are applied after the last name is looked up (" ..
+    table.concat(order, " ") .. ")")
+  Diag.flush_effects = o_flush
   Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached = o_in, o_pp, o_ps,
     o_lr, o_c
   ExecuteWithDelay, Effects.level_cache, Diag.by_path = o_delay, o_cache, o_bypath

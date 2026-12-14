@@ -174,8 +174,10 @@ request (normally one risky change per round):
 - **Map hold (F3, F4):** the arrival's "put the real level back" step (`Map.after_arrival_wait`) leaves a held node
   alone (`[cam] node X is held: ...`), and holding a node (`Map.hold`, used by the start-up hold and map cutscenes)
   puts the node held before back on its real level first.
-- **Warm-up order (F7):** the items that arrived during loading are applied at 6500 ms, after the last name lookup
-  (6100 ms), with the line `[rules] level start: warm-up over, applying the items that came while loading`.
+- **Warm-up order (F7):** the items that arrived during loading are applied by the warm-up's last step, after the
+  last name lookup, with the line `[rules] level start: warm-up over, applying the items that came while loading`
+  (only when there are some); a safety timer at 9 s applies them if the warm-up could not run. (First try: a timer at
+  6500 ms. The round 6 log showed it firing BEFORE the last lookups: the steps' delays and lookup times add up.)
 - **Log lines (F5, F6):** the gems compare line says `results screen not readable` instead of `DIFFERENT` when there
   were no screen answers; more than one results blackboard is logged.
 - **Clean-ups (F9):** a stale comment (relics never come from the level end), the parameter `try` renamed `attempt`
@@ -187,3 +189,14 @@ request (normally one risky change per round):
 Tests: "time trial" (own object with no search, several copies -> nothing, one copy, no time yet, 3 tries, a time on
 a later try used once, a new attempt stops the tries), "level gems" (compare line, two blackboards), "map cutscene"
 (held node kept, others put back, the old held node released), "level start names" (items after the warm-up).
+
+## Round 6 results (owner, solo seed)
+
+- Time Trial (A Real Grind, restarts): `66.04 s -> Gold ... checks: Sapphire, Gold`, the time from the finished
+  run's own rules object. Works.
+- Map cutscenes: `after Arrive5-1`, `Forward_6B`, `Forward_8-BOSS` hold the shuffled levels (panel refilled, via
+  `Map.hold`). Works.
+- Gems: A Real Grind's results screen was not readable (5 of 6 answers worked out); the end-of-level object gave
+  the gems and the compare line said `results screen not readable`. Works.
+- Warm-up order: wrong. `warm-up over` was logged before `names looked up once` (the timer approach, see above);
+  now the last warm-up step applies the items. No item arrived during loading in this round: still to test.

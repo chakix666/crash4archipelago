@@ -482,12 +482,15 @@ function Diag.install(AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         -- the effects' lookups, done now so the first extra or trap of the level does not stall play
-        -- (and the items that arrived during loading are applied after it: 6500 ms)
-        local warm_ms, done_ms = 4500, 6500
-        pcall(function() warm_ms, done_ms = require("effects").warm_start_ms, Diag.warm_done_ms() end)
+        -- (its last step applies the items that arrived during loading; the later timer is a safety net for when
+        -- the warm-up could not run)
+        local warm_ms, safety_ms = 4500, 9000
+        pcall(function() local E = require("effects"); warm_ms, safety_ms = E.warm_start_ms, E.warm_safety_ms end)
         ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
-        ExecuteWithDelay(done_ms, function() ExecuteInGameThread(function()
-          if AP.log then AP.log("[rules] level start: warm-up over, applying the items that came while loading") end
+        ExecuteWithDelay(safety_ms, function() ExecuteInGameThread(function()
+          if #(AP.pending_effects or {}) > 0 and AP.log then
+            AP.log("[rules] level start: safety timer, applying the items that came while loading")
+          end
           pcall(Diag.flush_effects, AP)
         end) end)
       end
