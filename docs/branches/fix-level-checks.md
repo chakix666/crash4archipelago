@@ -91,3 +91,19 @@ The fix follows once a log shows where the time goes.
      Without the cache, "find all" walks the raw object list, which holds the dying copies of the level being left.
      **Never ship `bUseUObjectArrayCache = false` with this mod.**
 - Next: file 2 again, with restarts, measured by the lookup times in the log.
+
+## Round 3: the settings, by stopwatch (owner: restart a level, from clicking Restart until Crash can move)
+
+| File | Text console | Debug window | Restart |
+|---|---|---|---|
+| owner's old file (UE4SS's Crash 4 config + `HookInitGameState = 0`) | on | shown | 9.96 / 9.89 s |
+| release (UE4SS v3.0.1 default + `HookInitGameState = 0`) | off | hidden | 42.13 / 39.79 s |
+| old, both off | off | hidden | 42.26 s |
+| old, text console on | on | hidden | ~41.24 s |
+| old, debug window shown only | off | shown | ~10 / 9.92 s |
+| **old, debug window switched off** (`GuiConsoleEnabled = 0`) | off | off | **~9.68 s** |
+
+So the slow loading (#15) is UE4SS's debug window existing but hidden. Likely why: it still collects every log line
+and handles them in a slow way while a level loads. The last file ships as `vendor/ue4ss/UE4SS-settings.ini`
+(test: the debug window off and the object cache on). Played by the owner, so the play-test rule for `vendor/` is
+met.

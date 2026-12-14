@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
     ue4ss = {
         "dwmapi.dll": "ce596412befa68c30b7f88f65beb77d9bdad55e9b96a276a5a9cf690c63f24bb",
         "UE4SS.dll": "8ac18fbffc1ef96b0662d4a2d537b3f224c26d65caaba7989a9404c566102b26",
-        "UE4SS-settings.ini": "3ae5dc2db686b4f6ecb22c9dda6c6aeba8fec4c9fcd80707f78cc2deb3f408c4",
+        "UE4SS-settings.ini": "d0d754911dd19aee49dfbd83c6161aa3aba61c48f4d32f163d00464cba11549b",
         "VTableLayout.ini": "4d6b7d686a8e290c876913d4b42de2a8687f9f08afac7034256870d83c444d10",
         "UE4SS-LICENSE.txt": "ddc030e25d0ea87aca4ae84c0ed3f868d69273c00c0c12ea1e26f1c6130f5d2e",
     }
@@ -57,6 +57,8 @@ with tempfile.TemporaryDirectory() as tmp:
               f"{name} sits next to the game's exe, unchanged")
     settings = zipped.get("UE4SS-settings.ini", b"").decode()
     check("HookInitGameState = 0" in settings, "...the settings have HookInitGameState = 0 (the menu crash)")
+    check("GuiConsoleEnabled = 0" in settings and "bUseUObjectArrayCache = true" in settings,
+          "...the debug window off (4x slower restarts when hidden) and the object cache on (crashes without it)")
     check(sorted(n for n in names if not n.startswith("Mods/")) == sorted(ue4ss),
           "...and nothing else outside Mods/")
 
