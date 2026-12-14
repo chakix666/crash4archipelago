@@ -95,7 +95,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Lag spike when an extra or trap arrives: the slow first lookups moved to the level's intro (#14).
 - [x] Slow loading: UE4SS's hidden debug window; the release's settings switch it off (#15).
 - [x] After a map cutscene, a spot showed and started its real level, not the shuffled one (#16).
-- [ ] Polish, release notes and version 1.0.1, merge, release.
+- [x] Polish, release notes and version 1.0.1.
+- [x] Code review (two reviewers): Time Trial relics hardened, map hold and warm-up order fixed, clearer log lines.
+- [ ] In-game test of the review fixes, merge, release.
 
 ## Release 1.1
 

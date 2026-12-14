@@ -249,6 +249,12 @@ end
 -- 182 ms; the third item onwards under 25 ms). Paid here, it falls in the level's intro.
 Effects.warm_name_ms = 400
 Effects.warm_names = { "pc", "ps", "lives", "wumpa" }
+Effects.warm_start_ms = 4500 -- (after the level start, see core.lua)
+-- When the warm-up is over: the extras and traps that arrived during loading are applied only then, so even the
+-- first of them finds every name looked up already.
+function Diag.warm_done_ms()
+  return Effects.warm_start_ms + (#Effects.warm_names + 1) * Effects.warm_name_ms
+end
 function Diag.warm_level_lookups(AP)
   if not Effects.in_level() then return end
   local t0 = Diag.now_ms and Diag.now_ms()

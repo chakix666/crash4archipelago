@@ -482,8 +482,14 @@ function Diag.install(AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
         -- the effects' lookups, done now so the first extra or trap of the level does not stall play
-        ExecuteWithDelay(4500, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
-        ExecuteWithDelay(6000, function() ExecuteInGameThread(function() pcall(Diag.flush_effects, AP) end) end)
+        -- (and the items that arrived during loading are applied after it: 6500 ms)
+        local warm_ms, done_ms = 4500, 6500
+        pcall(function() warm_ms, done_ms = require("effects").warm_start_ms, Diag.warm_done_ms() end)
+        ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
+        ExecuteWithDelay(done_ms, function() ExecuteInGameThread(function()
+          if AP.log then AP.log("[rules] level start: warm-up over, applying the items that came while loading") end
+          pcall(Diag.flush_effects, AP)
+        end) end)
       end
       -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
       -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does

@@ -19,8 +19,9 @@ started with 1.0.0 can carry on with 1.0.1.
   and send no relic. It now reads the time of the run you just finished.
 - **A short freeze when an extra or trap arrives in a level** (#14): the mod now gets ready for them during the
   level's intro.
-- **Slow loading** (#15): loading a level, going back to the map and restarting a level took about four times as long
-  as without the mod. A UE4SS setting caused it; restarting a level now takes about 10 s instead of 40 s.
+- **Slow loading** (#15): loading a level, going back to the map and restarting a level took about four times as
+  long as it should. A setting in UE4SS's settings file (its hidden debug window) caused it; restarting a level now
+  takes about 10 s instead of 40 s.
 - **The wrong level after a map cutscene** (#16): after a cutscene on the map, the node could show and start the
   level that originally belongs there instead of the shuffled one.
 

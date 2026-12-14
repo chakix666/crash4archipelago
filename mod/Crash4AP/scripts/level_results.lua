@@ -49,35 +49,40 @@ end
 -- WHICH rules object: the one the game's "Time Trial completed" call ran on (Diag.tt_rules, its NAME). After a level
 -- is restarted, older copies of the rules object can still be around with other times: taking the biggest time of
 -- all of them made Truck Stopped's Gold runs (the game saved Gold) read as 268 s and 151 s, so no relic was sent.
--- Returns the time and a note on where it came from.
+-- That object is read first and, when it has a time, alone (no search through every object: FindAllOf is slow).
+-- Only when its name is not known or it is gone are all copies searched, and then a time is used only if exactly
+-- ONE copy has one: with several there is no telling which run they belong to (an attempt restarted after 20 s
+-- would leave a small time and send every relic), and a check sent by mistake cannot be taken back while a missed
+-- one can be sent by hand. Returns the time (0 = none usable) and a note on where it came from.
 function Results.tt_run_time()
-  local all = {}
-  for _, o in ipairs(FindAllOf("ObjectRules_TimeAttack") or {}) do
-    pcall(function()
-      if o:IsValid() then
-        local v = tonumber(o:GetTimeTrialSaveTime()) or 0
-        if v > 0 then all[#all + 1] = string.format("%.2f", v) end
-      end
-    end)
-  end
-  local note = #all .. " rules object(s) with a time" .. (#all > 0 and (": " .. table.concat(all, ", ")) or "")
   local own = Diag.tt_rules and U.find(Diag.tt_rules)
   if own then
     local v = 0
     pcall(function() v = tonumber(own:GetTimeTrialSaveTime()) or 0 end)
-    if v > 0 then return v, "the finished run's own rules object; " .. note end
+    if v > 0 then return v, "the finished run's own rules object" end
+    return 0, "the finished run's own rules object has no time yet"
   end
-  -- fallback (the finished run's object not known): the only time there is, else the smallest
-  local best = 0
-  for _, s in ipairs(all) do
-    local v = tonumber(s)
-    if best == 0 or v < best then best = v end
+  local times = {}
+  for _, o in ipairs(FindAllOf("ObjectRules_TimeAttack") or {}) do
+    pcall(function()
+      if o:IsValid() then
+        local v = tonumber(o:GetTimeTrialSaveTime()) or 0
+        if v > 0 then times[#times + 1] = v end
+      end
+    end)
   end
-  return best, "fallback, the smallest time; " .. note
+  local shown = {}
+  for i, v in ipairs(times) do shown[i] = string.format("%.2f", v) end
+  local note = (Diag.tt_rules and "the finished run's rules object is gone" or
+    "the finished run's rules object is not known") .. "; " .. #times .. " rules object(s) with a time" ..
+    (#times > 0 and (": " .. table.concat(shown, ", ")) or "")
+  if #times == 1 then return times[1], "fallback, the only time there is (" .. note .. ")" end
+  return 0, note
 end
 function Results.time_trial_result(AP, why)
   if Diag.tt_reported then return true end
   local t, from = Results.tt_run_time()
+  Results.tt_note = from
   if t <= 0 then return false end
   Diag.tt_reported = true
   local key = Results.tt_level_key(AP)
@@ -109,14 +114,30 @@ function Results.time_trial_result(AP, why)
   AP.log("[relic] the time came from " .. tostring(from))
   return true
 end
+-- The finish, read a little after the game's "completed" call. If no time can be read yet, it is tried again a few
+-- times (a new attempt or a new level stops the tries), then a log line says no relic was sent.
+Results.tt_tries = 3
+Results.tt_retry_ms = 500
+function Results.tt_finish(AP, attempt, run)
+  if run ~= Diag.tt_attempt then return end -- a new attempt started: this finish is old
+  if Results.time_trial_result(AP, "finish") then return end
+  if attempt < Results.tt_tries then
+    Diag.level_later(AP, Results.tt_retry_ms, "the Time Trial time",
+      function() Results.tt_finish(AP, attempt + 1, run) end)
+  else
+    AP.log("[relic] time trial finished, but no usable time could be read after " .. attempt .. " tries (" ..
+      tostring(Results.tt_note) .. "): no relic sent; send it with /send_location if you earned it")
+  end
+end
 -- Hooks on the game's Time Trial rules: a new attempt (start / restart) clears the "already reported" flag, the
--- finish works the result out. (The level-end watcher does it too, as a fallback.) No parameters declared.
+-- finish works the result out (relics come only from here, never from the level end). No parameters declared.
 function Diag.relic_hooks(AP)
   if Results.relic_hooked then return end
   Results.relic_hooked = true
   local base = "/Script/Lava.ObjectRules_TimeAttack:"
   local ok1 = pcall(RegisterHook, base .. "SetTimeTrialStartTime", function(self)
     Diag.tt_rules = nil
+    Diag.tt_attempt = (Diag.tt_attempt or 0) + 1 -- (a finish still being read for the attempt before stops)
     Diag.tt_reported = false
     Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
@@ -125,8 +146,8 @@ function Diag.relic_hooks(AP)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
     pcall(function() Diag.tt_rules = U.path_of(self:get()) end) -- the finished run's rules object, by NAME
-    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.time_trial_result, AP,
-      "finish") end) end)
+    local run = Diag.tt_attempt
+    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.tt_finish, AP, 1, run) end) end)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
@@ -195,6 +216,7 @@ function Results.read_result_gems()
       if b:IsValid() and b:GetFullName():find("FrontendBlackboard", 1, true) then bb = b; boards = boards + 1 end
     end)
   end
+  Results.boards = boards -- (more than one: an older copy could be read; logged once per level)
   if not bb then Results.bb_why = "no results blackboard"; return nil end
   local out, found = {}, 0
   for _, g in ipairs(Results.result_gems) do
@@ -266,7 +288,7 @@ function Results.compare_rule_gems(AP, gems)
     parts[#parts + 1] = g[2] .. " " .. v .. "/" .. bbv
   end
   AP.log("[results] compare (end-of-level object / results screen): " .. table.concat(parts, ", ") ..
-    (same and "  -> same" or "  -> DIFFERENT"))
+    (not gems and "  -> results screen not readable" or same and "  -> same" or "  -> DIFFERENT"))
 end
 -- TEST SWITCH (developer mode only): with %LOCALAPPDATA%\Crash4AP\test_gem_fallback.txt present, the results screen
 -- is not read, so every level's gems come from the end-of-level object: the fallback can be tried on any level.
@@ -277,7 +299,7 @@ function Results.fallback_test_on(AP)
   if f then f:close() end
   return f ~= nil
 end
-function Diag.level_results(AP, name, bz, try)
+function Diag.level_results(AP, name, bz, attempt)
   if not (AP.slot and name) then return end
   local gems, screen -- screen: the results screen's answers when readable (also in the test, to compare)
   screen = Results.read_result_gems()
@@ -294,8 +316,9 @@ function Diag.level_results(AP, name, bz, try)
     end
   end
   if not gems then
-    if try < 5 then
-      Diag.level_later(AP, 2000, "the results of " .. name, function() Diag.level_results(AP, name, bz, try + 1) end)
+    if attempt < 5 then
+      Diag.level_later(AP, 2000, "the results of " .. name,
+        function() Diag.level_results(AP, name, bz, attempt + 1) end)
     else
       AP.log("[results] " .. name .. ": no gem results found on the results screen (" .. tostring(Results.bb_why) ..
         ") or the end-of-level object" .. (Diag.tt_completed and " (a Time Trial run: no gems)" or ""))
@@ -305,13 +328,17 @@ function Diag.level_results(AP, name, bz, try)
   -- The results are only trusted once they are THIS level's: either the level-start reset worked, or the game's
   -- end-of-level code ran in this level (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
   if not Diag.results_reset_ok and not Diag.eol_fresh then
-    if try < 5 then
-      Diag.level_later(AP, 2000, "the results of " .. name, function() Diag.level_results(AP, name, bz, try + 1) end)
+    if attempt < 5 then
+      Diag.level_later(AP, 2000, "the results of " .. name,
+        function() Diag.level_results(AP, name, bz, attempt + 1) end)
       return
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
   pcall(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
+  if (Results.boards or 0) > 1 then
+    AP.log("[results] note: " .. Results.boards .. " results blackboards found; the last one was read")
+  end
   local got = {}
   for _, g in ipairs(Results.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
@@ -371,10 +398,10 @@ function Diag.prepare_level_nsane(AP, key)
   Results.nsane_start = { key = key, name = name, had = has, deaths = deaths }
 end
 -- After the finish (called with this run's gem results). Reads the flag now and twice more a little later.
-function Results.level_nsane(AP, name, bz, gems, try)
+function Results.level_nsane(AP, name, bz, gems, attempt)
   local st = Results.nsane_start
   if bz or not (st and st.name == name) then return end
-  try = try or 1
+  attempt = attempt or 1
   local sm = Diag.save_manager()
   local now, deaths = false, nil
   pcall(function()
@@ -383,9 +410,9 @@ function Results.level_nsane(AP, name, bz, gems, try)
     deaths = tonumber(r.DeathCount)
   end)
   local earned = now and not st.had
-  if not earned and try < 3 then
+  if not earned and attempt < 3 then
     Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
-      try + 1) end)
+      attempt + 1) end)
     return
   end
   -- cross-check with the rule: the four non-hidden gems this run and no deaths. (The death hook does not fire in

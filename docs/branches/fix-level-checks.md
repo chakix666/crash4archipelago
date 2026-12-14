@@ -157,3 +157,33 @@ and the panel and the level entered were the shuffled ones. Issues #12-#16 close
 - `docs/ROADMAP.md`: this branch as Patch 1.0.1.
 - Version 1.0.1 (`world_version`) and the 1.0.1 release notes (what was fixed, how to update from 1.0.0). The
   generation did not change, so 1.0.0 seeds keep working.
+
+## Code review (two reviewers) and round 6: all fixes in one test round (owner's choice)
+
+Both reviews: good to merge once the Time Trial points are dealt with. Done, all in one round at the owner's
+request (normally one risky change per round):
+
+- **Time Trial time (both reviews):** the finished run's own rules object is read first and alone; every copy is
+  searched (`FindAllOf`) only when its name is not known or it is gone. Then a time is used only if exactly one copy
+  has one: with several, nothing is sent (the smallest time could be an abandoned attempt's and send every relic; a
+  wrong check cannot be taken back, a missed one can be sent by hand). If the own object has no time yet, no other
+  copy's time is taken.
+- **Time Trial retry (both reviews):** `Results.tt_finish` tries 3 times, 500 ms apart (`Diag.level_later`, so a new
+  level stops it; a new attempt, `Diag.tt_attempt`, stops it too), then logs `[relic] time trial finished, but no
+  usable time could be read after 3 tries (...)`.
+- **Map hold (F3, F4):** the arrival's "put the real level back" step (`Map.after_arrival_wait`) leaves a held node
+  alone (`[cam] node X is held: ...`), and holding a node (`Map.hold`, used by the start-up hold and map cutscenes)
+  puts the node held before back on its real level first.
+- **Warm-up order (F7):** the items that arrived during loading are applied at 6500 ms, after the last name lookup
+  (6100 ms), with the line `[rules] level start: warm-up over, applying the items that came while loading`.
+- **Log lines (F5, F6):** the gems compare line says `results screen not readable` instead of `DIFFERENT` when there
+  were no screen answers; more than one results blackboard is logged.
+- **Clean-ups (F9):** a stale comment (relics never come from the level end), the parameter `try` renamed `attempt`
+  (it hid `util.lua`'s `try`), a note on `os.clock()`, and the release notes' loading wording.
+- **Accepted (F8):** when the results screen is not readable on the first try, the end-of-level object is used at
+  once (no waiting): the two sources agreed every time both were read.
+- Not an issue: one reviewer could not run ruff, the real Archipelago test or the full world test; all pass here.
+
+Tests: "time trial" (own object with no search, several copies -> nothing, one copy, no time yet, 3 tries, a time on
+a later try used once, a new attempt stops the tries), "level gems" (compare line, two blackboards), "map cutscene"
+(held node kept, others put back, the old held node released), "level start names" (items after the warm-up).

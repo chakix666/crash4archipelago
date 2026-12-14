@@ -2023,6 +2023,10 @@ do
   local said = false
   for _, m in ipairs(logs) do if m:find("gems read from the end-of-level object", 1, true) then said = true end end
   check(said and #later == 0, "...with a log line saying so, and no waiting")
+  local cmp
+  for _, m in ipairs(logs) do if m:find("compare", 1, true) then cmp = m end end
+  check(cmp and cmp:find("results screen not readable", 1, true) and not cmp:find("DIFFERENT", 1, true),
+    "...the compare line says the results screen was not readable, not DIFFERENT (" .. tostring(cmp) .. ")")
   -- a Time Trial run hands out no gems: the end-of-level object is not used then
   sent, logs, later = {}, {}, {}
   Diag.tt_completed = true
@@ -2039,6 +2043,13 @@ do
   local o_dev = Diag.dev_mode
   local bb = { IsValid = function() return true end, GetFullName = function() return "X FrontendBlackboard" end,
     GetData = function() return true end }
+  FindAllOf = function() return { bb } end
+  FindAllOf = function() return { bb, bb } end -- two blackboards: the log says so
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local two = false
+  for _, m in ipairs(logs) do if m:find("2 results blackboards found", 1, true) then two = true end end
+  check(two, "...more than one results blackboard: a log line says so")
   FindAllOf = function() return { bb } end
   local sw = dir .. Results.FALLBACK_TEST_FILE
   local fw = assert(io.open(sw, "w")); fw:close()
@@ -2070,13 +2081,63 @@ do
   FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
   test_object("/Test/TimeAttack.Own", own)
   Diag.tt_rules = "/Test/TimeAttack.Own"
+  local searched = 0
+  local o_find = FindAllOf
+  FindAllOf = function(cls) searched = searched + 1; return o_find(cls) end
   local t, from = Results.tt_run_time()
-  check(t == 98.5 and from:find("own rules object", 1, true) and from:find("268.06", 1, true),
-    "time trial: the finished run's own rules object gives the time (" .. tostring(t) .. "; " .. tostring(from) .. ")")
+  check(t == 98.5 and from:find("own rules object", 1, true) and searched == 0,
+    "time trial: the finished run's own rules object gives the time, with no search of every object (" ..
+    tostring(t) .. "; " .. tostring(from) .. "; searches " .. searched .. ")")
+  FindAllOf = o_find
   Diag.tt_rules = nil
   t, from = Results.tt_run_time()
-  check(t == 98.5 and from:find("fallback", 1, true), "...not known: the smallest time, not the biggest (" ..
+  check(t == 0 and from:find("not known", 1, true) and from:find("268.06", 1, true),
+    "...not known and several copies have a time: no time is guessed, every time is in the note (" ..
+    tostring(t) .. "; " .. tostring(from) .. ")")
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(0), ta(121.4) } end end
+  t, from = Results.tt_run_time()
+  check(t == 121.4 and from:find("only time", 1, true), "...not known and only one copy has a time: that time (" ..
     tostring(t) .. ")")
+  -- the own object still has no time: none taken from another copy (it would be an older run's)
+  local slow = ta(0)
+  test_object("/Test/TimeAttack.Slow", slow)
+  Diag.tt_rules = "/Test/TimeAttack.Slow"
+  t, from = Results.tt_run_time()
+  check(t == 0 and from:find("no time yet", 1, true), "...the own object has no time yet: 0, not another copy's time")
+  -- the finish is tried again (3 tries), then a log line says no relic was sent
+  local o_later, o_note = Diag.level_later, Results.tt_note
+  local later, logs = {}, {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  Diag.level_later = function(_, _, _, f) later[#later + 1] = f end
+  Diag.tt_reported, Diag.tt_attempt = false, 7
+  Results.tt_finish(ap, 1, 7)
+  check(#later == 1 and #logs == 0, "...a finish with no time yet is tried again")
+  while #later > 0 do table.remove(later, 1)() end
+  check(logs[#logs] and logs[#logs]:find("no usable time could be read after 3 tries", 1, true) ~= nil,
+    "...after 3 tries a log line says no relic was sent (" .. tostring(logs[#logs]) .. ")")
+  -- the time shows up on the second try: read then, once
+  local reads = 0
+  slow.GetTimeTrialSaveTime = function() reads = reads + 1; return reads >= 2 and 90.0 or 0 end
+  local o_res = Results.time_trial_result
+  local results = 0
+  Results.time_trial_result = function(a, w)
+    local r = o_res(a, w); if r then results = results + 1 end; return r
+  end
+  later, logs = {}, {}
+  Diag.tt_reported = false
+  Results.tt_finish(ap, 1, 7)
+  while #later > 0 do table.remove(later, 1)() end
+  check(results == 1 and Diag.tt_reported == true, "...a time that shows up on a later try is used, once")
+  -- a new attempt started: the old finish's tries stop
+  later, results = {}, 0
+  Diag.tt_reported, reads = false, 0
+  Results.tt_finish(ap, 1, 7)
+  Diag.tt_attempt = 8
+  while #later > 0 do table.remove(later, 1)() end
+  check(results == 0 and Diag.tt_reported == false, "...a new attempt stops the old finish's tries")
+  Results.time_trial_result, Diag.level_later, Results.tt_note = o_res, o_later, o_note
+  test_objects["/Test/TimeAttack.Slow"] = nil
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
   -- the "completed" hook keeps the object's NAME
   local fn = hooks["/Script/Lava.ObjectRules_TimeAttack:CompletedTimeAttack"]
   local o_delay = ExecuteWithDelay
@@ -2118,6 +2179,9 @@ do
   Effects.level_cache = { gen = 78 }
   while #later > 0 do table.remove(later, 1)() end
   check(#looked == 0, "...a new level started: the old level's names are not looked up")
+  check(Diag.warm_done_ms() > Effects.warm_start_ms + #Effects.warm_names * Effects.warm_name_ms,
+    "...the items that came while loading are applied after the last name is looked up (" .. Diag.warm_done_ms() ..
+    " ms)")
   Effects.in_level, Effects.player_pawn, Effects.player_state, Effects.lives_rules, Effects.cached = o_in, o_pp, o_ps,
     o_lr, o_c
   ExecuteWithDelay, Effects.level_cache, Diag.by_path = o_delay, o_cache, o_bypath
@@ -2143,6 +2207,20 @@ do
     Map.held.path == "/Test/Map.MapLocation6-1",
     "map cutscene: the node holds its shuffled level, by name, and the panel is filled again")
   check(logs[#logs]:find("holds its shuffled level 3-2", 1, true) ~= nil, "...with a log line")
+  -- the arrival's short window ends after the cutscene held the node: the held node keeps its shuffled level
+  Map.after_arrival_wait(ap, entry, "6-1", false)
+  check(node.TargetLevel.RowName == "3-2" and logs[#logs]:find("is held", 1, true) ~= nil,
+    "...the arrival's 'put the real level back' step leaves the held node alone (no #16 again)")
+  -- a node not held is put back as before
+  local other = test_object("/Test/Map.MapLocation7-1", { IsValid = function() return true end,
+    TargetLevel = { RowName = "2-3" }, OnLocationHovered = function() end })
+  Map.after_arrival_wait(ap, { node = other, orig = "7-1", new = "2-3" }, "7-1", false)
+  check(other.TargetLevel.RowName == "7-1", "...a node that is not held goes back to its real level as before")
+  -- holding another node puts the node held before back on its real level
+  Map.hold(ap, "/Test/Map.MapLocation7-1", "7-1", "2-3", "test")
+  check(node.TargetLevel.RowName == "6-1" and other.TargetLevel.RowName == "2-3" and Map.held.orig == "7-1",
+    "...holding another node puts the one held before back on its real level")
+  test_objects["/Test/Map.MapLocation7-1"] = nil
   -- a locked node keeps its own (blank) row
   node.TargetLevel.RowName, hovered, Map.held = "Locked", 0, nil
   Diag.is_node_locked = function() return true end
