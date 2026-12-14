@@ -465,7 +465,7 @@ function Diag.install(AP)
         -- (no results reset: writing the results values never works (UpdateData fails); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
         Diag.results_reset_ok = false
-        Diag.tt_reported, Diag.tt_active, Diag.tt_completed = false, false, false
+        Diag.tt_reported, Diag.tt_active, Diag.tt_completed, Diag.tt_rules = false, false, false, nil
       end
       pcall(Diag.relic_hooks, AP)
       pcall(Diag.eol_hooks, AP)

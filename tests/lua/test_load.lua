@@ -1997,6 +1997,75 @@ local mt = Items.mask_tex["Ika-Ika"]
 check(mt == "/UserInterfaceArtProduction/Textures/ICONS/UI_OptionsMasks_004.UI_OptionsMasks_004",
   "items panel: mask pictures are loaded from the ICONS folder")
 
+-- level gems: when the results screen cannot be read, the end-of-level object's answers are used (seen in a
+-- playthrough: Thar He Blows!, Ship Happens and Run It Bayou sent only their Clear)
+do
+  local o_all, o_later, o_nsane = FindAllOf, Diag.level_later, Results.level_nsane
+  local o_fresh, o_rules, o_tt = Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed
+  local later, sent, logs = {}, {}, {}
+  FindAllOf = function() return {} end -- no results blackboard
+  Diag.level_later = function(_, _, _, fn) later[#later + 1] = fn end
+  Results.level_nsane = function() end
+  local answers = { GetHasWumpaLowPctGem = true, GetHasWumpaMediumPctGem = true, GetHasWumpaHighPctGem = false,
+    GetHasCratesGem = false, GetHasLowDeathsGem = true, GetHasCollectiblesGem = true }
+  local eol = {}
+  for fn, v in pairs(answers) do eol[fn] = function() return v end end
+  eol.IsValid = function() return true end
+  test_object("/Test/EndOfLevel.Rules", eol)
+  local gap = { slot = {}, log = function(m) logs[#logs + 1] = m end,
+    check_gem = function(name, gem, bz) sent[#sent + 1] = name .. " - " .. gem .. (bz and " (NV)" or "") end }
+  Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = true, "/Test/EndOfLevel.Rules", false
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  table.sort(sent)
+  check(table.concat(sent, ", ") == "Thar He Blows! - 40% Fruit, Thar He Blows! - 60% Fruit, " ..
+    "Thar He Blows! - Deaths 3 or Fewer, Thar He Blows! - Hidden Gem",
+    "level gems: no results screen -> the end-of-level object's gems are sent (" .. table.concat(sent, ", ") .. ")")
+  local said = false
+  for _, m in ipairs(logs) do if m:find("gems read from the end-of-level object", 1, true) then said = true end end
+  check(said and #later == 0, "...with a log line saying so, and no waiting")
+  -- a Time Trial run hands out no gems: the end-of-level object is not used then
+  sent, logs, later = {}, {}, {}
+  Diag.tt_completed = true
+  Diag.level_results(gap, "Thar He Blows!", false, 5)
+  check(#sent == 0 and logs[#logs]:find("a Time Trial run", 1, true), "...but not after a Time Trial run")
+  -- the object gone and no results screen: try again, then say so
+  sent, logs, later = {}, {}, {}
+  Diag.tt_completed = false
+  test_objects["/Test/EndOfLevel.Rules"] = nil
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  check(#sent == 0 and #later == 1, "...neither readable: nothing sent, tried again later")
+  FindAllOf, Diag.level_later, Results.level_nsane = o_all, o_later, o_nsane
+  Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = o_fresh, o_rules, o_tt
+end
+
+-- time trial: the time comes from the rules object the "completed" call ran on, not the biggest of all copies
+-- (seen in a playthrough: Truck Stopped's Gold runs read as 268 s and 151 s, an older copy's times)
+do
+  local o_all, o_rules = FindAllOf, Diag.tt_rules
+  local function ta(t) return { IsValid = function() return true end, GetTimeTrialSaveTime = function() return t end } end
+  local own = ta(98.5)
+  FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
+  test_object("/Test/TimeAttack.Own", own)
+  Diag.tt_rules = "/Test/TimeAttack.Own"
+  local t, from = Results.tt_run_time()
+  check(t == 98.5 and from:find("own rules object", 1, true) and from:find("268.06", 1, true),
+    "time trial: the finished run's own rules object gives the time (" .. tostring(t) .. "; " .. tostring(from) .. ")")
+  Diag.tt_rules = nil
+  t, from = Results.tt_run_time()
+  check(t == 98.5 and from:find("fallback", 1, true), "...not known: the smallest time, not the biggest (" ..
+    tostring(t) .. ")")
+  -- the "completed" hook keeps the object's NAME
+  local fn = hooks["/Script/Lava.ObjectRules_TimeAttack:CompletedTimeAttack"]
+  local o_delay = ExecuteWithDelay
+  ExecuteWithDelay = function() end
+  if fn then fn({ get = function() return own end }) end
+  ExecuteWithDelay = o_delay
+  check(Diag.tt_rules == "/Test/TimeAttack.Own", "...the Time Trial completed hook keeps the rules object's name (" ..
+    tostring(Diag.tt_rules) .. ")")
+  test_objects["/Test/TimeAttack.Own"] = nil
+  FindAllOf, Diag.tt_rules, Diag.tt_completed = o_all, o_rules, false
+end
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

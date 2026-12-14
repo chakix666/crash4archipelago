@@ -1,0 +1,51 @@
+# Branch fix/level-checks: checks that did not count in the 1.0 playthrough
+
+The owner's first full playthrough after the 1.0 release (5 bug reports, F3, all from one game session) found:
+
+1. Gems not sent on some levels: Thar He Blows! (Dingodile), Ship Happens (Cortex) and Run It Bayou (Crash) sent only
+   their Clear. The owner sent the rest by hand with `/send_location`.
+2. Time Trial relics not sent on Truck Stopped (Tawna): two runs the game saved as Gold read as 268.06 s and 150.79 s.
+3. A big lag spike when an extra or trap arrives in a level.
+4. A long loading time (which load: still to ask the owner).
+
+## 1. Gems
+
+What the logs show:
+- On the levels that worked (Off Beat, Truck Stopped, Off-Balance, Bears Repeating, Rude Awakening, The Crate
+  Escape) the results screen's blackboard was read 2-4 s after the finish, and the end-of-level object's own answers
+  (`GetHas...Gem`) were the same every time ("compare ... -> same", 6 of 6).
+- On Thar He Blows!, Ship Happens and Run It Bayou: "no gem results found on the results screen" after the five
+  tries, although the game's end-of-level code had run ("game ran end-of-level OnEndTriggered"). So the blackboard
+  could not be read, but the end-of-level object was there. Why the blackboard failed is not known yet.
+
+Fix: when the blackboard cannot be read, the gems come from the end-of-level object (never after a completed Time
+Trial, where the game hands out no gems). The give-up line now also says why the blackboard failed (no blackboard /
+how many of the six answers were worked out). Test: `tests/lua/test_load.lua`, "level gems".
+
+Proof line in `UE4SS.log`: `[results] <level>: results screen not readable (...); gems read from the end-of-level
+object`, followed by `gems this run: ...`.
+
+## 2. Time Trial relics
+
+What the logs show: the relic check takes the run's time from the Time Trial rules object, and with several copies
+around it took the BIGGEST time of all of them. Truck Stopped had been restarted several times (a new level flow at
+11:40, 11:41, 11:42 and again at 11:50), so older copies were still around. The save scan straight after both runs
+shows the game saved relic tier 1 (Gold), the same as after Off-Balance's and Rude Awakening's Gold runs, which were
+read right.
+
+Fix: the "Time Trial completed" hook keeps the NAME of the rules object it ran on (`Diag.tt_rules`, the crash rule),
+and the time is read from that one. Fallback when it is not known: the smallest time (not the biggest). The relic log
+line is followed by where the time came from, with every copy's time. Test: "time trial" in `test_load.lua`.
+
+Proof line: `[relic] the time came from the finished run's own rules object; N rules object(s) with a time: ...`.
+
+## 3. Lag spike on an arriving extra or trap
+
+What the logs show: `item check took 628 ms` (Wumpa Drain Trap) and `638 ms` (Wumpa Bundle), of which the effect
+itself took 382 / 317 ms. The slow lookups by name are the likely cause (each 200-360 ms earlier in the session), but
+the log stops reporting them after 40 per game start, so this round only measures:
+- every slow lookup by name while an effect runs is logged (`... during effect <name> ...`), past the 40-line cap;
+- `[time] effect X took N ms (saving the state A ms, the effect itself B ms)`;
+- `[time] inbox changed: ... (applying new items A ms, saving the state B ms)`.
+
+The fix follows once a log shows where the time goes.

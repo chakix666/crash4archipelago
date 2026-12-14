@@ -777,10 +777,16 @@ function Diag.flush_effects(AP)
     local t0 = Diag.now_ms and Diag.now_ms()
     local name = table.remove(q2, 1)
     if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
+    local t1 = Diag.now_ms and Diag.now_ms()
+    AP.timing_tag = "effect " .. tostring(name) -- (slow lookups during the effect are all logged, see main.lua)
     pcall(Effects.run_effect, AP, name)
-    if t0 then
+    AP.timing_tag = nil
+    if t0 and t1 then
       local ms = Diag.now_ms() - t0
-      if ms >= (Diag.ui_slow_ms or 15) then AP.log(string.format("[time] effect %s took %.0f ms", tostring(name), ms)) end
+      if ms >= (Diag.ui_slow_ms or 15) then
+        AP.log(string.format("[time] effect %s took %.0f ms (saving the state %.0f ms, the effect itself %.0f ms)",
+          tostring(name), ms, t1 - t0, Diag.now_ms() - t1))
+      end
     end
     ExecuteWithDelay(4000, function() ExecuteInGameThread(safe_step) end)
   end

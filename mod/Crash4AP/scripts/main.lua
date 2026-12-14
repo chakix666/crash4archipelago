@@ -97,14 +97,16 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
--- (developer mode: report slow lookups by name, at most 40 lines per game start)
+-- (developer mode: report slow lookups by name, at most 40 lines per game start; while an item's effect runs
+--  (AP.timing_tag set), always, so the time an effect takes can be split up)
 do
   local reported = 0
   pcall(function()
     require("util").set_slow_find(function(path, ms, found)
-      if reported >= 40 or not AP.dev_log then return end
+      if not AP.dev_log or (reported >= 40 and not AP.timing_tag) then return end
       reported = reported + 1
-      log(string.format("[time] slow lookup by name: %.0f ms (%s) %s", ms, found and "found" or "not found", path))
+      log(string.format("[time] slow lookup by name: %.0f ms (%s)%s %s", ms, found and "found" or "not found",
+        AP.timing_tag and (" during " .. AP.timing_tag) or "", path))
     end)
   end)
 end
@@ -496,6 +498,7 @@ local function poll()
   local lines = {}
   for line in text:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   local changed = false
+  local applying_ms = 0 -- time spent applying new items (their effects run from here)
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = empty_owned()
   local server = { session = "0", checked = {}, missing = {}, scouts = {} }
@@ -510,7 +513,9 @@ local function poll()
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
     if idx then own_item(owned, tonumber(code)) end
     if idx and tonumber(idx) >= AP.applied then
+      local ta = os.clock()
       apply_item(tonumber(code))
+      applying_ms = applying_ms + (os.clock() - ta) * 1000
       AP.applied = tonumber(idx) + 1
       changed = true
     end
@@ -528,9 +533,14 @@ local function poll()
   end
   AP.received = owned
   AP.server = server
+  local ts = os.clock()
   if changed then save_state() end
+  local save_ms = (os.clock() - ts) * 1000
   local ms = (os.clock() - t0) * 1000
-  if ms >= 5 then log(string.format("[time] inbox changed: %d lines read in %.1f ms", #lines, ms)) end
+  if ms >= 5 then
+    log(string.format("[time] inbox changed: %d lines read in %.1f ms (applying new items %.0f ms, saving the state " ..
+      "%.0f ms)", #lines, ms, applying_ms, save_ms))
+  end
 end
 
 -- Checks sent since the last save (AP.state_dirty, send_location): one save for all of them, at the end of every
