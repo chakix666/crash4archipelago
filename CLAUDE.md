@@ -37,6 +37,8 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
 - Code comments say what the code does now and why. The story of a change (branch, round, review ids, dates, who
   tested what) goes in the branch file and the commit message, not in the code.
 - Commits end with the attribution lines the session gives; push only when asked.
+- Never put a link to the chat or session (claude.ai/code/session_...) in GitHub issues, pull requests or comments
+  (owner's rule).
 - Every branch has its own working file `docs/branches/<branch name>.md`: its checklist, decisions, tries and
   findings. Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
 - Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge.
