@@ -1,14 +1,35 @@
-# Crash Bandicoot 4 Archipelago 1.0.0
+# Crash Bandicoot 4 Archipelago 1.0.1
 
-The first release of the Crash Bandicoot 4: It's About Time (PC / Steam) randomiser for
-[Archipelago](https://archipelago.gg) multiworlds.
+A bug-fix release for the Crash Bandicoot 4: It's About Time (PC / Steam) randomiser for
+[Archipelago](https://archipelago.gg) multiworlds. Your seeds keep working: the generation did not change, so a game
+started with 1.0.0 can carry on with 1.0.1.
+
+## Updating from 1.0.0
+
+1. Close the game.
+2. Unzip `Crash4AP_game_files_v1.0.1.zip` into the game's `Lava\Binaries\Win64\` folder and let it replace the old
+   files (the mod and `UE4SS-settings.ini` changed).
+3. Optional: install the new `crash4.apworld` (only its version number changed).
+
+## Fixed
+
+- **Gems not sent on some levels** (#12): when the results screen could not be read, only the level's Clear was
+  sent. The gems now come from the level's own end-of-level record in that case.
+- **Time Trial relics not sent** (#13): after restarting a level a few times, the mod could read an old run's time
+  and send no relic. It now reads the time of the run you just finished.
+- **A short freeze when an extra or trap arrives in a level** (#14): the mod now gets ready for them during the
+  level's intro.
+- **Slow loading** (#15): loading a level, going back to the map and restarting a level took about four times as long
+  as without the mod. A UE4SS setting caused it; restarting a level now takes about 10 s instead of 40 s.
+- **The wrong level after a map cutscene** (#16): after a cutscene on the map, the node could show and start the
+  level that originally belongs there instead of the shuffled one.
 
 ## Downloads
 
 | File | What it is |
 |---|---|
 | `crash4.apworld` | The Archipelago world. Double-click it (Archipelago 0.6.7 or newer) to install it. |
-| `Crash4AP_game_files_v1.0.0.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
+| `Crash4AP_game_files_v1.0.1.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
 | `Crash4_Player.yaml` | Example player settings: rename the `name`, change what you like, put it in `Players`. |
 
 > **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load
@@ -16,22 +37,6 @@ The first release of the Crash Bandicoot 4: It's About Time (PC / Steam) randomi
 
 How to install, back up your save and play, and the in-game keys: the
 [setup guide](https://github.com/chakix666/crash4archipelago/blob/main/worlds/crash4/docs/setup_en.md).
-
-## What you get
-
-- **The map shuffled:** the 38 non-boss levels move between map nodes (bosses stay), easier levels first if you
-  like. N. Sanity Island is open; the other nine dimensions open one by one with Progressive Dimension Passes, in a
-  random order per seed (or all at once).
-- **Locks:** every level after the start asks for some tokens of one kind (gems, relics, tapes ...), growing
-  dimension by dimension. Locked nodes say what they need.
-- **Checks:** level clears, gems, Flashback Tapes, Time Trial relics (the tiers you choose), N. Sanely Perfect
-  relics, N. Verted clears and gems: up to 748.
-- **Items:** passes, Progressive Final Boss Keys (the goal), every gem / relic / tape as a token, N. Brio's Potion
-  (N. Verted), the Triple Spin, extras (Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink) and traps (Wumpa
-  Drain, Lose Aku Aku, Nitro Countdown, Lose a Life, Low Gravity, Grow).
-- **In the game:** the level panel shows the checks left and what is behind them, a message feed, a collected-items
-  panel, the connection status, F1 to connect, F2 to chat, F3 for a bug report. The game starts and closes the
-  client for you. DeathLink both ways, Universal Tracker support, presets (Easy, Normal, Hard, Extreme).
 
 ## Known issues
 

@@ -143,3 +143,17 @@ player stands on holds its shuffled level until they leave (`Map.held`, by name,
 is asked to fill the panel again (`OnLocationHovered`, which worked for the hold). Locked nodes and level starts
 (off the map) are left alone. Test: "map cutscene" in `test_load.lua`. Proof line: `[cinematic] after Forward_...:
 node X (row was ...) holds its shuffled level Y until you move; panel refilled: true`.
+
+## Round 5 results (owner, solo seed)
+
+Works: the log shows `after Arrive5-1`, `after Forward_6B` and `after Forward_8-BOSS` holding the shuffled levels,
+and the panel and the level entered were the shuffled ones. Issues #12-#16 closed with a comment each.
+
+## Polish
+
+- `docs/FINDING_HOOKS.md`: the gems' backup source, the Time Trial object copies, the first-lookup cost in levels,
+  the map cutscene timing, and two UE4SS settings never to ship (cache off, debug window hidden).
+- `docs/DEVELOPMENT.md`: the `test_gem_fallback.txt` switch in Developer mode.
+- `docs/ROADMAP.md`: this branch as Patch 1.0.1.
+- Version 1.0.1 (`world_version`) and the 1.0.1 release notes (what was fixed, how to update from 1.0.0). The
+  generation did not change, so 1.0.0 seeds keep working.

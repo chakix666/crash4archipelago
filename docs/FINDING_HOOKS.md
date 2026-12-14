@@ -22,16 +22,25 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   name simply returns nothing.
 - Two copies of one object are never `==`: compare `GetAddress()`.
 - **The first lookup of a new name is slow**: 140-210 ms for a widget the mod has just made on the map screen, about
-  57 ms for a widget inside a game panel; later lookups of the same name are fast. So a widget the mod uses again is
+  57 ms for a widget inside a game panel, 20-170 ms for a level's objects (more after a level restart, up to ~500 ms,
+  as the old copies pile up until the game clears them); later lookups of the same name are fast. The effects' names
+  are therefore looked up once during a level's intro (`Diag.warm_level_lookups`), not when an item arrives. So a widget the mod uses again is
   kept together with the name of the screen part it lives in, its guard (`U.keep(widget, guard)`,
   `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten when the mod takes it off
   (`U.drop`) or the game flow changes (`U.drop_all`).
 - `FindAllOf` / `FindFirstOf` search every object: fine once per map, felt as a hitch on every UI change and in levels.
   Find a screen place once per map or level and keep its name.
+- **Several copies of one object can be alive at once** after a level restart (e.g. the Time Trial rules: the current
+  run's 96.83 s next to an old 317.02 s). `FindAllOf` returns them all: take the one a hook ran on (`self`, kept by
+  name), never the biggest or the first.
 
 **Never**
 - Call `DataTableFunctionLibrary:GetDataTableRowNames` (crash).
 - Bind F10 (a Windows system key) or Ctrl+R (reloads every UE4SS mod when `EnableHotReloadSystem = 1`).
+- Set `bUseUObjectArrayCache = false` in UE4SS's settings: `FindAllOf` then also returns objects being deleted, and the
+  game crashed twice on a restart or Quit to Map just after a level had loaded.
+- Ship UE4SS's debug window switched on but hidden (`GuiConsoleEnabled = 1`, `GuiConsoleVisible = 0`, UE4SS's
+  default): every level load and restart took ~40 s instead of ~10 s. Off (`GuiConsoleEnabled = 0`) or shown is fast.
 - Write the results screen's values (`TfbUIBlackboard:UpdateData`): it never works from Lua.
 
 **Testing**
@@ -53,7 +62,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - **The shuffle:** writing `node.TargetLevel.RowName` changes the level shown and loaded, but only if written before
   you arrive. Spots rest on their real levels; on `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its
   shuffled level and about 600 ms later its real one back, so the panel and the loader see the shuffled level and the
-  camera the real one. Did not work: hooking `LavaGameFlow:LoadLevel` (never called; calling it crashes), the
+  camera the real one. **A map cutscene** (`Arrive...`, `Forward_...`, class `OLMap_CinematicController_C`) makes the
+  game read the spot when the cutscene ends, after that window: so when one ends, the spot you stand on holds its
+  shuffled level until you leave and is asked to fill the panel again (`OnLocationHovered`). Did not work: hooking `LavaGameFlow:LoadLevel` (never called; calling it crashes), the
   engine's `OpenLevel` / `LoadStreamLevel` (crash).
 - **The map can open late ("slow start"):** after some levels and on a loaded save, the game opens the map's spots and
   paths seconds after the map object exists. If the mod opens them first, the game finds them already open and draws
@@ -83,9 +94,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 | What | How |
 |---|---|
 | Level finished | the finish-line actor (`LavaLevelEnd`, seen with `NotifyOnNewObject`): `LevelEnded` turns true; plus the hook `ObjectRules_SPEndOfLevel:OnEndTriggered` (fires at every finish) |
-| Gems of this run | the results blackboard `FrontendBlackboard`, keys `hasWumpaGem1..3`, `hasCratesGem`, `hasDeathsGem`, `hasAllCollectibles` (0/1), read only after `OnEndTriggered` ran in this level (there is no reset at level start); the end-of-level object's getters agree |
+| Gems of this run | the results blackboard `FrontendBlackboard`, keys `hasWumpaGem1..3`, `hasCratesGem`, `hasDeathsGem`, `hasAllCollectibles` (0/1), read only after `OnEndTriggered` ran in this level (there is no reset at level start). Sometimes it cannot be read at all; then the end-of-level object's getters (`ObjectRules_SPEndOfLevel:GetHas...Gem`, the object the hook ran on), which agreed every time both were read. Not after a Time Trial run. Not yet checked: N. Verted runs, and gems already received as items |
 | Flashback tape | the level's `LavaFlashbackCollectible:GetCurrentFlashbackCollectibleState()` (0 collectable, 1 not, 2 collected) at start and end |
-| Time Trial relic | hook `ObjectRules_TimeAttack:CompletedTimeAttack` (start / restart: `SetTimeTrialStartTime`), then `GetTimeTrialSaveTime()` = the run's time, compared with the goal times (`D.relic_times`). A Gold run sends Sapphire and Gold. Picking up the clock and dying cancels the trial, so there is no level-end fallback |
+| Time Trial relic | hook `ObjectRules_TimeAttack:CompletedTimeAttack` (start / restart: `SetTimeTrialStartTime`), then `GetTimeTrialSaveTime()` on the object that hook ran on = the run's time, compared with the goal times (`D.relic_times`). A Gold run sends Sapphire and Gold. Picking up the clock and dying cancels the trial, so there is no level-end fallback |
 | N. Sanely Perfect relic | the save flag `bHasNSaneSkull`: off at Enter, on after the finish = earned now |
 | Boss clears | bosses have no finish line: the level watch sees the save's completed flag switch on during the visit |
 | Level clears, save state | `LavaSaveManager:GetLevelCompletionData(key)` (one record per save key, e.g. `2-1`, `3-1B`, `4-BOSS`). The save's `TimeTrialRelic` is -1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer; `TimeTrialTime` the best time |
