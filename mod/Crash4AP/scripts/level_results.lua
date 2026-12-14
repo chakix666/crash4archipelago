@@ -218,20 +218,24 @@ function Results.read_result_gems()
   end
   Results.boards = boards -- (more than one: an older copy could be read; logged once per level)
   if not bb then Results.bb_why = "no results blackboard"; return nil end
-  local out, found = {}, 0
+  local out, found, blank = {}, 0, {}
   for _, g in ipairs(Results.result_gems) do
     local data = {}
     local ok, res = pcall(function() return bb:GetData(FName(g[1]), data) end)
+    local v = nil
     if ok and res then
       local d = data
       pcall(function() d = data.outData or data end)
-      local v = nil
       pcall(function() v = tonumber(d._dataInt) end)
-      if v == 0 or v == 1 then out[g[2]] = (v == 1); found = found + 1 end -- -1 = not worked out yet
+    end
+    if v == 0 or v == 1 then
+      out[g[2]] = (v == 1); found = found + 1
+    else
+      blank[#blank + 1] = g[2] .. " = " .. tostring(v) -- -1 = not worked out; nil = not readable
     end
   end
   Results.bb_why = string.format("%d results blackboard(s), %d of %d gem answers worked out", boards, found,
-    #Results.result_gems)
+    #Results.result_gems) .. (#blank > 0 and ("; not worked out: " .. table.concat(blank, ", ")) or "")
   return found == #Results.result_gems and out or nil
 end
 -- The same six answers from the level's end-of-level object (nil if it is gone or any answer cannot be read).

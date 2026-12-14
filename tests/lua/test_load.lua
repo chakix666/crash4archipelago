@@ -2059,6 +2059,21 @@ do
   local via = false
   for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
   check(#sent == 4 and via, "...the developer test switch file: gems from the end-of-level object (logged)")
+  -- the results screen with one answer not worked out (-1): the log names it
+  local o_dev2 = Diag.dev_mode
+  Diag.dev_mode = false
+  local bb2 = { IsValid = function() return true end, GetFullName = function() return "X FrontendBlackboard" end,
+    GetData = function(_, key, out) out._dataInt = (key == "hasCratesGem") and -1 or 1; return true end }
+  FindAllOf = function() return { bb2 } end
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local named = false
+  for _, m in ipairs(logs) do
+    if m:find("5 of 6 gem answers worked out; not worked out: All Crates = -1", 1, true) then named = true end
+  end
+  check(named, "...a gem answer the results screen did not work out is named in the log")
+  FindAllOf = function() return { bb } end
+  Diag.dev_mode = o_dev2
   Diag.dev_mode = false
   sent, logs = {}, {}
   Diag.level_results(gap, "Thar He Blows!", false, 1)
