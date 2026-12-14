@@ -2034,6 +2034,29 @@ do
   test_objects["/Test/EndOfLevel.Rules"] = nil
   Diag.level_results(gap, "Thar He Blows!", false, 1)
   check(#sent == 0 and #later == 1, "...neither readable: nothing sent, tried again later")
+  -- the developer test switch: the results screen is not read even when it could be
+  test_object("/Test/EndOfLevel.Rules", eol)
+  local o_dev = Diag.dev_mode
+  local bb = { IsValid = function() return true end, GetFullName = function() return "X FrontendBlackboard" end,
+    GetData = function() return true end }
+  FindAllOf = function() return { bb } end
+  local sw = dir .. Results.FALLBACK_TEST_FILE
+  local fw = assert(io.open(sw, "w")); fw:close()
+  sent, logs, later = {}, {}, {}
+  Diag.dev_mode, gap.root = true, dir
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  local via = false
+  for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
+  check(#sent == 4 and via, "...the developer test switch file: gems from the end-of-level object (logged)")
+  Diag.dev_mode = false
+  sent, logs = {}, {}
+  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  via = false
+  for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
+  check(not via, "...but only in developer mode")
+  os.remove(sw)
+  Diag.dev_mode = o_dev
+  test_objects["/Test/EndOfLevel.Rules"] = nil
   FindAllOf, Diag.level_later, Results.level_nsane = o_all, o_later, o_nsane
   Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = o_fresh, o_rules, o_tt
 end

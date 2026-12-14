@@ -107,3 +107,11 @@ So the slow loading (#15) is UE4SS's debug window existing but hidden. Likely wh
 and handles them in a slow way while a level loads. The last file ships as `vendor/ue4ss/UE4SS-settings.ini`
 (test: the debug window off and the object cache on). Played by the owner, so the play-test rule for `vendor/` is
 met.
+
+## Round 4: testing the gems fallback on purpose
+
+The original fault (results screen not readable) could not be made to happen on demand. A developer-mode test
+switch makes it: with `%LOCALAPPDATA%\Crash4AP\test_gem_fallback.txt` present, the results screen is not read and
+every level's gems come from the end-of-level object (log: `results screen not readable (test switch: ...); gems read
+from the end-of-level object`). Delete the file to switch it off. Every level played normally also logs the
+comparison of the two (`compare ... -> same`): 10 of 10 the same so far.

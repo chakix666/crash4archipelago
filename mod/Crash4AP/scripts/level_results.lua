@@ -268,9 +268,23 @@ function Results.compare_rule_gems(AP, gems)
   AP.log("[results] compare (end-of-level object / results screen): " .. table.concat(parts, ", ") ..
     (same and "  -> same" or "  -> DIFFERENT"))
 end
+-- TEST SWITCH (developer mode only): with %LOCALAPPDATA%\Crash4AP\test_gem_fallback.txt present, the results screen
+-- is not read, so every level's gems come from the end-of-level object: the fallback can be tried on any level.
+Results.FALLBACK_TEST_FILE = "test_gem_fallback.txt"
+function Results.fallback_test_on(AP)
+  if not (Diag.dev_mode and AP.root) then return false end
+  local f = io.open(AP.root .. Results.FALLBACK_TEST_FILE, "r")
+  if f then f:close() end
+  return f ~= nil
+end
 function Diag.level_results(AP, name, bz, try)
   if not (AP.slot and name) then return end
-  local gems = Results.read_result_gems()
+  local gems
+  if Results.fallback_test_on(AP) then
+    Results.bb_why = "test switch: " .. Results.FALLBACK_TEST_FILE .. " is there, results screen not read"
+  else
+    gems = Results.read_result_gems()
+  end
   if not gems then
     gems = Results.read_rule_gems()
     if gems then
