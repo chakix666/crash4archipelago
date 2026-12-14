@@ -279,11 +279,12 @@ function Results.fallback_test_on(AP)
 end
 function Diag.level_results(AP, name, bz, try)
   if not (AP.slot and name) then return end
-  local gems
+  local gems, screen -- screen: the results screen's answers when readable (also in the test, to compare)
+  screen = Results.read_result_gems()
   if Results.fallback_test_on(AP) then
-    Results.bb_why = "test switch: " .. Results.FALLBACK_TEST_FILE .. " is there, results screen not read"
+    Results.bb_why = "test switch: " .. Results.FALLBACK_TEST_FILE .. " is there, results screen not used"
   else
-    gems = Results.read_result_gems()
+    gems = screen
   end
   if not gems then
     gems = Results.read_rule_gems()
@@ -310,7 +311,7 @@ function Diag.level_results(AP, name, bz, try)
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
-  pcall(Results.compare_rule_gems, AP, gems)
+  pcall(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
   local got = {}
   for _, g in ipairs(Results.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end

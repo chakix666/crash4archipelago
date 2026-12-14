@@ -121,3 +121,11 @@ comparison of the two (`compare ... -> same`): 10 of 10 the same so far.
 After a map cutscene while travelling (`Forward_6B`, `Forward_8-BOSS`, class `OLMap_CinematicController_C`), the
 node shows its original level and Enter starts it, not the shuffled one. The mod handles the "Arrive...",
 "Start_..." and "Enter_..." map cinematics, not "Forward_...". To look at after the gems test.
+
+## Round 4 results: the gems fallback, forced on (owner, solo seed)
+
+Ship Happens, Crash Compactor and Run It Bayou, each with the test switch on: every level's gems came from the
+end-of-level object and were sent (outbox checked: Ship Happens 40/60/80 %, All Crates, Hidden Gem; Crash Compactor
+40/60/80 %, Deaths, Hidden Gem; Run It Bayou 40/60 %, Deaths). Tapes too (Crash Compactor, Run It Bayou: state 2,
+sent). Flaw found: in the test the "compare" line compared the end-of-level object with itself. Fixed: the results
+screen is still read (not used) in the test, and the compare line shows its answers ("?" when not readable).
