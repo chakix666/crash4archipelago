@@ -6,7 +6,9 @@ The owner's first full playthrough after the 1.0 release (5 bug reports, F3, all
    their Clear. The owner sent the rest by hand with `/send_location`.
 2. Time Trial relics not sent on Truck Stopped (Tawna): two runs the game saved as Gold read as 268.06 s and 150.79 s.
 3. A big lag spike when an extra or trap arrives in a level.
-4. A long loading time (which load: still to ask the owner).
+4. Slower loading screens than before 1.0 (owner: every load; the UE4SS settings file is the suspect).
+
+GitHub issues: gems #12, Time Trial relics #13, item lag #14, loading #15.
 
 ## 1. Gems
 
