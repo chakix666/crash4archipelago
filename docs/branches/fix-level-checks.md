@@ -72,3 +72,22 @@ The fix follows once a log shows where the time goes.
   arriving item's `item check took` should stay small. Test: "level start names" in `test_load.lua`.
 - **Loading:** a variant of the old settings with UE4SS's two debug windows off (`ConsoleEnabled = 0`,
   `GuiConsoleVisible = 0`), so players do not see them. If loading stays fast, that file ships in `vendor/ue4ss/`.
+
+## Round 2 results: loading and two crashes
+
+- **Item lag (#14): fixed.** Wumpa Drain Trap and Extra Life arrived in 3 ms each; the first lookups moved to the
+  level start (`names looked up once (pc 0 ms, ps 519 ms, lives 407 ms, wumpa 399 ms)` after a restart).
+- **Loading (#15): UE4SS is the cause, not the mod.** With the mod off (UE4SS on) restarts were still slow; with
+  UE4SS off (`dwmapi.dll` renamed) quick. The log shows the mod's lookups by name at ~35 ms on a level's first load
+  and ~400-500 ms after a restart, with the release settings and with the old settings minus the debug windows
+  alike: each restart leaves more behind.
+- Settings tried so far:
+  1. release (UE4SS v3.0.1 default + `HookInitGameState = 0`): slow;
+  2. the owner's old file (UE4SS's Crash 4 config with both debug windows on): felt fast (no restarts measured);
+  3. 2 with `ConsoleEnabled = 0`, `GuiConsoleVisible = 0`: slow;
+  4. 3 with `bUseUObjectArrayCache = false` (as UE4SS's current Crash 4 config has it): **crashed twice**, both
+     ~1-2 s after a level had loaded (once with Quit to Map, once with Restart), at `UE4SS+87a0d4` (the mod reading
+     an object being deleted), after the mod's level-start tape check (`FindAllOf("LavaFlashbackCollectible")`).
+     Without the cache, "find all" walks the raw object list, which holds the dying copies of the level being left.
+     **Never ship `bUseUObjectArrayCache = false` with this mod.**
+- Next: file 2 again, with restarts, measured by the lookup times in the log.
