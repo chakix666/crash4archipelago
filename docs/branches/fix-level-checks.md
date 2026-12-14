@@ -115,3 +115,9 @@ switch makes it: with `%LOCALAPPDATA%\Crash4AP\test_gem_fallback.txt` present, t
 every level's gems come from the end-of-level object (log: `results screen not readable (test switch: ...); gems read
 from the end-of-level object`). Delete the file to switch it off. Every level played normally also logs the
 comparison of the two (`compare ... -> same`): 10 of 10 the same so far.
+
+## New: issue #16 (owner, solo seed)
+
+After a map cutscene while travelling (`Forward_6B`, `Forward_8-BOSS`, class `OLMap_CinematicController_C`), the
+node shows its original level and Enter starts it, not the shuffled one. The mod handles the "Arrive...",
+"Start_..." and "Enter_..." map cinematics, not "Forward_...". To look at after the gems test.
