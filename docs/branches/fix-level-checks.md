@@ -200,3 +200,13 @@ a later try used once, a new attempt stops the tries), "level gems" (compare lin
   the gems and the compare line said `results screen not readable`. Works.
 - Warm-up order: wrong. `warm-up over` was logged before `names looked up once` (the timer approach, see above);
   now the last warm-up step applies the items. No item arrived during loading in this round: still to test.
+- The blank gem answer (5 of 6 on A Real Grind): the owner already had one of its gems as an item. Idea: the
+  results screen skips gems already owned. The log now names a blank answer (`not worked out: All Crates = -1`).
+
+## Round 7 results (owner, solo seed)
+
+- Items from loading: a Wumpa Bundle sent during Dino Dash's loading waited, then `names looked up once` ->
+  `warm-up over, applying the items that came while loading` -> `+10 Wumpa`, in that order. Works.
+- The owned-gem idea is NOT confirmed: Dino Dash (40% Fruit already received) had a fully readable results screen
+  (`-> same`), and so did Hit the Road (no gems received). The cause of the blank answers stays unknown; the
+  backup covers it and the log now names the blank answer if it happens again.

@@ -97,7 +97,8 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] After a map cutscene, a spot showed and started its real level, not the shuffled one (#16).
 - [x] Polish, release notes and version 1.0.1.
 - [x] Code review (two reviewers): Time Trial relics hardened, map hold and warm-up order fixed, clearer log lines.
-- [ ] In-game test of the review fixes, merge, release.
+- [x] In-game test of the review fixes (rounds 6 and 7).
+- [ ] Merge, release.
 
 ## Release 1.1
 
