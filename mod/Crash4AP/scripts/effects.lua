@@ -383,11 +383,70 @@ function Effects.aku_level(pawn)
   pcall(function() l = tonumber(Effects.mask_lib():GetAkuMaskPowerLevel(pawn)) end)
   return l
 end
+-- Returns whether the mask level reached `level` (nil when it cannot be read: then it is not checked).
 function Effects.grant_aku(AP, label, pawn, level)
   local before = Effects.aku_level(pawn)
   local ok, err = pcall(function() Effects.mask_lib():GrantAkuAkuMask(pawn, level, true) end)
-  AP.log("[effect] " .. label .. ": masks " .. tostring(before) .. " -> " .. tostring(Effects.aku_level(pawn)) ..
+  local after = Effects.aku_level(pawn)
+  AP.log("[effect] " .. label .. ": masks " .. tostring(before) .. " -> " .. tostring(after) ..
     (ok and "" or (" failed " .. tostring(err))))
+  if after == nil then return nil end
+  return after >= level
+end
+
+-- The game can say yes to a mask and still not give it (issue #18: in a vehicle part of a level the player's
+-- pawn is the vehicle, and the mask stayed at 0). Then the item goes back on the waiting list and is tried again
+-- every MASK_RETRY_MS in this level; after MASK_TRIES_PER_LEVEL tries it waits for the next level. The other
+-- waiting effects are not held up (Effects.effect_deferred skips it until its time).
+Effects.MASK_RETRY_MS = 5000
+Effects.MASK_TRIES_PER_LEVEL = 24 -- (2 minutes)
+Effects.mask_wait = nil -- { gen = the level visit, tries = n, until_ms = not before }
+local function pawn_class(pawn)
+  local c = "?"
+  pcall(function() c = pawn:GetClass():GetFName():ToString() end)
+  return c
+end
+function Effects.mask_defer(AP, name, pawn)
+  local gen = Diag.ui_level_gen
+  local w = Effects.mask_wait
+  if not (w and w.gen == gen) then w = { gen = gen, tries = 0 }; Effects.mask_wait = w end
+  w.tries = w.tries + 1
+  AP.pending_effects = AP.pending_effects or {}
+  table.insert(AP.pending_effects, name)
+  if AP.save_state then pcall(AP.save_state) end
+  if w.tries >= Effects.MASK_TRIES_PER_LEVEL then
+    w.until_ms = math.huge
+    AP.log("[effect] " .. name .. ": the game gave no mask after " .. w.tries .. " tries in this level (player: " ..
+      pawn_class(pawn) .. "): waits for the next level")
+    Effects.effect_say(Effects.effect_label(name) .. " waits for the next level")
+    return
+  end
+  w.until_ms = Diag.now_ms() + Effects.MASK_RETRY_MS
+  if w.tries == 1 then
+    AP.log("[effect] " .. name .. ": the game did not give the mask (player: " .. pawn_class(pawn) ..
+      "): kept on the list, tried again every " .. Effects.MASK_RETRY_MS / 1000 .. " s")
+    Effects.effect_say(Effects.effect_label(name) .. ": not possible right now, trying again")
+  end
+  ExecuteWithDelay(Effects.MASK_RETRY_MS + 100, function() ExecuteInGameThread(function()
+    if Diag.ui_level_gen == gen then pcall(Diag.flush_effects, AP) end
+  end) end)
+end
+local function mask_given(AP, name)
+  local w = Effects.mask_wait
+  if w and w.gen == Diag.ui_level_gen and w.tries > 0 then
+    AP.log("[effect] " .. name .. ": given after " .. (w.tries + 1) .. " tries")
+  end
+  Effects.mask_wait = nil
+end
+function Effects.run_mask(AP, name, pawn)
+  local have = Effects.aku_level(pawn) or 0
+  local want = name == "Invincibility" and 3 or math.min(have + 1, 3)
+  if name == "Aku Aku" and have >= 3 then Effects.effect_say("Aku Aku: already at full power") end
+  local got = Effects.grant_aku(AP, name, pawn, want)
+  -- (already at that level before: nothing to wait for)
+  if got == false and have < want then return Effects.mask_defer(AP, name, pawn) end
+  mask_given(AP, name)
+  if name == "Invincibility" then Effects.watch_invincibility(AP, pawn) end
 end
 
 -- Invincibility is ended by the game itself (the mask level drops from 3): check once a second, for up to a minute,
@@ -506,6 +565,10 @@ function Effects.nitro_defer(AP, why, say)
   Effects.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
 end
 function Effects.effect_deferred(name)
+  if name == "Aku Aku" or name == "Invincibility" then
+    local w = Effects.mask_wait
+    return w ~= nil and w.gen == Diag.ui_level_gen and w.until_ms ~= nil and Diag.now_ms() < w.until_ms
+  end
   return name == "Nitro Countdown Trap" and Effects.nitro_defer_gen ~= nil and
     Effects.nitro_defer_gen == Diag.ui_level_gen
 end
@@ -657,13 +720,8 @@ function Effects.run_effect(AP, name)
     pcall(function() now = val(ps.CollectedWumpa) end)
     AP.log(string.format("[effect] %s: %+d Wumpa %s (%d -> %s, counter redrawn: %s)", name, n,
       ok and "" or ("failed " .. tostring(err)), have, now, tostring(redrawn)))
-  elseif name == "Aku Aku" then
-    local have = Effects.aku_level(pawn) or 0
-    if have >= 3 then Effects.effect_say("Aku Aku: already at full power") end
-    Effects.grant_aku(AP, name, pawn, math.min(have + 1, 3))
-  elseif name == "Invincibility" then
-    Effects.grant_aku(AP, name, pawn, 3)
-    Effects.watch_invincibility(AP, pawn)
+  elseif name == "Aku Aku" or name == "Invincibility" then
+    Effects.run_mask(AP, name, pawn)
   elseif name == "Lose Aku Aku Trap" then
     local before = Effects.aku_level(pawn)
     if before == 0 then Effects.effect_say("Lose Aku Aku: no Aku Aku to lose") end

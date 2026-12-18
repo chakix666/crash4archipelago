@@ -1169,6 +1169,59 @@ do
   check(level == 0, "Lose Aku Aku: all masks gone")
   Effects.run_effect(ap, "Invincibility")
   check(level == 3, "Invincibility: straight to the third mask")
+  -- issue #18: the game says yes but gives no mask (in a vehicle): kept on the list and tried again
+  local o_now, o_gen, o_flush, o_save = Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state
+  local clock = 1000
+  Diag.now_ms = function() return clock end
+  Diag.ui_level_gen = 501
+  local flushes = 0
+  Diag.flush_effects = function() flushes = flushes + 1 end
+  local refuse = true
+  level = 0
+  Effects.mask_lib = function() return {
+    GetAkuMaskPowerLevel = function() return level end,
+    GrantAkuAkuMask = function(_, _, l) if not refuse then level = l end end,
+    RemoveAllAkuMasks = function() level = 0 end } end
+  ap.pending_effects, later = {}, {}
+  local mlogs = {}
+  local o_log = ap.log
+  ap.log = function(m) mlogs[#mlogs + 1] = m end
+  Effects.mask_wait = nil
+  Effects.run_effect(ap, "Aku Aku")
+  check(ap.pending_effects[1] == "Aku Aku" and level == 0, "Aku Aku refused by the game: back on the waiting list")
+  check(Effects.effect_deferred("Aku Aku") and not Effects.effect_deferred("Wumpa Bundle"),
+    "...skipped until its retry time (the other waiting effects are not held up)")
+  check(mlogs[#mlogs]:find("did not give the mask", 1, true) ~= nil, "...with a log line")
+  later[#later]()
+  check(flushes == 1, "...the waiting list is run again after " .. Effects.MASK_RETRY_MS / 1000 .. " s")
+  clock = clock + Effects.MASK_RETRY_MS + 1
+  check(not Effects.effect_deferred("Aku Aku"), "...its time has come: tried again")
+  refuse = false
+  table.remove(ap.pending_effects, 1)
+  Effects.run_effect(ap, "Aku Aku")
+  check(level == 1 and #ap.pending_effects == 0 and Effects.mask_wait == nil, "...the next try gives the mask")
+  check(mlogs[#mlogs]:find("given after 2 tries", 1, true) ~= nil, "...logged with the number of tries")
+  -- refused every time: after MASK_TRIES_PER_LEVEL tries it waits for the next level
+  refuse, level, later = true, 0, {}
+  for _ = 1, Effects.MASK_TRIES_PER_LEVEL do
+    ap.pending_effects = {}
+    Effects.run_effect(ap, "Aku Aku")
+  end
+  check(Effects.effect_deferred("Aku Aku") and mlogs[#mlogs]:find("waits for the next level", 1, true) ~= nil,
+    "...refused " .. Effects.MASK_TRIES_PER_LEVEL .. " times: waits for the next level")
+  Diag.ui_level_gen = 502
+  check(not Effects.effect_deferred("Aku Aku"), "...and is tried at the next level")
+  -- already at full power: nothing to wait for
+  refuse, level, ap.pending_effects = true, 3, {}
+  Effects.mask_wait = nil
+  Effects.run_effect(ap, "Aku Aku")
+  check(#ap.pending_effects == 0, "...Aku Aku at full power: not kept waiting")
+  -- Invincibility refused: kept too
+  level = 0
+  Effects.run_effect(ap, "Invincibility")
+  check(ap.pending_effects[1] == "Invincibility", "...Invincibility refused: kept on the list too")
+  Effects.mask_wait, ap.pending_effects, ap.log = nil, {}, o_log
+  Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state = o_now, o_gen, o_flush, o_save
   -- lives
   local lives = 1
   local rules = { IsValid = function() return true end, GetPlayerLives = function() return lives end,
