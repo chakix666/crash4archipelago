@@ -1,36 +1,33 @@
-# Crash Bandicoot 4 Archipelago 1.0.1
+# Crash Bandicoot 4 Archipelago 1.0.2
 
 A bug-fix release for the Crash Bandicoot 4: It's About Time (PC / Steam) randomiser for
 [Archipelago](https://archipelago.gg) multiworlds. Your seeds keep working: the generation did not change, so a game
-started with 1.0.0 can carry on with 1.0.1.
+started with 1.0.0 or 1.0.1 can carry on with 1.0.2.
 
-## Updating from 1.0.0
+## Updating from 1.0.0 or 1.0.1
 
 1. Close the game.
-2. Unzip `Crash4AP_game_files_v1.0.1.zip` into the game's `Lava\Binaries\Win64\` folder and let it replace the old
-   files (the mod and `UE4SS-settings.ini` changed).
+2. Unzip `Crash4AP_game_files_v1.0.2.zip` into the game's `Lava\Binaries\Win64\` folder and let it replace the old
+   files.
 3. Optional: install the new `crash4.apworld` (only its version number changed).
 
 ## Fixed
 
-- **Gems not sent on some levels** (#12): when the results screen could not be read, only the level's Clear was
-  sent. The gems now come from the level's own end-of-level record in that case.
-- **Time Trial relics not sent** (#13): after restarting a level a few times, the mod could read an old run's time
-  and send no relic. It now reads the time of the run you just finished.
-- **A short freeze when an extra or trap arrives in a level** (#14): the mod now gets ready for them during the
-  level's intro.
-- **Slow loading** (#15): loading a level, going back to the map and restarting a level took about four times as
-  long as it should. A setting in UE4SS's settings file (its hidden debug window) caused it; restarting a level now
-  takes about 10 s instead of 40 s.
-- **The wrong level after a map cutscene** (#16): after a cutscene on the map, the node could show and start the
-  level that originally belongs there instead of the shuffled one.
+- **An Aku Aku received while riding a vehicle was lost** (#18): while you ride, the game treats the vehicle as the
+  player, so the mask went to the vehicle. Items that change Crash himself (Aku Aku, Invincibility, Lose Aku Aku,
+  Shrink, Grow, Low Gravity, Nitro Countdown) now wait until you are off the vehicle, then arrive. Extra Life, Lose a
+  Life and the Wumpa items still arrive straight away.
+
+1.0.1 fixed gems and Time Trial relics not being sent, a freeze when an item arrived, slow loading, and the wrong level
+after a map cutscene: see the
+[1.0.1 release](https://github.com/chakix666/crash4archipelago/releases/tag/v1.0.1).
 
 ## Downloads
 
 | File | What it is |
 |---|---|
 | `crash4.apworld` | The Archipelago world. Double-click it (Archipelago 0.6.7 or newer) to install it. |
-| `Crash4AP_game_files_v1.0.1.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
+| `Crash4AP_game_files_v1.0.2.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
 | `Crash4_Player.yaml` | Example player settings: rename the `name`, change what you like, put it in `Players`. |
 
 > **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load

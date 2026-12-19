@@ -100,12 +100,12 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] In-game test of the review fixes (rounds 6 and 7).
 - [x] Merge, release (v1.0.1, 14 Dec).
 
-### Fix: Aku Aku lost in a vehicle ([`fix-aku-aku.md`](branches/fix-aku-aku.md)) - current
+### Patch 1.0.2: Aku Aku lost in a vehicle ([`fix-aku-aku.md`](branches/fix-aku-aku.md))
 - [x] A mask the game does not give stays on the waiting list and is tried again (#18).
 - [x] In-game test (the mask came as soon as the owner got off the vehicle).
 - [x] The same protection for every effect on Crash (Shrink, Grow, Low Gravity, Lose Aku Aku, Nitro Countdown).
 - [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
-- [ ] Merge.
+- [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
 ## Release 1.1
 

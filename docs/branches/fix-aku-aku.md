@@ -72,3 +72,8 @@ back on Crash it runs, logged with the tries, an unknown class is not blocked).
 The level start logged `the player is BP_CP3701_C` (Crash). While riding: `Shrink: Crash is not the player right now
 (riding something?) (player: BP_CL13389_BallMount_C): kept on the list`; a Wumpa Bundle sent after it ran at once
 (+10 Wumpa, not held up); after getting off, `Shrink: done after 8 tries`, `on for 10 s`. The vehicle was not resized.
+
+## Release
+
+Owner's choice: released on its own as 1.0.2 (version bump and release notes on this branch, merged, then built from
+main).
