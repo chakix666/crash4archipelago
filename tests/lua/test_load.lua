@@ -1186,41 +1186,69 @@ do
   local mlogs = {}
   local o_log = ap.log
   ap.log = function(m) mlogs[#mlogs + 1] = m end
-  Effects.mask_wait = nil
+  Effects.crash_wait = nil
   Effects.run_effect(ap, "Aku Aku")
   check(ap.pending_effects[1] == "Aku Aku" and level == 0, "Aku Aku refused by the game: back on the waiting list")
   check(Effects.effect_deferred("Aku Aku") and not Effects.effect_deferred("Wumpa Bundle"),
     "...skipped until its retry time (the other waiting effects are not held up)")
   check(mlogs[#mlogs]:find("did not give the mask", 1, true) ~= nil, "...with a log line")
   later[#later]()
-  check(flushes == 1, "...the waiting list is run again after " .. Effects.MASK_RETRY_MS / 1000 .. " s")
-  clock = clock + Effects.MASK_RETRY_MS + 1
+  check(flushes == 1, "...the waiting list is run again after " .. Effects.CRASH_RETRY_MS / 1000 .. " s")
+  clock = clock + Effects.CRASH_RETRY_MS + 1
   check(not Effects.effect_deferred("Aku Aku"), "...its time has come: tried again")
   refuse = false
   table.remove(ap.pending_effects, 1)
   Effects.run_effect(ap, "Aku Aku")
-  check(level == 1 and #ap.pending_effects == 0 and Effects.mask_wait == nil, "...the next try gives the mask")
-  check(mlogs[#mlogs]:find("given after 2 tries", 1, true) ~= nil, "...logged with the number of tries")
-  -- refused every time: after MASK_TRIES_PER_LEVEL tries it waits for the next level
+  check(level == 1 and #ap.pending_effects == 0 and Effects.crash_wait == nil, "...the next try gives the mask")
+  check(mlogs[#mlogs]:find("done after 2 tries", 1, true) ~= nil, "...logged with the number of tries")
+  -- refused every time: after CRASH_TRIES_PER_LEVEL tries it waits for the next level
   refuse, level, later = true, 0, {}
-  for _ = 1, Effects.MASK_TRIES_PER_LEVEL do
+  for _ = 1, Effects.CRASH_TRIES_PER_LEVEL do
     ap.pending_effects = {}
     Effects.run_effect(ap, "Aku Aku")
   end
   check(Effects.effect_deferred("Aku Aku") and mlogs[#mlogs]:find("waits for the next level", 1, true) ~= nil,
-    "...refused " .. Effects.MASK_TRIES_PER_LEVEL .. " times: waits for the next level")
+    "...refused " .. Effects.CRASH_TRIES_PER_LEVEL .. " times: waits for the next level")
   Diag.ui_level_gen = 502
   check(not Effects.effect_deferred("Aku Aku"), "...and is tried at the next level")
   -- already at full power: nothing to wait for
   refuse, level, ap.pending_effects = true, 3, {}
-  Effects.mask_wait = nil
+  Effects.crash_wait = nil
   Effects.run_effect(ap, "Aku Aku")
   check(#ap.pending_effects == 0, "...Aku Aku at full power: not kept waiting")
   -- Invincibility refused: kept too
   level = 0
   Effects.run_effect(ap, "Invincibility")
   check(ap.pending_effects[1] == "Invincibility", "...Invincibility refused: kept on the list too")
-  Effects.mask_wait, ap.pending_effects, ap.log = nil, {}, o_log
+  -- riding a vehicle: the effects on Crash wait until he is the player again; the others run
+  pawn = fake_pawn(3)
+  pawn.GetClass = function() return { GetFName = function() return { ToString = function() return "BP_Crash_C" end } end } end
+  local crash = pawn
+  local mount = fake_pawn(4)
+  mount.GetClass = function() return { GetFName = function() return { ToString = function() return "BP_BallMount_C" end } end } end
+  pawn = mount
+  Effects.crash_wait, ap.pending_effects, later = nil, {}, {}
+  Effects.run_effect(ap, "Shrink")
+  check(mount.scale.X == 1 and ap.pending_effects[1] == "Shrink" and Effects.effect_deferred("Shrink"),
+    "riding a vehicle: Shrink does not touch the vehicle, it waits on the list")
+  check(mlogs[#mlogs]:find("Crash is not the player right now", 1, true) ~= nil and
+    mlogs[#mlogs]:find("BP_BallMount_C", 1, true) ~= nil, "...with a log line naming what the player is")
+  check(Effects.effect_deferred("Low Gravity Trap") and not Effects.effect_deferred("Extra Life") and
+    not Effects.effect_deferred("Wumpa Bundle"), "...the other effects on Crash wait too; lives and Wumpa do not")
+  ap.pending_effects = {}
+  level = 2
+  Effects.run_effect(ap, "Lose Aku Aku Trap")
+  check(level == 2 and ap.pending_effects[1] == "Lose Aku Aku Trap", "...Lose Aku Aku waits too (masks kept)")
+  pawn, clock, ap.pending_effects = crash, clock + Effects.CRASH_RETRY_MS + 1, {}
+  check(not Effects.effect_deferred("Shrink"), "...its time comes again")
+  Effects.run_effect(ap, "Shrink")
+  check(crash.scale.X < 1, "...back on Crash: Shrink shrinks Crash")
+  local done = false
+  for _, m in ipairs(mlogs) do if m:find("Shrink: done after 3 tries", 1, true) then done = true end end
+  check(done and Effects.crash_wait == nil, "...logged with the number of tries")
+  check(Effects.on_crash(crash) and Effects.on_crash(fake_pawn(5)), "...Crash, or a pawn whose class is unknown: not blocked")
+  Effects.timed = {}
+  Effects.crash_wait, ap.pending_effects, ap.log = nil, {}, o_log
   Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state = o_now, o_gen, o_flush, o_save
   -- lives
   local lives = 1

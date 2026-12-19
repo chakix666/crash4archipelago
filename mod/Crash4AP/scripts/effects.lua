@@ -259,6 +259,7 @@ function Diag.warm_level_lookups(AP)
   local t0 = Diag.now_ms and Diag.now_ms()
   local pawn, pc = Effects.player_pawn()
   if not (valid(pawn) and valid(pc)) then return end
+  if AP and AP.log then AP.log("[rules] level start: the player is " .. Effects.pawn_class(pawn)) end
   Effects.player_state()
   Effects.lives_rules(pawn)
   Effects.cached("wumpa", function() return Effects.level_rules(pawn, "ObjectRules_Wumpa") end)
@@ -394,49 +395,64 @@ function Effects.grant_aku(AP, label, pawn, level)
   return after >= level
 end
 
--- The game can say yes to a mask and still not give it (issue #18: in a vehicle part of a level the player's
--- pawn is the vehicle, and the mask stayed at 0). Then the item goes back on the waiting list and is tried again
--- every MASK_RETRY_MS in this level; after MASK_TRIES_PER_LEVEL tries it waits for the next level. The other
+-- WHEN CRASH IS NOT THE PLAYER (issue #18). While riding a vehicle the player controller's pawn is the vehicle
+-- (`BP_CL13389_BallMount_C`), not Crash: a mask given to it is lost, a Shrink would shrink the vehicle. So the
+-- effects that act on Crash himself (Effects.NEEDS_CRASH) do not run while the pawn's class names a vehicle
+-- (Effects.VEHICLE_CLASSES). If one does, or if the game gave no mask (a vehicle not on the list yet: the log names
+-- it, see the level start line too), the item goes back on the waiting list and is tried again
+-- every CRASH_RETRY_MS in this level; after CRASH_TRIES_PER_LEVEL tries it waits for the next level. The other
 -- waiting effects are not held up (Effects.effect_deferred skips it until its time).
-Effects.MASK_RETRY_MS = 5000
-Effects.MASK_TRIES_PER_LEVEL = 24 -- (2 minutes)
-Effects.mask_wait = nil -- { gen = the level visit, tries = n, until_ms = not before }
-local function pawn_class(pawn)
+Effects.CRASH_RETRY_MS = 5000
+Effects.CRASH_TRIES_PER_LEVEL = 24 -- (2 minutes)
+Effects.crash_wait = nil -- { gen = the level visit, tries = n, until_ms = not before }
+Effects.NEEDS_CRASH = { ["Aku Aku"] = true, ["Invincibility"] = true, ["Lose Aku Aku Trap"] = true, ["Shrink"] = true,
+  ["Grow Trap"] = true, ["Low Gravity Trap"] = true, ["Nitro Countdown Trap"] = true }
+function Effects.pawn_class(pawn)
   local c = "?"
   pcall(function() c = pawn:GetClass():GetFName():ToString() end)
   return c
 end
-function Effects.mask_defer(AP, name, pawn)
+-- Parts of the class names of the vehicles seen so far (a plain find, not a pattern).
+Effects.VEHICLE_CLASSES = { "Mount" }
+-- Is the player Crash (or the level's own character) now, not a vehicle?
+function Effects.on_crash(pawn)
+  local c = Effects.pawn_class(pawn)
+  for _, part in ipairs(Effects.VEHICLE_CLASSES) do
+    if c:find(part, 1, true) then return false end
+  end
+  return true
+end
+function Effects.crash_defer(AP, name, pawn, why)
   local gen = Diag.ui_level_gen
-  local w = Effects.mask_wait
-  if not (w and w.gen == gen) then w = { gen = gen, tries = 0 }; Effects.mask_wait = w end
+  local w = Effects.crash_wait
+  if not (w and w.gen == gen) then w = { gen = gen, tries = 0 }; Effects.crash_wait = w end
   w.tries = w.tries + 1
   AP.pending_effects = AP.pending_effects or {}
   table.insert(AP.pending_effects, name)
   if AP.save_state then pcall(AP.save_state) end
-  if w.tries >= Effects.MASK_TRIES_PER_LEVEL then
+  if w.tries >= Effects.CRASH_TRIES_PER_LEVEL then
     w.until_ms = math.huge
-    AP.log("[effect] " .. name .. ": the game gave no mask after " .. w.tries .. " tries in this level (player: " ..
-      pawn_class(pawn) .. "): waits for the next level")
+    AP.log("[effect] " .. name .. ": " .. why .. " after " .. w.tries .. " tries in this level (player: " ..
+      Effects.pawn_class(pawn) .. "): waits for the next level")
     Effects.effect_say(Effects.effect_label(name) .. " waits for the next level")
     return
   end
-  w.until_ms = Diag.now_ms() + Effects.MASK_RETRY_MS
+  w.until_ms = Diag.now_ms() + Effects.CRASH_RETRY_MS
   if w.tries == 1 then
-    AP.log("[effect] " .. name .. ": the game did not give the mask (player: " .. pawn_class(pawn) ..
-      "): kept on the list, tried again every " .. Effects.MASK_RETRY_MS / 1000 .. " s")
+    AP.log("[effect] " .. name .. ": " .. why .. " (player: " .. Effects.pawn_class(pawn) ..
+      "): kept on the list, tried again every " .. Effects.CRASH_RETRY_MS / 1000 .. " s")
     Effects.effect_say(Effects.effect_label(name) .. ": not possible right now, trying again")
   end
-  ExecuteWithDelay(Effects.MASK_RETRY_MS + 100, function() ExecuteInGameThread(function()
+  ExecuteWithDelay(Effects.CRASH_RETRY_MS + 100, function() ExecuteInGameThread(function()
     if Diag.ui_level_gen == gen then pcall(Diag.flush_effects, AP) end
   end) end)
 end
-local function mask_given(AP, name)
-  local w = Effects.mask_wait
+function Effects.crash_done(AP, name)
+  local w = Effects.crash_wait
   if w and w.gen == Diag.ui_level_gen and w.tries > 0 then
-    AP.log("[effect] " .. name .. ": given after " .. (w.tries + 1) .. " tries")
+    AP.log("[effect] " .. name .. ": done after " .. (w.tries + 1) .. " tries")
   end
-  Effects.mask_wait = nil
+  Effects.crash_wait = nil
 end
 function Effects.run_mask(AP, name, pawn)
   local have = Effects.aku_level(pawn) or 0
@@ -444,8 +460,8 @@ function Effects.run_mask(AP, name, pawn)
   if name == "Aku Aku" and have >= 3 then Effects.effect_say("Aku Aku: already at full power") end
   local got = Effects.grant_aku(AP, name, pawn, want)
   -- (already at that level before: nothing to wait for)
-  if got == false and have < want then return Effects.mask_defer(AP, name, pawn) end
-  mask_given(AP, name)
+  if got == false and have < want then return Effects.crash_defer(AP, name, pawn, "the game did not give the mask") end
+  Effects.crash_done(AP, name)
   if name == "Invincibility" then Effects.watch_invincibility(AP, pawn) end
 end
 
@@ -565,9 +581,11 @@ function Effects.nitro_defer(AP, why, say)
   Effects.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
 end
 function Effects.effect_deferred(name)
-  if name == "Aku Aku" or name == "Invincibility" then
-    local w = Effects.mask_wait
-    return w ~= nil and w.gen == Diag.ui_level_gen and w.until_ms ~= nil and Diag.now_ms() < w.until_ms
+  if Effects.NEEDS_CRASH[name] then
+    local w = Effects.crash_wait
+    if w ~= nil and w.gen == Diag.ui_level_gen and w.until_ms ~= nil and Diag.now_ms() < w.until_ms then
+      return true
+    end
   end
   return name == "Nitro Countdown Trap" and Effects.nitro_defer_gen ~= nil and
     Effects.nitro_defer_gen == Diag.ui_level_gen
@@ -702,6 +720,12 @@ function Effects.in_level()
 end
 function Effects.run_effect(AP, name)
   local pawn, pc = Effects.player_pawn()
+  if Effects.NEEDS_CRASH[name] then
+    if not Effects.on_crash(pawn) then
+      return Effects.crash_defer(AP, name, pawn, "Crash is not the player right now (riding something?)")
+    end
+    if name ~= "Aku Aku" and name ~= "Invincibility" then Effects.crash_done(AP, name) end
+  end
   if name == "Extra Life" then
     local before, after = Effects.change_lives(pawn, pc, 1)
     AP.log("[effect] Extra Life: " .. (before and ("lives " .. tostring(before) .. " -> " .. tostring(after))

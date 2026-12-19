@@ -103,7 +103,8 @@ The first version was built in phases, straight on `main` and one feature branch
 ### Fix: Aku Aku lost in a vehicle ([`fix-aku-aku.md`](branches/fix-aku-aku.md)) - current
 - [x] A mask the game does not give stays on the waiting list and is tried again (#18).
 - [x] In-game test (the mask came as soon as the owner got off the vehicle).
-- [ ] Merge.
+- [x] The same protection for every effect on Crash (Shrink, Grow, Low Gravity, Lose Aku Aku, Nitro Countdown).
+- [ ] In-game test of that, merge.
 
 ## Release 1.1
 

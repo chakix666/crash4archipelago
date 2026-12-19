@@ -46,3 +46,23 @@ A solo seed, a level with a vehicle part, `/send Chaki Aku Aku` from the server 
 Confirmed: while riding, the player's pawn is the mount (`BP_CL13389_BallMount_C`), not Crash; the mask came as soon
 as the owner got off it. Still open: the other effects on Crash (Shrink, Grow, Low Gravity, the Nitro Countdown and
 DeathLink deaths) use the same pawn, so in a vehicle they may land on the mount too. Not seen yet.
+
+## Round 2: the same protection for every effect on Crash (owner's request)
+
+- `Effects.NEEDS_CRASH`: Aku Aku, Invincibility, Lose Aku Aku Trap, Shrink, Grow Trap, Low Gravity Trap, Nitro
+  Countdown Trap. Extra Life, Lose a Life and the Wumpa ones act on the lives and the Wumpa count, not on the
+  pawn, so they run as before.
+- `Effects.on_crash(pawn)`: no while the pawn's class names a vehicle (`Effects.VEHICLE_CLASSES`, so far `Mount`).
+  First tried: "the same class as at the level start", dropped: a level that starts on a vehicle would then block
+  every effect once you get off it.
+- Not on Crash: `Effects.crash_defer` (the round 1 retry, now for all of them): back on the list, tried again every
+  5 s, after 24 tries the next level; `[effect] X: Crash is not the player right now (riding something?) (player:
+  <class>): kept on the list, ...`, then `X: done after N tries`. Masks are still read back after giving them, for a
+  vehicle not on the list yet.
+- The level start logs `[rules] level start: the player is <class>`, to learn the characters' and vehicles' classes.
+- Not changed (not seen yet): a Nitro Countdown already running stops if the player gets on a vehicle (its tick sees
+  another pawn); a DeathLink death received while riding.
+
+Tests: "masks" (renamed `crash_wait`, `CRASH_RETRY_MS`, `CRASH_TRIES_PER_LEVEL`) and the new "riding a vehicle"
+block (Shrink waits and leaves the vehicle alone, the others on Crash wait, lives and Wumpa do not, Lose Aku Aku waits,
+back on Crash it runs, logged with the tries, an unknown class is not blocked).
