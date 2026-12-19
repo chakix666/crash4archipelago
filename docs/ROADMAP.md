@@ -89,7 +89,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] The Archipelago Wiki page, live: https://archipelago.miraheze.org/wiki/Crash_Bandicoot_4:_It%27s_About_Time
       (linked as the website in the GitHub About box; added to the wiki's Crash series page and games bar).
 
-### Patch 1.0.1: fixes from the first playthrough ([`fix-level-checks.md`](branches/fix-level-checks.md)) - current
+### Patch 1.0.1: fixes from the first playthrough ([`fix-level-checks.md`](branches/fix-level-checks.md))
 - [x] Gems not sent when the results screen cannot be read: the end-of-level object is the backup (#12).
 - [x] Time Trial relics read from the wrong copy of the Time Trial object after restarts (#13).
 - [x] Lag spike when an extra or trap arrives: the slow first lookups moved to the level's intro (#14).
@@ -98,7 +98,14 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish, release notes and version 1.0.1.
 - [x] Code review (two reviewers): Time Trial relics hardened, map hold and warm-up order fixed, clearer log lines.
 - [x] In-game test of the review fixes (rounds 6 and 7).
-- [ ] Merge, release.
+- [x] Merge, release (v1.0.1, 14 Dec).
+
+### Patch 1.0.2: Aku Aku lost in a vehicle ([`fix-aku-aku.md`](branches/fix-aku-aku.md))
+- [x] A mask the game does not give stays on the waiting list and is tried again (#18).
+- [x] In-game test (the mask came as soon as the owner got off the vehicle).
+- [x] The same protection for every effect on Crash (Shrink, Grow, Low Gravity, Lose Aku Aku, Nitro Countdown).
+- [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
+- [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
 ## Release 1.1
 
