@@ -66,3 +66,9 @@ DeathLink deaths) use the same pawn, so in a vehicle they may land on the mount 
 Tests: "masks" (renamed `crash_wait`, `CRASH_RETRY_MS`, `CRASH_TRIES_PER_LEVEL`) and the new "riding a vehicle"
 block (Shrink waits and leaves the vehicle alone, the others on Crash wait, lives and Wumpa do not, Lose Aku Aku waits,
 back on Crash it runs, logged with the tries, an unknown class is not blocked).
+
+## Round 2 results (owner, solo seed): works
+
+The level start logged `the player is BP_CP3701_C` (Crash). While riding: `Shrink: Crash is not the player right now
+(riding something?) (player: BP_CL13389_BallMount_C): kept on the list`; a Wumpa Bundle sent after it ran at once
+(+10 Wumpa, not held up); after getting off, `Shrink: done after 8 tries`, `on for 10 s`. The vehicle was not resized.

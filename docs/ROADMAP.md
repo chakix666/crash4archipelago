@@ -104,7 +104,8 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] A mask the game does not give stays on the waiting list and is tried again (#18).
 - [x] In-game test (the mask came as soon as the owner got off the vehicle).
 - [x] The same protection for every effect on Crash (Shrink, Grow, Low Gravity, Lose Aku Aku, Nitro Countdown).
-- [ ] In-game test of that, merge.
+- [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
+- [ ] Merge.
 
 ## Release 1.1
 
