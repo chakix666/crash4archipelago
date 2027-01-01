@@ -561,6 +561,17 @@ do
   check(not touched and Map.held == nil and Diag.gameflow_path == nil and Diag.panel_path == nil and Diag.ov_cache == nil
     and Diag.blanked_now == nil and Diag.on_map() == false,
     "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
+  -- a level started from Level Stats while standing on a locked spot: back on the map the old lock text was written
+  -- on the panel of the level just played
+  local o_ap, o_gen, said = Diag.AP, Diag.node_gen, ""
+  Diag.AP, Diag.node_gen = { log = function(s) said = s end }, 7
+  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name = true, "Requires: 12/20 Gem", "Locked: Truck Stopped"
+  Diag.lock_title, Diag.top_text, Diag.overlay_key = "Locked: Truck Stopped", "Requires: 12/20 Gem", "2-3B"
+  Diag.forget_map_objects()
+  check(Diag.lock_pending == false and not (Diag.cur_lock_top or Diag.cur_lock_name or Diag.lock_title or Diag.top_text
+    or Diag.overlay_key) and Diag.node_gen == 8 and said:find("Truck Stopped", 1, true) ~= nil,
+    "...and the panel text of the spot you left (a locked one, when the level was started from Level Stats)")
+  Diag.AP, Diag.node_gen = o_ap, o_gen
 end
 -- performance: the map's Start_ / Enter_ cinematics are indexed once per map load; picking a level then only looks
 -- up the wanted names by path (no search), and the skip tries run only when one exists and the rename did not work

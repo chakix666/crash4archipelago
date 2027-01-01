@@ -329,7 +329,7 @@ repeats at each press).
 Order: the safety net and the tape / N. Sane preparation; the list (seed's order and locked text, both change what a
 button shows); the checks left; polish.
 
-## Round 17: the safety net, and the tape / N. Sane preparation (built, to be tested in the game)
+## Round 17: the safety net, and the tape / N. Sane preparation
 
 - **Checks of a locked level are kept, not sent** (`main.lua`, `send_location`). The level follows from the check's
   number; whether it is locked comes from the map's own rules (`Diag.level_locked` in `locks.lua`). A kept check waits
@@ -348,3 +348,20 @@ button shows); the checks left; polish.
 
 How to test the safety net (every normal way in is closed now): developer mode, F7 (locks off), enter a locked level, F7
 again (locks on) inside it, then finish it. F7 off later lets the kept checks out.
+
+## Round 17 results (owner): all three tests work, one wrong name found
+
+- Safety net: Give It a Spin (locked) entered with F7. Its clear, tape and 3 gems were held, and went out once it was
+  open (F7 again).
+- Tape: Hit the Road started from Level Stats with its tape received: hidden for the run, picked up, its check sent.
+- Backing out of an open level in the pause menu: fine.
+- Not tried in the game: the goal without enough keys, and an N. Sane Relic (not a check in the test seed); automatic
+  tests cover the goal.
+- **Found:** back on the map after Hit the Road, the panel said "Locked: Truck Stopped", the locked spot the owner had
+  stood on when opening Level Stats.
+
+## Round 18: the panel forgets the spot you left (built, to be tested in the game)
+
+The lock text was only forgotten when walking off a spot. From the map no level starts on a locked spot, so that was
+enough; from Level Stats it can. Now the text is also forgotten when a level starts (`Map.forget_panel_text`, called by
+`Diag.forget_map_objects`). Log: `[panel] level started from a locked spot: '...' forgotten`.

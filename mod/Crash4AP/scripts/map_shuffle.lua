@@ -188,7 +188,20 @@ end
 -- the level panel) crash the game when the next map's start-up checks them with IsValid(), which itself reads the
 -- deleted object (after the main menu and a new save the memory is reused). So the moment a level or menu starts (its
 -- game flow is created), every object kept from the map is dropped WITHOUT touching it.
+-- The panel's text of the spot you stood on is forgotten too. Walking off a spot does that as well, but a level can be
+-- started from Level Stats while you stand on a LOCKED spot: back on the map you are put on another spot, whose panel
+-- would still say "Locked: ..." with the name of the old one.
+function Map.forget_panel_text()
+  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name, Diag.cur_lock_msg = false, nil, nil, nil
+  Diag.lock_title, Diag.title_last, Diag.top_text, Diag.top_last, Diag.top_empty = nil, nil, nil, nil, false
+  Diag.overlay_key, Diag.overlay_done_key = nil, nil
+  Diag.node_gen = (Diag.node_gen or 0) + 1 -- (stops the delayed re-writes of the old text)
+end
 function Diag.forget_map_objects()
+  if Diag.lock_pending and Diag.AP then
+    Diag.AP.log("[panel] level started from a locked spot: '" .. tostring(Diag.cur_lock_name) .. "' forgotten")
+  end
+  Map.forget_panel_text()
   shuffle_state = nil
   Map.held = nil
   Diag.gameflow_path = nil
