@@ -2364,16 +2364,21 @@ do
   Diag.AP = { slot = { shuffle = { ["5-1"] = "3-2", ["3-2"] = "5-1" } }, received = {} }
   local asked, locked = {}, { ["10-BOSS"] = true, ["1-1"] = true }
   Diag.is_node_locked = function(node, level) asked[#asked + 1] = node .. ">" .. level; return locked[level] == true end
-  Diag.lock_message = function() Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys' end
+  Diag.lock_message = function(_, level)
+    Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
+    Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+  end
   local said
   Diag.ap_say = function(t) said = t end
   check(Locks.node_of("3-2") == "5-1" and Locks.node_of("10-BOSS") == "10-BOSS",
     "journal: finds the spot a level sits on")
+  check(Locks.level_at("5-1") == "3-2" and Locks.level_at("10-BOSS") == "10-BOSS", "...and the level on a spot")
   check(Diag.level_locked("10-BOSS") and not Diag.level_locked("3-2") and not Diag.level_locked(nil),
     "...and whether it is locked in the seed")
-  Diag.cur_lock_top = "the map's own line"
-  local open, why = J.level_open("10-BOSS")
-  check(not open and why == "Requires: 17/20 Gem Final Boss Keys" and Diag.cur_lock_top == "the map's own line",
+  Diag.cur_lock_top, Diag.cur_lock_name = "the map's own line", nil
+  local open, why, title = J.level_open("10-BOSS")
+  check(not open and why == "Requires: 17/20 Gem Final Boss Keys" and title == "Locked: The Past Unmasked"
+    and Diag.cur_lock_top == "the map's own line" and Diag.cur_lock_name == nil,
     "...a locked level: says what it needs, and the map panel's lock line is left as it was (" .. tostring(why) .. ")")
   local every = true
   for _, key in pairs(require("generated_data").game_keys) do if not J.FOLDER[key] then every = false end end
@@ -2400,12 +2405,15 @@ do
   local widget = { levelList = { IsValid = function() return true end, GetItemCount = function() return #btn end,
     GetUIListItemFromIndex = function(_, i) return btn[i + 1].button end,
     GetItemFromIndex = function(_, i) return btn[i + 1].data end } }
-  J.trapped, J.world = {}, "1"
+  local function sets(i) return table.concat(btn[i].data.sets, " ") end
+  local function clear() for _, b in ipairs(btn) do b.data.sets = {} end end
+  J.world = "1"
   J.list_filled(ap, widget)
-  check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.DEAD_ACTION,
-    "...a locked level's button gets an action nobody listens to (" .. table.concat(btn[1].data.sets, " ") .. ")")
-  check(#btn[2].data.sets == 0 and #btn[3].data.sets == 0, "...an open level's button and a spare one are left alone")
-  check(logged("dimension 1: 1-1 locked (action set), 1-2 open"), "...one log line says what each button is")
+  check(sets(1) == "label=Locked: Rude Awakening buttonAction=" .. J.DEAD_ACTION,
+    "...a locked level is named as on the map, and its button gets an action nobody listens to (" .. sets(1) .. ")")
+  check(sets(2) == "buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0,
+    "...an open level on its own spot keeps the game's name; a spare button is left alone")
+  check(logged("dimension 1: 1-1 locked, 1-2 open"), "...one log line says what each button is")
   -- pressing a locked level's button says what it needs; an open one says nothing
   J.is_open, said = true, nil
   J.pressed(ap, btn[1].button)
@@ -2417,15 +2425,34 @@ do
   J.is_open = false
   J.pressed(ap, btn[1].button)
   check(said == nil, "...nor does the same kind of button outside the Journal")
-  -- the level is opened: its button gets the launch action back, once
-  locked["1-1"], btn[1].data.sets = nil, {}
+  -- the seed's order: the two spots of dimension 1 hold other levels
+  clear()
+  local o_shuffle = Diag.AP.slot.shuffle
+  Diag.AP.slot.shuffle = { ["1-1"] = "3-2", ["1-2"] = "2-3B", ["3-2"] = "1-1", ["2-3B"] = "1-2" }
+  locked["2-3B"], logs = true, {}
   J.list_filled(ap, widget)
-  check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.LAUNCH_ACTION and next(J.trapped) == nil,
-    "...a button that now stands for an open level gets its launch action back")
-  btn[1].data.sets = {}
+  check(sets(1) == "levelRowName=3-2 label=Hook, Line, and Sinker {Tawna} buttonAction=" .. J.LAUNCH_ACTION,
+    "...a button stands for the level on its spot in this seed, named as the game does (" .. sets(1) .. ")")
+  check(sets(2) == "levelRowName=2-3B label=Locked: Truck Stopped buttonAction=" .. J.DEAD_ACTION,
+    "...a locked one too (" .. sets(2) .. ")")
+  check(logged("dimension 1: 1-1 holds 3-2 open, 1-2 holds 2-3B locked"), "...the log says which spot holds what")
+  said, J.is_open = nil, true
+  J.pressed(ap, btn[2].button)
+  check(said and said:find("Locked: Truck Stopped.", 1, true) == 1, "...pressing it is about the level it stands for")
+  -- the level cannot be written: the button still starts the game's level, so it keeps that level's name and lock
+  clear()
+  local real_set = btn[1].data.SetStringValue
+  btn[1].data.SetStringValue = function(self, k, v)
+    if tostring(k) == "levelRowName" then error("no") end
+    return real_set(self, k, v)
+  end
+  logs = {}
   J.list_filled(ap, widget)
-  check(#btn[1].data.sets == 0, "...and is then left alone")
-  locked["1-1"] = true
+  check(sets(1) == "label=Locked: Rude Awakening buttonAction=" .. J.DEAD_ACTION and logged("LEVEL NOT SET"),
+    "...a level that could not be written: the button keeps the name and the lock of the one it starts")
+  btn[1].data.SetStringValue = real_set
+  Diag.AP.slot.shuffle, locked["2-3B"], J.is_open = o_shuffle, nil, false
+  clear()
   -- the buttons in use are not the dimension's levels: nothing is touched
   J.world, logs = "2", {}
   J.list_filled(ap, widget)
@@ -2487,12 +2514,13 @@ do
   J.hooked = false
   J.opened(ap, w)
   J.opened(ap, w)
-  check(n == 5 and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
+  check(n == 6 and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
     "...hooks the Journal, its list and its buttons once")
-  J.world, J.trapped, btn[1].data.sets, btn[2].data.sets = "2", {}, {}, {}
+  J.world = "2"
+  clear()
   hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget } end },
     { get = function() return text("1") end })
-  check(J.world == "1" and #btn[1].data.sets == 1, "...a dimension's list is filled: the trap is set for that dimension")
+  check(J.world == "1" and #btn[1].data.sets == 2, "...a dimension's list is filled: written for that dimension")
   J.chosen = "3-2"
   hooks["Activate"]()
   check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
@@ -2505,7 +2533,7 @@ do
   J.list_filled(ap, widget)
   check(#btn[2].data.sets == 0 and J.level_open("10-BOSS"), "...no seed: nothing is locked")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
-  J.trapped, J.rows, J.world = {}, {}, nil
+  J.rows, J.world = {}, nil
   Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
     o_say
 end

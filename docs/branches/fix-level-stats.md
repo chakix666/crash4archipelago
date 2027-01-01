@@ -355,13 +355,33 @@ again (locks on) inside it, then finish it. F7 off later lets the kept checks ou
   open (F7 again).
 - Tape: Hit the Road started from Level Stats with its tape received: hidden for the run, picked up, its check sent.
 - Backing out of an open level in the pause menu: fine.
-- Not tried in the game: the goal without enough keys, and an N. Sane Relic (not a check in the test seed); automatic
-  tests cover the goal.
+- The goal: The Past Unmasked beaten with 0/4 keys (F7 to get in): its clear was held and no goal was sent; 8 s after
+  the 4 keys arrived the goal went out.
+- Not tried in the game: an N. Sane Relic (not a check in the test seed).
 - **Found:** back on the map after Hit the Road, the panel said "Locked: Truck Stopped", the locked spot the owner had
   stood on when opening Level Stats.
 
-## Round 18: the panel forgets the spot you left (built, to be tested in the game)
+## Round 18: the panel forgets the spot you left (works, owner)
 
 The lock text was only forgotten when walking off a spot. From the map no level starts on a locked spot, so that was
 enough; from Level Stats it can. Now the text is also forgotten when a level starts (`Map.forget_panel_text`, called by
 `Diag.forget_map_objects`). Log: `[panel] level started from a locked spot: '...' forgotten`.
+
+## Round 19: the seed's order, and the map's names for locked levels (built, to be tested in the game)
+
+From the exported Journal files (their functions' inner variables): `PopulateLevelList` makes new data objects each time
+a dimension is shown, and a label is `{1}{0}{2}` = picture, name, picture, with the level table's `CharacterName1/2`
+(`{Tawna}`, `{Crash}`). The button's `OnDataChanged` / `Set Label` take a new `label` from its data, in capitals.
+
+- Each used button stands for a map spot (`Journal.WORLD`, in the game's order). It gets the level on that spot in this
+  seed: `levelRowName`, and `label` with its pictures (`Journal.PICTURES`).
+- A locked level's label is the map's: "Locked: <name>", or "Dimension Locked" for every level of a locked dimension.
+- All three texts are written at each fill, so nothing has to be remembered about a button (`Journal.trapped` is gone).
+- If `levelRowName` cannot be written, the button keeps the name and lock of the level it still starts.
+- Log: `[journal] dimension 4: 4-1 holds 6-2 locked, ...`. New, only logged: `[journal] highlighted: '...'`
+  (`ChangeLevelInventory`), to see which level the details beside the list belong to.
+
+To look at in the game: do the details and the picture beside the list belong to the level named on the button (the
+Journal also has its own copy of the list, `currentLevelData`, in the game's order); do long names fit; the tick of a
+100% level (still the one of the game's level on that spot).
+Not done yet: what a locked level needs ("Requires: ..."), still only in the chat.

@@ -2,16 +2,17 @@
 -- lists every level by dimension and can start any of them (issue #20: levels locked in the seed could be started
 -- there, and the mod then took the level to be the last one entered from the map).
 --
--- HOW A PRESS WORKS: each button (UI_SP_Journal_LevelSelectButton_C) has a data object with named texts. Two matter:
--- "levelRowName" (the level, e.g. "3-2") and "buttonAction" (the event a press sends, "Nav.Journal.LaunchLevel", which
--- makes the Journal open the Play / N. Verted choice). The list has 7 buttons that are filled again for each dimension
--- (PopulateLevelList); the ones a dimension does not need are disabled.
+-- HOW THE LIST WORKS: each button (UI_SP_Journal_LevelSelectButton_C) has a data object with named texts. Three matter:
+-- "levelRowName" (the level, e.g. "3-2"), "label" (the name shown) and "buttonAction" (the event a press sends,
+-- "Nav.Journal.LaunchLevel", which makes the Journal open the Play / N. Verted choice). The list has 7 buttons. The game
+-- fills them again each time a dimension is shown (PopulateLevelList); the ones it does not need are disabled.
 --
--- LOCKED LEVELS, the same idea as on the map (the trap is set BEFORE the press): each time the list is filled, the
--- button of a level that is locked in the seed gets a buttonAction nobody listens to, so pressing it does nothing. Its
--- name and picture stay. The screen then says what the level needs.
+-- Right after that the mod writes its own texts (Journal.list_filled):
+--   * THE SEED'S ORDER: a dimension lists the levels that sit on its map spots in this seed, in the order of the spots.
+--   * LOCKED LEVELS are named as on the map ("Locked: <name>", "Dimension Locked"), and their button gets an action
+--     nobody listens to, so pressing it does nothing (the trap is set BEFORE the press, also as on the map).
 --
--- Hooks on Blueprint functions (all of the Journal's) run AFTER the function, never before: they can see what
+-- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
 local U = require("util")
@@ -21,7 +22,6 @@ local Journal = {}
 Journal.hooked = false
 Journal.DEAD_ACTION = "Crash4AP.LevelLocked" -- an event no screen listens to
 Journal.LAUNCH_ACTION = "Nav.Journal.LaunchLevel"
-Journal.trapped = {} -- name of a button's data object -> true while it has the dead action
 Journal.is_open = false
 
 local BUTTON = "/UserInterfaceSPProduction/Menus/Widgets/Journal/" ..
@@ -41,21 +41,30 @@ Journal.FOLDER = {
   ["10-1"] = "L049", ["10-2"] = "L036", ["10-3"] = "L091", ["10-3B"] = "L091", ["10-BOSS"] = "L096",
 }
 
+-- The characters of a level, drawn by the game as small pictures before and after its name (its level table).
+Journal.PICTURES = {
+  ["2-3B"] = { "Tawna", "Crash" }, ["3-1B"] = { "Dingo", "Crash" }, ["3-2"] = { nil, "Tawna" },
+  ["4-1B"] = { "Tawna", "Crash" }, ["5-2"] = { nil, "Dingo" }, ["5-3B"] = { "Dingo", "Crash" },
+  ["6-1B"] = { "Cortex", "Crash" }, ["6-3B"] = { "Tawna", "Crash" }, ["7-2"] = { nil, "Cortex" },
+  ["7-3B"] = { "Dingo", "Crash" }, ["8-1B"] = { "Cortex", "Crash" }, ["9-2"] = { "Dingo", "Tawna" },
+  ["9-3B"] = { nil, "Cortex" }, ["10-3B"] = { "Cortex", "Crash" },
+}
+
 -- Is this level open in the seed right now (the map's own rules: its spot's dimension, the level's lock, masks,
--- characters, the final boss keys)? Returns true, or false and what it still needs.
+-- characters, the final boss keys)? Returns true, or false, what it still needs and its name line, as on the map.
 function Journal.level_open(key)
   if not Diag.level_locked(key) then return true end
   local node = Locks.node_of(key)
   -- (Diag.lock_message writes the map panel's lock lines: they are put back, the map panel is not touched)
   local top, name = Diag.cur_lock_top, Diag.cur_lock_name
   pcall(Diag.lock_message, node, key)
-  local why = tostring(Diag.cur_lock_top or "Requires: an item")
+  local why, title = tostring(Diag.cur_lock_top or "Requires: an item"), tostring(Diag.cur_lock_name or "Locked")
   Diag.cur_lock_top, Diag.cur_lock_name = top, name
   why = why:gsub('<img id="(%w+)"/>', "%1")
-  return false, why
+  return false, why, title
 end
 
--- The levels the Journal lists for each dimension, in its order (the order of the game's own level table).
+-- The levels the game lists for each dimension, in its order (its own level table). These are also the map spots.
 Journal.WORLD = {
   ["1"] = { "1-1", "1-2" }, ["2"] = { "2-1", "2-2", "2-3", "2-3B", "2-BOSS" },
   ["3"] = { "3-1", "3-1B", "3-2", "3-3" }, ["4"] = { "4-1", "4-1B", "4-2", "4-3", "4-BOSS" },
@@ -68,12 +77,39 @@ Journal.rows = {} -- name of a button -> the level it stands for
 
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
 
--- The list was just filled: set the trap on the buttons of locked levels, and take it off a button that now stands for
--- an open one. A button's level follows from its place in the list (asking the button itself does not work). When the
--- number of buttons in use is not the dimension's number of levels, nothing is touched.
+-- The name on an open level's button, as the game writes it: picture, name, picture ({Tawna} = the game's own code).
+local function open_label(row)
+  local pic = Journal.PICTURES[row] or {}
+  return (pic[1] and ("{" .. pic[1] .. "} ") or "") .. level_name(row) .. (pic[2] and (" {" .. pic[2] .. "}") or "")
+end
+
+-- Write one button's texts. spot = the map spot it stands for (the level the game put there). Returns the level it
+-- stands for now, and a note for the log.
+local function write_button(data, spot)
+  local function set(what, text) return pcall(function() data:SetStringValue(FName(what), text) end) end
+  local row, notes = Locks.level_at(spot), {}
+  if row ~= spot and not set("levelRowName", row) then
+    row = spot -- (the button still starts the game's level: so it also keeps that level's name and lock)
+    notes[#notes + 1] = "LEVEL NOT SET"
+  end
+  local open, _, title = Journal.level_open(row)
+  if not open then
+    if not set("label", title) then notes[#notes + 1] = "NAME NOT SET" end
+  elseif row ~= spot then
+    if not set("label", open_label(row)) then notes[#notes + 1] = "NAME NOT SET" end
+  end
+  if not set("buttonAction", open and Journal.LAUNCH_ACTION or Journal.DEAD_ACTION) then
+    notes[#notes + 1] = "ACTION NOT SET"
+  end
+  return row, (open and "open" or "locked") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
+end
+
+-- The list was just filled by the game: write the seed's levels and locks on its buttons. A button's spot follows from
+-- its place in the list (asking the button itself does not work). When the number of buttons in use is not the
+-- dimension's number of levels, nothing is touched.
 function Journal.list_filled(AP, widget)
   if not Diag.seed_mode() then return end
-  local levels = Journal.WORLD[Journal.world or ""]
+  local spots = Journal.WORLD[Journal.world or ""]
   local list, n
   pcall(function() list = widget.levelList end)
   if not U.valid(list) then return AP.log("[journal] list filled: no list widget") end
@@ -85,31 +121,21 @@ function Journal.list_filled(AP, widget)
     pcall(function() data = list:GetItemFromIndex(i) end)
     if U.valid(button) and U.valid(data) then
       pcall(function() spare = button:IsDisabled() end)
-      if spare ~= true then used[#used + 1] = { i = i, button = button, data = data } end
+      if spare ~= true then used[#used + 1] = { button = button, data = data } end
     end
   end
   local head = "[journal] dimension " .. tostring(Journal.world) .. ": "
   Journal.rows = {}
-  if not levels or #used ~= #levels then
-    return AP.log(head .. #used .. " buttons in use, " .. (levels and #levels or "no") .. " levels known: left alone")
+  if not spots or #used ~= #spots then
+    return AP.log(head .. #used .. " buttons in use, " .. (spots and #spots or "no") .. " levels known: left alone")
   end
+  AP.log(head .. "writing " .. #used .. " buttons") -- (the last line of the log, should this ever crash)
   local shown = {}
   for at, u in ipairs(used) do
-    local row = levels[at]
-    local open = Journal.level_open(row)
-    local id, name = U.path_of(u.data), U.path_of(u.button)
+    local row, note = write_button(u.data, spots[at])
+    local name = U.path_of(u.button)
     if name then Journal.rows[name] = row end
-    local action = nil
-    if not open then action = Journal.DEAD_ACTION
-    elseif id and Journal.trapped[id] then action = Journal.LAUNCH_ACTION end
-    local note = open and "open" or "locked"
-    if action then
-      AP.log("[journal] button " .. u.i .. " (" .. row .. "): setting its action to " .. action)
-      local ok, err = pcall(function() u.data:SetStringValue(FName("buttonAction"), action) end)
-      if ok and id then Journal.trapped[id] = (not open) or nil end
-      note = note .. (ok and " (action set)" or (" (FAILED: " .. tostring(err) .. ")"))
-    end
-    shown[#shown + 1] = row .. " " .. note
+    shown[#shown + 1] = (row ~= spots[at] and (spots[at] .. " holds ") or "") .. row .. " " .. note
   end
   AP.log(head .. table.concat(shown, ", "))
 end
@@ -204,6 +230,14 @@ function Journal.hook(AP, path)
   end)
   hook(path .. ":Deactivate", function() Journal.is_open = false end)
   hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
+  -- (a level is highlighted: its details are shown beside the list. Only logged: which level the game shows)
+  hook(path .. ":ChangeLevelInventory", function(_, ev)
+    local e, text, int
+    pcall(function() e = ev:get() end)
+    pcall(function() text = e._data._dataString:ToString() end)
+    pcall(function() int = e._data._dataInt end)
+    AP.log("[journal] highlighted: '" .. tostring(text) .. "' / " .. tostring(int))
+  end)
   -- (the list has been filled by the time this runs)
   hook(path .. ":PopulateLevelList", function(self, world)
     local w

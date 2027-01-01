@@ -156,6 +156,11 @@ function Locks.node_of(key)
   end
   return key
 end
+-- The other way round: the level that sits on a map spot in this seed.
+function Locks.level_at(node)
+  local sh = Diag.seed_mode() and Diag.AP.slot.shuffle
+  return type(sh) == "table" and sh[node] or node
+end
 -- Is this level (its save key, e.g. "3-2") still locked in the seed, by the map's own rules? Without a seed: never.
 function Diag.level_locked(key)
   return key ~= nil and Diag.seed_mode() and Diag.is_node_locked(Locks.node_of(key), key) == true
