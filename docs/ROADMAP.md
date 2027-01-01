@@ -123,6 +123,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Level Stats opens at the spot you stand on in the seed.
 - [x] Polish: a level's N. Verted version and time trials open when its clear was sent by hand (`/send_location`), not
       only when it was beaten in the game; a clear of the final boss that only the server has never sends the goal.
+- [ ] Polish: a received tape stays hidden until the run started from Level Stats; locks open at once when an item
+      arrives (map spot and Level Stats); the tape looks the same from both ways in (built, to be tested in the game).
+- [ ] Polish: "All checks done", clearer outline colours, the line in the middle, Level Stats in the README and guide.
 - [ ] Code review, merge, release.
 
 ## Release 1.1

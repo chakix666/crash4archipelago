@@ -452,6 +452,16 @@ do
   check(not Sync.wanted(fake)[boss], "...but not the final boss: that would send the goal without beating it")
   fake.sent[boss] = true
   check(Sync.wanted(fake)[boss] == true, "...unless this game sent it itself")
+  -- a received tape hidden for the run that is about to start (chosen in Level Stats) is not put back before it
+  local tape, tape_writes = id("Booty Calls", D.kind.tape), 0
+  sm.SetHasVHSFlashbackCollectible = function() tape_writes = tape_writes + 1 end
+  fake.received.collect, fake.server.missing[tape] = { [tape] = true }, true
+  require("diag").tape_hidden_for = "3-1"
+  Sync.enforce(fake)
+  check(tape_writes == 0, "a tape hidden for the run: an item arriving on the level preview does not put it back")
+  require("diag").tape_hidden_for = nil
+  Sync.enforce(fake)
+  check(tape_writes == 1, "...it comes back after the run")
   require("diag").save_manager = o_sm
 end
 

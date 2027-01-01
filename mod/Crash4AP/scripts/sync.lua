@@ -110,6 +110,9 @@ local function map_loaded()
   return ok
 end
 
+-- A tape hidden for the run about to start (level_results.lua, prepare_level_tape) is not put back yet.
+local function held_back(e) return e.kind == K.tape and e.key ~= nil and e.key == Diag.tape_hidden_for end
+
 -- What the save SHOULD show, per location id of this seed.
 function Sync.wanted(AP)
   local want = {}
@@ -162,7 +165,7 @@ function Sync.enforce(AP)
       local r = level_data(sm, cache, e.key)
       if r then
         local label, have = read(r, e.kind)
-        if label and have ~= should and pcall(write, sm, e, should) then
+        if label and have ~= should and not (should and held_back(e)) and pcall(write, sm, e, should) then
           local t = should and added or removed
           t[#t + 1] = e.level.name .. " (" .. label .. ")"
         end
@@ -225,7 +228,7 @@ function Sync.tick(AP)
     if not label then skipped = skipped + 1; return end
     local should = want[id] == true
     if is_relic(e.kind) then return end -- relic tiers: handled per level below
-    if have ~= should then
+    if have ~= should and not (should and held_back(e)) then
       if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
       changes[#changes + 1] = { e = e, value = should, label = label }
       lines[#lines + 1] = string.format("[sync]   %s %s (%s): save=%s, Archipelago=%s",

@@ -381,6 +381,49 @@ function Map.hold(AP, path, orig, new, why)
   return okh
 end
 
+-- The game refuses to load a level whose save entry is still locked (its dimension was never reached): unlock the one
+-- about to be shown, in memory, with the game's own setter (spelled "SetLevelUnocked" there). Once per level and game
+-- session (~28 ms).
+function Map.unlock_entry(AP, show)
+  local ok, err = pcall(function()
+    Map.unlocked_rows = Map.unlocked_rows or {}
+    if show ~= "Locked" and not Map.unlocked_rows[show] then
+      Diag.save_manager():SetLevelUnocked(show, true)
+      Map.unlocked_rows[show] = true
+    end
+  end)
+  AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(ok) .. " " .. tostring(err))
+end
+
+-- THE LOCK OF THE SPOT YOU STAND ON, looked at again every 2 s (core.lua's watcher). The arrival hook decides it once, so
+-- without this an item that arrives while you stand there would only count after walking off the spot and back.
+--   still locked: the "Requires: ..." line is written again when its numbers changed;
+--   open now:     the spot gets its level, as a spot held after a map cutscene does, and the panel is filled again.
+-- Not while Level Stats is open over the map: the panel would be drawn behind it (done as soon as it is closed).
+function Diag.lock_refresh(AP)
+  if not (Diag.lock_pending and Diag.seed_mode()) or Diag.leaving_map then return end
+  if Diag.journal_showing and Diag.journal_showing() then return end
+  local node = Diag.current_node()
+  if not node then return end
+  local orig, shown = Diag.node_keys(node)
+  if not (orig and orig:match("^%d+%-")) then return end
+  if Diag.is_node_locked(orig, shown) then
+    local before = Diag.cur_lock_top
+    Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+    if Diag.cur_lock_top ~= before then
+      AP.log("[lock] node " .. orig .. ": now " .. tostring(Diag.cur_lock_top))
+      pcall(Diag.write_lock_text, AP)
+    end
+    return
+  end
+  AP.log("[lock] node " .. orig .. ": " .. shown .. " opened while you stand on it") -- (should this ever crash)
+  Map.forget_panel_text() -- (also stops the delayed steps of the arrival, which still say "locked")
+  Map.restore_blanked(AP)
+  Map.unlock_entry(AP, shown)
+  pcall(function() node.bUnlocked = true end)
+  Map.hold(AP, U.path_of(node), orig, shown, "opened")
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -465,21 +508,9 @@ function Diag.hook_camera(AP)
         e.node.TargetLevel.RowName = FName(show)
 
         Diag.tmark(AP, "after lock text/row swap")
-        -- The game refuses to load a level whose save entry is still locked (its dimension
-        -- was never reached). Unlock the level we are about to show, in memory, via the game's
-        -- own setter (spelled "SetLevelUnocked" in the game).
         if Diag.cam_invert and Map.unlock_shown then
-          local oku, erru = pcall(function()
-            -- Costly (~28 ms): only once per level per session; the save manager is cached.
-            Map.unlocked_rows = Map.unlocked_rows or {}
-            if show ~= "Locked" and not Map.unlocked_rows[show] then
-              local sm = Diag.save_manager()
-              sm:SetLevelUnocked(show, true)
-              Map.unlocked_rows[show] = true
-            end
-          end)
+          Map.unlock_entry(AP, show)
           Diag.tmark(AP, "after SetLevelUnocked")
-          AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(oku) .. " " .. tostring(erru))
         end
         AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " ..
           Map.cam_delay_ms .. "ms")
@@ -908,6 +939,7 @@ function Diag.hook_map_events(AP)
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then
+        pcall(Diag.journal_forget) -- (a level chosen in Level Stats but never started is not the one that loads now)
         Map.return_expected = { node = orig, level = Diag.entered_level }
         -- (slow starts research: what happened in the level, for the [mapstart] line)
         Map.visit = { node = orig, level = Diag.entered_level, deaths0 = Diag.death_count or 0, t0 = os.time() }

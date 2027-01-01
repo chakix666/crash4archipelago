@@ -355,6 +355,8 @@ function Diag.save_check(AP, tick, lap)
   pcall(AP.scan)
   lap("save scan")
   if sig and (Core.after_level or changed) then
+    -- (back from a level: its hidden tape may be shown again, unless the next one is chosen already)
+    if Core.after_level and not Diag.journal_choosing() then Diag.tape_hidden_for = nil end
     pcall(Diag.sync.enforce, AP)
     Core.enforced_sig = sig
     Core.after_level = false
@@ -643,6 +645,10 @@ function Diag.install(AP)
       lap("N. Verted")
 
       if on_map then Diag.save_check(AP, Core.tick, lap) end
+      -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
+      if on_map then pcall(Diag.lock_refresh, AP) end
+      pcall(Diag.journal_refresh, AP)
+      lap("locks")
       if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
       if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
       lap("level watch")

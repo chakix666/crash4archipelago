@@ -6,7 +6,9 @@
 -- Nothing here starts an animation (the game's SetValue / SetRank / setStar do): started by the mod again and again,
 -- they crashed the game (docs/FINDING_HOOKS.md, "The game's animations"). Only pictures are shown or hidden.
 -- The crash rule: these functions use the widget they are given and keep nothing.
+local D = require("generated_data")
 local Diag = require("diag")
+local U = require("util")
 local Kinds = require("kinds")
 local Panel = require("level_panel")
 local Details = {}
@@ -41,13 +43,35 @@ function Details.state(row, open, ...)
   return all
 end
 
--- The outlines of the tape and the relic (one for all its tiers). owner = the widget that holds both.
+-- Was the level's tape received as an item? (Not read from the save: there it is hidden for the run while its check is
+-- still to do, level_results.lua.)
+function Details.tape_received(row)
+  local AP, name = Diag.AP, Diag.key_to_name[row]
+  local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
+  local collect = AP and AP.received and AP.received.collect
+  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + D.kind.tape] == true
+end
+
+-- The tape (filled = its item was received) and the outlines of the tape and the relic (one for all its tiers).
+-- owner = the widget that holds both.
 function Details.tape_and_relic(owner, row, open)
+  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.tape_received(row) and 4 or 1) end)
   pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1)
   end)
+end
+
+-- All that is drawn of a level, as one text: when it changes, the level has to be drawn again.
+function Details.signature(row, open)
+  local saved, out = Details.saved(row), { open and "open" or "locked", tostring(Details.tape_received(row)) }
+  for _, ck in ipairs(Diag.check_kinds) do out[#out + 1] = Diag.check_state(row, ck) end
+  for _, f in ipairs(Kinds.save_gem_flags) do
+    local ok, have = pcall(function() return saved[f[1]] == true end)
+    out[#out + 1] = ok and have and "1" or "0"
+  end
+  return table.concat(out, " ")
 end
 
 -- The star on a level's picture (UI_SP_Level_Image_C): gold = done; shown = false hides the whole star.

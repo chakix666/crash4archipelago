@@ -525,4 +525,29 @@ N. Sanity Island) until you moved. The dots are their own widget (`UI_SP_Journal
 - **Owner's test:** it works, but the first look at the preview still said "beat the normal level", with the star already
   there. Log: the clear came at 17:13:36, the preview was opened at 17:13:41, the save was written at 17:13:42 (the mod
   looked every 10 s; the star comes straight from the server). Now a new clear or item is handled in the next 2 s step
-  (`Diag.save_check` in `core.lua`; scan and write took about 5 ms together in the log). Built, a quick look in the game.
+  (`Diag.save_check` in `core.lua`; scan and write took about 5 ms together in the log).
+
+## Polish brainstorm (owner): what to do
+
+1. A received tape could be put back while the level preview is open (the check then missed). 2. Locks follow items that
+arrive while you stand on the spot or have Level Stats open. 3. A level chosen in Level Stats but never started must not
+be taken for its twin (5-3 / 5-3B share a map folder). 4. The tape looks the same in the preview from both ways in.
+5. "All checks done" instead of an empty line. 8. Red and purple outlines easier to tell apart on the blue screens.
+9. The line in Level Stats in the middle when there is room. 10. Level Stats in the README and the game guide.
+Not done: 7, coloured dots (owner: not needed). Open: 6, the number of checks left on each button of Level Stats.
+
+## Round 27 (polish): the logic, 1 to 4 (built, to be tested in the game)
+
+- **1:** choosing a level in Level Stats hides its received tape for the run; an item arriving before the level loaded
+  made `Sync.enforce` put it back. Round 26 made that likelier (every 2 s). Now `Diag.tape_hidden_for` names that level,
+  and the save sync leaves its tape alone until the run is over or the player backed out. (From the map it was safe: from
+  Enter on, the mod counts as off the map.)
+- **2, map:** `Diag.lock_refresh` looks at a locked spot again every 2 s: new numbers in "Requires: ...", or, when it
+  opened, the hold that is also used after a map cutscene (issue #16). Log: `[lock] node 6-3: 5-3 opened while you stand
+  on it`. Not while Level Stats is over the map.
+- **2, Level Stats:** `Journal.refresh` (every 2 s while open): a lock changed = the list is filled again with the
+  game's own steps of round 25; anything else = the highlighted level is drawn again. Nothing new = nothing is done.
+  Log: `[journal] a lock changed while open: filling the list again (...)`.
+- **3:** a level started from the map forgets the one chosen in Level Stats.
+- **4:** the tape picture is filled when its item was received (`Details.tape_received`), not by the save.
+

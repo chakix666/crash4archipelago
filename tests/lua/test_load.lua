@@ -320,7 +320,7 @@ run_delayed(2)
 
 -- the save is looked at every 10 s (every fifth 2 s step), and at once when a new clear or item arrives
 do
-  local o_sig, o_enforce = Diag.sync.state_sig, Diag.sync.enforce
+  local o_sig, o_enforce, o_hidden = Diag.sync.state_sig, Diag.sync.enforce, Diag.tape_hidden_for
   local sig, did = "0/0", {}
   Diag.sync.state_sig = function() return sig end
   Diag.sync.enforce = function() did[#did + 1] = "save" end
@@ -331,6 +331,10 @@ do
   sig = "0/1"
   check(step(6) == "scan save", "a clear arrives: scanned and put into the save in the next step, not up to 10 s later")
   check(step(7) == "", "...once")
+  sig, Diag.tape_hidden_for = "1/1", "3-2"
+  step(8)
+  check(Diag.tape_hidden_for == "3-2", "...an item arrives on the level preview: the tape hidden for the run stays hidden")
+  Diag.tape_hidden_for = o_hidden
   Diag.sync.state_sig, Diag.sync.enforce = o_sig, o_enforce
 end
 
@@ -2371,6 +2375,40 @@ do
   node.TargetLevel.RowName = "6-1"
   Core.cinematic_ended(ap, "Generic_LevelStart (OLMap_LevelStartCinematic_C)")
   check(node.TargetLevel.RowName == "6-1" and hovered == 0, "...not when a level is starting (off the map)")
+  -- the spot you stand on opens: the same hold, without walking off and back
+  do
+    local o_pending, o_ap, o_msg, o_write, o_showing = Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text,
+      Diag.journal_showing
+    local o_keys, o_saves, o_blank, o_top = Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top
+    local still, text, wrote, unlocked, over = true, "Requires: 1/3 Dimension Passes", 0, nil, false
+    Diag.AP = { slot = {} }
+    Diag.node_keys = function() return "5-1", "3-2" end
+    Diag.is_node_locked = function() return still end
+    Diag.lock_message = function() Diag.cur_lock_top = text end
+    Diag.write_lock_text = function() wrote = wrote + 1 end
+    Diag.journal_showing = function() return over end
+    Diag.save_manager = function() return { SetLevelUnocked = function(_, k) unlocked = k end } end
+    Map.held, Map.unlocked_rows = nil, {}
+    Diag.lock_pending, Diag.cur_lock_top = true, text
+    Diag.lock_refresh(ap)
+    check(wrote == 0 and Map.held == nil, "standing on a locked spot: nothing new, nothing written")
+    text = "Requires: 2/3 Dimension Passes"
+    Diag.lock_refresh(ap)
+    check(wrote == 1 and Map.held == nil and Diag.lock_pending, "...a count went up: the line is written again")
+    still, over = false, true
+    Diag.lock_refresh(ap)
+    check(Map.held == nil, "...it opens while Level Stats is over the map: not yet")
+    over = false
+    Diag.lock_refresh(ap)
+    check(Map.held and Map.held.orig == "5-1" and Map.held.new == "3-2" and unlocked == "3-2" and not Diag.lock_pending,
+      "...it opens: the spot gets its level at once, and the panel is filled again")
+    Map.held = nil
+    Diag.lock_refresh(ap)
+    check(Map.held == nil, "...once")
+    Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text, Diag.journal_showing = o_pending, o_ap, o_msg,
+      o_write, o_showing
+    Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top = o_keys, o_saves, o_blank, o_top
+  end
   Diag.current_node, Diag.entry_for, Diag.on_map, Diag.is_node_locked, Diag.auto_shuffle, Map.held = o_cur, o_entry,
     o_onmap, o_locked, o_auto, o_held
   test_objects["/Test/Map.MapLocation6-1"] = nil
@@ -2404,7 +2442,7 @@ do
   local line = { now = "SALTY WHARF, 1717", GetText = function(self) return text(self.now) end,
     SetFontSizeOverride = function(self, v) self.font = v end, SetTextAndRebuild = function(self, v) self.now = tostring(v) end }
   local screen = { LevelRowName = { ToString = function() return row end }, IslandNameDate = line,
-    UI_SP_Journal_VHS = part("tape"), UI_SP_Journal_TimeTrial_Hint2 = { UI_SP_Journal_Relic = part("relic") },
+    UI_SP_Journal_VHS = gem("tape"), UI_SP_Journal_TimeTrial_Hint2 = { UI_SP_Journal_Relic = part("relic") },
     TfbUIListEx_62 = { GetItemCount = function() return 2 end,
       GetUIListItemFromIndex = function(_, i) return buttons[i + 1] end },
     GetFullName = function() return "Screen /Test/Entry_1" end,
@@ -2425,8 +2463,16 @@ do
   check(buttons[1].UI_SP_Level_Image.UI_SP_Star.Star.vis == 4 and buttons[2].UI_SP_Level_Image.UI_SP_Star.Star.vis == 1,
     "...the stars: the level clear, and the N. Verted clear")
   line.now = "SALTY WHARF, 1717" -- (the game's intro wrote its own again)
+  check(screen.UI_SP_Journal_VHS.Icon.vis == 1, "...a tape not received: empty")
+  local D = require("generated_data")
+  for _, lv in ipairs(D.levels) do
+    if D.game_keys[lv.name] == "3-1" then
+      Diag.AP.received.collect = { [D.location_base + lv.index * 100 + D.kind.tape] = true }
+    end
+  end
   delayed[1]()
   check(line.now == "Checks: of 3-1", "...drawn again when the intro is over")
+  check(screen.UI_SP_Journal_VHS.Icon.vis == 4, "...a received tape: filled, whatever the save says for this run")
   hooks["/UI/Entry.Entry_C:Deactivate"]()
   line.now = "left alone"
   delayed[2]()
@@ -2626,6 +2672,45 @@ do
     J.is_open = false
     delayed[#delayed][2]()
     check(next(drawn) == nil, "...nor after the Journal was closed")
+    -- something arrives while it is open
+    do
+      local steps, had = {}, #shown
+      J.path, J.is_open, logs = "/Test/Journal.Journal_1", true, {}
+      journal.SetLevelListToWorld = function(_, i)
+        steps[#steps + 1] = "list " .. i
+        J.list_filled(ap, widget)
+        J.highlighted(ap, journal, 0)
+      end
+      journal.ActivateLevelListAndSelectCurrentLevel = function(_, i)
+        steps[#steps + 1] = "select " .. i
+        J.highlighted(ap, journal, i)
+      end
+      J.refresh(ap)
+      check(#steps == 0 and next(drawn) == nil and #logs == 0, "...open, nothing new: nothing is drawn again")
+      Diag.lock_message = function(_, level)
+        Diag.cur_lock_top, Diag.cur_lock_name = "Requires: 18/20 Final Boss Keys", "Locked: " .. Diag.key_to_name[level]
+      end
+      J.refresh(ap)
+      check(#steps == 0 and hint.HintText.now == "Requires: 18/20 Final Boss Keys" and drawn.GemCrate == "off",
+        "...a count went up: only the line and the outlines are drawn again")
+      locked["2-3B"] = nil
+      J.refresh(ap)
+      check(table.concat(steps, ", ") == "list 0, select 1" and J.highlighted_now == 1 and drawn.GemCrate == "todo"
+        and btn[2].button.RichText.now:find("TRUCK STOPPED", 1, true) and not btn[2].button.RichText.now:find("LOCKED"),
+        "...the level opens: the list is filled again, on the same button (" .. btn[2].button.RichText.now .. ")")
+      steps = {}
+      J.refresh(ap)
+      check(#steps == 0, "...once")
+      locked["2-3B"], J.is_open = true, false
+      J.refresh(ap)
+      check(#steps == 0, "...not while it is closed")
+      Diag.lock_message = function(_, level)
+        Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
+        Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+      end
+      while #shown > had do shown[#shown] = nil end
+      J.path, drawn = nil, {}
+    end
     -- a level of a locked dimension: its picture and details do not tell which one it is
     local o_dim, o_msg2 = Locks.node_dim_locked, Diag.lock_message
     Locks.node_dim_locked = function(node) return node == "1-2" end
@@ -2720,6 +2805,13 @@ do
   check(Diag.entered_level == "7-1" and J.chosen == "3-2", "...choosing a level: not the level played yet (one can back out)")
   J.level_loaded(ap, "LavaSPGameFlow /L059/Maps/L059_MASTER.L059_MASTER:PersistentLevel.LavaSPGameFlow_1")
   check(Diag.entered_level == "7-1" and J.chosen == nil, "...another level loads (a restart): the level played stays")
+  J.on_launch(ap, event("5-3"))
+  Diag.journal_forget() -- (a level is started from the map: map_shuffle.lua, LevelSelect)
+  Diag.entered_level = "5-3B"
+  J.level_loaded(ap, "LavaSPGameFlow /L082/Maps/L082_MASTER.L082_MASTER:PersistentLevel.LavaSPGameFlow_1")
+  check(Diag.entered_level == "5-3B",
+    "...chosen, never started, then its twin (same map folder) is started from the map: the twin is the level played")
+  Diag.entered_level = "7-1"
   J.on_launch(ap, event("3-2"))
   tapes = {}
   J.backed_out(ap)

@@ -352,7 +352,9 @@ function Diag.level_results(AP, name, bz, attempt)
 end
 -- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
 -- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
--- tape for this run (save flag off). Back on the map Sync.enforce puts received items into the save again.
+-- tape for this run (save flag off). Back on the map Sync.enforce puts received items into the save again; until then
+-- it leaves this one alone (Diag.tape_hidden_for = the level's save key): a level chosen in Level Stats is not loading
+-- yet, and an item can arrive while the player is still on the level preview.
 function Diag.prepare_level_tape(AP, key)
   if not (AP.slot and AP.server and key) then return end
   local name = Diag.key_to_name[key]
@@ -368,6 +370,7 @@ function Diag.prepare_level_tape(AP, key)
     local ok = pcall(function() sm:SetHasVHSFlashbackCollectible(key, false) end)
     AP.log("[tape] " .. name .. ": received tape hidden for this run, so picking it up counts (" ..
       (ok and "done" or "FAILED") .. "; it comes back on the map)")
+    if ok then Diag.tape_hidden_for = key end
     return ok -- (true: a tape was hidden)
   end
 end

@@ -182,7 +182,55 @@ function Journal.list_filled(AP, widget)
     if name then Journal.rows[name] = row end
     shown[#shown + 1] = (row ~= spots[at] and (spots[at] .. " holds ") or "") .. row .. " " .. note
   end
+  Journal.locks_shown = Journal.locks_now()
   AP.log(head .. table.concat(shown, ", "))
+end
+
+-- The locks of the listed levels, as one text (to notice when one opens).
+function Journal.locks_now()
+  local out = {}
+  for i = 0, 6 do
+    local at = Journal.at[i]
+    if at then
+      local open, _, title = Journal.level_open(at.row)
+      out[#out + 1] = at.row .. " " .. (open and "open" or title)
+    end
+  end
+  return table.concat(out, ", ")
+end
+
+-- What is drawn for a highlighted level, as one text.
+local function drawn_now(at)
+  local open, _, _, needs = Journal.level_open(at.row)
+  return Details.signature(at.row, open) .. " " ..
+    tostring(open and require("level_panel").level_line(at.row) or needs)
+end
+
+-- While Level Stats is open (core.lua's watcher, every 2 s): show what has arrived since it was drawn.
+--   a listed level opened: the list is filled again, with the game's own steps (as when it opens at a spot);
+--   something else changed for the highlighted level (a check sent, 3/5 gems now 4/5): only drawn again.
+function Journal.refresh(AP)
+  if not (Journal.is_open and Diag.seed_mode() and next(Journal.at)) then return end
+  local journal = Journal.path and U.find(Journal.path)
+  if not journal then return end
+  local locks, place = Journal.locks_now(), Journal.highlighted_now
+  if locks ~= Journal.locks_shown then
+    AP.log("[journal] a lock changed while open: filling the list again (" .. locks .. ")")
+    Journal.locks_shown = locks -- (whatever comes of it: not tried again and again)
+    local ok, err = pcall(function()
+      journal:SetLevelListToWorld(tonumber(Journal.world) - 1, false)
+      if place and place ~= Journal.highlighted_now then journal:ActivateLevelListAndSelectCurrentLevel(place) end
+    end)
+    if not ok then AP.log("[journal] filling it again FAILED: " .. tostring(err)) end
+    return
+  end
+  local at = place and Journal.at[place]
+  if not at then return end
+  local now = drawn_now(at)
+  if now ~= Journal.drawn then
+    Journal.drawn = now
+    AP.log("[journal] " .. at.row .. " changed while open: " .. Journal.draw(AP, journal, at))
+  end
 end
 
 -- The gems of the details, in the order of the check kinds g1 to g6 / n1 to n6 (UI_SP_Journal_LevelInventory_002_C).
@@ -340,6 +388,7 @@ function Journal.highlighted(AP, journal, index)
     if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
   end
   notes[#notes + 1] = Journal.draw(AP, journal, at)
+  Journal.drawn = drawn_now(at)
   -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
   local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
   Journal.turn = turn
@@ -439,6 +488,7 @@ function Journal.backed_out(AP)
   local row, tape = Journal.chosen, Journal.tape_hidden
   Journal.chosen, Journal.tape_hidden = nil, nil
   if not row then return end
+  if Diag.tape_hidden_for == row then Diag.tape_hidden_for = nil end
   local note = ""
   if tape then
     local sm = Diag.save_manager()
@@ -454,7 +504,7 @@ end
 --   * else not known (another way into a level): then no level, so nothing can be sent for a wrong one.
 function Journal.level_loaded(AP, flow_name)
   local row = Journal.chosen
-  Journal.chosen, Journal.tape_hidden = nil, nil
+  Journal.chosen, Journal.tape_hidden, Journal.is_open = nil, nil, false
   local folder = tostring(flow_name):match("/(L%d+)/")
   if row and folder == Journal.FOLDER[row] then
     Diag.entered_level = row
@@ -499,6 +549,7 @@ function Journal.hook(AP, path)
     local journal
     pcall(function() journal = self:get() end)
     if not journal then return end
+    Journal.path = U.path_of(journal)
     local ok, err = pcall(Journal.open_at_spot, AP, journal)
     if not ok then AP.log("[journal] where it opens: error " .. tostring(err)) end
   end)
@@ -539,4 +590,8 @@ end
 
 Diag.journal_opened = Journal.opened
 Diag.journal_level_loaded = Journal.level_loaded
+Diag.journal_refresh = Journal.refresh
+function Diag.journal_showing() return Journal.is_open and U.find(Journal.path) ~= nil end
+function Diag.journal_choosing() return Journal.chosen ~= nil end -- (a level is chosen and has not loaded yet)
+function Diag.journal_forget() Journal.chosen, Journal.tape_hidden = nil, nil end
 return Journal
