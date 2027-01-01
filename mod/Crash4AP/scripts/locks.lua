@@ -276,6 +276,7 @@ end
 -- game's own panel code overwrites it. Same code for dimension locks and level locks.
 function Diag.show_lock(AP, orig, shown)
   Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+  Locks.boss_spot = tostring(shown or orig):find("BOSS", 1, true) ~= nil
   Diag.overlay_key = nil
   Diag.lock_pending = true
   pcall(Diag.write_lock_text, AP)
@@ -297,7 +298,8 @@ function Diag.write_lock_text(AP)
     Diag.lock_title = Diag.cur_lock_name or "Locked"
     pcall(Diag.apply_top_text, AP)
     -- gem outlines: purple (not in logic) instead of the colours of the level shown before
-    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off")
+    -- (none on a boss's spot: bosses have no gems, and they are never shuffled, so this gives nothing away)
+    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot)
   end)
 end
 

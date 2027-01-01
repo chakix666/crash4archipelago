@@ -142,6 +142,7 @@ function Diag.apply_top_text(AP)
   end)
 end
 
+local function is_boss(key) return tostring(key):find("BOSS", 1, true) ~= nil end
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
 -- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
 -- top line; Level Stats and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
@@ -150,7 +151,7 @@ function Panel.level_line(key)
   if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
   end
-  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
+  if not is_boss(key) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
   end
   if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
@@ -224,7 +225,8 @@ function Panel.draw_back(w)
   base:SetRenderScale({ X = Panel.back_scale, Y = Panel.back_scale })
   base:SetOpacity(Panel.back_opacity)
 end
-function Diag.apply_level_overlay(AP, key, force, all_state)
+-- no_gems: the locked spot holds a boss (its key is "Locked" then). A boss has no gems: the whole row is hidden.
+function Diag.apply_level_overlay(AP, key, force, all_state, no_gems)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
@@ -254,10 +256,12 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
     Diag.ov_cache = c
   end
   local setv = 0
+  no_gems = no_gems or is_boss(key)
   for i = 1, 12 do
     local w = c.gems[i] and U.find(c.gems[i])
     pcall(function()
-      if w then
+      if w and no_gems then w:SetVisibility(1) -- (collapsed; the next level with gems shows them again)
+      elseif w then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
         -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a

@@ -602,10 +602,14 @@ Level Stats does start the level at once. (`[lock]` lines are not in the player 
 
 Owner: all tests passed, and the message for Enter stays.
 
-## Round 31 (polish, owner's idea): the colours on the map too (built, to be tested in the game)
+## Round 31 (polish, owner's idea): the colours on the map too (works, owner)
 
 - On bright ground (The 11th Dimension's ice, owner's screenshot) the outlines of the map's panel were white: the game
   adds their colour to what is behind, and anything added to white stays white. So another colour alone cannot help.
 - The map now has the pure red and green of Level Stats and a stronger purple, and the black half see-through shape the
   game draws behind every gem (`Base`) is a little larger than the outline and darker (`Panel.draw_back`).
 - Level Stats and the preview keep their look.
+
+Owner: the new colours look great. **Bosses showed a row of gems too** (The Past Unmasked): the mod drew the twelve gems
+for every spot. Now the row is hidden on a boss's spot, locked or open (`no_gems` in `Diag.apply_level_overlay`), and the
+next level shows it again. Built, to be tested in the game.

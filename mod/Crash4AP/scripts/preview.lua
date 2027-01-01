@@ -37,7 +37,7 @@ function Preview.draw(AP, screen)
       local b = list:GetUIListItemFromIndex(i) -- (0 = the normal level, 1 = N. Verted; each has both kinds of gems)
       if U.valid(b) then
         buttons = buttons + 1
-        for k = 1, 6 do
+        for k = 1, row:find("BOSS", 1, true) and 0 or 6 do -- (a boss has no gems)
           if Details.gem(b["Normal_00" .. k], row, k, false, saved, open) then gems = gems + 1 end
           if Details.gem(b["Nverted_00" .. k], row, k, true, saved, open) then gems = gems + 1 end
         end

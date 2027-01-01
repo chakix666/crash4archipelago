@@ -476,10 +476,11 @@ end
 do
   local o_all, searches = FindAllOf, 0
   FindAllOf = function() searches = searches + 1; return {} end
-  local drawn, fills, backs = 0, {}, 0
+  local drawn, fills, backs, seen = 0, {}, 0, {}
   local function gem(path)
     local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
-    return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
+    return test_object(path, { IsValid = function() return true end,
+      SetVisibility = function(_, v) seen[path] = v end,
       SetValue = function() error("an animation was started") end,
       Overlay_Icon = { SetVisibility = function(_, v) fills["normal"] = v end },
       Base = { SetRenderScale = function(_, v) backs = backs + (v.X > Panel.outline_scale and 1 or 0) end,
@@ -504,6 +505,25 @@ do
   check(fills.normal == nil and fills.nverted == 4, "...an open level: how full the gems are is left to the game")
   Diag.apply_level_overlay({ log = function() end }, "Locked", true, "off")
   check(fills.normal == 1 and fills.nverted == 1, "...a locked one: all empty, without starting the game's animation")
+  -- a boss has no gems
+  local function all_seen(v)
+    local n = 0
+    for _, x in pairs(seen) do if x == v then n = n + 1 end end
+    return n == 12
+  end
+  local quiet, before = { log = function() end }, drawn
+  check(all_seen(4), "...the gems of a level are shown")
+  Diag.apply_level_overlay(quiet, "4-BOSS", true)
+  check(all_seen(1) and drawn == before, "...an open boss: no gems")
+  Diag.apply_level_overlay(quiet, "1-1", true)
+  check(all_seen(4), "...the next level: shown again")
+  local o_lock, o_live2 = Diag.lock_message, Diag.lock_pending
+  Diag.lock_message = function() end
+  Diag.show_lock(quiet, "10-BOSS", "10-BOSS")
+  check(all_seen(1), "...a locked boss: no gems")
+  Diag.show_lock(quiet, "5-1", "3-2")
+  check(all_seen(4), "...a locked level: shown again")
+  Diag.lock_message, Diag.lock_pending = o_lock, o_live2
   drawn = 12
   test_objects["/Map/Panel"] = nil
   check(Diag.live_panel() == nil and Diag.panel_path == nil, "...gone (map left): nil, nothing read")
