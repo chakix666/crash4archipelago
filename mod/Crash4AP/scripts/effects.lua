@@ -314,30 +314,33 @@ Effects.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, spe
 Effects.LOW_GRAVITY = 0.35 -- (tried in game: 0.65 and 0.5 were not strong enough)
 local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
 function Effects.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
--- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)
-function Effects.same_object(a, b)
-  local ok, r = pcall(function() return a:GetAddress() == b:GetAddress() end)
-  if ok then return r == true end
-  local ok2, r2 = pcall(function() return a:GetFullName() == b:GetFullName() end)
-  return ok2 and r2 == true
+-- WHO the player is, as a text that can be kept (the crash rule: not the object): where it lives in memory and its name.
+-- Effects.is_who tells later whether the player now is still the same one.
+function Effects.who(pawn)
+  local address
+  pcall(function() address = pawn:GetAddress() end)
+  local path = U.path_of(pawn)
+  return (address or path) and (tostring(address) .. " " .. tostring(path)) or nil
 end
+function Effects.is_who(pawn, who) return who ~= nil and valid(pawn) and Effects.who(pawn) == who end
 -- One timed change of a kind ("size", "gravity") at a time. The first one notes Crash's normal values (base); a
 -- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
 -- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
+-- read_base(pawn) returns the normal values; apply(pawn, base) and restore(pawn, base) get the player of that moment.
 Effects.timed = {}
 -- the name shown in the feed: the item name without " Trap"
 function Effects.effect_label(name) return (tostring(name):gsub(" Trap$", "")) end
 function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
   local st = Effects.timed[kind]
-  if not (st and Effects.same_object(st.pawn, pawn)) then
-    local ok, base = pcall(read_base)
+  if not (st and Effects.is_who(pawn, st.who)) then
+    local ok, base = pcall(read_base, pawn)
     if not ok then AP.log("[effect] " .. label .. ": could not read Crash's values: " .. tostring(base)); return false end
-    st = { pawn = pawn, base = base, gen = 0 }
+    st = { who = Effects.who(pawn), base = base, gen = 0 }
     Effects.timed[kind] = st
   end
   st.gen = st.gen + 1
   local mine = st.gen
-  local ok, err = pcall(apply, st.base)
+  local ok, err = pcall(apply, pawn, st.base)
   AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Effects.EFFECT_SECONDS .. " s") or ("failed " ..
     tostring(err))))
   if not ok then return false end
@@ -346,8 +349,8 @@ function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
     if not cur or cur.gen ~= mine then return end -- a newer one of this kind took over
     Effects.timed[kind] = nil
     local now = Effects.player_pawn()
-    if not (valid(now) and Effects.same_object(now, cur.pawn)) then return end -- another level: nothing to undo
-    local ok2, err2 = pcall(restore, cur.base)
+    if not Effects.is_who(now, cur.who) then return end -- another level: nothing to undo
+    local ok2, err2 = pcall(restore, now, cur.base)
     AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
     if ok2 then Effects.effect_say(Effects.effect_label(label) .. " wore off") end
   end) end)
@@ -359,24 +362,25 @@ local function movement(pawn)
   return valid(m) and m or nil
 end
 function Effects.resize_crash(AP, label, pawn, size)
-  local m = movement(pawn)
-  return Effects.timed_change(AP, "size", label, pawn, function()
-    local s = pawn:GetActorScale3D()
+  return Effects.timed_change(AP, "size", label, pawn, function(crash)
+    local s, m = crash:GetActorScale3D(), movement(crash)
     return { scale = { X = s.X, Y = s.Y, Z = s.Z }, speed = m and m.MaxWalkSpeed }
-  end, function(base)
-    local k = size.scale
-    pawn:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
+  end, function(crash, base)
+    local k, m = size.scale, movement(crash)
+    crash:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
     if m and base.speed then m.MaxWalkSpeed = base.speed * size.speed end
-  end, function(base)
-    pawn:SetActorScale3D(base.scale)
+  end, function(crash, base)
+    local m = movement(crash)
+    crash:SetActorScale3D(base.scale)
     if m and base.speed then m.MaxWalkSpeed = base.speed end
   end)
 end
 function Effects.low_gravity(AP, pawn)
-  local m = movement(pawn)
-  if not m then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
-  return Effects.timed_change(AP, "gravity", "Low Gravity Trap", pawn, function() return m.GravityScale end,
-    function(base) m.GravityScale = base * Effects.LOW_GRAVITY end, function(base) m.GravityScale = base end)
+  if not movement(pawn) then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
+  return Effects.timed_change(AP, "gravity", "Low Gravity Trap", pawn,
+    function(crash) return movement(crash).GravityScale end,
+    function(crash, base) movement(crash).GravityScale = base * Effects.LOW_GRAVITY end,
+    function(crash, base) movement(crash).GravityScale = base end)
 end
 -- Aku Aku: one level more (0 none, 1, 2 gold, 3 invincible), like a mask crate; Invincibility: straight to 3.
 function Effects.aku_level(pawn)
@@ -469,13 +473,13 @@ end
 -- and say when it is over. A newer Invincibility takes over the watch.
 function Effects.watch_invincibility(AP, pawn)
   Effects.invinc_id = (Effects.invinc_id or 0) + 1
-  local id, gen, tries = Effects.invinc_id, Diag.ui_level_gen, 0
+  local id, gen, who, tries = Effects.invinc_id, Diag.ui_level_gen, Effects.who(pawn), 0
   local function check()
     if Effects.invinc_id ~= id or Diag.ui_level_gen ~= gen or Diag.feed_level_over then return end
     tries = tries + 1
     local now = Effects.player_pawn()
-    if not (valid(now) and Effects.same_object(now, pawn)) then return end
-    local l = Effects.aku_level(pawn)
+    if not Effects.is_who(now, who) then return end
+    local l = Effects.aku_level(now)
     if l and l < 3 then
       AP.log("[effect] Invincibility: over (masks " .. l .. ")")
       Effects.effect_say("Invincibility wore off")
@@ -534,7 +538,7 @@ local function frozen_now(n)
   local ta = Diag.by_path(n.ta_path)
   if not ta then
     if n.ta_retry and n.ta_retry > 0 then n.ta_retry = n.ta_retry - 1; return nil end
-    ta = Effects.level_rules(n.pawn, "ObjectRules_TimeAttack")
+    ta = Effects.level_rules((Effects.player_pawn()), "ObjectRules_TimeAttack")
     if not ta then n.ta_retry = 4; return nil end
     n.ta_path = Diag.obj_path(ta)
   end
@@ -594,7 +598,7 @@ function Effects.nitro_start(AP, pawn)
   local scored, total = crates_now()
   if not scored then return Effects.nitro_defer(AP, "no crate count in this level") end
   local n = Effects.nitro
-  if n and n.gen == Diag.ui_level_gen and Effects.same_object(n.pawn, pawn) then
+  if n and n.gen == Diag.ui_level_gen and Effects.is_who(pawn, n.who) then
     if n.time_trial then
       n.left = Effects.NITRO.seconds
       n.freeze_need = n.freeze_need + Effects.NITRO.freeze
@@ -621,7 +625,7 @@ function Effects.nitro_start(AP, pawn)
   end
   local need = math.min(Effects.NITRO.crates, math.max(0, (total or scored) - scored))
   if need == 0 then return Effects.nitro_defer(AP, "no crates left in this level") end
-  n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Effects.NITRO.seconds,
+  n = { who = Effects.who(pawn), gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Effects.NITRO.seconds,
     deaths = Diag.death_count or 0, id = (Effects.nitro_id or 0) + 1 }
   Effects.nitro_id = n.id
   Effects.nitro = n
@@ -647,7 +651,8 @@ end
 local function nitro_end(n, hide)
   if Effects.nitro == n then Effects.nitro = nil end
   if hide and not n.time_trial and not Diag.feed_level_over and n.gen == Diag.ui_level_gen then
-    hud_timer(function(ui) ui:HudTimerHide(n.pawn) end)
+    local pawn = Effects.player_pawn()
+    if valid(pawn) then hud_timer(function(ui) ui:HudTimerHide(pawn) end) end
   end
 end
 -- Crash died of something else while a countdown runs (death hook above): stop it and say so in the feed
@@ -662,7 +667,7 @@ function Effects.nitro_tick(AP, id)
   local n = Effects.nitro
   if not n or n.id ~= id then return end
   local pawn = Effects.player_pawn()
-  if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not (valid(pawn) and Effects.same_object(pawn, n.pawn)) then
+  if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not Effects.is_who(pawn, n.who) then
     -- still in a level and not at the finish line: a new screen in the same level? Say so
     local odd = not Diag.feed_level_over and Effects.in_level and Effects.in_level()
     AP.log("[effect] Nitro Countdown Trap: " .. (odd and "stopped (new screen in the same level?)" or "the level ended or changed: stopped"))

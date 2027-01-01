@@ -720,7 +720,7 @@ rounds go into 1.0.3.
 1. [x] **The client:** no password in logs and zips (CR-01), DeathLink off again (CR-02), no freeze when changing the server
    (CR-04), failed writes tried again (CR-09 = R2, CR-17, CR-18.3), offline deaths as one (CR-13), tests on Archipelago's
    own client (T-02).
-2. [ ] **The mod's logic:** one failing item does not stop the rest (CR-08), failed save writes logged and tried again (CR-10
+2. [x] **The mod's logic:** one failing item does not stop the rest (CR-08), failed save writes logged and tried again (CR-10
    = R11), Enter on a locked spot without side effects (CR-15), "Items:" after connecting (CR-16), the preview stays up to
    date while open (R3), small ones (CR-18.1, CR-18.2, R4, R5, R6, R8).
 3. [ ] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
@@ -750,7 +750,7 @@ the mod asks the game for the normal details panel, so the line belongs there; t
 Owner: all works. Checked: no `testpass` in either zip or the game's log; from a server that never answers back to the
 right one took a second; the status said "Connecting...", then "the server didn't answer in time".
 
-## Review round 2: the mod's logic (built, to be tested in the game)
+## Review round 2: the mod's logic (works, owner)
 
 - **The inbox** is read whole first (`AP.received`, `AP.server`), then the new items and the DeathLink run, each on its own:
   one that fails is logged (`item ... FAILED`) and the rest still counts. A new seed also forgets the old one's settings.
@@ -780,7 +780,26 @@ Owner's test, and what the log said:
   own level while the panel fades out (the mod puts the old one back, `Panel.keep_outro_title`). On arriving at 1-1 it is at
   that level already, so it does not fill the panel again (no `DataUpdate` after the arrival in the log). Now the mod
   notices that the old name is still there and calls the panel's own name step once (`Panel.fix_kept_title`; log
-  `[panel] still says ...: writing the name of ...`).
+  `[name] the panel still says ...: writing the name of ...`).
 - **A boss in a locked dimension** had the right text in the right place (so R1 is no bug), but a level's gems. Now none, as
   on the map.
 - The preview followed what arrived (`[preview] 3-2 changed while open: drawn again`).
+
+All four fixes tested by the owner: they work.
+
+## Review round 3: crash safety (built, to be tested in the game)
+
+The rule: never keep a game object between uses, keep its name and look it up again. These places still kept one across a
+delay, where a quick restart or Quit to Map can delete it:
+
+- **The level's tape** (`core.lua`, 4 s): noted by name in `Diag.tapes`, and read by that name at the end of the level. No
+  more search through all tapes, which could also hand out those of a level being taken down (CR-14). Log:
+  `[results] tape at level start: state 0 (<name of the tape>)`.
+- **The game flow** (`core.lua`, 300 ms): its name is read at once.
+- **The level screen** (`ui_common.lua`, 1 s): found again by name; one that is gone is left alone
+  (`[ui] level screen #n is gone before it was taken`).
+- **Crash** (`effects.lua`: Shrink, Grow, Low Gravity 10 s; Invincibility 60 s; Nitro 30 s): what is kept is a text, his
+  place in memory and his name (`Effects.who`). When an effect ends, the player of that moment is used, if he is still the
+  same one.
+- **The save manager** (`map_shuffle.lua`, unlocking all levels of a new save): asked for at each step.
+- The log line of the name fix had a tag the log always leaves out; now `[name] ...`.

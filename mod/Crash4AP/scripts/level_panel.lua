@@ -516,7 +516,7 @@ function Panel.fix_kept_title(AP, key, last)
   local row = live.LevelRowName:ToString()
   if row ~= key and not last then return end -- (the game is going to fill it)
   Panel.kept = nil
-  AP.log("[panel] still says " .. kept.title .. " (the panel is at " .. row .. "): writing the name of " .. key)
+  AP.log("[name] the panel still says " .. kept.title .. " (the panel is at " .. row .. "): writing the name of " .. key)
   live:SetRichTextNames(FName(key))
 end
 

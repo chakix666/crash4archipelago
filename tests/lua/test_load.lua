@@ -1021,6 +1021,23 @@ do
       and Diag.feed_msgs[1].widget_path == nil and not touched,
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
+    do -- ...found again by its name; one that is gone by then is not touched
+      local o_ready, o_gen, taken = Common.level_screen_ready, Diag.ui_level_gen, {}
+      Common.level_screen_ready = function(_, hud) taken[#taken + 1] = hud end
+      local hud = widget_of("UI_SP_HUD_Screen_PC_C")
+      hud.IsValid = function() return true end
+      test_object("/Test/Hud_1", hud)
+      watch(hud)
+      table.remove(delayed)()
+      watch(hud)
+      test_objects["/Test/Hud_1"] = nil
+      hud.IsValid = function() error("a deleted screen was asked something") end
+      table.remove(delayed)()
+      Common.level_screen_ready = o_ready
+      check(#taken == 1 and taken[1] == hud,
+        "level screens: one still there is taken, one deleted within the second is not touched")
+      Diag.ui_level_gen = o_gen
+    end
     -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
     -- forgotten at once
     local function flow(class) return { GetClass = function() return { GetFName = function() return
@@ -1293,6 +1310,11 @@ do
   Effects.run_effect(ap, "Grow Trap")
   check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
     "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
+  do
+    local kept = false
+    for _, v in pairs(Effects.timed.size) do if v == pawn or v == pawn.CharacterMovement then kept = true end end
+    check(not kept and type(Effects.timed.size.who) == "string", "...who was changed is kept as a text, not as an object")
+  end
   later[1]()
   check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
   later[2]()
@@ -1303,6 +1325,13 @@ do
   pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
   later[1]()
   check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
+  do -- the old Crash was deleted and the new one lives at the same place in memory: the name tells them apart
+    local old, new = fake_pawn(9), fake_pawn(9)
+    old.GetFullName = function() return "BP_Crash_C /L1/A.A:PersistentLevel.BP_Crash_C_1" end
+    new.GetFullName = function() return "BP_Crash_C /L2/B.B:PersistentLevel.BP_Crash_C_2" end
+    check(Effects.is_who(old, Effects.who(old)) and not Effects.is_who(new, Effects.who(old))
+      and not Effects.is_who(nil, Effects.who(old)) and not Effects.is_who(old, nil), "...who the player is: place and name")
+  end
   -- masks
   local level = 0
   Effects.mask_lib = function() return {
@@ -1436,6 +1465,7 @@ do
   fresh()
   Effects.run_effect(ap, "Nitro Countdown Trap")
   check(Effects.nitro and Effects.nitro.need == 10 and Effects.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  check(type(Effects.nitro.who) == "string" and Effects.nitro.pawn == nil, "...Crash is not kept as an object")
   scored = 9; tick()
   check(Effects.nitro and Effects.nitro.broken == 4 and Effects.nitro.left == 29, "...4 crates broken, 29 s left")
   Effects.run_effect(ap, "Nitro Countdown Trap")
@@ -1867,6 +1897,37 @@ end
 do
   local lap = { log = function() end }
   test_object("/Test/Level.LevelEnd_1", { IsValid = function() return true end, LevelEnded = false })
+  do -- the level's tape: noted by name when the game makes it, never searched for
+    local R, made = require("level_results"), notify["/Script/Lava.LavaFlashbackCollectible"]
+    local state, sent, o_all, searched, o_tapes = 0, {}, FindAllOf, false, Diag.tapes
+    FindAllOf = function() searched = true; return {} end
+    local ap = { slot = {}, log = function() end, check_tape = function(n) sent[#sent + 1] = n end }
+    Diag.tapes = {}
+    local tape = { IsValid = function() return true end, GetCurrentFlashbackCollectibleState = function() return state end }
+    test_object("/L1/Maps/L1.L1:PersistentLevel.Tape_1", tape)
+    made({ GetFullName = function() return "BP_Tape_C /Game/Tape.Default__BP_Tape_C" end })
+    check(next(Diag.tapes) == nil, "tape: the class's own template is not a tape")
+    made(tape)
+    table.remove(delayed)()
+    R.level_tape(ap, "Booty Calls")
+    check(#sent == 0, "...not collected: nothing sent")
+    state = 2
+    R.level_tape(ap, "Booty Calls")
+    check(sent[1] == "Booty Calls" and not searched, "...collected in this run: sent, without a search")
+    made(tape) -- (played again, collected before)
+    table.remove(delayed)()
+    R.level_tape(ap, "Booty Calls")
+    check(#sent == 1, "...already collected at the level start: not sent")
+    made(tape)
+    test_objects["/L1/Maps/L1.L1:PersistentLevel.Tape_1"] = nil
+    tape.IsValid = function() error("a deleted tape was asked something") end
+    check(pcall(table.remove(delayed)) and pcall(R.level_tape, ap, "Booty Calls") and #sent == 1,
+      "...deleted before the 4 s are over: not touched")
+    Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return
+      { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
+    check(next(Diag.tapes) == nil, "...the map forgets the old level's tapes")
+    FindAllOf, Diag.tapes = o_all, o_tapes
+  end
   Diag.level_end_path, Diag.level_end_reported = "/Test/Level.LevelEnd_1", false
   check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path ~= nil, "finish line: read by its name while it exists")
   test_objects["/Test/Level.LevelEnd_1"] = nil -- Quit to Map: the game deletes it

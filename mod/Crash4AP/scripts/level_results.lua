@@ -6,7 +6,7 @@ local Diag = require("diag")
 -- (This file's own names live in its own table, Results; only the names other files use stay on the
 -- shared Diag table: Diag.eol_called, Diag.eol_fresh, Diag.eol_hooks, Diag.level_later, Diag.level_results,
 -- Diag.poll_level_end, Diag.prepare_level_nsane, Diag.prepare_level_tape, Diag.relic_hooks, Diag.tt_completed,
--- Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
+-- Diag.tapes, Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
 -- require("level_results").)
 local Results = {}
 local U = require("util")
@@ -435,13 +435,17 @@ function Results.level_nsane(AP, name, bz, gems, attempt)
   if earned and AP.check_nsane then AP.check_nsane(name) end
   Results.nsane_start = nil
 end
+-- The tapes of the level, by name (core.lua notes each one when the game makes it): name -> { start = its state at the
+-- level start }. No search for them: that would also hand out the tapes of a level that is being taken down.
+Diag.tapes = {}
 function Results.level_tape(AP, name)
   if not (AP.slot and name) then return end
-  for _, t in ipairs(FindAllOf("LavaFlashbackCollectible") or {}) do
+  for path, known in pairs(Diag.tapes) do
     pcall(function()
-      if not t:IsValid() then return end
+      local t = U.find(path)
+      if not t then return end -- (deleted: a try before a restart)
       local st = tonumber(t:GetCurrentFlashbackCollectibleState())
-      local start = Diag.tape_start_state
+      local start = known.start
       AP.log("[results] " .. name .. " tape: state " .. tostring(st) .. " (at level start " .. tostring(start) .. ")")
       if st == 2 and start ~= 2 and AP.check_tape then AP.check_tape(name) end
       if st == 2 and start == 2 then AP.log("[results] tape was already marked collected when the level started: cannot tell this run") end

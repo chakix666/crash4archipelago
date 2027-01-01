@@ -10,7 +10,7 @@ local Diag = require("diag")
 -- shared Diag table: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
 -- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
 -- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic, Diag.results_reset_ok,
--- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.tape_start_state, Diag.timing_on, Diag.uncull_all,
+-- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.timing_on, Diag.uncull_all,
 -- Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
 -- Diag.level_gen (hooks.lua).)
 local Core = {}
@@ -463,10 +463,14 @@ function Diag.install(AP)
   -- the tape object of a level: remember its state shortly after the level starts (to tell "collected in this
   -- run" from "already collected before")
   pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj)
-    Diag.tape_start_state = nil
+    local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
+    if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
+    Diag.tapes[path] = {}
     ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
-      pcall(function() if obj:IsValid() then Diag.tape_start_state = tonumber(obj:GetCurrentFlashbackCollectibleState()) end end)
-      AP.log("[results] tape at level start: state " .. tostring(Diag.tape_start_state))
+      local tape, known = U.find(path), Diag.tapes[path]
+      if not (tape and known) then return end
+      pcall(function() known.start = tonumber(tape:GetCurrentFlashbackCollectibleState()) end)
+      AP.log("[results] tape at level start: state " .. tostring(known.start) .. " (" .. path:match("[^.]*$") .. ")")
     end) end)
   end)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
@@ -478,9 +482,9 @@ function Diag.install(AP)
     if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then pcall(Diag.forget_map_objects) end
     -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
     if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
+    local name, flow_path = "?", U.path_of(obj) -- (read now: the flow can be gone when the 300 ms are over)
+    pcall(function() name = obj:GetFullName() end)
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()
-      local name = "?"
-      pcall(function() name = obj:GetFullName() end)
       local st = {}
       pcall(function()
         local sm = Diag.save_manager()
@@ -550,7 +554,7 @@ function Diag.install(AP)
           -- request goes out right after that (about 1 s in). (3) Another request only if the level is still there 6 s
           -- after a request that worked, so two loads never overlap. (4) The level's
           -- game flow is kept by name, not as an object (the crash rule).
-          pcall(Core.newsave_to_map, AP, U.path_of(obj), sm)
+          pcall(Core.newsave_to_map, AP, flow_path, sm)
         end
       end
     end) end)

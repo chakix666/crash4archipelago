@@ -767,7 +767,7 @@ function Map.unlock_all_levels(AP)
   AP.log("[mapready] unlocking " .. #todo .. " levels in the save: " .. table.concat(todo, " "))
   for i, key in ipairs(todo) do
     ExecuteWithDelay(i * 40, function() ExecuteInGameThread(function()
-      pcall(function() sm:SetLevelUnocked(key, true) end)
+      pcall(function() Diag.save_manager():SetLevelUnocked(key, true) end) -- (asked for each time: the crash rule)
       if i == #todo then
         pcall(Diag.open_everything, AP)
         if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end

@@ -72,8 +72,8 @@ function Diag.ui_game_flow_created(obj)
   Diag.ui_flow_path = nil
   pcall(function() Diag.ui_flow_path = obj:GetFullName():match("^%S+%s+(.+)$") end)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
-  -- no level any more (map / menu): forget the old level's finish line (crash reports)
-  if cls ~= "LavaSPGameFlow" then Diag.level_end_path = nil end
+  -- no level any more (map / menu): forget the old level's finish line and its tapes
+  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
   Diag.ui_level_forget()
 end
@@ -106,8 +106,12 @@ function Diag.ui_watch_level_screen(AP)
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
     Diag.ui_level_forget()
+    local path = require("util").path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
     ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-      pcall(Common.level_screen_ready, AP, obj, gen)
+      if gen ~= Diag.ui_level_gen then return end
+      local hud = require("util").find(path)
+      if hud then pcall(Common.level_screen_ready, AP, hud, gen)
+      else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
     end) end)
   end)
   Diag.ui_watching = ok
