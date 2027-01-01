@@ -479,6 +479,7 @@ function Diag.install(AP)
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
+        pcall(Diag.journal_level_loaded, AP, name) -- (started from the Journal? then it is the level played now)
         pcall(Diag.watch_level_start, AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)

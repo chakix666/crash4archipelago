@@ -12,6 +12,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - Never hook a function that a Blueprint menu calls: hooking `LavaSaveManager:SetRewardUnLocked` crashes the skins
   menu (found by switching hooks off one group at a time).
 - Never hook functions with FText parameters (e.g. `ScrambleToNewTextIfDifferent`): slow and noisy.
+- **When a hook runs:** for the game's own C++ functions (`/Script/...`, `Registered native hook` in the log) it runs
+  BEFORE the function; for Blueprint functions (`Registered script hook`) it runs AFTER. So changing what a Blueprint
+  function was given, in its hook, is too late (the Journal's `on launch level`, #20).
 - A hook that runs before a call cannot cancel it, and changing a Blueprint hook's return value does nothing.
 - The pause menu's `LavaGameFlowState_Menu:OnQuitToMapSelected / OnRestartSelected` hook fine but never fire.
 

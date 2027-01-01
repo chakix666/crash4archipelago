@@ -253,3 +253,36 @@ button when it is built, and the selected one can still be pressed.
 
 Before disabling: `SelectItemAtIndex(i, 0)` on an open intro level; if both are locked, `ClearAllSelected()`. Each
 logged.
+
+## Round 14 results (owner): works, but hacky. A step back
+
+The owner wants the Journal to behave like the map: choosing a locked level must not even open the Play choice.
+
+**What was wrong in the rounds before:**
+- Hooks on Blueprint functions run AFTER the function (UE4SS's docs; the log says `script hook`, the map's
+  `LevelSelect` is a `native hook`, which runs before). So round 4 changed the launch event after it had been used.
+- `on launch level` runs when a level is CHOSEN (it opens the Play / N. Verted choice), not when Play is pressed.
+- `Diag.entered_level` was set when a level was chosen: choosing one from a level's pause menu and backing out would
+  have sent that level's checks to the wrong level.
+
+**What the game's files say** (the owner's FModel export, and `pakchunk0_s6`, not encrypted):
+- Rude Awakening and N. Sanity Peak are the only levels with `bUnlockedByDefault` in `SP_GameLevels`: that is why the
+  Journal always lists them (rounds 7 and 8). The same table gives each level's map folder.
+- The list keeps 7 buttons and fills them again for each dimension (`BuildList`); the unused ones are disabled.
+- The couch-play level list uses the same button (`UI_SP_Journal_LevelSelectButton_C`) and fills its data object with
+  named texts: `label`, `levelRowName` (the level) and `buttonAction` (the event a press sends).
+- `currentLevelData` (rounds 9 to 11) is the Journal's own copy, not the buttons' data.
+
+## Round 15: the trap is set before the press, as on the map
+
+The save flags, the "not completed" flag, disabling buttons and moving the selection (rounds 6 to 14) are removed.
+- After `BuildList`, each button's level is read from the button itself (`Get level Row Name From Data`). A locked
+  level's button gets `buttonAction = Crash4AP.LevelLocked` (`SetStringValue`), which nobody listens to; a button that
+  stands for an open level again gets `Nav.Journal.LaunchLevel` back.
+- After a press (`Send Activated Signal`) on a locked one, the screen says what it needs. Locked levels are listed
+  (owner's choice: visible but refused, as on the map).
+- The chosen level becomes the level played only when its map folder loads (`Journal.level_loaded`).
+- `NOT BLOCKED although locked in the seed` in the log = the trap did not work.
+
+To do later: the map's preparation for a level with a received tape or N. Sane relic (`prepare_level_tape`,
+`prepare_level_nsane`) is not done for a level started from the Journal.

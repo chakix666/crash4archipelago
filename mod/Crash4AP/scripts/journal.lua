@@ -2,18 +2,44 @@
 -- lists every level by dimension and can start any of them (issue #20: levels locked in the seed could be started
 -- there, and the mod then took the level to be the last one entered from the map).
 --
--- Its "on launch level" step gets an event (FUIEvent) whose text (_data._dataString) is the chosen level's row,
--- e.g. "3-2". The mod's hook runs just BEFORE that step (a pre-hook), so:
---   * a level that is OPEN in the seed starts as normal, and the mod takes it as the level being played
---     (Diag.entered_level), so its checks go to the right level;
---   * a level that is LOCKED in the seed: the screen says what it needs (and the event is pointed at a missing row,
---     which alone does not stop it: the level comes from the Play / N. Verted choice, see below).
--- The crash rule: the Journal is never kept; the hook reads the object and the event it is given, at once.
+-- HOW A PRESS WORKS: each button (UI_SP_Journal_LevelSelectButton_C) has a data object with named texts. Two matter:
+-- "levelRowName" (the level, e.g. "3-2") and "buttonAction" (the event a press sends, "Nav.Journal.LaunchLevel", which
+-- makes the Journal open the Play / N. Verted choice). The list has 7 buttons that are filled again for each dimension
+-- (BuildList); the ones a dimension does not need are disabled.
+--
+-- LOCKED LEVELS, the same idea as on the map (the trap is set BEFORE the press): each time the list is filled, the
+-- button of a level that is locked in the seed gets a buttonAction nobody listens to, so pressing it does nothing. Its
+-- name and picture stay. The screen then says what the level needs.
+--
+-- Hooks on Blueprint functions (all of the Journal's) run AFTER the function, never before: they can see what
+-- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
+local U = require("util")
 
 local Journal = {}
 Journal.hooked = false
-Journal.BLANK = "Locked" -- a row the level table does not have (as on the map)
+Journal.DEAD_ACTION = "Crash4AP.LevelLocked" -- an event no screen listens to
+Journal.LAUNCH_ACTION = "Nav.Journal.LaunchLevel"
+Journal.trapped = {} -- name of a button's data object -> true while it has the dead action
+Journal.is_open = false
+
+local WIDGETS = "/UserInterfaceSPProduction/Menus/Widgets/Journal/"
+local BUTTON = WIDGETS .. "UI_SP_Journal_LevelSelectButton.UI_SP_Journal_LevelSelectButton_C"
+local LIST = WIDGETS .. "UI_SP_Journal_LevelList.UI_SP_Journal_LevelList_C"
+
+-- The map folder each level loads (the game's own level table). A and B levels share one.
+Journal.FOLDER = {
+  ["1-1"] = "L134", ["1-2"] = "L045",
+  ["2-1"] = "L077", ["2-2"] = "L062", ["2-3"] = "L078", ["2-3B"] = "L078", ["2-BOSS"] = "L092",
+  ["3-1"] = "L057", ["3-1B"] = "L057", ["3-2"] = "L074", ["3-3"] = "L079",
+  ["4-1"] = "L113", ["4-1B"] = "L113", ["4-2"] = "L071", ["4-3"] = "L080", ["4-BOSS"] = "L093",
+  ["5-1"] = "L127", ["5-2"] = "L068", ["5-3"] = "L082", ["5-3B"] = "L082",
+  ["6-1"] = "L038", ["6-1B"] = "L038", ["6-2"] = "L083", ["6-3"] = "L084", ["6-3B"] = "L084", ["6-BOSS"] = "L094",
+  ["7-1"] = "L059", ["7-2"] = "L076", ["7-3"] = "L088", ["7-3B"] = "L088",
+  ["8-1"] = "L087", ["8-1B"] = "L087", ["8-2"] = "L085", ["8-3"] = "L086", ["8-BOSS"] = "L095",
+  ["9-1"] = "L089", ["9-2"] = "L090", ["9-3B"] = "L047",
+  ["10-1"] = "L049", ["10-2"] = "L036", ["10-3"] = "L091", ["10-3B"] = "L091", ["10-BOSS"] = "L096",
+}
 
 -- The map spot that holds a level in this seed (the shuffle: spot -> level); bosses and levels not shuffled sit on
 -- their own spot.
@@ -42,172 +68,105 @@ function Journal.level_open(key)
   return false, why
 end
 
--- The level the launch event names, and the event itself (to change it).
-local function launch_row(ev)
-  local e
+local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
+
+-- The level a button stands for, asked from the button itself (its own Blueprint function; the two answers come back
+-- in the tables). nil when it cannot be read.
+function Journal.row_of(button, data)
+  local found, name, row = {}, {}, nil
+  local ok = pcall(function() button["Get level Row Name From Data"](button, data, found, name) end)
+  if not ok then return nil end
+  for _, v in pairs(name) do pcall(function() row = v:ToString() end) end
+  if row == nil or row == "" or row == "None" then return nil end
+  return row
+end
+
+-- The list was just filled: set the trap on the buttons of locked levels, and take it off a button that now stands for
+-- an open one. Each button is logged before it is touched (if the game crashes, the last line says where).
+function Journal.list_filled(AP, widget)
+  if not Diag.seed_mode() then return end
+  local list, n
+  pcall(function() list = widget.levelList end)
+  if not U.valid(list) then return AP.log("[journal] list filled: no list widget") end
+  pcall(function() n = list:GetItemCount() end)
+  AP.log("[journal] list filled: " .. tostring(n) .. " buttons")
+  local shown = {}
+  for i = 0, (tonumber(n) or 0) - 1 do
+    AP.log("[journal] button " .. i .. ": reading")
+    local button, data, spare
+    pcall(function() button = list:GetUIListItemFromIndex(i) end)
+    pcall(function() data = list:GetItemFromIndex(i) end)
+    if U.valid(button) and U.valid(data) then
+      pcall(function() spare = button:IsDisabled() end)
+      local row = spare ~= true and Journal.row_of(button, data) or nil
+      if row and Diag.key_to_name[row] then
+        local open = Journal.level_open(row)
+        local id = U.path_of(data)
+        local was = id and Journal.trapped[id]
+        local action = nil
+        if not open then action = Journal.DEAD_ACTION elseif was then action = Journal.LAUNCH_ACTION end
+        local note = open and "open" or "locked"
+        if action then
+          AP.log("[journal] button " .. i .. " (" .. row .. "): setting its action to " .. action)
+          local ok, err = pcall(function() data:SetStringValue(FName("buttonAction"), action) end)
+          if ok and id then Journal.trapped[id] = (not open) or nil end
+          note = note .. (ok and " (action set)" or (" (FAILED: " .. tostring(err) .. ")"))
+        end
+        shown[#shown + 1] = row .. " " .. note
+      else
+        shown[#shown + 1] = spare == true and "spare" or ("button " .. i .. ": level not read (" .. tostring(row) .. ")")
+      end
+    else
+      shown[#shown + 1] = "button " .. i .. ": not found"
+    end
+  end
+  AP.log("[journal] list: " .. table.concat(shown, ", "))
+end
+
+-- A button was pressed: for a locked level, say what it needs (the trap already stopped the press).
+function Journal.pressed(AP, button)
+  if not (Journal.is_open and Diag.seed_mode()) then return end
+  local data
+  pcall(function() data = button:GetData() end)
+  local row = U.valid(data) and Journal.row_of(button, data)
+  if not (row and Diag.key_to_name[row]) then return end
+  local open, why = Journal.level_open(row)
+  if open then return end
+  AP.log("[journal] pressed " .. level_name(row) .. " (" .. row .. "): locked in the seed (" .. why .. ")")
+  if Diag.ap_say then pcall(Diag.ap_say, "Locked: " .. level_name(row) .. ". " .. why, "red") end
+end
+
+-- The Journal opened the Play / N. Verted choice for a level (its event names it). Not started yet: the player can
+-- still back out. So the level is only remembered here (Journal.chosen), see Journal.level_loaded.
+function Journal.on_launch(AP, ev)
+  local e, row
   pcall(function() e = ev:get() end)
   if e == nil then e = ev end
-  local row
   pcall(function() row = e._data._dataString:ToString() end)
-  return row, e
+  if not row or not (Diag.key_to_name and Diag.key_to_name[row]) then return end
+  local open, why = Journal.level_open(row)
+  Journal.chosen = row
+  AP.log("[journal] chosen: " .. level_name(row) .. " (" .. row .. ")" ..
+    (open and "" or (": NOT BLOCKED although locked in the seed (" .. why .. ")")))
 end
 
--- Just before the Journal starts a level.
-function Journal.on_launch(AP, j, ev)
-  local row, e = launch_row(ev)
-  if not row or row == "" or row == Journal.BLANK then return end
-  local bz
-  pcall(function() bz = j.launchAsBizarro end)
-  local name = (Diag.key_to_name and Diag.key_to_name[row]) or row
-  local open, why = Journal.level_open(row)
-  if open then
-    Diag.entered_level = row
-    AP.log("[journal] starting " .. tostring(name) .. " (" .. row .. (bz and ", N. Verted" or "") ..
-      "): open in the seed, its checks count for it")
+-- A level has loaded (core.lua, its game flow's full name): if it is the one chosen in the Journal, it is the level
+-- being played now, so its checks go to the right level.
+function Journal.level_loaded(AP, flow_name)
+  local row = Journal.chosen
+  Journal.chosen = nil
+  if not row then return end
+  local folder = tostring(flow_name):match("/(L%d+)/")
+  if folder == nil or folder ~= Journal.FOLDER[row] then
+    AP.log("[journal] " .. tostring(folder) .. " loaded, not the chosen " .. row .. ": ignored")
     return
   end
-  local ok, err = pcall(function() e._data._dataString = Journal.BLANK end)
-  local now = launch_row(ev)
-  AP.log("[journal] " .. tostring(name) .. " (" .. row .. ") is locked in the seed (" .. why .. "): start blocked " ..
-    (ok and ("(the launch now names " .. tostring(now) .. ")") or ("FAILED: " .. tostring(err))))
-  if Diag.ap_say then pcall(Diag.ap_say, "Locked: " .. tostring(name) .. ". " .. why, "red") end
+  Diag.entered_level = row
+  AP.log("[journal] playing " .. level_name(row) .. " (" .. row .. "), started from the Journal")
 end
 
--- ROUND 6 EXPERIMENT: LOCKED IN THE SAVE WHILE THE JOURNAL IS OPEN. The mod opens every level in the save (the map
--- needs that), and the game refuses to load a level whose save entry is locked (map_shuffle.lua). So when the Journal
--- opens (Activate), each level locked in the seed is locked in the save (in memory); when the Journal closes
--- (Deactivate), they are opened again a few seconds later, after a start from the Journal would have happened. (The
--- map's own start-up pass opens every level again anyway.) The Journal should then show them as locked, and the
--- game should not start them.
-Journal.relocked = {}
-Journal.uncompleted = {}
-Journal.INTRO = { "1-1", "1-2" }
-Journal.test_force = {} -- (tests: levels treated as locked whatever the seed says)
-Journal.RESTORE_MS = 4000
--- The intro levels are marked completed again at once when the Journal closes.
-function Journal.complete_again(AP)
-  local sm
-  for key in pairs(Journal.uncompleted) do
-    sm = sm or Diag.save_manager()
-    if sm and pcall(function() sm:SetLevelComplete(key, true) end) then
-      Journal.uncompleted[key] = nil
-      AP.log("[journal] " .. key .. ": completed again (the Journal closed)")
-    end
-  end
-end
-function Journal.lock_in_save(AP)
-  if not Diag.seed_mode() then return end
-  local D = require("generated_data")
-  local t0 = Diag.now_ms and Diag.now_ms() or 0
-  local sm = Diag.save_manager()
-  if not sm then return AP.log("[journal] no save manager: nothing locked") end
-  local done = {}
-  for _, lv in ipairs(D.levels) do
-    local key = D.game_keys[lv.name]
-    if key and not Journal.relocked[key] and (Journal.test_force[key] or not Journal.level_open(key)) then
-      local was
-      pcall(function() was = sm:GetLevelCompletionData(key).bUnlocked end)
-      if was then
-        local ok = pcall(function() sm:SetLevelUnocked(key, false) end)
-        if ok then Journal.relocked[key] = true; done[#done + 1] = key end
-      end
-    end
-  end
-  -- ROUND 7 EXPERIMENT: the Journal still lists (and starts) Rude Awakening with its save entry locked: the two
-  -- N. Sanity Island levels are COMPLETED (the mod marks the intro done). So a locked one is also marked not completed
-  -- while the Journal is open, and completed again the moment it closes (that flag keeps the intro skipped; the save
-  -- scan and the re-sync never count these two levels' clears: AP.intro_levels).
-  for _, key in ipairs(Journal.INTRO) do
-    if Journal.relocked[key] and not Journal.uncompleted[key] then
-      local was
-      pcall(function() was = sm:GetLevelCompletionData(key).bCompleted end)
-      if was and pcall(function() sm:SetLevelComplete(key, false) end) then
-        Journal.uncompleted[key] = true
-        AP.log("[journal] " .. key .. " (an intro level, locked in the seed): marked not completed while it is open")
-      end
-    end
-  end
-  Journal.restore_gen = (Journal.restore_gen or 0) + 1 -- (a restore still waiting is called off: open again)
-  AP.log(string.format("[journal] opened: %d levels locked in the seed are locked in the save while it is open " ..
-    "(%.0f ms): %s", #done, (Diag.now_ms and Diag.now_ms() or 0) - t0, table.concat(done, " ")))
-end
-function Journal.unlock_in_save(AP, why)
-  local gen = Journal.restore_gen
-  ExecuteWithDelay(Journal.RESTORE_MS, function() ExecuteInGameThread(function()
-    if Journal.restore_gen ~= gen then return end
-    local sm = Diag.save_manager()
-    local keys = {}
-    for key in pairs(Journal.relocked) do keys[#keys + 1] = key end
-    table.sort(keys)
-    local n = 0
-    for _, key in ipairs(keys) do
-      if sm and pcall(function() sm:SetLevelUnocked(key, true) end) then n = n + 1; Journal.relocked[key] = nil end
-    end
-    AP.log("[journal] " .. tostring(why) .. ": " .. n .. " levels opened in the save again")
-  end) end)
-end
-
--- THE INTRO LEVELS' BUTTONS. The Journal always lists Rude Awakening and N. Sanity Peak, whatever the save says
--- (rounds 7 and 8). Dimension 1's list shows exactly those two, first and second. So a moment after the Journal opens
--- (Activate) and after it fills dimension 1's list (PopulateLevelList), the list widget's own DisableItemAtIndex
--- greys out the button of a locked one (round 12 did it when the list was selected, before Activate: too early). (Not the list's item objects: reading them while the
--- game rebuilt the list crashed the game, rounds 9 and 11.) Each step is logged before it runs.
-function Journal.disable_intro(AP, j, why)
-  local world
-  pcall(function() world = j.worldSelectedIndex end)
-  if world ~= 0 then return end -- (dimension 1 is index 0)
-  AP.log("[journal] dimension 1 (" .. tostring(why) .. ")")
-  local locked = {}
-  for i, key in ipairs(Journal.INTRO) do
-    if not Journal.level_open(key) then locked[#locked + 1] = { i - 1, key } end
-  end
-  if #locked == 0 then return end
-  AP.log("[journal] dimension 1: finding the list widget")
-  local list
-  pcall(function() list = j.UI_SP_Journal_LevelList.levelList end)
-  if not list then return AP.log("[journal] dimension 1: no list widget") end
-  AP.log("[journal] dimension 1: counting its buttons")
-  local n
-  pcall(function() n = list:GetItemCount() end)
-  -- (round 12: 7, not 2: the list keeps spare buttons; the first two are dimension 1's levels)
-  AP.log("[journal] dimension 1: " .. tostring(n) .. " buttons")
-  if not n or n < #Journal.INTRO then return end
-  -- The first button is selected when the list is built, and a selected button can still be pressed (round 13:
-  -- moving off it and back was refused, pressing it at once was not). So first the selection moves to an open intro
-  -- level (or, if both are locked, nothing stays selected), then the locked ones are disabled.
-  local open_i
-  for i, key in ipairs(Journal.INTRO) do
-    if Journal.level_open(key) then open_i = open_i or (i - 1) end
-  end
-  if open_i then
-    AP.log("[journal] dimension 1: selecting button " .. open_i .. " (an open level)")
-    local oks, sel = pcall(function() return list:SelectItemAtIndex(open_i, 0) end)
-    AP.log("[journal] dimension 1: selected: " .. tostring(oks) .. " (" .. tostring(sel) .. ")")
-  else
-    AP.log("[journal] dimension 1: both intro levels locked: clearing the selection")
-    local okc = pcall(function() list:ClearAllSelected() end)
-    AP.log("[journal] dimension 1: cleared: " .. tostring(okc))
-  end
-  for _, l in ipairs(locked) do
-    AP.log("[journal] " .. l[2] .. ": disabling button " .. l[1])
-    local ok, res = pcall(function() return list:DisableItemAtIndex(l[1]) end)
-    AP.log("[journal] " .. l[2] .. " (an intro level, locked in the seed): button disabled: " .. tostring(ok) ..
-      " (" .. tostring(res) .. ")")
-  end
-end
-
--- A moment later (the Journal looked up by name: the crash rule).
-Journal.DISABLE_MS = 200
-function Journal.disable_later(AP, path, why)
-  if not path then return end
-  ExecuteWithDelay(Journal.DISABLE_MS, function() ExecuteInGameThread(function()
-    local j = require("util").find(path)
-    if j then pcall(Journal.disable_intro, AP, j, why) end
-  end) end)
-end
-
--- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook its launch step by the class's
--- own path (a Blueprint class: only known once it is loaded).
+-- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook it by the class's own path (a
+-- Blueprint class: only known once it is loaded).
 function Journal.opened(AP, obj)
   if Journal.hooked then return end
   local cls
@@ -215,41 +174,33 @@ function Journal.opened(AP, obj)
   if not cls then return end
   Journal.hooked = true -- (once per game session: the class stays loaded)
   local path = tostring(cls):match("^%S+%s+(.+)$") or tostring(cls) -- (drop "WidgetBlueprintGeneratedClass ")
-  -- (the hook is set a moment later, not while the game is still making the widget)
+  -- (the hooks are set a moment later, not while the game is still making the widget)
   ExecuteWithDelay(200, function() ExecuteInGameThread(function() Journal.hook(AP, path) end) end)
 end
 
 function Journal.hook(AP, path)
-  local ok, err = pcall(RegisterHook, path .. ":on launch level", function(self, ev)
-    local j
-    pcall(function() j = self:get() end)
-    if j then pcall(Journal.on_launch, AP, j, ev) end
+  local function hook(what, fn)
+    local ok, err = pcall(RegisterHook, what, fn)
+    AP.log("[journal] hook " .. tostring(what:match("([^:]+)$")) .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
+  end
+  -- (opened again after backing out of the Play choice: nothing is chosen any more)
+  hook(path .. ":Activate", function() Journal.is_open, Journal.chosen = true, nil end)
+  hook(path .. ":Deactivate", function() Journal.is_open = false end)
+  hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
+  hook(LIST .. ":BuildList", function(self)
+    local w
+    pcall(function() w = self:get() end)
+    if not w then return end
+    local ok, err = pcall(Journal.list_filled, AP, w)
+    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
   end)
-  AP.log("[journal] hook on the Journal's level start: " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  local oka = pcall(RegisterHook, path .. ":Activate", function(self)
-    pcall(Journal.lock_in_save, AP)
-    local j
-    pcall(function() j = self:get() end)
-    if j then Journal.disable_later(AP, require("util").path_of(j), "it opened") end
+  hook(BUTTON .. ":Send Activated Signal", function(self)
+    local b
+    pcall(function() b = self:get() end)
+    if b then pcall(Journal.pressed, AP, b) end
   end)
-  local okd = pcall(RegisterHook, path .. ":Deactivate", function()
-    pcall(Journal.complete_again, AP)
-    pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
-  end)
-  local okp = pcall(RegisterHook, path .. ":PopulateLevelList", function(self, world)
-    local w, j
-    pcall(function() w = world:get():ToString() end)
-    pcall(function() j = self:get() end)
-    if w == "1" and j then Journal.disable_later(AP, require("util").path_of(j), "its list was filled") end
-  end)
-  AP.log("[journal] hook PopulateLevelList: " .. tostring(okp))
-  -- PROBE: when the Journal reads the save's progress (before or after Activate?)
-  local okg = pcall(RegisterHook, path .. ":GetAllLevelProgression", function()
-    AP.log("[journal] step 'GetAllLevelProgression' (reads the save's progress)")
-  end)
-  AP.log("[journal] hooks: Activate " .. tostring(oka) .. ", Deactivate " .. tostring(okd) ..
-    ", GetAllLevelProgression " .. tostring(okg))
 end
 
 Diag.journal_opened = Journal.opened
+Diag.journal_level_loaded = Journal.level_loaded
 return Journal
