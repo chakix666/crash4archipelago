@@ -58,32 +58,64 @@ function Details.received(row, kind)
 end
 
 -- THE N. SANE RELIC (a skull). The game shows it only once it is in the save, and has no outline picture for it.
--- Here, in a seed where it is a check, it always shows: in its colours when its item was received, else dark, with an
--- outline:
---   every outline of the game is one material with a picture for its shape ("Alpha"). The skull's shadow (a second
---   skull behind it) gets that material with the skull as its shape, a little larger than the skull.
-Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline.UI_MC_GEM_VHS_256_Outline"
-Details.NSANE_SCALE = 1.12
+-- Here, in a seed where it is a check, it always shows, in the style of the tape: in its colours when its item was
+-- received, else just its dark shape, with a thin outline.
+--   Every outline of the game is one material with a picture for its shape ("Alpha"). Eight pictures with that material,
+--   in the shape of the skull, lie behind it, each moved a little in another direction: what sticks out is an even line.
+--   (One larger skull behind it did not do: its edge was thick in some places and missing in others.)
+Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline." ..
+  "UI_MC_GEM_VHS_256_Outline"
+Details.NSANE_LINE = 4.3 -- how thick the line is (the skull's picture is 256 wide)
+-- The eight lie partly on each other and their colours add up: red and green are full anyway, the purple is made of less.
+Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.026, 0.0015, 0.03 } }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
   c.R, c.G, c.B = v, v, v
   image:SetOpacity(1)
 end
+local made = 0
+-- Once per widget: the skull's own shadow (behind it) becomes the first of the eight, seven new ones are added, and the
+-- skull is put back on top of them. They share one material, so its colour is set in one place.
+local function make_outline(w)
+  local outline = StaticFindObject(Details.OUTLINE)
+  if not U.valid(outline) then error("no outline material") end
+  local overlay, icon, shadow = w.Icon:GetParent(), w.Icon, w.Shadow
+  shadow:SetBrushFromMaterial(outline)
+  local material = shadow:GetDynamicMaterial()
+  material:SetTextureParameterValue(FName("Alpha"), icon.Brush.ResourceObject)
+  tint(shadow, 1)
+  local function add(image)
+    local slot = overlay:AddChildToOverlay(image)
+    slot:SetHorizontalAlignment(0) -- (both: fill)
+    slot:SetVerticalAlignment(0)
+  end
+  for i = 0, 7 do
+    local image = shadow
+    if i > 0 then
+      made = made + 1
+      image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), w.WidgetTree, FName("Crash4AP_Nsane_" .. made))
+      if not U.valid(image) then error("no picture made") end
+      image:SetBrushFromMaterial(material)
+      image.Brush.ImageSize.X, image.Brush.ImageSize.Y = 256, 256
+      add(image)
+    end
+    local angle = i * math.pi / 4
+    image:SetRenderTranslation({ X = Details.NSANE_LINE * math.cos(angle), Y = Details.NSANE_LINE * math.sin(angle) })
+  end
+  overlay:RemoveChild(icon)
+  add(icon)
+end
 function Details.nsane(w, row, open)
   local check = Diag.check_state(row, Diag.check_kind.nsane)
   if check == "off" then return end -- (not a check in this seed: the game's own look)
   local shadow = w.Shadow
-  if not tostring(shadow.Brush.ResourceObject:GetFullName()):find("^Material") then -- (once per widget)
-    local outline = StaticFindObject(Details.OUTLINE)
-    if not U.valid(outline) then error("no outline material") end
-    shadow:SetBrushFromMaterial(outline)
-    shadow:GetDynamicMaterial():SetTextureParameterValue(FName("Alpha"), w.Icon.Brush.ResourceObject)
-    shadow:SetRenderTranslation({ X = 0, Y = 0 })
-    tint(shadow, 1)
+  if not tostring(shadow.Brush.ResourceObject:GetFullName()):find("^Material") then -- (not made yet)
+    Diag.AP.log("[details] making the outline of the N. Sane relic") -- (should it ever crash)
+    make_outline(w)
   end
-  Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", Details.NSANE_SCALE, Details.colors)
-  tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0.12)
+  Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
+  tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
   -- the part that holds it, which the game hides while the relic is not in the save
   local box = w
   for _ = 1, 6 do

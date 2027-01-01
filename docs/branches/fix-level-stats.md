@@ -612,7 +612,7 @@ Owner: all tests passed, and the message for Enter stays.
 
 Owner: the new colours look great. **Bosses showed a row of gems too** (The Past Unmasked): the mod drew the twelve gems
 for every spot. Now the row is hidden on a boss's spot, locked or open (`no_gems` in `Diag.apply_level_overlay`), and the
-next level shows it again. To be confirmed in the game.
+next level shows it again. Works (owner).
 
 ## The N. Sane Relic test (owner, 1 Jan, a new seed): works
 
@@ -627,3 +627,8 @@ back in the save on the map at 18:42:52. Nothing was sent by mistake.
 - The outline: the skull's shadow picture gets the game's outline material with the skull as its shape, slightly larger.
 - In a seed without N. Sane Relics nothing changes. Should it fail: `N. Sane relic FAILED: ...` in the `[journal]` or
   `[preview]` line.
+
+Owner (screenshot): the outline works but looks weird: one larger skull behind the skull gives a line that is thick in
+some places and missing in others. Wanted: exactly the style of the tape, or none. **Round 33:** eight skull shapes, each
+moved 4 units in another direction, give a thin even line; a relic not received is only its dark shape, like the empty
+tape. Tried first as a mock-up on the owner's screenshot. Built, to be tested in the game.
