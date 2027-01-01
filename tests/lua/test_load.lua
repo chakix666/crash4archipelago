@@ -2559,36 +2559,45 @@ do
   -- the N. Sane relic, in a seed where it is a check
   do
     local Details, D = require("details"), require("generated_data")
-    local o_find2, mid, outlined = StaticFindObject, {}, {}
+    local o_find2, mid, outlined, pictures, colour = StaticFindObject, {}, {}, {}, nil
+    local function material(path)
+      return { IsValid = function() return true end, GetFullName = function() return "MaterialInstanceConstant " .. path end }
+    end
+    mid.IsValid = function() return true end
     local function image(name, resource)
-      return { name = name, ColorAndOpacity = { R = 0, G = 0, B = 0 },
+      pictures[name] = { name = name, ColorAndOpacity = { R = 0, G = 0, B = 0 },
         Brush = { ResourceObject = { GetFullName = function() return resource end } },
         SetOpacity = function(self, v) self.A = v end,
         SetRenderTranslation = function(self, v) self.at = v end,
-        SetBrushFromMaterial = function(self)
+        SetBrushFromMaterial = function(self, m)
           self.brushes = (self.brushes or 0) + 1
-          self.Brush.ResourceObject = { GetFullName = function() return "MaterialInstanceDynamic /Engine/Transient.M_1" end }
+          if m ~= mid then mid.Parent = m end
+          self.painted = true
         end,
-        GetDynamicMaterial = function() return mid end }
+        GetDynamicMaterial = function(self) return self.painted and mid or nil end }
+      return pictures[name]
     end
     mid.SetTextureParameterValue = function(_, k, v) mid.shape = v end
     local o_construct, order = StaticConstructObject, { "shadow", "icon" }
     StaticFindObject = function(p)
-      return (p == Details.PAINT or p == "/Script/UMG.Image") and { IsValid = function() return true end } or nil
+      return (p == Details.PAINT or p == Details.OUTLINE or p == "/Script/UMG.Image") and material(p) or nil
     end
     StaticConstructObject = function(_, _, name)
       local new = image(tostring(name), "None")
       new.Brush.ImageSize, new.IsValid = {}, function() return true end
       return new
     end
-    local overlay = { AddChildToOverlay = function(_, c)
+    local overlay = { GetChildrenCount = function() return #order end,
+      GetChildAt = function(_, i) return pictures[order[i + 1]] end, AddChildToOverlay = function(_, c)
         order[#order + 1] = c.name
         return { SetHorizontalAlignment = function() end, SetVerticalAlignment = function() end }
       end,
       RemoveChild = function(_, c)
         for i, n in ipairs(order) do if n == c.name then return table.remove(order, i) end end
       end }
-    Panel.draw_outline = function(w, state) outlined[#outlined + 1] = w.OutlineColor.name .. " " .. state end
+    Panel.draw_outline = function(w, state, _, colors)
+      outlined[#outlined + 1], colour = w.OutlineColor.name .. " " .. state, colors[state]
+    end
     local shown
     local box = { IsValid = function() return true end, SetVisibility = function(_, v) shown = v end,
       GetFullName = function() return "Border /Test/Entry_1.WidgetTree_0.Border_NSane_Hint2" end }
@@ -2609,7 +2618,11 @@ do
       and skull.Icon.A == 1,
       "...a check, not received: its dark shape with an outline, also where the game hides it")
     check(skull.bobs == false, "...it stands still")
-    check(skull.Shadow.at.X == Details.NSANE_LINE, "...painted with the digits' material, which has one even colour")
+    check(mid.Parent:GetFullName():find(Details.OUTLINE, 1, true) and colour == Details.colors.todo,
+      "...red and green with the material and the colours of the game's outlines")
+    local all = true
+    for i = 1, 8 do if not pictures[order[i]].painted then all = false end end
+    check(all, "...all eight pictures have it")
     check(#order == 9 and order[1] == "shadow" and order[9] == "icon",
       "...the outline is eight pictures behind the skull (" .. #order .. " parts, last " .. order[#order] .. ")")
     for _, lv in ipairs(D.levels) do
@@ -2618,7 +2631,7 @@ do
       end
     end
     Details.nsane(skull, "3-1", true)
-    check(skull.Icon.ColorAndOpacity.R == 1 and skull.Shadow.brushes == 1 and #order == 9,
+    check(skull.Icon.ColorAndOpacity.R == 1 and pictures[order[2]].brushes == 1 and #order == 9,
       "...received: in its colours (the outline is made once)")
     -- the preview's own animation that hides the skull is stopped, once; the skull waits for the rest of its row
     local playing, stopped = true, 0
@@ -2644,6 +2657,11 @@ do
     Diag.now_ms, V.opened_ms = o_now, nil
     Details.nsane(skull, "3-1", false)
     check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 0, "...a locked level: dark and purple")
+    check(mid.Parent:GetFullName():find(Details.PAINT, 1, true) and colour == Details.nsane_off.painted[2]
+      and pictures[order[8]].brushes == 2, "...its purple is painted, in one even colour")
+    Details.nsane(skull, "3-1", true)
+    check(mid.Parent:GetFullName():find(Details.OUTLINE, 1, true) and mid.shape == texture,
+      "...an open one after it: the outlines' material again")
     StaticFindObject, StaticConstructObject = o_find2, o_construct
   end
   V.hooked, V.logged = false, nil

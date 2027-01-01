@@ -656,5 +656,12 @@ survive that, a mixed colour cannot. **Round 36:**
   black border now counts as shape. Log: `[details] N. Sane relic: its outline paints`.
 - The preview fades its lower row in 0.27 to 0.4 s after it opens (`Intro`), but the mod showed the skull at once. It is now
   hidden with its place kept until 0.3 s, and hidden again when the preview closes.
-- If the purple still does not look right: no line at all on a locked level's skull (the owner's "then we skip it").
-Built, to be tested in the game.
+
+Owner: terrible, for all three colours; go back to the look of round 34 and fix only the purple. **Round 37:**
+- Red and green are again as in round 34 (the outlines' material, moved 7.5). The timing on the preview stays.
+- Worked out from the round 34 screenshots: with that material no mixed purple can come out even (the skull's picture has
+  almost no blue in its lower half). So the purple needs something else. Three to compare, for one round
+  (`Details.nsane_try`), on the locked levels of Mosquito Marsh in the owner's seed: Bears Repeating = the digits' material,
+  now also moved 7.5 (at 4.5 the black border may have covered most of the line: a guess, there is no screenshot of it);
+  Rock Blocked = full red and blue with the outlines' material (a bright pink, about as even as the red); A Real Grind = no line.
+Built, to be tested in the game. Then: keep the chosen one, remove `nsane_try` and the other two.
