@@ -608,63 +608,92 @@ function Journal.hook(AP, path)
   end)
 end
 
--- THE MENUS' BUTTON. The game calls this screen "Level Stats"; with the seed on it, it is the "Tracker". The map's menu
--- and the pause menu have the same kind of button: its text comes from its data, where "label string" names a text of the
--- game and "label" is the text itself (used when there is no "label string").
-Journal.MENU_NAME = "TRACKER"
+-- THE NAME. The game calls this screen "Level Stats"; with the seed on it, it is the "Tracker". The name is on a button of
+-- the map's menu and of the pause menu, and on the map's own prompt at the bottom right. All are found by the text they
+-- show (a button's data cannot be read: GetStringValue gives garbage), so in another language they keep the game's name.
+Journal.GAME_NAME, Journal.MENU_NAME = "LEVEL STATS", "TRACKER"
 Journal.MENUS = { -- the screen's class -> its list of buttons
   UI_SP_Map_Menu_Screen_C = function(screen) return screen.UI_SP_CompactMenu.PauseList end,
   UI_SP_Pause_Screen_C = function(screen) return screen.UI_SP_Pause_ButtonList.buttonList end,
 }
+-- Returns the texts of the buttons, and whether the Tracker is one of them now.
 function Journal.name_button(AP, screen, class)
-  if not Diag.seed_mode() then return end
-  local list = Journal.MENUS[class](screen)
+  local list, texts, named = Journal.MENUS[class](screen), {}, false
   for i = 0, (tonumber(list:GetItemCount()) or 0) - 1 do
-    local data, button = list:GetItemFromIndex(i), list:GetUIListItemFromIndex(i)
-    local action = U.valid(data) and data:GetStringValue(FName("buttonAction")):ToString() or ""
-    if action:match("%.Journal$") and U.valid(button) then
-      data:SetStringValue(FName("label string"), "")
-      data:SetStringValue(FName("label"), Journal.MENU_NAME)
-      if show_name(button, Journal.MENU_NAME, { "LabelBase", "LabelHL" }) then
-        AP.log("[menu] " .. class .. ": the Level Stats button says " .. Journal.MENU_NAME)
-      end
+    local button = list:GetUIListItemFromIndex(i)
+    if U.valid(button) then
+      local text = button.LabelBase:GetText():ToString()
+      texts[#texts + 1] = text
+      if text:upper() == Journal.GAME_NAME then
+        -- its data too, for when the game draws the text again: "label string" names a text of the game, "label" is the
+        -- text itself (used when there is no "label string")
+        local data = list:GetItemFromIndex(i)
+        if U.valid(data) then
+          data:SetStringValue(FName("label string"), "")
+          data:SetStringValue(FName("label"), Journal.MENU_NAME)
+        end
+        show_name(button, Journal.MENU_NAME, { "LabelBase", "LabelHL" })
+        AP.log("[menu] " .. class .. ": " .. text .. " is now " .. button.LabelBase:GetText():ToString())
+        named = true
+      elseif text == Journal.MENU_NAME then named = true end
     end
   end
+  return texts, named
 end
 
 -- A menu was just made (ui_common.lua's new-widget notice), or opens again: its list is filled around that time, so the
--- button is written a few times in the first moments (only when something else is there).
+-- button is written a few times in the first moments (only when the game's name is there).
 function Journal.menu_opened(AP, obj, class)
   local function soon(screen)
     local path = U.path_of(screen)
     for _, ms in ipairs({ 1, 16, 50, 150, 400 }) do
       ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-        local again = path and U.find(path)
+        local again = Diag.seed_mode() and path and U.find(path)
         if not again then return end
-        local ok, err = pcall(Journal.name_button, AP, again, class)
-        if not ok and Journal.menu_error ~= tostring(err) then
-          Journal.menu_error = tostring(err)
-          AP.log("[menu] " .. class .. " FAILED: " .. tostring(err))
+        local ok, texts, named = pcall(Journal.name_button, AP, again, class)
+        local note = not ok and ("FAILED: " .. tostring(texts))
+          or ms == 400 and #texts > 0 and not named and ("no Level Stats button: " .. table.concat(texts, ", ")) or nil
+        if note and Journal.menu_note ~= note then
+          Journal.menu_note = note
+          AP.log("[menu] " .. class .. " " .. note)
         end
       end) end)
     end
   end
   soon(obj)
-  Journal.menus_hooked = Journal.menus_hooked or {}
-  if Journal.menus_hooked[class] then return end
-  Journal.menus_hooked[class] = true -- (once per game session: the class stays loaded)
+  Journal.hook_class(AP, obj, class, "Activate", function(self) soon(self:get()) end)
+end
+
+-- Hook a function of a Blueprint class, once per game session (the class stays loaded), a moment after its first widget
+-- was made.
+Journal.classes_hooked = {}
+function Journal.hook_class(AP, obj, class, what, f)
+  if Journal.classes_hooked[class] then return end
+  Journal.classes_hooked[class] = true
   local path
   pcall(function() path = obj:GetClass():GetFullName():match("^%S+%s+(.+)$") end)
   if not path then return end
   ExecuteWithDelay(200, function() ExecuteInGameThread(function()
-    local ok, err = pcall(RegisterHook, path .. ":Activate", function(self)
-      pcall(function() soon(self:get()) end)
-    end)
+    local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) pcall(f, self) end)
     AP.log("[menu] hook " .. class .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
   end) end)
 end
 
-Diag.journal_menus, Diag.journal_menu_opened = Journal.MENUS, Journal.menu_opened
+-- A prompt at the bottom of a screen ("SKINS", "LEVEL STATS"): the game says so each time its text was set.
+function Journal.prompt_made(AP, obj, class)
+  Journal.hook_class(AP, obj, class, "LabelUpdated", function(self)
+    if not Diag.seed_mode() then return end
+    local block = self:get().TextBlock
+    if block:GetText():ToString():upper() ~= Journal.GAME_NAME then return end
+    block:SetText(FText(Journal.MENU_NAME))
+    if not Journal.prompt_logged then AP.log("[menu] the prompt says " .. block:GetText():ToString()) end
+    Journal.prompt_logged = true
+  end)
+end
+
+-- (ui_common.lua's new-widget notice: the class -> what to do)
+Diag.journal_names = { UI_SP_Map_Menu_Screen_C = Journal.menu_opened, UI_SP_Pause_Screen_C = Journal.menu_opened,
+  UI_SP_Footer_Item_C = Journal.prompt_made }
 Diag.journal_opened = Journal.opened
 Diag.journal_level_loaded = Journal.level_loaded
 Diag.journal_refresh = Journal.refresh

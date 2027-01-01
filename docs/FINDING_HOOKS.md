@@ -116,7 +116,10 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   changes the button, before it is pressed. So a locked level's button gets an event nobody listens to. Too late: the
   hook on `on launch level` (it runs after). The shown text is written on top (`RichText`, `RichText_HL`).
 - **The menus** (`UI_SP_Map_Menu_Screen_C`, `UI_SP_Pause_Screen_C`) have the same kind of list; their buttons
-  (`UI_GEM_Button_Small_C`) show `LabelBase` and `LabelHL`.
+  (`UI_GEM_Button_Small_C`) show `LabelBase` and `LabelHL`. Find a button by that text: reading its data
+  (`GetStringValue`) gives garbage, without an error.
+- **The prompts** at the bottom of a screen are `UI_SP_Footer_Item_C` (`TextBlock`); `LabelUpdated` runs each time the
+  text was set.
 - **The details** of another level: `Update Level Inventory Widget(level)`. Going to a dimension (counted from 0):
   `SetWorldSelectorToWorld`, `SetLevelListToWorld`, and for the dots `UI_SP_Journal_WorldLine:selectWorld`.
 - **The progress** is read from the save when the screen is made: `GetAllLevelProgression()` reads it again.

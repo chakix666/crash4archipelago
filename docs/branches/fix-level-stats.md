@@ -672,7 +672,7 @@ to compare (`Details.nsane_try`): Bears Repeating 0.3, Rock Blocked 0.12, A Real
 
 Owner: Rock Blocked (0.12) is the best. It is now the purple of every locked level; the other two are gone.
 
-## Round 39 (owner, before the code review): four things (1 and 2 built, to be tested in the game)
+## Round 39 (owner, before the code review): four things (2 to 4 work, 1: round 40)
 
 1. **"Level Stats" becomes "Tracker"** on the button of the map's menu and of the pause menu. Both are lists of the same
    buttons; the button with the action `...Journal` gets its text in its data (`label`, with `label string` emptied) and
@@ -690,3 +690,13 @@ Owner: Rock Blocked (0.12) is the best. It is now the purple of every locked lev
    the gem backup (1.0.1), what purple means on a locked level, how to update (setup guide).
 
 **After the code review: check every document again** (owner's reminder; also on the roadmap).
+
+## Round 39 results (owner) and round 40: the name
+
+The line (map, Tracker, preview) works. The button still said LEVEL STATS in both menus: no error, no log line. The mod
+looked for the button by reading its data, and round 3 already found that `GetStringValue` gives garbage. Also missed: the
+prompt at the bottom right of the map says LEVEL STATS too. **Round 40:**
+- The button is found by the text it shows. Should it not be found: `[menu] ... no Level Stats button: <all texts>`.
+- The map's prompt (`UI_SP_Footer_Item_C`) is renamed when the game sets its text (`LabelUpdated`).
+- Log: `[menu] UI_SP_Map_Menu_Screen_C: LEVEL STATS is now TRACKER` and `[menu] the prompt says TRACKER`.
+- "Update the documents" is now a step of every branch, before and after the code review (owner; roadmap and CLAUDE.md).

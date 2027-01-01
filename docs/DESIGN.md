@@ -100,8 +100,9 @@ The spoiler log lists the dimension order, the map, every lock and the early ite
   `4/12 <gem icon>`, `1/3 Dimension Passes` or `2/4 Final Boss Keys`. Entering it does nothing. When an item opens the
   spot you stand on, the panel shows the level at once, but Enter only works after stepping off and back on.
 
-**The Tracker** is the game's "Level Stats" screen (in the map's menu and the pause menu), renamed on its button. It
-lists the levels as the seed has them on the map and opens at the spot you stand on (in a level: that level's spot):
+**The Tracker** is the game's "Level Stats" screen (in the map's menu and the pause menu), renamed on its button
+and on the map's own prompt. It lists the levels as the seed has them on the map and opens at the spot you stand on (in a
+level: that level's spot):
 - an open level has the number of checks that can be done there now after its name, and can be started;
 - a locked level is named as on the map, says what it needs and cannot be started. A locked dimension also hides which
   levels it has;

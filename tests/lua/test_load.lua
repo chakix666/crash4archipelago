@@ -2679,48 +2679,69 @@ do
   Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_find, o_reg, o_delay, o_game
 end
 
--- The menus' "Level Stats" button says "Tracker" in a seed
+-- "Level Stats" says "Tracker" in a seed: on the button of the two menus, and on the map's prompt
 do
   local J, U = require("journal"), require("util")
   local o_ap, o_find, o_reg, o_delay, o_game = Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
   local function text(t) return { ToString = function() return t end } end
-  local function entry(action)
+  local function label(t, count)
+    return { now = t, GetText = function(self) return text(self.now) end,
+      SetTextAndRebuild = function(self, v) self.now = tostring(v); count.writes = count.writes + 1 end }
+  end
+  local function entry(name)
     local data = { set = {}, IsValid = function() return true end }
-    data.GetStringValue = function(_, k) return text(tostring(k) == "buttonAction" and action or "") end
+    data.GetStringValue = function() return text("garbage") end -- (as in the game)
     data.SetStringValue = function(self, k, v) self.set[tostring(k)] = v end
     local button = { IsValid = function() return true end, writes = 0 }
-    for _, part in ipairs({ "LabelBase", "LabelHL" }) do
-      button[part] = { now = "GAME TEXT", GetText = function(self) return text(self.now) end,
-        SetTextAndRebuild = function(self, v) self.now = tostring(v); button.writes = button.writes + 1 end }
-    end
+    button.LabelBase, button.LabelHL = label(name, button), label(name, button)
     return { data = data, button = button }
   end
-  local list = { entry("Nav.SPMenu.Close"), entry("Nav.SPMenu.Journal") }
+  local list = { entry("CONTINUE"), entry("LEVEL STATS") }
   local widget = { GetItemCount = function() return #list end, GetItemFromIndex = function(_, i) return list[i + 1].data end,
     GetUIListItemFromIndex = function(_, i) return list[i + 1].button end }
-  local screen = { UI_SP_CompactMenu = { PauseList = widget }, UI_SP_Pause_ButtonList = { buttonList = widget },
-    GetFullName = function() return "Screen /Test/Menu_1" end,
-    GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass /UI/Menu.Menu_C" end } end }
+  local function of_class(t, path)
+    t.GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass " .. path end } end
+    return t
+  end
+  local screen = of_class({ UI_SP_CompactMenu = { PauseList = widget }, UI_SP_Pause_ButtonList = { buttonList = widget },
+    GetFullName = function() return "Screen /Test/Menu_1" end }, "/UI/Menu.Menu_C")
   local logs, hooks = {}, {}
   local ap = { log = function(m) logs[#logs + 1] = m end }
   U.find = function(path) return path == "/Test/Menu_1" and screen or nil end
   RegisterHook = function(path, f) hooks[path] = f end
   ExecuteWithDelay, ExecuteInGameThread = function(_, f) f() end, function(f) f() end
-  J.menus_hooked = nil
+  J.classes_hooked = {}
   Diag.AP = nil
-  J.menu_opened(ap, screen, "UI_SP_Map_Menu_Screen_C")
-  check(list[2].button.writes == 0, "menu button: no seed: the game's own text")
+  Diag.journal_names.UI_SP_Map_Menu_Screen_C(ap, screen, "UI_SP_Map_Menu_Screen_C")
+  check(list[2].button.writes == 0, "Tracker's name: no seed: the game's own text")
   Diag.AP = { slot = {}, received = {} }
   hooks["/UI/Menu.Menu_C:Activate"]({ get = function() return screen end })
   check(list[2].button.LabelBase.now == "TRACKER" and list[2].button.LabelHL.now == "TRACKER" and list[2].button.writes == 2
     and list[2].data.set.label == "TRACKER" and list[2].data.set["label string"] == "",
-    "...in a seed Level Stats says Tracker, written once")
+    "...in a seed the map menu's button says Tracker, written once")
   check(list[1].button.writes == 0 and next(list[1].data.set) == nil, "...the other buttons are left alone")
-  list[2] = entry("Nav.SPPause.Journal")
-  J.menu_opened(ap, screen, "UI_SP_Pause_Screen_C")
+  list[2] = entry("LEVEL STATS")
+  Diag.journal_names.UI_SP_Pause_Screen_C(ap, screen, "UI_SP_Pause_Screen_C")
   check(list[2].button.LabelBase.now == "TRACKER", "...the same in the pause menu")
-  for _, m in ipairs(logs) do check(not m:find("FAILED", 1, true), "...no error (" .. m .. ")") end
-  J.menus_hooked = nil
+  for _, m in ipairs(logs) do
+    check(not m:find("FAILED", 1, true) and not m:find("no Level Stats", 1, true), "...no error (" .. m .. ")")
+  end
+  list[2] = entry("NIVEAUX")
+  Diag.journal_names.UI_SP_Pause_Screen_C(ap, screen, "UI_SP_Pause_Screen_C")
+  check(logs[#logs]:find("no Level Stats button: CONTINUE, NIVEAUX", 1, true) and list[2].button.writes == 0,
+    "...not found: the log says what the buttons say")
+  -- the map's prompt
+  local block = { now = "SKINS", GetText = function(self) return text(self.now) end,
+    SetText = function(self, v) self.now = tostring(v) end }
+  local prompt = of_class({ TextBlock = block }, "/UI/Item.Item_C")
+  Diag.journal_names.UI_SP_Footer_Item_C(ap, prompt, "UI_SP_Footer_Item_C")
+  local updated = hooks["/UI/Item.Item_C:LabelUpdated"]
+  updated({ get = function() return prompt end })
+  check(block.now == "SKINS", "...another prompt keeps its text")
+  block.now = "LEVEL STATS"
+  updated({ get = function() return prompt end })
+  check(block.now == "TRACKER", "...the map's prompt says Tracker")
+  J.classes_hooked, J.menu_note, J.prompt_logged = {}, nil, nil
   Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_ap, o_find, o_reg, o_delay, o_game
 end
 

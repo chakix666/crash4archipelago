@@ -44,7 +44,8 @@ Collect enough **Progressive Final Boss Keys** (4 of 8 by default) and beat the 
   - a locked level says **`Locked:`** and what it still needs, e.g. `Requires: 4/12` gems;
   - a finished level says **`All checks done`**;
   - when an item opens the level you are standing on, it says so: step off and back on to play it.
-- **The Tracker** (in the map's menu and the pause menu; the game calls it "Level Stats") lists your whole seed:
+- **The Tracker** (its own button on the map, and in the map's menu and the pause menu; the game calls it "Level Stats")
+  lists your whole seed:
   - each dimension shows the levels that are on its spots **in your seed**, and it opens where you stand;
   - the number after a level's name is how many checks you can do there now, e.g. `STAY FROSTY (16)`;
   - the same colours as on the map, here also on the tape, the relic and the N. Sane Relic (the skull). A tape or

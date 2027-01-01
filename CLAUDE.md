@@ -41,7 +41,8 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
   `Claude-Session:` line), GitHub issues, pull requests or comments (owner's rule).
 - Every branch has its own working file `docs/branches/<branch name>.md`: its checklist, decisions, tries and
   findings. Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
-- Every branch runs: brainstorm the scope, build and test, **polish**, code review, fix, merge.
+- Every branch runs: brainstorm the scope, build and test, **polish**, update the documents, code review, fix, update the
+  documents again, merge. "The documents" = every one the roadmap's "How every branch works" lists.
 - Never redirect to `nul` (`> nul`): outside Windows' own shell it makes a real file named `nul`, which Windows cannot
   check out. Use `> /dev/null` in bash, `> $null` in PowerShell.
 
