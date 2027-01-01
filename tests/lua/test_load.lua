@@ -2343,38 +2343,72 @@ do
   test_objects["/Test/Map.MapLocation6-1"] = nil
 end
 
--- The Journal (the Level Stats screen, #20): the probe reads the chosen level, hooks once, and changes nothing
+-- The Journal (the Level Stats screen, #20): an open level starts and becomes the level played; a locked one is
+-- pointed at a missing row and does not start
 do
   local J = require("journal")
-  local function nm(t) return { ToString = function() return t end } end
-  local j = { launchLevelKey = nm("3-2"), tempLevelRowName = nm("3-2"), recentLevelRowName = nm("7-1"),
-    launchAsBizarro = false, worldSelectedIndex = 2, unlockAllLevels = false, ["is gameplay level"] = false }
-  local d = J.describe(j)
-  check(d:find("launchLevelKey=3-2", 1, true) and d:find("launchAsBizarro=false", 1, true),
-    "journal: the chosen level is read (" .. d .. ")")
-  local hooks, logs = {}, {}
+  local o_ap, o_locked, o_msg, o_entered, o_say = Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level,
+    Diag.ap_say
+  -- the seed: spot 5-1 holds level 3-2; the final boss sits on its own spot
+  Diag.AP = { slot = { shuffle = { ["5-1"] = "3-2", ["3-2"] = "5-1" } }, received = {} }
+  local asked = {}
+  Diag.is_node_locked = function(node, level) asked[#asked + 1] = node .. ">" .. level; return level == "10-BOSS" end
+  Diag.lock_message = function() Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys' end
+  local said
+  Diag.ap_say = function(t) said = t end
+  check(J.node_of("3-2") == "5-1" and J.node_of("10-BOSS") == "10-BOSS", "journal: finds the spot a level sits on")
+  Diag.cur_lock_top = "the map's own line"
+  local open, why = J.level_open("10-BOSS")
+  check(not open and why == "Requires: 17/20 Gem Final Boss Keys" and Diag.cur_lock_top == "the map's own line",
+    "...a locked level: says what it needs, and the map panel's lock line is left as it was (" .. tostring(why) .. ")")
+  -- the launch event: { _data = { _dataString = <row> } }
+  local function event(row)
+    local e = { _data = {} }
+    e._data._dataString = row
+    local wrapped = { get = function() return e end }
+    return wrapped, e
+  end
+  local logs = {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  -- (the game's text values: a Lua string here; in the game they have ToString)
+  local o_tostr = string.ToString
+  local smeta = getmetatable("")
+  local o_index = smeta.__index
+  smeta.__index = function(str, k) if k == "ToString" then return function(x) return x end end return o_index[k] end
+  Diag.entered_level = "7-1"
+  local ev, e = event("3-2")
+  J.on_launch(ap, { launchAsBizarro = false }, ev)
+  check(Diag.entered_level == "3-2" and e._data._dataString == "3-2" and asked[#asked] == "5-1>3-2",
+    "...an open level (checked on its own spot): starts, and is the level being played now")
+  check(logs[#logs]:find("open in the seed", 1, true) ~= nil, "...logged")
+  ev, e = event("10-BOSS")
+  J.on_launch(ap, { launchAsBizarro = false }, ev)
+  check(e._data._dataString == "Locked" and Diag.entered_level == "3-2", "...a locked level: pointed at a missing row")
+  check(logs[#logs]:find("is locked in the seed", 1, true) ~= nil and logs[#logs]:find("now names Locked", 1, true)
+    ~= nil and said and said:find("Locked: ", 1, true) == 1, "...logged, and the screen says what it needs")
+  Diag.AP = nil
+  ev, e = event("10-BOSS")
+  J.on_launch(ap, {}, ev)
+  check(e._data._dataString == "10-BOSS", "...no seed: nothing is blocked")
+  smeta.__index = o_index
+  string.ToString = o_tostr
+  -- the hook: set once, on the Journal's own class
+  local hooks = {}
   local o_reg, o_delay = RegisterHook, ExecuteWithDelay
   RegisterHook = function(path, f) hooks[path] = f end
   ExecuteWithDelay = function(_, f) f() end
-  local ap = { log = function(m) logs[#logs + 1] = m end }
   local w = { GetClass = function() return { GetFullName = function()
-    return "WidgetBlueprintGeneratedClass /Game/UI/Journal/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C" end } end }
+    return "WidgetBlueprintGeneratedClass /UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C" end } end }
   J.hooked = false
   J.opened(ap, w)
-  local lp = "/Game/UI/Journal/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:on launch level"
-  check(hooks[lp] ~= nil, "...hooks 'on launch level' on the Journal's own class")
-  hooks[lp]({ get = function() return j end })
-  local said = false
-  for _, m in ipairs(logs) do if m:find("on launch level: launchLevelKey=3-2", 1, true) then said = true end end
-  check(said, "...and logs the chosen level")
+  J.opened(ap, w)
   local n = 0
   for _ in pairs(hooks) do n = n + 1 end
-  J.opened(ap, w)
-  local n2 = 0
-  for _ in pairs(hooks) do n2 = n2 + 1 end
-  check(n == 2 and n2 == 2, "...hooked once only")
-  check(tostring(j.launchLevelKey:ToString()) == "3-2", "...nothing in the Journal is changed")
+  check(n == 1 and hooks["/UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:on launch level"] ~= nil,
+    "...hooks the Journal's level start once, on its own class")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
+  Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
+    o_say
 end
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")

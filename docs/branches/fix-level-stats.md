@@ -95,3 +95,24 @@ list sizes and their first entries); `currentLevelNames` read two ways with its 
 At `on launch level`: the launch event's key and data, every UI blackboard's `journal-levelRowName`, and each listed
 level's item data (its text and number maps, likely keys, `bDisabled`); the same item data at each
 `PopulateLevelList`.
+
+## Round 3 results (owner): the level is found
+
+- **The launch event names the level:** `on launch level`'s event (`FUIEvent`) has `_data._dataString = 1-2` (N.
+  Sanity Peak, then `L045` loaded) and `1-1` (Rude Awakening, `L134`); `_data._dataObject` is the chosen level's
+  `TfbListItemData`. The hook runs before the level loads.
+- The blackboards' `journal-levelRowName`: found on `FrontendBlackboard` but empty at that moment. Not needed.
+- The item data's maps did not read (`TMap:ForEach` gave nothing, `GetStringValue` returned garbage): left for the
+  greying-out step. `bDisabled` reads (`false`).
+- The Journal in a level's pause menu can start a level too (`is gameplay level = true`).
+
+## Round 4: the Journal's fix (risky: changes the launch)
+
+`journal.lua` now (the probe lines removed): at `on launch level`, reads the level from the event and checks it with
+the map's rules (`Journal.level_open`: the spot the shuffle put it on (`Journal.node_of`), `Diag.is_node_locked`;
+what it needs from `Diag.lock_message`, with the map panel's lock lines put back).
+- Open: `Diag.entered_level` = that level; `[journal] starting <name> (<row>): open in the seed, its checks count for
+  it`.
+- Locked: the event's row becomes `Locked` (the map's missing-row trick); `[journal] <name> (<row>) is locked in the
+  seed (Requires: ...): start blocked (the launch now names Locked)`, and the screen says `Locked: <name>. Requires:
+  ...`. If the level still starts, the fallback is to send the player back to the map.
