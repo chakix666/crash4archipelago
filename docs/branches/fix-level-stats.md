@@ -631,4 +631,10 @@ back in the save on the map at 18:42:52. Nothing was sent by mistake.
 Owner (screenshot): the outline works but looks weird: one larger skull behind the skull gives a line that is thick in
 some places and missing in others. Wanted: exactly the style of the tape, or none. **Round 33:** eight skull shapes, each
 moved 4 units in another direction, give a thin even line; a relic not received is only its dark shape, like the empty
-tape. Tried first as a mock-up on the owner's screenshot. Built, to be tested in the game.
+tape. Tried first as a mock-up on the owner's screenshot.
+
+Owner (three screenshots): looks great, but the line could be thicker, the purple one cannot be seen (Bears Repeating),
+and the skull appears with a weird animation on the preview. **Round 34:** the eight are moved 7.5 instead of 4.3, and the
+purple is twice as strong. The preview hides the skull of a relic that is not in the save with an animation (`NsaneOFF`,
+about 5 s long) that hides it again in every frame, while the mod showed it at 0, 250, 700 and 1300 ms: it is stopped now
+(`StopAnimation`, only while it plays). Built, to be tested in the game.

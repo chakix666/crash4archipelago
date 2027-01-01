@@ -65,9 +65,9 @@ end
 --   (One larger skull behind it did not do: its edge was thick in some places and missing in others.)
 Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline." ..
   "UI_MC_GEM_VHS_256_Outline"
-Details.NSANE_LINE = 4.3 -- how thick the line is (the skull's picture is 256 wide)
+Details.NSANE_LINE = 7.5 -- how far they are moved (the skull's picture is 256 wide, with a soft edge)
 -- The eight lie partly on each other and their colours add up: red and green are full anyway, the purple is made of less.
-Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.026, 0.0015, 0.03 } }
+Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.05, 0.003, 0.055 } }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
@@ -106,7 +106,9 @@ local function make_outline(w)
   overlay:RemoveChild(icon)
   add(icon)
 end
-function Details.nsane(w, row, open)
+-- hiding (may be nil): { screen, animation }, with which the preview hides the skull of a relic that is not in the save.
+-- It runs for seconds and hides it again in every frame, so it is stopped (once: it does not play any more then).
+function Details.nsane(w, row, open, hiding)
   local check = Diag.check_state(row, Diag.check_kind.nsane)
   if check == "off" then return end -- (not a check in this seed: the game's own look)
   local shadow = w.Shadow
@@ -121,20 +123,26 @@ function Details.nsane(w, row, open)
   for _ = 1, 6 do
     box = box:GetParent()
     if not U.valid(box) then return end
-    if tostring(U.path_of(box)):lower():match("nsane[^%.]*$") then return box:SetVisibility(4) end
+    if tostring(U.path_of(box)):lower():match("nsane[^%.]*$") then
+      if hiding and U.valid(hiding[2]) and hiding[1]:IsAnimationPlaying(hiding[2]) then
+        hiding[1]:StopAnimation(hiding[2])
+      end
+      return box:SetVisibility(4)
+    end
   end
 end
 
 -- The tape (filled = its item was received), the outlines of the tape and the relic (one for all its tiers), and the
--- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it. Returns an error, if any.
-function Details.tape_and_relic(owner, row, open, nsane)
+-- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it, hiding = the name of the
+-- owner's animation that hides it, if it has one. Returns an error, if any.
+function Details.tape_and_relic(owner, row, open, nsane, hiding)
   pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.received(row, "tape") and 4 or 1) end)
   pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
-  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open) end)
+  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open, hiding and { owner, owner[hiding] }) end)
   return not ok and ("N. Sane relic FAILED: " .. tostring(err)) or nil
 end
 

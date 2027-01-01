@@ -2616,6 +2616,13 @@ do
     Details.nsane(skull, "3-1", true)
     check(skull.Icon.ColorAndOpacity.R == 1 and skull.Shadow.brushes == 1 and #order == 9,
       "...received: in its colours (the outline is made once)")
+    -- the preview's own animation that hides the skull is stopped, once
+    local playing, stopped = true, 0
+    local hiding = { { IsAnimationPlaying = function() return playing end,
+      StopAnimation = function() playing, stopped = false, stopped + 1 end }, { IsValid = function() return true end } }
+    Details.nsane(skull, "3-1", true, hiding)
+    Details.nsane(skull, "3-1", true, hiding)
+    check(stopped == 1, "...the preview's animation that hides it is stopped, once")
     Details.nsane(skull, "3-1", false)
     check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 0, "...a locked level: dark and purple")
     StaticFindObject, StaticConstructObject = o_find2, o_construct
