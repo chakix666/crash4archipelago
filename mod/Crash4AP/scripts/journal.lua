@@ -9,6 +9,7 @@
 --
 -- Right after that the mod writes its own texts (Journal.list_filled):
 --   * THE SEED'S ORDER: a dimension lists the levels that sit on its map spots in this seed, in the order of the spots.
+--   * THE CHECKS LEFT: the number of checks that can be done now stands after an open level's name.
 --   * LOCKED LEVELS are named as on the map ("Locked: <name>", "Dimension Locked"), and their button gets an action
 --     nobody listens to, so pressing it does nothing (the trap is set BEFORE the press, also as on the map).
 --   * A LOCKED DIMENSION also hides which levels it has: their picture and details are those of the "random level".
@@ -89,16 +90,17 @@ Journal.WORLD = {
 Journal.world = nil -- the dimension listed now ("1" to "10", "FB")
 Journal.rows = {} -- name of a button -> the level it stands for
 -- place in the list (from 0) -> { row = the level, spot = the level the game put there, show = the level whose picture
--- and details are shown, text = the name the mod wrote, if any }
+-- and details are shown, text = the name the mod wrote }
 Journal.at = {}
 
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
 
--- The name on an open level's button, as the game writes it: picture, NAME, picture ({Tawna} = the game's own code).
+-- The name on an open level's button, as the game writes it: picture, NAME, picture ({Tawna} = the game's own code),
+-- with the number of checks left in it after the name: "STAY FROSTY (16)". Nothing left = no number.
 local function open_label(row)
-  local pic = Journal.PICTURES[row] or {}
+  local pic, left = Journal.PICTURES[row] or {}, require("level_panel").checks_left(row) or 0
   return (pic[1] and ("{" .. pic[1] .. "} ") or "") .. level_name(row):upper() ..
-    (pic[2] and (" {" .. pic[2] .. "}") or "")
+    (left > 0 and (" (" .. left .. ")") or "") .. (pic[2] and (" {" .. pic[2] .. "}") or "")
 end
 
 -- Show a name on a button: its two texts (normal and highlighted). Only written when something else is there. Returns
@@ -120,7 +122,7 @@ local function show_name(button, text)
 end
 
 -- Make one button stand for the level on its spot (spot = the level the game put there). Returns that level, the name
--- written on the button (nil: the game's own name is right), a note for the log and the level to show.
+-- written on the button, a note for the log and the level to show.
 local function write_button(button, data, spot)
   local function set(what, text) return pcall(function() data:SetStringValue(FName(what), text) end) end
   local row, notes = Locks.level_at(spot), {}
@@ -129,13 +131,10 @@ local function write_button(button, data, spot)
     notes[#notes + 1] = "LEVEL NOT SET"
   end
   local open, _, title = Journal.level_open(row)
-  local text = nil
-  if not open then text = title:upper() elseif row ~= spot then text = open_label(row) end
-  if text then
-    set("label", text) -- (for when the game draws the name again)
-    local _, good = show_name(button, text)
-    if not good then notes[#notes + 1] = "NAME NOT SHOWN" end
-  end
+  local text = open and open_label(row) or title:upper()
+  set("label", text) -- (for when the game draws the name again)
+  local _, good = show_name(button, text)
+  if not good then notes[#notes + 1] = "NAME NOT SHOWN" end
   if not set("buttonAction", open and Journal.LAUNCH_ACTION or Journal.DEAD_ACTION) then
     notes[#notes + 1] = "ACTION NOT SET"
   end
@@ -208,6 +207,7 @@ end
 
 -- While Level Stats is open (core.lua's watcher, every 2 s): show what has arrived since it was drawn.
 --   a listed level opened: the list is filled again, with the game's own steps (as when it opens at a spot);
+--   the number of checks left in a level changed: its name is written again;
 --   something else changed for the highlighted level (a check sent, 3/5 gems now 4/5): only drawn again.
 function Journal.refresh(AP)
   if not (Journal.is_open and Diag.seed_mode() and next(Journal.at)) then return end
@@ -223,6 +223,14 @@ function Journal.refresh(AP)
     end)
     if not ok then AP.log("[journal] filling it again FAILED: " .. tostring(err)) end
     return
+  end
+  for i, a in pairs(Journal.at) do
+    local text = Journal.level_open(a.row) and open_label(a.row) or a.text
+    if text ~= a.text then
+      a.text = text
+      pcall(function() show_name(journal.UI_SP_Journal_LevelList.levelList:GetUIListItemFromIndex(i), text) end)
+      AP.log("[journal] button " .. i .. " now says " .. text)
+    end
   end
   local at = place and Journal.at[place]
   if not at then return end

@@ -182,6 +182,16 @@ function Panel.all_done(key)
   end
   return any
 end
+-- How many checks can be done in this level now (the red ones). nil = not known (the server's lists are not here yet).
+function Panel.checks_left(key)
+  local srv = Diag.AP and Diag.AP.server
+  if not srv or not (next(srv.missing or {}) or next(srv.checked or {})) then return nil end
+  local n = 0
+  for _, ck in ipairs(Diag.check_kinds) do
+    if Diag.check_state(key, ck) == "todo" then n = n + 1 end
+  end
+  return n
+end
 -- Show a gem picture filled or empty. The game's own SetValue(on) does the same with a short animation, but started by
 -- the mod that often, those crashed the game (Level Stats, "Pure virtual function being called"); so the mod only
 -- shows or hides the filling itself. In an N. Verted gem only the picture inside the filling can be reached: shown, it

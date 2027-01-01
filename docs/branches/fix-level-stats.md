@@ -593,4 +593,9 @@ Level Stats does start the level at once. (`[lock]` lines are not in the player 
 - **9:** in a dimension with five levels or fewer the line sits in the middle of the screen, with room for a bigger
   font; The 11th Dimension (six) keeps it beside the list.
 - **10:** Level Stats in the README, `HOW_IT_WORKS.md` and the game guide.
-- **6** (the number of checks left on each button): not decided, moved to the ideas for 1.1 in the roadmap.
+- **6** (owner: yes, please): the number of checks that can be done now stands after an open level's name in Level Stats,
+  "STAY FROSTY (16)"; none left = no number. It follows while the screen is open (`Panel.checks_left`, every 2 s).
+- **Enter on the spot that opened, looked at again:** every function that writes a UI blackboard takes the data as a
+  struct, and our UE4SS hands a struct made in Lua over as zeros (tried on 27 Nov for the results screen, also with a
+  struct the game had filled). Left, not tried: letting the game walk Crash to the next spot and back
+  (`PathToLocation`, twice), or catching Enter on the map screen and opening the level through a Level Stats button.

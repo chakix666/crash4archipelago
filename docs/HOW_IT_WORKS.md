@@ -43,6 +43,7 @@ Collect enough **Progressive Final Boss Keys** (4 of 8 by default) and beat the 
   - a finished level says **`All checks done`**.
 - **Level Stats** (in the map's menu and the pause menu) lists your whole seed:
   - each dimension shows the levels that are on its spots **in your seed**, and it opens where you stand;
+  - the number after a level's name is how many checks you can do there now, e.g. `STAY FROSTY (16)`;
   - the same colours and lines as on the map: red = still to do, green = done, dark purple = not available now;
   - you can start any **open** level from here. A locked one cannot be started, and a locked dimension does not tell
     you which levels it has.

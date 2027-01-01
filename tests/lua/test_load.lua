@@ -354,6 +354,13 @@ do
   Panel.level_requires = function() return "N. Brio's Potion" end
   state = { clear = "done" }
   check(Panel.level_line("3-2") == "Requires: N. Brio's Potion", "...nor while something is still needed there")
+  local o_ap = Diag.AP
+  state = { clear = "done", g1 = "todo", r1 = "todo", n1 = "off" }
+  Diag.AP = { server = { missing = {}, checked = {} } }
+  check(Panel.checks_left("3-2") == nil, "checks left in a level: not known before the server's lists are here")
+  Diag.AP = { server = { missing = { [1] = true }, checked = {} } }
+  check(Panel.checks_left("3-2") == 2, "...then the ones that can be done now")
+  Diag.AP = o_ap
   Diag.check_state, Panel.level_requires, Panel.items_summary = o_state, o_req, o_items
 end
 
@@ -2592,9 +2599,9 @@ do
   check(sets(1) == "label=LOCKED: RUDE AWAKENING buttonAction=" .. J.DEAD_ACTION
     and btn[1].button.RichText.now == "LOCKED: RUDE AWAKENING" and btn[1].button.RichText_HL.now == "LOCKED: RUDE AWAKENING",
     "...a locked level is named as on the map, and its button gets an action nobody listens to (" .. sets(1) .. ")")
-  check(sets(2) == "buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0
-    and btn[2].button.RichText.now == "GAME NAME 1" and btn[3].button.RichText.now == "GAME NAME 2",
-    "...an open level on its own spot keeps the game's name; a spare button is left alone")
+  check(sets(2) == "label=N. SANITY PEAK buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0
+    and btn[2].button.RichText.now == "N. SANITY PEAK" and btn[3].button.RichText.now == "GAME NAME 2",
+    "...an open level on its own spot keeps its level; a spare button is left alone")
   check(logged("dimension 1: 1-1 locked, 1-2 open"), "...one log line says what each button is")
   -- pressing a locked level's button is logged, with what it needs (the line under the details tells the player)
   J.is_open, said, logs = true, nil, {}
@@ -2739,6 +2746,20 @@ do
       steps = {}
       J.refresh(ap)
       check(#steps == 0, "...once")
+      -- the number of checks left
+      local P = require("level_panel")
+      local o_left, left = P.checks_left, 9
+      P.checks_left = function(row) return row == "3-2" and left or nil end
+      J.refresh(ap)
+      check(btn[1].button.RichText.now == "HOOK, LINE, AND SINKER (9) {Tawna}" and #steps == 0,
+        "...the number of checks left stands after the name (" .. btn[1].button.RichText.now .. ")")
+      left = 8
+      J.refresh(ap)
+      check(btn[1].button.RichText_HL.now == "HOOK, LINE, AND SINKER (8) {Tawna}", "...and follows the checks")
+      left = 0
+      J.refresh(ap)
+      check(btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}", "...nothing left: no number")
+      P.checks_left = o_left
       locked["2-3B"], J.is_open = true, false
       J.refresh(ap)
       check(#steps == 0, "...not while it is closed")

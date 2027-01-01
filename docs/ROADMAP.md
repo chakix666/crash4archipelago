@@ -126,8 +126,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish: a received tape stays hidden until the run started from Level Stats; locks open at once when an item
       arrives (Level Stats; a map spot you stand on says to step off and back on); the tape looks the same from both
       ways in.
-- [ ] Polish: "All checks done", clearer outline colours in Level Stats and the preview, the line in the middle, Level
-      Stats in the README and the guides (built, to be tested in the game).
+- [ ] Polish: the number of checks left after each level's name, "All checks done", clearer outline colours in Level
+      Stats and the preview, the line in the middle, Level Stats in the README and the guides (built, to be tested in the
+      game).
 - [ ] Code review, merge, release.
 
 ## Release 1.1
@@ -142,7 +143,6 @@ New things in the game that send a check when you do them.
 - [ ] **Flashback levels** as checks.
 - [ ] **The save re-sync:** a level it could not read or fix after five tries keeps its save-based checks back until
       it is fixed, with a feed line (today the re-sync carries on; see DESIGN.md).
-- [ ] Idea: the number of checks left after each level's name in Level Stats, e.g. "STAY FROSTY (16)".
 
 ### Branch 6: New Items
 New things you can receive from the multiworld.
