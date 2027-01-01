@@ -184,3 +184,15 @@ save entry says: probably the first level of the game is always listed. Back on 
 
 `Journal.test_force = { ["1-2"] = true }`: N. Sanity Peak (open in the owner's seed) is also locked and marked not
 completed while the Journal is open. If it disappears, only Rude Awakening is always listed. To be removed after.
+
+## Round 8 results (owner)
+
+Both intro levels stay listed with their save entries locked and not completed: the Journal always lists Rude
+Awakening and N. Sanity Peak. The test switch is removed (`Journal.test_force` is empty, for the tests).
+
+## Round 9 (experiment): disable the intro levels' buttons
+
+Dimension 1's list holds exactly those two, in order. On `PopulateLevelList` for world `1`, 60 ms later (the Journal
+looked up by name), a locked one's list item (`currentLevelData[i]`) gets `bDisabled = true` and
+`SignalDataChanged("bDisabled")`; logged: `... its button disabled: set, told, now, (N levels listed)`.
+Owner's idea for later: the seed-order lists might put these two in an unopened dimension's list (hidden there).

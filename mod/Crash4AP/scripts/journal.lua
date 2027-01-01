@@ -82,9 +82,7 @@ end
 Journal.relocked = {}
 Journal.uncompleted = {}
 Journal.INTRO = { "1-1", "1-2" }
--- ROUND 8 TEST ONLY: treated as locked while the Journal is open, whatever the seed says (N. Sanity Peak: is only
--- the game's first level always listed, or both intro levels?). Remove after the test.
-Journal.test_force = { ["1-2"] = true }
+Journal.test_force = {} -- (tests: levels treated as locked whatever the seed says)
 Journal.RESTORE_MS = 4000
 -- The intro levels are marked completed again at once when the Journal closes.
 function Journal.complete_again(AP)
@@ -149,6 +147,30 @@ function Journal.unlock_in_save(AP, why)
   end) end)
 end
 
+-- ROUND 9 EXPERIMENT: THE INTRO LEVELS' BUTTONS. The Journal always lists Rude Awakening and N. Sanity Peak, whatever
+-- the save says (rounds 7 and 8). Dimension 1's list holds exactly those two, in that order (round 3: 2 items), so
+-- when the Journal fills it, a moment later the list item of a locked one gets its "disabled" flag (bDisabled) and is
+-- told its data changed, so its button should grey out and not be pressed.
+function Journal.disable_intro(AP, path)
+  ExecuteWithDelay(60, function() ExecuteInGameThread(function()
+    local j = path and require("util").find(path)
+    if not j then return end
+    local items = {}
+    pcall(function() j.currentLevelData:ForEach(function(_, el) items[#items + 1] = el:get() end) end)
+    for i, key in ipairs(Journal.INTRO) do
+      local it = items[i]
+      if it and not Journal.level_open(key) then
+        local ok = pcall(function() it.bDisabled = true end)
+        local sig = pcall(function() it:SignalDataChanged(FName("bDisabled")) end)
+        local now
+        pcall(function() now = it.bDisabled end)
+        AP.log("[journal] " .. key .. " (an intro level, locked in the seed): its button disabled: set " .. tostring(ok) ..
+          ", told " .. tostring(sig) .. ", now " .. tostring(now) .. " (" .. #items .. " levels listed)")
+      end
+    end
+  end) end)
+end
+
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook its launch step by the class's
 -- own path (a Blueprint class: only known once it is loaded).
 function Journal.opened(AP, obj)
@@ -174,6 +196,12 @@ function Journal.hook(AP, path)
     pcall(Journal.complete_again, AP)
     pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
   end)
+  local okp = pcall(RegisterHook, path .. ":PopulateLevelList", function(_, world)
+    local w
+    pcall(function() w = world:get():ToString() end)
+    if w == "1" then pcall(Journal.disable_intro, AP, path) end
+  end)
+  AP.log("[journal] hook PopulateLevelList: " .. tostring(okp))
   -- PROBE: when the Journal reads the save's progress (before or after Activate?)
   local okg = pcall(RegisterHook, path .. ":GetAllLevelProgression", function()
     AP.log("[journal] step 'GetAllLevelProgression' (reads the save's progress)")
