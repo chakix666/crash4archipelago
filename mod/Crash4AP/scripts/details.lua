@@ -13,9 +13,9 @@ local Kinds = require("kinds")
 local Panel = require("level_panel")
 local Details = {}
 
--- The outline colours of these two screens. The outline is ADDED to what is behind it, and these screens are blue: with
--- the map's colours red came out pink and purple nearly white. So: pure red and green, and a dark purple for "not now".
-Details.colors = { todo = { 3.0, 0, 0 }, done = { 0, 1.0, 0 }, off = { 0.22, 0.015, 0.25 } }
+-- The outline colours of these two screens: the map's, with a darker purple for "not now" (the outline is added to what
+-- is behind it, and these screens are blue).
+Details.colors = { todo = Panel.outline_colors.todo, done = Panel.outline_colors.done, off = { 0.22, 0.015, 0.25 } }
 
 -- The level's record in the save (nil: not readable, then every gem is drawn empty).
 function Details.saved(row)

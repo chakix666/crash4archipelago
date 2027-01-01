@@ -583,7 +583,7 @@ and the camera went to the level's real spot, but Enter still did nothing. Both 
 level with "Now open! Step off and back on to play it" from the start (`Diag.step_off_key`, until the player walks on).
 Level Stats does start the level at once. (`[lock]` lines are not in the player log, so the note's value was not seen.)
 
-## Round 30 (polish): 5, 8, 9 and 10 (built, to be tested in the game)
+## Round 30 (polish): 5, 6, 8, 9 and 10 (works, owner)
 
 - **5:** "All checks done" on the map, in Level Stats and on the preview, once every check the seed has there is done
   (`Panel.all_done`, gems included). Before, the line was empty.
@@ -599,3 +599,13 @@ Level Stats does start the level at once. (`[lock]` lines are not in the player 
   struct, and our UE4SS hands a struct made in Lua over as zeros (tried on 27 Nov for the results screen, also with a
   struct the game had filled). Left, not tried: letting the game walk Crash to the next spot and back
   (`PathToLocation`, twice), or catching Enter on the map screen and opening the level through a Level Stats button.
+
+Owner: all tests passed, and the message for Enter stays.
+
+## Round 31 (polish, owner's idea): the colours on the map too (built, to be tested in the game)
+
+- On bright ground (The 11th Dimension's ice, owner's screenshot) the outlines of the map's panel were white: the game
+  adds their colour to what is behind, and anything added to white stays white. So another colour alone cannot help.
+- The map now has the pure red and green of Level Stats and a stronger purple, and the black half see-through shape the
+  game draws behind every gem (`Base`) is a little larger than the outline and darker (`Panel.draw_back`).
+- Level Stats and the preview keep their look.

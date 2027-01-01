@@ -126,9 +126,11 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish: a received tape stays hidden until the run started from Level Stats; locks open at once when an item
       arrives (Level Stats; a map spot you stand on says to step off and back on); the tape looks the same from both
       ways in.
-- [ ] Polish: the number of checks left after each level's name, "All checks done", clearer outline colours in Level
-      Stats and the preview, the line in the middle, Level Stats in the README and the guides (built, to be tested in the
-      game).
+- [x] Polish: the number of checks left after each level's name, "All checks done", clearer outline colours in Level
+      Stats and the preview, the line in the middle, Level Stats in the README and the guides.
+- [ ] Polish: the outline colours on the map, on a dark edge so they show on bright ground (owner's idea; built, to be
+      tested in the game).
+- [ ] Test in the game: an N. Sane Relic prepared for a level started from Level Stats (needs a seed with them on).
 - [ ] Code review, merge, release.
 
 ## Release 1.1

@@ -11,9 +11,10 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
-Panel.outline_colors = {
-  todo = { 3.0, 0.1, 0.1 }, done = { 0.2, 3.0, 0.4 }, off = { 1.8, 0.4, 3.0 }, -- >1 = extra bright (the outline glows additively)
-}
+-- The game ADDS an outline's colour to what is behind it: pure colours stay themselves the longest, and on the map, where
+-- anything can be behind the panel (white ice), each gem also gets a dark edge (Panel.draw_back).
+Panel.outline_colors = { todo = { 3.0, 0, 0 }, done = { 0, 1.0, 0 }, off = { 0.35, 0.02, 0.6 } }
+Panel.back_scale, Panel.back_opacity = 1.16, 0.85
 Panel.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside the white gem fill
 
 -- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
@@ -216,6 +217,13 @@ function Panel.draw_outline(w, state, scale, colors)
   mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
   mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
 end
+-- The dark shape behind a gem (the game's own, black and half see-through), larger than the outline and darker, so the
+-- outline never lies on the map itself. (It is drawn first, so nothing of the gem is covered.)
+function Panel.draw_back(w)
+  local base = w.Base
+  base:SetRenderScale({ X = Panel.back_scale, Y = Panel.back_scale })
+  base:SetOpacity(Panel.back_opacity)
+end
 function Diag.apply_level_overlay(AP, key, force, all_state)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -259,6 +267,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
         elseif i > 6 then pcall(Panel.fill_gem, w, true, true) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
+        pcall(Panel.draw_back, w)
         Panel.draw_outline(w, state)
         setv = setv + 1
       end

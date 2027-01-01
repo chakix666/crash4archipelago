@@ -476,12 +476,14 @@ end
 do
   local o_all, searches = FindAllOf, 0
   FindAllOf = function() searches = searches + 1; return {} end
-  local drawn, fills = 0, {}
+  local drawn, fills, backs = 0, {}, 0
   local function gem(path)
     local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
     return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
       SetValue = function() error("an animation was started") end,
       Overlay_Icon = { SetVisibility = function(_, v) fills["normal"] = v end },
+      Base = { SetRenderScale = function(_, v) backs = backs + (v.X > Panel.outline_scale and 1 or 0) end,
+        SetOpacity = function(_, v) backs = backs + (v > 0.5 and 1 or 0) end },
       Icon = { SetVisibility = function(_, v) fills["nverted"] = v end }, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
       GetDynamicMaterial = function() return mid end } })
   end
@@ -498,6 +500,7 @@ do
   Diag.apply_level_overlay({ log = function() end }, "1-1", true)
   check(drawn == 12 and type(Diag.ov_cache.gems[1]) == "string",
     "...the 12 gem outlines are drawn through names (no widget object kept)")
+  check(backs == 24, "...each on a dark shape larger than the outline (so the colours show on a bright map)")
   check(fills.normal == nil and fills.nverted == 4, "...an open level: how full the gems are is left to the game")
   Diag.apply_level_overlay({ log = function() end }, "Locked", true, "off")
   check(fills.normal == 1 and fills.nverted == 1, "...a locked one: all empty, without starting the game's animation")
