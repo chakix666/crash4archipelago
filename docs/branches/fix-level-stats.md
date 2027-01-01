@@ -286,3 +286,17 @@ The save flags, the "not completed" flag, disabling buttons and moving the selec
 
 To do later: the map's preparation for a level with a received tape or N. Sane relic (`prepare_level_tape`,
 `prepare_level_nsane`) is not done for a level started from the Journal.
+
+## Round 15 results (owner): Rude Awakening still opened, the trap was never set
+
+`list: button 0: level not read (nil), button 1: level not read (nil), spare, ...`: the button's own
+`Get level Row Name From Data` gives nothing when called from the mod, so every button was left alone. What works: no
+crash, all 5 hooks, the 7 buttons and which are spare (2 in use in dimension 1, 5 in dimension 2, as the game's table
+says), and `playing Rude Awakening (1-1), started from the Journal`.
+
+## Round 16: the level from the button's place in the list
+
+`Journal.WORLD`: each dimension's levels in the order of `SP_GameLevels`. The dimension comes from
+`PopulateLevelList`'s argument; the trap is set after it and after `BuildList` (whichever is last is right). Only when
+the number of buttons in use is the dimension's number of levels. At a choice the log compares the level with the one
+the mod takes that button for: `chosen: <name> (<row>, its button is known as <row>)`.

@@ -2373,65 +2373,71 @@ do
   end
   local function text(t) return { ToString = function() return t end } end
   -- a list of 3 buttons: Rude Awakening (locked), N. Sanity Peak (open), a spare one
-  local function make_button(i, row, spare)
-    local data = { row = row, sets = {}, IsValid = function() return true end,
+  local function make_button(i, spare)
+    local data = { sets = {}, IsValid = function() return true end,
       GetFullName = function() return "TfbListItemData /Test/List.Item_" .. i end }
     data.SetStringValue = function(self, k, v) self.sets[#self.sets + 1] = tostring(k) .. "=" .. tostring(v) end
     local button = { IsValid = function() return true end, IsDisabled = function() return spare == true end,
       GetData = function() return data end }
-    button["Get level Row Name From Data"] = function(_, d, found, name)
-      found["out row found"], name["out row name"] = d.row ~= nil, text(d.row or "None")
-    end
+    button.GetFullName = function() return "LevelSelectButton /Test/List.Button_" .. i end
     return { button = button, data = data }
   end
-  local btn = { make_button(0, "1-1"), make_button(1, "1-2"), make_button(2, "10-BOSS", true) }
+  local btn = { make_button(0), make_button(1), make_button(2, true) }
   local widget = { levelList = { IsValid = function() return true end, GetItemCount = function() return #btn end,
     GetUIListItemFromIndex = function(_, i) return btn[i + 1].button end,
     GetItemFromIndex = function(_, i) return btn[i + 1].data end } }
-  J.trapped = {}
-  J.list_filled(ap, widget)
+  J.trapped, J.world = {}, "1"
+  J.list_filled(ap, widget, "test")
   check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.DEAD_ACTION,
     "...a locked level's button gets an action nobody listens to (" .. table.concat(btn[1].data.sets, " ") .. ")")
   check(#btn[2].data.sets == 0 and #btn[3].data.sets == 0, "...an open level's button and a spare one are left alone")
-  check(logged("list: 1-1 locked (action set), 1-2 open, spare"), "...one log line says what each button is")
-  -- the same button stands for an open level the next time the list is filled: its action is given back
-  btn[1].data.row, btn[1].data.sets = "3-2", {}
-  J.list_filled(ap, widget)
-  check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.LAUNCH_ACTION and next(J.trapped) == nil,
-    "...the button is used again for an open level: it gets its launch action back")
-  btn[1].data.sets = {}
-  J.list_filled(ap, widget)
-  check(#btn[1].data.sets == 0, "...and is then left alone")
-  -- the level cannot be read: nothing is touched
-  btn[1].button["Get level Row Name From Data"] = function() error("no such function") end
-  logs = {}
-  J.list_filled(ap, widget)
-  check(#btn[1].data.sets == 0 and logged("button 0: level not read"), "...a level that cannot be read: not touched, logged")
+  check(logged("dimension 1 (test): 1-1 locked (action set), 1-2 open"), "...one log line says what each button is")
   -- pressing a locked level's button says what it needs; an open one says nothing
-  local boss = make_button(5, "10-BOSS")
   J.is_open, said = true, nil
-  J.pressed(ap, boss.button)
-  check(said and said:find("Locked: The Past Unmasked. Requires: 17/20", 1, true) == 1, "...pressing a locked level says "
-    .. "what it needs (" .. tostring(said) .. ")")
+  J.pressed(ap, btn[1].button)
+  check(said and said:find("Locked: Rude Awakening. Requires: 17/20", 1, true) == 1,
+    "...pressing a locked level says what it needs (" .. tostring(said) .. ")")
   said = nil
   J.pressed(ap, btn[2].button)
   check(said == nil, "...pressing an open one says nothing")
   J.is_open = false
-  J.pressed(ap, boss.button)
+  J.pressed(ap, btn[1].button)
   check(said == nil, "...nor does the same kind of button outside the Journal")
+  -- the level is opened: its button gets the launch action back, once
+  locked["1-1"], btn[1].data.sets = nil, {}
+  J.list_filled(ap, widget, "test")
+  check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.LAUNCH_ACTION and next(J.trapped) == nil,
+    "...a button that now stands for an open level gets its launch action back")
+  btn[1].data.sets = {}
+  J.list_filled(ap, widget, "test")
+  check(#btn[1].data.sets == 0, "...and is then left alone")
+  locked["1-1"] = true
+  -- the buttons in use are not the dimension's levels: nothing is touched
+  J.world, logs = "2", {}
+  J.list_filled(ap, widget, "test")
+  check(#btn[1].data.sets == 0 and logged("2 buttons in use, 5 levels known: left alone"),
+    "...not the number of levels the dimension has: not touched, logged")
+  J.world = "FB"
+  J.list_filled(ap, widget, "test")
+  check(#btn[1].data.sets == 0 and next(J.rows) == nil, "...the flashback levels: not touched")
+  local listed, twice = {}, false
+  for _, rows in pairs(J.WORLD) do for _, r in ipairs(rows) do twice = twice or listed[r] ~= nil; listed[r] = true end end
+  local all = not twice
+  for _, key in pairs(require("generated_data").game_keys) do all = all and listed[key] == true end
+  check(all, "...every level is in exactly one dimension's list")
 
   -- choosing a level is not playing it yet
   local function event(row) return { get = function() return { _data = { _dataString = text(row) } } end } end
   Diag.entered_level = "7-1"
-  J.on_launch(ap, event("3-2"))
+  J.on_launch(ap, {}, event("3-2"))
   check(Diag.entered_level == "7-1" and J.chosen == "3-2", "...choosing a level: not the level played yet (one can back out)")
   J.level_loaded(ap, "LavaSPGameFlow /L059/Maps/L059_MASTER.L059_MASTER:PersistentLevel.LavaSPGameFlow_1")
   check(Diag.entered_level == "7-1" and J.chosen == nil, "...another level loads (a restart): the level played stays")
-  J.on_launch(ap, event("3-2"))
+  J.on_launch(ap, {}, event("3-2"))
   J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_1")
   check(Diag.entered_level == "3-2", "...the chosen level loads: now it is the level played")
   logs = {}
-  J.on_launch(ap, event("10-BOSS"))
+  J.on_launch(ap, {}, event("10-BOSS"))
   check(logged("NOT BLOCKED although locked"), "...a locked level that gets through is logged")
   J.chosen = nil
 
@@ -2445,8 +2451,15 @@ do
   J.hooked = false
   J.opened(ap, w)
   J.opened(ap, w)
-  check(n == 5 and hooks["BuildList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
+  check(n == 6 and hooks["BuildList"] and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
     "...hooks the Journal, its list and its buttons once")
+  J.world, J.trapped, btn[1].data.sets, btn[2].data.sets = "2", {}, {}, {}
+  hooks["BuildList"]({ get = function() return widget end }) -- (still the dimension before)
+  local before = #btn[1].data.sets
+  hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget } end },
+    { get = function() return text("1") end })
+  check(before == 0 and J.world == "1" and #btn[1].data.sets == 1, "...the list filled before the dimension is known: "
+    .. "set right a moment later")
   J.chosen = "3-2"
   hooks["Activate"]()
   check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
@@ -2455,10 +2468,11 @@ do
   -- no seed: nothing is locked, nothing is touched
   Diag.AP = nil
   btn[2].data.sets = {}
-  J.list_filled(ap, widget)
+  J.world = "1"
+  J.list_filled(ap, widget, "test")
   check(#btn[2].data.sets == 0 and J.level_open("10-BOSS"), "...no seed: nothing is locked")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
-  J.trapped = {}
+  J.trapped, J.rows, J.world = {}, {}, nil
   Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
     o_say
 end

@@ -68,68 +68,70 @@ function Journal.level_open(key)
   return false, why
 end
 
+-- The levels the Journal lists for each dimension, in its order (the order of the game's own level table).
+Journal.WORLD = {
+  ["1"] = { "1-1", "1-2" }, ["2"] = { "2-1", "2-2", "2-3", "2-3B", "2-BOSS" },
+  ["3"] = { "3-1", "3-1B", "3-2", "3-3" }, ["4"] = { "4-1", "4-1B", "4-2", "4-3", "4-BOSS" },
+  ["5"] = { "5-1", "5-2", "5-3", "5-3B" }, ["6"] = { "6-1", "6-1B", "6-2", "6-3", "6-3B", "6-BOSS" },
+  ["7"] = { "7-1", "7-2", "7-3", "7-3B" }, ["8"] = { "8-1", "8-1B", "8-2", "8-3", "8-BOSS" },
+  ["9"] = { "9-1", "9-2", "9-3B" }, ["10"] = { "10-1", "10-2", "10-3", "10-3B", "10-BOSS" },
+}
+Journal.world = nil -- the dimension listed now ("1" to "10", "FB")
+Journal.rows = {} -- name of a button -> the level it stands for
+
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
 
--- The level a button stands for, asked from the button itself (its own Blueprint function; the two answers come back
--- in the tables). nil when it cannot be read.
-function Journal.row_of(button, data)
-  local found, name, row = {}, {}, nil
-  local ok = pcall(function() button["Get level Row Name From Data"](button, data, found, name) end)
-  if not ok then return nil end
-  for _, v in pairs(name) do pcall(function() row = v:ToString() end) end
-  if row == nil or row == "" or row == "None" then return nil end
-  return row
-end
-
 -- The list was just filled: set the trap on the buttons of locked levels, and take it off a button that now stands for
--- an open one. Each button is logged before it is touched (if the game crashes, the last line says where).
-function Journal.list_filled(AP, widget)
+-- an open one. A button's level follows from its place in the list (asking the button itself does not work). When the
+-- number of buttons in use is not the dimension's number of levels, nothing is touched.
+function Journal.list_filled(AP, widget, why)
   if not Diag.seed_mode() then return end
+  local levels = Journal.WORLD[Journal.world or ""]
   local list, n
   pcall(function() list = widget.levelList end)
   if not U.valid(list) then return AP.log("[journal] list filled: no list widget") end
-  pcall(function() n = list:GetItemCount() end)
-  AP.log("[journal] list filled: " .. tostring(n) .. " buttons")
-  local shown = {}
-  for i = 0, (tonumber(n) or 0) - 1 do
-    AP.log("[journal] button " .. i .. ": reading")
+  pcall(function() n = tonumber(list:GetItemCount()) end)
+  local used = {}
+  for i = 0, (n or 0) - 1 do
     local button, data, spare
     pcall(function() button = list:GetUIListItemFromIndex(i) end)
     pcall(function() data = list:GetItemFromIndex(i) end)
     if U.valid(button) and U.valid(data) then
       pcall(function() spare = button:IsDisabled() end)
-      local row = spare ~= true and Journal.row_of(button, data) or nil
-      if row and Diag.key_to_name[row] then
-        local open = Journal.level_open(row)
-        local id = U.path_of(data)
-        local was = id and Journal.trapped[id]
-        local action = nil
-        if not open then action = Journal.DEAD_ACTION elseif was then action = Journal.LAUNCH_ACTION end
-        local note = open and "open" or "locked"
-        if action then
-          AP.log("[journal] button " .. i .. " (" .. row .. "): setting its action to " .. action)
-          local ok, err = pcall(function() data:SetStringValue(FName("buttonAction"), action) end)
-          if ok and id then Journal.trapped[id] = (not open) or nil end
-          note = note .. (ok and " (action set)" or (" (FAILED: " .. tostring(err) .. ")"))
-        end
-        shown[#shown + 1] = row .. " " .. note
-      else
-        shown[#shown + 1] = spare == true and "spare" or ("button " .. i .. ": level not read (" .. tostring(row) .. ")")
-      end
-    else
-      shown[#shown + 1] = "button " .. i .. ": not found"
+      if spare ~= true then used[#used + 1] = { i = i, button = button, data = data } end
     end
   end
-  AP.log("[journal] list: " .. table.concat(shown, ", "))
+  local head = "[journal] dimension " .. tostring(Journal.world) .. " (" .. tostring(why) .. "): "
+  Journal.rows = {}
+  if not levels or #used ~= #levels then
+    return AP.log(head .. #used .. " buttons in use, " .. (levels and #levels or "no") .. " levels known: left alone")
+  end
+  local shown = {}
+  for at, u in ipairs(used) do
+    local row = levels[at]
+    local open = Journal.level_open(row)
+    local id, name = U.path_of(u.data), U.path_of(u.button)
+    if name then Journal.rows[name] = row end
+    local action = nil
+    if not open then action = Journal.DEAD_ACTION
+    elseif id and Journal.trapped[id] then action = Journal.LAUNCH_ACTION end
+    local note = open and "open" or "locked"
+    if action then
+      AP.log("[journal] button " .. u.i .. " (" .. row .. "): setting its action to " .. action)
+      local ok, err = pcall(function() u.data:SetStringValue(FName("buttonAction"), action) end)
+      if ok and id then Journal.trapped[id] = (not open) or nil end
+      note = note .. (ok and " (action set)" or (" (FAILED: " .. tostring(err) .. ")"))
+    end
+    shown[#shown + 1] = row .. " " .. note
+  end
+  AP.log(head .. table.concat(shown, ", "))
 end
 
 -- A button was pressed: for a locked level, say what it needs (the trap already stopped the press).
 function Journal.pressed(AP, button)
   if not (Journal.is_open and Diag.seed_mode()) then return end
-  local data
-  pcall(function() data = button:GetData() end)
-  local row = U.valid(data) and Journal.row_of(button, data)
-  if not (row and Diag.key_to_name[row]) then return end
+  local row = Journal.rows[U.path_of(button) or ""]
+  if not row then return end
   local open, why = Journal.level_open(row)
   if open then return end
   AP.log("[journal] pressed " .. level_name(row) .. " (" .. row .. "): locked in the seed (" .. why .. ")")
@@ -138,7 +140,7 @@ end
 
 -- The Journal opened the Play / N. Verted choice for a level (its event names it). Not started yet: the player can
 -- still back out. So the level is only remembered here (Journal.chosen), see Journal.level_loaded.
-function Journal.on_launch(AP, ev)
+function Journal.on_launch(AP, j, ev)
   local e, row
   pcall(function() e = ev:get() end)
   if e == nil then e = ev end
@@ -146,7 +148,12 @@ function Journal.on_launch(AP, ev)
   if not row or not (Diag.key_to_name and Diag.key_to_name[row]) then return end
   local open, why = Journal.level_open(row)
   Journal.chosen = row
-  AP.log("[journal] chosen: " .. level_name(row) .. " (" .. row .. ")" ..
+  -- (the button it was chosen with, and the level the mod takes that button for: they must be the same)
+  local took = "?"
+  pcall(function()
+    took = tostring(Journal.rows[U.path_of(j.UI_SP_Journal_LevelList.levelList:GetSelectedListItem())])
+  end)
+  AP.log("[journal] chosen: " .. level_name(row) .. " (" .. row .. ", its button is known as " .. took .. ")" ..
     (open and "" or (": NOT BLOCKED although locked in the seed (" .. why .. ")")))
 end
 
@@ -186,13 +193,28 @@ function Journal.hook(AP, path)
   -- (opened again after backing out of the Play choice: nothing is chosen any more)
   hook(path .. ":Activate", function() Journal.is_open, Journal.chosen = true, nil end)
   hook(path .. ":Deactivate", function() Journal.is_open = false end)
-  hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
+  hook(path .. ":on launch level", function(self, ev)
+    local j
+    pcall(function() j = self:get() end)
+    pcall(Journal.on_launch, AP, j, ev)
+  end)
+  -- The dimension is only known after PopulateLevelList, and the list may be filled inside it (then the first look
+  -- below still has the dimension before) or later. So both are used: the last one of the two is always right.
+  local function look(w, why)
+    if not w then return end
+    local ok, err = pcall(Journal.list_filled, AP, w, why)
+    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
+  end
+  hook(path .. ":PopulateLevelList", function(self, world)
+    local w
+    pcall(function() Journal.world = world:get():ToString() end)
+    pcall(function() w = self:get().UI_SP_Journal_LevelList end)
+    look(w, "populated")
+  end)
   hook(LIST .. ":BuildList", function(self)
     local w
     pcall(function() w = self:get() end)
-    if not w then return end
-    local ok, err = pcall(Journal.list_filled, AP, w)
-    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
+    look(w, "list filled")
   end)
   hook(BUTTON .. ":Send Activated Signal", function(self)
     local b
