@@ -153,3 +153,15 @@ opened again 4 s later (called off if the Journal opens again first; the map's s
 anyway). Expected: the Journal shows them locked, and a start does not happen. Probe: when
 `GetAllLevelProgression` (the Journal reading the save) runs, against `Activate`. The round 5 name-field experiment
 and its probe hooks are removed.
+
+## Round 6 results (owner): the save lock works
+
+- `opened: 41 levels locked in the seed are locked in the save while it is open (2 ms)`: every locked level
+  **disappears from the Journal's lists** (the game's own look for a locked level), so it cannot be chosen.
+  `closed 4.0 s ago: 41 levels opened in the save again`. Only 2 ms.
+- `GetAllLevelProgression` runs when the map loads (before the Journal opens), yet the locked levels were hidden: the
+  lists follow the save's `bUnlocked` when the Journal opens. `Activate` also runs again for the Play choice
+  (`opened: 0 levels ...`: nothing left to lock, harmless).
+- **Rude Awakening (1-1) is the exception:** locked in the seed and in the save, but still listed, and it started
+  (`L134`) with its save entry locked. The game always lists and starts the two N. Sanity Island levels (they are
+  completed: the intro). N. Sanity Peak is open in this seed.
