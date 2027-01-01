@@ -60,3 +60,21 @@ by starting The Past Unmasked from there with 17 of 20 Final Boss Keys.
 `journal.lua`: when the Journal opens (`ui_common.lua`'s new-widget notice), its class path is logged and, once,
 `on launch level` and `PopulateLevelList` are hooked. Logged: `[journal] opened: <class>`, `[journal] hooks: ...`,
 `[journal] PopulateLevelList <world>: <levels>`, `[journal] on launch level: launchLevelKey=..., launchAsBizarro=...`.
+
+## Round 1 results (owner)
+
+- The Journal's class: `/UserInterfaceSPProduction/Menus/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C`.
+  It is made on the map and in levels (the pause menu) too. Both hooks: ok.
+- `on launch level` fires when a level is started from it (then the level's game flow: N. Sanity Peak `L045`,
+  Rude Awakening `L134`, `L057` 3-1B).
+- But the named fields do not hold the level: `launchLevelKey = Nav.Journal.LaunchLevel` (an event's name, not a
+  level), `tempLevelRowName` / `recentLevelRowName = None`, `launchAsBizarro = false`.
+- `PopulateLevelList <world>` fires on each dimension change, but `currentLevelNames` read as empty (the read may
+  have failed, or the list is filled elsewhere).
+- The owner first entered N. Sanity Peak from the map in N. Verted by mistake (not a Journal start).
+
+## Round 2 (probe, read only): to test
+
+A wider look: at `on launch level` every simple value of the Journal (`Journal.dump`: names, numbers, yes/no, text,
+list sizes and their first entries); `currentLevelNames` read two ways with its size; a hook on the level buttons'
+`OnActivated` logging the button's values and its `item data`'s values.
