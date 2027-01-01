@@ -242,3 +242,14 @@ started.
 
 `Journal.disable_later`: 200 ms after `Activate` and after `PopulateLevelList("1")` (the Journal looked up by name),
 `DisableItemAtIndex(0 / 1)` for a locked intro level; the guard is now "at least 2 buttons".
+
+## Round 13 results (owner): it works, except the first selection
+
+`DisableItemAtIndex(0)` runs 200 ms after the Journal opens and after dimension 1's list is filled (the game answers
+`false`). Moving off Rude Awakening and back is refused (so the button IS disabled), but the list selects its first
+button when it is built, and the selected one can still be pressed.
+
+## Round 14: move the selection first
+
+Before disabling: `SelectItemAtIndex(i, 0)` on an open intro level; if both are locked, `ClearAllSelected()`. Each
+logged.

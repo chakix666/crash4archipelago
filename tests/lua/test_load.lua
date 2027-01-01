@@ -2434,13 +2434,16 @@ do
   J.test_force = o_force
   -- dimension 1's list: a locked intro level's button is disabled with the list widget's own function
   local disabled = {}
+  local selected, cleared = {}, 0
   local list = { GetItemCount = function() return 2 end, DisableItemAtIndex = function(_, i) disabled[#disabled + 1] = i
-    return true end }
+    return true end, SelectItemAtIndex = function(_, i) selected[#selected + 1] = i; return true end,
+    ClearAllSelected = function() cleared = cleared + 1 end }
   local jd = { worldSelectedIndex = 0, UI_SP_Journal_LevelList = { levelList = list } }
   local o_locked3 = Diag.is_node_locked
   Diag.is_node_locked = function(_, level) return level == "1-1" end
   J.disable_intro(ap, jd)
-  check(#disabled == 1 and disabled[1] == 0, "...dimension 1: a locked intro level's button (the first) is disabled")
+  check(#disabled == 1 and disabled[1] == 0 and selected[1] == 1,
+    "...dimension 1: the selection moves to the open one, then the locked one's button (the first) is disabled")
   jd.worldSelectedIndex, disabled = 2, {}
   J.disable_intro(ap, jd)
   check(#disabled == 0, "...other dimensions: nothing disabled")
@@ -2448,6 +2451,10 @@ do
   list.GetItemCount = function() return 7 end
   J.disable_intro(ap, jd)
   check(#disabled == 1 and disabled[1] == 0, "...the list keeps spare buttons (7): still the first one")
+  Diag.is_node_locked = function(_, level) return level == "1-1" or level == "1-2" end
+  disabled, selected = {}, {}
+  J.disable_intro(ap, jd)
+  check(#disabled == 2 and #selected == 0 and cleared == 1, "...both locked: nothing stays selected, both disabled")
   Diag.is_node_locked = o_locked3
   Diag.AP = nil
   ev, e = event("10-BOSS")

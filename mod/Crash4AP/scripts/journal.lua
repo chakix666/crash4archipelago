@@ -172,6 +172,22 @@ function Journal.disable_intro(AP, j, why)
   -- (round 12: 7, not 2: the list keeps spare buttons; the first two are dimension 1's levels)
   AP.log("[journal] dimension 1: " .. tostring(n) .. " buttons")
   if not n or n < #Journal.INTRO then return end
+  -- The first button is selected when the list is built, and a selected button can still be pressed (round 13:
+  -- moving off it and back was refused, pressing it at once was not). So first the selection moves to an open intro
+  -- level (or, if both are locked, nothing stays selected), then the locked ones are disabled.
+  local open_i
+  for i, key in ipairs(Journal.INTRO) do
+    if Journal.level_open(key) then open_i = open_i or (i - 1) end
+  end
+  if open_i then
+    AP.log("[journal] dimension 1: selecting button " .. open_i .. " (an open level)")
+    local oks, sel = pcall(function() return list:SelectItemAtIndex(open_i, 0) end)
+    AP.log("[journal] dimension 1: selected: " .. tostring(oks) .. " (" .. tostring(sel) .. ")")
+  else
+    AP.log("[journal] dimension 1: both intro levels locked: clearing the selection")
+    local okc = pcall(function() list:ClearAllSelected() end)
+    AP.log("[journal] dimension 1: cleared: " .. tostring(okc))
+  end
   for _, l in ipairs(locked) do
     AP.log("[journal] " .. l[2] .. ": disabling button " .. l[1])
     local ok, res = pcall(function() return list:DisableItemAtIndex(l[1]) end)
