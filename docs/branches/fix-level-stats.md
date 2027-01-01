@@ -11,7 +11,7 @@ by starting The Past Unmasked from there with 17 of 20 Final Boss Keys.
 - Then, with no `[enter]` line (so not from the map): `L082` (07:46), `L074` three times (07:47-07:50), `L096`
   (07:54, the final boss).
 - **Checks for the wrong level:** the mod still took the level to be 7-1 (`Diag.entered_level`), so a Time Trial in
-  `L074` (Rock Blocked, 3-2) sent Blast to the Past's Sapphire and Gold.
+  `L074` (Hook, Line, and Sinker, 3-2) sent Blast to the Past's Sapphire and Gold.
 - **The goal while locked:** 07:58 the save scan saw the final boss beaten (`10-BOSS`): its check and GOAL were sent.
   Nothing checks a level is open in the seed before sending (`send_location`, `AP.goal` in `main.lua`).
 
@@ -116,3 +116,11 @@ what it needs from `Diag.lock_message`, with the map panel's lock lines put back
 - Locked: the event's row becomes `Locked` (the map's missing-row trick); `[journal] <name> (<row>) is locked in the
   seed (Requires: ...): start blocked (the launch now names Locked)`, and the screen says `Locked: <name>. Requires:
   ...`. If the level still starts, the fallback is to send the player back to the map.
+
+## Round 4 results (owner)
+
+- Changing the launch event's row works as a write (`the launch now names Locked`), but **Rude Awakening (1-1) still
+  started** (`L134` loaded 4 s later). So the Journal does not (only) take the level from the event's text.
+- Hit the Road (2-3): blocked the same way, and no level loaded after it (to ask the owner what the screen did).
+- An open level, Hook, Line, and Sinker (3-2): `starting ... open in the seed`, `L074` loaded: the open path works.
+- The owner wants to keep trying to lock it in the Journal, not send the player back to the map.
