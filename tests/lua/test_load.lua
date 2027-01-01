@@ -2439,7 +2439,7 @@ do
   it2.SignalDataChanged = function() told = told + 1 end
   local wrap = function(o) return { get = function() return o end } end
   local jl = test_object("/Test/Journal_2", { IsValid = function() return true end,
-    currentLevelData = { ForEach = function(_, f) f(1, wrap(it1)); f(2, wrap(it2)) end } })
+    currentLevelData = { ForEach = function(_, f) f(1, wrap(it1)); f(2, it2) end } }) -- (wrapped, or not)
   local o_locked3, o_delay4 = Diag.is_node_locked, ExecuteWithDelay
   Diag.is_node_locked = function(_, level) return level == "1-1" end
   local later3 = {}

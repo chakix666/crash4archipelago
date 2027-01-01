@@ -160,7 +160,15 @@ function Journal.disable_intro(AP, path)
     if not j then return AP.log("[journal] dimension 1 list: the Journal is gone") end
     AP.log("[journal] dimension 1 list: reading its items")
     local items = {}
-    pcall(function() j.currentLevelData:ForEach(function(_, el) items[#items + 1] = el:get() end) end)
+    -- (an element may come wrapped (el:get()) or as the object itself: round 10 read 0 items with el:get() alone)
+    pcall(function()
+      j.currentLevelData:ForEach(function(_, el)
+        local it
+        pcall(function() it = el:get() end)
+        if it == nil then it = el end
+        items[#items + 1] = it
+      end)
+    end)
     AP.log("[journal] dimension 1 list: " .. #items .. " items")
     for i, key in ipairs(Journal.INTRO) do
       local it = items[i]

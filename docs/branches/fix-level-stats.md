@@ -207,3 +207,14 @@ list while the game rebuilds it, setting `bDisabled`, or `SignalDataChanged` run
 
 Each step of `Journal.disable_intro` is logged before it runs (looking up the Journal, reading its items, reading the
 flag, setting it, telling the item), so the last line names the step. `Journal.DISABLE_STEPS = 3` (all steps).
+
+## Round 10 results (owner): no crash, but nothing was read
+
+`dimension 1 list: 0 items` each time (3 times: the list is filled again for the Play choice), so no flag was set
+and Rude Awakening started. The read used `el:get()` alone, which failed for this array (the whole read stopped).
+Round 3 read 2 items, where a failing `get()` was caught per element. So round 9's crash was not the flag code (it
+never ran); with the same read, likely the start-up-style crash seen before (same ntdll-only report).
+
+## Round 11: read the items like round 3
+
+Each element: `el:get()`, else the element itself. Then the flag steps, each logged first.
