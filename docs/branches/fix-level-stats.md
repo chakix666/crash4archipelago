@@ -165,3 +165,11 @@ and its probe hooks are removed.
 - **Rude Awakening (1-1) is the exception:** locked in the seed and in the save, but still listed, and it started
   (`L134`) with its save entry locked. The game always lists and starts the two N. Sanity Island levels (they are
   completed: the intro). N. Sanity Peak is open in this seed.
+
+## Round 7 (experiment): the intro levels
+
+A locked Rude Awakening / N. Sanity Peak is also marked NOT completed while the Journal is open
+(`SetLevelComplete(key, false)`), and completed again the moment it closes (`Journal.complete_again` on
+`Deactivate`). Safe to flip: the save scan and the re-sync never count these two clears (`AP.intro_levels`), and if
+the game ever loaded Rude Awakening with the intro not done, the mod's new-save skip marks both completed and goes to
+the map. Expected: the Journal no longer lists it.

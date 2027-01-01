@@ -2411,8 +2411,24 @@ do
   J.lock_in_save(ap) -- opened again before the restore
   later2[#later2]()
   check(flags["10-BOSS"] == false and J.restore_gen ~= gen_before, "...opened again meanwhile: the restore is called off")
+  -- an intro level locked in the seed: also not completed while open, completed again the moment it closes
+  local done_flags = { ["1-1"] = true }
+  flags["1-1"] = true
+  Diag.save_manager = function() return {
+    GetLevelCompletionData = function(_, k) return { bUnlocked = flags[k] == true, bCompleted = done_flags[k] == true } end,
+    SetLevelUnocked = function(_, k, v) flags[k] = v end,
+    SetLevelComplete = function(_, k, v) done_flags[k] = v end } end
+  local o_locked2 = Diag.is_node_locked
+  Diag.is_node_locked = function(_, level) return level == "1-1" end
+  J.relocked, J.uncompleted, later2 = {}, {}, {}
+  J.lock_in_save(ap)
+  check(flags["1-1"] == false and done_flags["1-1"] == false, "...an intro level locked in the seed: also not completed")
+  J.complete_again(ap)
+  check(done_flags["1-1"] == true and flags["1-1"] == false and next(J.uncompleted) == nil,
+    "...completed again the moment the Journal closes (opened again later, as the others)")
+  Diag.is_node_locked = o_locked2
   Diag.save_manager, ExecuteWithDelay = o_sm, o_delay3
-  J.relocked = {}
+  J.relocked, J.uncompleted = {}, {}
   Diag.AP = nil
   ev, e = event("10-BOSS")
   J.on_launch(ap, {}, ev)

@@ -80,7 +80,20 @@ end
 -- map's own start-up pass opens every level again anyway.) The Journal should then show them as locked, and the
 -- game should not start them.
 Journal.relocked = {}
+Journal.uncompleted = {}
+Journal.INTRO = { "1-1", "1-2" }
 Journal.RESTORE_MS = 4000
+-- The intro levels are marked completed again at once when the Journal closes.
+function Journal.complete_again(AP)
+  local sm
+  for key in pairs(Journal.uncompleted) do
+    sm = sm or Diag.save_manager()
+    if sm and pcall(function() sm:SetLevelComplete(key, true) end) then
+      Journal.uncompleted[key] = nil
+      AP.log("[journal] " .. key .. ": completed again (the Journal closed)")
+    end
+  end
+end
 function Journal.lock_in_save(AP)
   if not Diag.seed_mode() then return end
   local D = require("generated_data")
@@ -96,6 +109,20 @@ function Journal.lock_in_save(AP)
       if was then
         local ok = pcall(function() sm:SetLevelUnocked(key, false) end)
         if ok then Journal.relocked[key] = true; done[#done + 1] = key end
+      end
+    end
+  end
+  -- ROUND 7 EXPERIMENT: the Journal still lists (and starts) Rude Awakening with its save entry locked: the two
+  -- N. Sanity Island levels are COMPLETED (the mod marks the intro done). So a locked one is also marked not completed
+  -- while the Journal is open, and completed again the moment it closes (that flag keeps the intro skipped; the save
+  -- scan and the re-sync never count these two levels' clears: AP.intro_levels).
+  for _, key in ipairs(Journal.INTRO) do
+    if Journal.relocked[key] and not Journal.uncompleted[key] then
+      local was
+      pcall(function() was = sm:GetLevelCompletionData(key).bCompleted end)
+      if was and pcall(function() sm:SetLevelComplete(key, false) end) then
+        Journal.uncompleted[key] = true
+        AP.log("[journal] " .. key .. " (an intro level, locked in the seed): marked not completed while it is open")
       end
     end
   end
@@ -141,6 +168,7 @@ function Journal.hook(AP, path)
   AP.log("[journal] hook on the Journal's level start: " .. (ok and "ok" or ("FAILED " .. tostring(err))))
   local oka = pcall(RegisterHook, path .. ":Activate", function() pcall(Journal.lock_in_save, AP) end)
   local okd = pcall(RegisterHook, path .. ":Deactivate", function()
+    pcall(Journal.complete_again, AP)
     pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
   end)
   -- PROBE: when the Journal reads the save's progress (before or after Activate?)
