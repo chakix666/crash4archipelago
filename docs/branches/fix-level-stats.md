@@ -425,7 +425,7 @@ dimension with the "random level" picture. No errors; showing a level's details 
   beaten, on Rude Awakening's place);
 - a hidden level keeps the time trial and skin texts of the level shown before.
 
-## Round 21: the map's line, and the other checks (built, to be tested in the game)
+## Round 21: the map's line, and the other checks
 
 - **The line** under the details: "Checks: ...   Requires: ...   Items: ..." of an open level, "Requires: ..." of a locked
   one, the same text as the map's top line (`Panel.level_line`, split off from `apply_level_overlay`). A text with the
@@ -443,3 +443,28 @@ dimension with the "random level" picture. No errors; showing a level's details 
 
 The level preview, where you choose the normal level or N. Verted, both from the map and from Level Stats, should show
 the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Screen` / `UI_SP_Map_Menu_Info_002`.
+
+## Round 21 results (owner, two screenshots): the line works, then a crash
+
+- The line shows for open levels and locked dimensions, in the right place; a long one reaches almost the edge of the
+  screen. The star, the hidden parts of a locked dimension: right.
+- **Crash** at 16:32:22, 105 s after the start, while stepping quickly through the dimensions (66 highlights):
+  `Pure virtual function being called`. The call list (addresses matched with the function tables in the game's .exe):
+  a button is highlighted -> the blackboard's `UpdateData` -> the details panel's `updateInfo` -> fill ... ->
+  a part's own `SetValue` / `SetRank` -> `PlayAnimation` -> the crash. No mod code was running at that moment.
+- **Most likely cause (not proven):** too many animations started by the mod. At each highlight it called `SetValue` on
+  12 gems three times (two of them delayed, so possibly in the middle of the game's own animation step), `setStar` three
+  times, and asked for the details once more. Round 20 did most of this already.
+
+## Round 22: the mod starts no animations (built, to be tested in the game)
+
+- The exported widgets show that those animations only switch the `Visibility` of one picture (`Overlay_Icon` of a gem,
+  `Star` of the star). The mod now switches that picture itself (`Panel.fill_gem`, `Journal.draw_star`). The same on the
+  map's panel, where a locked spot used `SetValue(false)` too.
+- Parts of a hidden level are hidden with their opacity instead of `SetVisibility` (an invisible widget does not go on
+  with its animations). Now also the tape, N. Sane Relic and colour gem.
+- The details are asked for once per highlight, and only when they are those of another level: not for a level on its own
+  spot, nor in a locked dimension (except on a boss's spot).
+- A long line gets a smaller font (`Journal.line_font`).
+- If it crashes again: the next suspect is the details call itself (`Update Level Inventory Widget`).
+

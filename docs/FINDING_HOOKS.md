@@ -135,7 +135,8 @@ on the map.
 | A texture the screen has not loaded | look it up by name, else UE4SS `LoadAsset(path)` (on the game thread) |
 | Typing in game | `UMG.EditableTextBox` in an Overlay; `SetKeyboardFocus()`, `SetUserFocus(pc)`, then `Default__WidgetBlueprintLibrary:SetInputMode_UIOnlyEx(pc, box, 0)` so the game ignores the keys; back with `SetInputMode_GameOnly(pc)`. Enter keeps the text and drops the focus. Read with `box:GetText():ToString()` |
 | Buttons | Lua cannot receive a Button's OnClicked event; watch it every 50 ms instead: `IsPressed()` going from true to false, or the button taking the keyboard focus. Count a click once (500 ms), as Enter on a focused button also triggers it |
-| Text with the game's icons (not tested yet) | make one of the game's own widgets that holds such a text: `Default__WidgetBlueprintLibrary:Create(screen, class, player controller)`, e.g. the gem hint `UI_SP_Journal_Gem_Hint_002_C` (`HintText`), and put it into an Overlay |
+| Text with the game's icons | make one of the game's own widgets that holds such a text: `Default__WidgetBlueprintLibrary:Create(screen, class, player controller)`, e.g. the gem hint `UI_SP_Journal_Gem_Hint_002_C` (`HintText`), and put it into an Overlay |
+| The game's animations | never start one from the mod again and again (a widget's own `SetValue`, `setStar`, `PlayAnimation`): Level Stats crashed in `PlayAnimation` ("Pure virtual function being called") after two minutes. Most of them only change the `Visibility` of one picture (the exported widget says which): change that, or hide a whole part with `SetRenderOpacity(0)` |
 | Limits | colours only darken (no white tint); too many widgets (about 150 extra) hid the map's paths |
 
 **Screens that go away**

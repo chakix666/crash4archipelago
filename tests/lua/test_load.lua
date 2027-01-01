@@ -430,11 +430,13 @@ end
 do
   local o_all, searches = FindAllOf, 0
   FindAllOf = function() searches = searches + 1; return {} end
-  local drawn = 0
+  local drawn, fills = 0, {}
   local function gem(path)
     local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
     return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
-      SetValue = function() end, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
+      SetValue = function() error("an animation was started") end,
+      Overlay_Icon = { SetVisibility = function(_, v) fills["normal"] = v end },
+      Icon = { SetVisibility = function(_, v) fills["nverted"] = v end }, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
       GetDynamicMaterial = function() return mid end } })
   end
   local panel = { IsValid = function() return true end }
@@ -450,6 +452,10 @@ do
   Diag.apply_level_overlay({ log = function() end }, "1-1", true)
   check(drawn == 12 and type(Diag.ov_cache.gems[1]) == "string",
     "...the 12 gem outlines are drawn through names (no widget object kept)")
+  check(fills.normal == nil and fills.nverted == 4, "...an open level: how full the gems are is left to the game")
+  Diag.apply_level_overlay({ log = function() end }, "Locked", true, "off")
+  check(fills.normal == 1 and fills.nverted == 1, "...a locked one: all empty, without starting the game's animation")
+  drawn = 12
   test_objects["/Map/Panel"] = nil
   check(Diag.live_panel() == nil and Diag.panel_path == nil, "...gone (map left): nil, nothing read")
   check(Diag.live_panel(true) == nil and searches == 1 and Diag.live_panel(true) == nil and searches == 1,
@@ -2455,10 +2461,14 @@ do
     local Panel = require("level_panel")
     local o_draw, drawn = Panel.draw_outline, {}
     Panel.draw_outline = function(w, state) drawn[w.name] = state end
-    local function gem(name) return { name = name, SetValue = function(self, v) self.fill = v end } end
+    local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end,
+      SetRenderOpacity = function(self, v) self.opacity = v end } end
+    local forbidden = function() error("an animation was started") end
+    local function gem(name) -- (the filling: Overlay_Icon, of an N. Verted gem Icon)
+      return { name = name, SetValue = forbidden, Overlay_Icon = part("fill"), Icon = part("fill") }
+    end
     local inv, shown, star = {}, {}, nil
     -- the panel's other parts, and the text line the mod makes
-    local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end } end
     inv.UI_SP_Journal_VHS, inv.UI_SP_Journal_Skin_Hint_002 = part("tape"), part("skin")
     inv.UI_SP_Journal_TimeTrial_Hint2 = part("time")
     inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic = part("relic")
@@ -2478,7 +2488,9 @@ do
     Diag.ui_input_lib = function() return { Create = function() made = made + 1; return hint end } end
     require("level_panel").level_line = function(row) return "Checks: of " .. row end
     J.lines, J.line_failed = {}, nil
-    widget.UI_SP_Level_Image = { setStar = function(_, a, b) star = tostring(a) .. " " .. tostring(b) end }
+    star = part("star")
+    star.Star = part("gold")
+    widget.UI_SP_Level_Image = { setStar = forbidden, UI_SP_Star = star }
     for _, g in ipairs(J.GEMS) do inv[g] = { Normal = gem(g), nverted = gem(g .. "_nv") } end
     inv.GemCrate.GetClass = function() return "the gem hint class" end
     local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv,
@@ -2497,17 +2509,19 @@ do
     check(shown[1] == "3-2" and btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}",
       "...highlighted: the details of the level the button stands for, and its name is put back")
     check(drawn.GemWumpaMin == "done" and drawn.GemCrate == "todo" and drawn.GemHidden_nv == "todo"
-      and inv.GemCrate.Normal.fill == true and inv.GemWumpaMin.Normal.fill == false,
+      and inv.GemCrate.Normal.Overlay_Icon.vis == 4 and inv.GemWumpaMin.Normal.Overlay_Icon.vis == 1
+      and inv.GemHidden.nverted.Icon.vis == 1,
       "...gems as on the map: the outline is the check, filled is what the save has")
     check(made == 1 and added[1] == hint and hint.HintText.now == "Checks: of 3-2" and hint.Normal.vis == 1,
       "...the map's line of text is made once and filled (" .. hint.HintText.now .. ")")
-    check(star == "true false" and drawn.tape == "todo" and drawn.relic == "todo" and inv.UI_SP_Journal_Skin_Hint_002.vis == 4,
+    check(star.Star.vis == 1 and star.opacity == 1 and drawn.tape == "todo" and drawn.relic == "todo"
+      and inv.UI_SP_Journal_Skin_Hint_002.opacity == 1,
       "...the star is the level clear check; the tape and the relic are outlined too")
     drawn = {}
     delayed[1][2]()
     check(drawn.GemCrate == "todo" and #delayed == 2, "...drawn once more when the details' animation is over")
     J.highlighted(ap, journal, 1)
-    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.fill == false,
+    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.Overlay_Icon.vis == 1,
       "...a locked level: all gems empty and purple, as on the map")
     check(hint.HintText.now:find("Requires: 17/20 <img id=", 1, true) == 1 and drawn.tape == "off" and made == 1,
       "...and the line says what it needs, with the game's icons")
@@ -2527,14 +2541,25 @@ do
       and logged("1-2 holds 2-3B hidden"), "...a locked dimension: the button gets the 'random level' picture (" .. sets(2) .. ")")
     J.is_open = true
     J.highlighted(ap, journal, 1)
-    check(shown[3] == "RandomLevel" and drawn.GemCrate == "off", "...and its details")
-    check(hint.HintText.now == "Requires: 0/2 Dimension Passes" and star == "false false" and inv.UI_SP_Journal_Skin_Hint_002.vis == 2
-      and inv.UI_SP_Journal_TimeTrial_Hint2.vis == 2, "...its line says what it needs; no star, skin or time trial")
+    check(#shown == 2 and drawn.GemCrate == "off", "...the details are not asked for (its parts are not shown)")
+    J.at[1].spot = "2-BOSS"
+    J.highlighted(ap, journal, 1)
+    check(shown[3] == "RandomLevel", "...but a hidden boss needs them: the game shows its boss panel")
+    check(hint.HintText.now == "Requires: 0/2 Dimension Passes" and star.opacity == 0
+      and inv.UI_SP_Journal_Skin_Hint_002.opacity == 0 and inv.UI_SP_Journal_TimeTrial_Hint2.opacity == 0, "...its line says what it needs; no star, skin or time trial")
     J.is_open = false
     Locks.node_dim_locked, Diag.lock_message = o_dim, o_msg2
     shown[3] = nil
     J.highlighted(ap, journal, 6)
     check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
+    local icon = '<img id="Gem"/>'
+    local long = "Checks: " .. (icon .. ", "):rep(6) .. "  Requires: N. Brio's Potion   Items: " .. ("4 " .. icon .. ", "):rep(7)
+    check(J.line_font("Requires: 1/7 Dimension Passes") == 26 and J.line_font("") == 26
+      and J.line_font(long) < 26 and J.line_font(("x"):rep(500)) == 17, "...a long line gets a smaller font ("
+      .. J.line_font(long) .. ")")
+    local fits = "Checks: " .. icon .. ", " .. icon .. ", " .. icon .. "   Requires: N. Brio's Potion   Items: 4 " .. icon
+      .. ", 3 " .. icon .. ", " .. icon .. ", " .. icon
+    check(J.line_font(fits) == 26, "...one that just fits keeps the normal size (seen in the game)")
     -- the line cannot be made: everything else still works, and it is not tried again
     J.lines, made = {}, 0
     Diag.ui_input_lib = function() made = made + 1; return { Create = function() return nil end } end

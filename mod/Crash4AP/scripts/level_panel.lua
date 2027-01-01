@@ -170,6 +170,13 @@ function Panel.level_line(key)
   if items then parts[#parts + 1] = "Items: " .. items end
   return #parts > 0 and table.concat(parts, "   ") or nil
 end
+-- Show a gem picture filled or empty. The game's own SetValue(on) does the same with a short animation, but started by
+-- the mod that often, those crashed the game (Level Stats, "Pure virtual function being called"); so the mod only
+-- shows or hides the filling itself. In an N. Verted gem only the picture inside the filling can be reached: shown, it
+-- is still up to the game's filling around it (so on = "as the game has it" there).
+function Panel.fill_gem(w, nverted, on)
+  w[nverted and "Icon" or "Overlay_Icon"]:SetVisibility(on and 4 or 1) -- (shown / collapsed)
+end
 -- The outline of one gem picture (UI_SP_Journal_Gem_C or its N. Verted twin; the map's panel and Level Stats use the
 -- same ones): red = check still to do, green = done, purple = not in logic / not a check in this seed.
 -- (Level Stats' tape and relic pictures have the same kind of outline; scale: how much larger it is drawn.)
@@ -222,8 +229,10 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
         -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a
-        -- locked node hands it an invalid level row). SetValue is the gem widget's own fill switch.
-        if all_state then pcall(function() w:SetValue(false) end) end
+        -- locked node hands it an invalid level row).
+        -- (an open node: the N. Verted gem's picture is given back to the game)
+        if all_state then pcall(Panel.fill_gem, w, i > 6, false)
+        elseif i > 6 then pcall(Panel.fill_gem, w, true, true) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
         Panel.draw_outline(w, state)

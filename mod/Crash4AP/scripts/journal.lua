@@ -19,6 +19,12 @@
 -- (Journal.highlighted), and draws the gem outlines of the map's panel: red = to do, green = done, purple = not now.
 -- Under them goes the map's line of text: "Checks: ..." or "Requires: ...".
 --
+-- NEVER START AN ANIMATION HERE. The game's own SetValue / setStar of a gem or the star play a short animation that
+-- only shows or hides one picture. Called by the mod for every gem, several times a second, the game crashed after a while
+-- (in PlayAnimation, "Pure virtual function being called"). So the mod shows or hides that picture itself, and hides
+-- whole parts with their opacity. The one call that makes the game animate is the details of another level
+-- (Journal.highlighted), made once per highlight and only when needed.
+--
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
@@ -84,8 +90,8 @@ Journal.WORLD = {
 }
 Journal.world = nil -- the dimension listed now ("1" to "10", "FB")
 Journal.rows = {} -- name of a button -> the level it stands for
--- place in the list (from 0) -> { row = the level, show = the level whose picture and details are shown, text = the
--- name the mod wrote, if any }
+-- place in the list (from 0) -> { row = the level, spot = the level the game put there, show = the level whose picture
+-- and details are shown, text = the name the mod wrote, if any }
 Journal.at = {}
 
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
@@ -173,7 +179,7 @@ function Journal.list_filled(AP, widget)
   local shown = {}
   for at, u in ipairs(used) do
     local row, text, note, show = write_button(u.button, u.data, spots[at])
-    Journal.at[u.i] = { row = row, show = show, text = text }
+    Journal.at[u.i] = { row = row, spot = spots[at], show = show, text = text }
     local name = U.path_of(u.button)
     if name then Journal.rows[name] = row end
     shown[#shown + 1] = (row ~= spots[at] and (spots[at] .. " holds ") or "") .. row .. " " .. note
@@ -195,9 +201,9 @@ function Journal.draw_gems(journal, row)
     for _, kind in ipairs(pair) do
       local ok = pcall(function()
         local w = journal.UI_SP_Journal_LevelInventory_002[name][kind[1]]
-        local have
-        pcall(function() have = saved[kind[3]] == true end)
-        if not open then w:SetValue(false) elseif have ~= nil then w:SetValue(have) end
+        local have = false
+        if open then pcall(function() have = saved[kind[3]] == true end) end
+        Panel.fill_gem(w, kind[2] == "n", have)
         Panel.draw_outline(w, open and Diag.check_state(row, Diag.check_kind[kind[2] .. k]) or "off")
       end)
       if ok then n = n + 1 end
@@ -207,13 +213,15 @@ function Journal.draw_gems(journal, row)
 end
 
 -- The tape and the relic of the details: outlined like the gems (the relic: red while any of its tiers is a check to
--- do). A hidden level has neither, and its time trial and skin texts (left over from the level shown before) go too.
+-- do). Of a hidden level none of these parts is shown: they would be those of another level.
+Journal.PARTS = { "UI_SP_Journal_TimeTrial_Hint2", "UI_SP_Journal_Nsane_1", "UI_SP_Journal_VHS",
+  "UI_SP_Journal_Skin_Hint_002", "UI_SP_Journal_Gem_Colors" }
 function Journal.draw_others(journal, at)
   local Panel = require("level_panel")
   local inv = journal.UI_SP_Journal_LevelInventory_002
   local open, hidden = Journal.level_open(at.row), at.show == Journal.HIDDEN
-  for _, name in ipairs({ "UI_SP_Journal_TimeTrial_Hint2", "UI_SP_Journal_Skin_Hint_002" }) do
-    pcall(function() inv[name]:SetVisibility(hidden and 2 or 4) end) -- (hidden / shown)
+  for _, name in ipairs(Journal.PARTS) do
+    pcall(function() inv[name]:SetRenderOpacity(hidden and 0 or 1) end)
   end
   if hidden then return end
   local function state(...)
@@ -235,7 +243,9 @@ end
 -- without the shuffle).
 function Journal.draw_star(journal, at)
   local done = Diag.check_state(at.row, Diag.check_kind.clear) == "done"
-  journal.UI_SP_Journal_LevelList.UI_SP_Level_Image:setStar(at.show ~= Journal.HIDDEN, done)
+  local star = journal.UI_SP_Journal_LevelList.UI_SP_Level_Image.UI_SP_Star
+  star.Star:SetVisibility(done and 4 or 1) -- (its gold part: shown / collapsed)
+  star:SetRenderOpacity(at.show == Journal.HIDDEN and 0 or 1)
 end
 
 -- THE LINE under the details: "Checks: ..." of an open level, "Requires: ..." of a locked one, as on the map's panel.
@@ -244,7 +254,13 @@ end
 -- Level details and boss details are two panels, each with its own line, made the first time it is needed.
 Journal.lines = {} -- name of a panel -> name of its line
 Journal.LINE_AT = { level = { X = 0, Y = 323 }, boss = { X = 30, Y = 333 } } -- from the middle of the panel
-Journal.LINE_FONT = 26
+Journal.LINE_FONT, Journal.LINE_FONT_MIN = 26, 17
+Journal.LINE_FITS = 76 -- letters (an icon counts as 2) that fit beside the edge of the screen in the normal size
+-- The font size for a line: smaller for a long one, so it does not run off the screen.
+function Journal.line_font(text)
+  local plain = text:gsub("<img [^>]*>", "xx")
+  return math.max(Journal.LINE_FONT_MIN, math.min(Journal.LINE_FONT, Journal.LINE_FONT * Journal.LINE_FITS // math.max(1, #plain)))
+end
 
 local function line_of(AP, journal, boss)
   local panel = boss and journal.UI_SP_Journal_Boss or journal.UI_SP_Journal_LevelInventory_002
@@ -261,7 +277,6 @@ local function line_of(AP, journal, boss)
     if not U.valid(w) then error("no widget made") end
     w.Normal:SetVisibility(1) -- (its gems: collapsed)
     w.nverted:SetVisibility(1)
-    w.HintText:SetFontSizeOverride(Journal.LINE_FONT)
     w:SetVisibility(3) -- (shown, but never in the way of the mouse)
     w:SetRenderTranslation(boss and Journal.LINE_AT.boss or Journal.LINE_AT.level)
     local slot = overlay:AddChildToOverlay(w)
@@ -284,6 +299,7 @@ function Journal.draw_line(AP, journal, at)
   local open, _, _, needs = Journal.level_open(at.row)
   local text = open and (require("level_panel").level_line(at.row) or "") or needs
   if w.HintText:GetText():ToString() ~= text then
+    w.HintText:SetFontSizeOverride(Journal.line_font(text))
     w.HintText:SetTextAndRebuild(FText(text))
     if Journal.line_logged ~= at.row .. text then
       Journal.line_logged = at.row .. text
@@ -323,9 +339,13 @@ function Journal.highlighted(AP, journal, index)
       end
     end
   end)
-  AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.show) -- (last line, should it crash)
-  local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.show) end)
-  if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
+  -- The game has just shown the details of the level on the spot. Another level's are asked for only when needed: not
+  -- for a level on its own spot, nor for a hidden one (its parts are not shown; but a boss has a panel of its own).
+  if at.show ~= at.spot and (at.show ~= Journal.HIDDEN or at.spot:find("BOSS", 1, true)) then
+    AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.show) -- (last line, should it crash)
+    local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.show) end)
+    if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
+  end
   notes[#notes + 1] = Journal.draw(AP, journal, at)
   -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
   local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
