@@ -147,51 +147,35 @@ function Journal.unlock_in_save(AP, why)
   end) end)
 end
 
--- ROUND 9 EXPERIMENT: THE INTRO LEVELS' BUTTONS. The Journal always lists Rude Awakening and N. Sanity Peak, whatever
--- the save says (rounds 7 and 8). Dimension 1's list holds exactly those two, in that order (round 3: 2 items), so
--- when the Journal fills it, a moment later the list item of a locked one gets its "disabled" flag (bDisabled) and is
--- told its data changed, so its button should grey out and not be pressed.
-Journal.DISABLE_STEPS = 3 -- ROUND 10: 1 = read only, 2 = also set bDisabled, 3 = also SignalDataChanged
-function Journal.disable_intro(AP, path)
-  ExecuteWithDelay(60, function() ExecuteInGameThread(function()
-    -- (each step is logged BEFORE it runs: if the game crashes, the last line says which step it was)
-    AP.log("[journal] dimension 1 list: looking up the Journal")
-    local j = path and require("util").find(path)
-    if not j then return AP.log("[journal] dimension 1 list: the Journal is gone") end
-    AP.log("[journal] dimension 1 list: reading its items")
-    local items = {}
-    -- (an element may come wrapped (el:get()) or as the object itself: round 10 read 0 items with el:get() alone)
-    pcall(function()
-      j.currentLevelData:ForEach(function(_, el)
-        local it
-        pcall(function() it = el:get() end)
-        if it == nil then it = el end
-        items[#items + 1] = it
-      end)
-    end)
-    AP.log("[journal] dimension 1 list: " .. #items .. " items")
-    for i, key in ipairs(Journal.INTRO) do
-      local it = items[i]
-      if it and not Journal.level_open(key) then
-        AP.log("[journal] " .. key .. ": reading its item's disabled flag")
-        local was
-        pcall(function() was = it.bDisabled end)
-        AP.log("[journal] " .. key .. ": disabled flag is " .. tostring(was))
-        if Journal.DISABLE_STEPS >= 2 then
-          AP.log("[journal] " .. key .. ": setting the disabled flag")
-          local ok = pcall(function() it.bDisabled = true end)
-          local now
-          pcall(function() now = it.bDisabled end)
-          AP.log("[journal] " .. key .. ": set " .. tostring(ok) .. ", now " .. tostring(now))
-        end
-        if Journal.DISABLE_STEPS >= 3 then
-          AP.log("[journal] " .. key .. ": telling the item its data changed")
-          local sig = pcall(function() it:SignalDataChanged(FName("bDisabled")) end)
-          AP.log("[journal] " .. key .. ": told " .. tostring(sig))
-        end
-      end
-    end
-  end) end)
+-- THE INTRO LEVELS' BUTTONS. The Journal always lists Rude Awakening and N. Sanity Peak, whatever the save says
+-- (rounds 7 and 8). Dimension 1's list holds exactly those two, in that order. So when the Journal is about to
+-- select in a freshly built list (ActivateLevelListAndSelectCurrentLevel), the list widget's own
+-- DisableItemAtIndex greys out the button of a locked one. (Not the list's item objects: reading them while the
+-- game rebuilt the list crashed the game, rounds 9 and 11.) Each step is logged before it runs.
+function Journal.disable_intro(AP, j)
+  local world
+  pcall(function() world = j.worldSelectedIndex end)
+  if world ~= 0 then return end -- (dimension 1 is index 0)
+  local locked = {}
+  for i, key in ipairs(Journal.INTRO) do
+    if not Journal.level_open(key) then locked[#locked + 1] = { i - 1, key } end
+  end
+  if #locked == 0 then return end
+  AP.log("[journal] dimension 1: finding the list widget")
+  local list
+  pcall(function() list = j.UI_SP_Journal_LevelList.levelList end)
+  if not list then return AP.log("[journal] dimension 1: no list widget") end
+  AP.log("[journal] dimension 1: counting its buttons")
+  local n
+  pcall(function() n = list:GetItemCount() end)
+  AP.log("[journal] dimension 1: " .. tostring(n) .. " buttons")
+  if n ~= #Journal.INTRO then return end -- (not the list we know: leave it alone)
+  for _, l in ipairs(locked) do
+    AP.log("[journal] " .. l[2] .. ": disabling button " .. l[1])
+    local ok, res = pcall(function() return list:DisableItemAtIndex(l[1]) end)
+    AP.log("[journal] " .. l[2] .. " (an intro level, locked in the seed): button disabled: " .. tostring(ok) ..
+      " (" .. tostring(res) .. ")")
+  end
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook its launch step by the class's
@@ -219,12 +203,12 @@ function Journal.hook(AP, path)
     pcall(Journal.complete_again, AP)
     pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
   end)
-  local okp = pcall(RegisterHook, path .. ":PopulateLevelList", function(_, world)
-    local w
-    pcall(function() w = world:get():ToString() end)
-    if w == "1" then pcall(Journal.disable_intro, AP, path) end
+  local okp = pcall(RegisterHook, path .. ":ActivateLevelListAndSelectCurrentLevel", function(self)
+    local j
+    pcall(function() j = self:get() end)
+    if j then pcall(Journal.disable_intro, AP, j) end
   end)
-  AP.log("[journal] hook PopulateLevelList: " .. tostring(okp))
+  AP.log("[journal] hook ActivateLevelListAndSelectCurrentLevel: " .. tostring(okp))
   -- PROBE: when the Journal reads the save's progress (before or after Activate?)
   local okg = pcall(RegisterHook, path .. ":GetAllLevelProgression", function()
     AP.log("[journal] step 'GetAllLevelProgression' (reads the save's progress)")

@@ -2432,24 +2432,23 @@ do
   Diag.save_manager, ExecuteWithDelay = o_sm, o_delay3
   J.relocked, J.uncompleted = {}, {}
   J.test_force = o_force
-  -- dimension 1's list: a locked intro level's button is disabled a moment after the list is filled
-  local it1, it2 = { bDisabled = false }, { bDisabled = false }
-  local told = 0
-  it1.SignalDataChanged = function() told = told + 1 end
-  it2.SignalDataChanged = function() told = told + 1 end
-  local wrap = function(o) return { get = function() return o end } end
-  local jl = test_object("/Test/Journal_2", { IsValid = function() return true end,
-    currentLevelData = { ForEach = function(_, f) f(1, wrap(it1)); f(2, it2) end } }) -- (wrapped, or not)
-  local o_locked3, o_delay4 = Diag.is_node_locked, ExecuteWithDelay
+  -- dimension 1's list: a locked intro level's button is disabled with the list widget's own function
+  local disabled = {}
+  local list = { GetItemCount = function() return 2 end, DisableItemAtIndex = function(_, i) disabled[#disabled + 1] = i
+    return true end }
+  local jd = { worldSelectedIndex = 0, UI_SP_Journal_LevelList = { levelList = list } }
+  local o_locked3 = Diag.is_node_locked
   Diag.is_node_locked = function(_, level) return level == "1-1" end
-  local later3 = {}
-  ExecuteWithDelay = function(_, f) later3[#later3 + 1] = f end
-  J.disable_intro(ap, "/Test/Journal_2")
-  for _, f in ipairs(later3) do f() end
-  check(it1.bDisabled == true and it2.bDisabled == false and told == 1,
-    "...dimension 1: a locked intro level's button is disabled, an open one is left alone")
-  Diag.is_node_locked, ExecuteWithDelay = o_locked3, o_delay4
-  test_objects["/Test/Journal_2"] = nil
+  J.disable_intro(ap, jd)
+  check(#disabled == 1 and disabled[1] == 0, "...dimension 1: a locked intro level's button (the first) is disabled")
+  jd.worldSelectedIndex, disabled = 2, {}
+  J.disable_intro(ap, jd)
+  check(#disabled == 0, "...other dimensions: nothing disabled")
+  jd.worldSelectedIndex = 0
+  list.GetItemCount = function() return 3 end
+  J.disable_intro(ap, jd)
+  check(#disabled == 0, "...a list that is not the two intro levels: left alone")
+  Diag.is_node_locked = o_locked3
   Diag.AP = nil
   ev, e = event("10-BOSS")
   J.on_launch(ap, {}, ev)

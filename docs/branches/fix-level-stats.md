@@ -218,3 +218,16 @@ never ran); with the same read, likely the start-up-style crash seen before (sam
 ## Round 11: read the items like round 3
 
 Each element: `el:get()`, else the element itself. Then the flag steps, each logged first.
+
+## Round 11 results (owner): crashed while reading the list
+
+Last line: `dimension 1 list: reading its items`. Reading the list's item objects (`currentLevelData`) 60 ms after
+`PopulateLevelList` starts crashes: the game is swapping the old items for new ones (the crash rule). Round 9 was the
+same crash. Round 3 read them safely only because it read before the swap.
+
+## Round 12: the list widget's own function
+
+No item objects touched. On `ActivateLevelListAndSelectCurrentLevel` (the list is built, the Journal is about to
+select in it), in dimension 1 (`worldSelectedIndex = 0`) with exactly 2 buttons, the list widget
+(`UI_SP_Journal_LevelList.levelList`, a `TfbUIListEx`) is asked `DisableItemAtIndex(0 or 1)` for a locked intro
+level. Each step logged before it runs.
