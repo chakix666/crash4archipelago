@@ -6,11 +6,10 @@
 -- e.g. "3-2". The mod's hook runs just BEFORE that step (a pre-hook), so:
 --   * a level that is OPEN in the seed starts as normal, and the mod takes it as the level being played
 --     (Diag.entered_level), so its checks go to the right level;
---   * a level that is LOCKED in the seed is pointed at a missing row ("Locked"), the same trick that blocks a locked
---     spot on the map, so it does not start; the screen says what it needs.
+--   * a level that is LOCKED in the seed: the screen says what it needs (and the event is pointed at a missing row,
+--     which alone does not stop it: the level comes from the Play / N. Verted choice, see below).
 -- The crash rule: the Journal is never kept; the hook reads the object and the event it is given, at once.
 local Diag = require("diag")
-local U = require("util")
 
 local Journal = {}
 Journal.hooked = false
@@ -65,7 +64,6 @@ function Journal.on_launch(AP, j, ev)
     Diag.entered_level = row
     AP.log("[journal] starting " .. tostring(name) .. " (" .. row .. (bz and ", N. Verted" or "") ..
       "): open in the seed, its checks count for it")
-    Journal.after_launch(AP, U.path_of(j), row, false)
     return
   end
   local ok, err = pcall(function() e._data._dataString = Journal.BLANK end)
@@ -73,45 +71,51 @@ function Journal.on_launch(AP, j, ev)
   AP.log("[journal] " .. tostring(name) .. " (" .. row .. ") is locked in the seed (" .. why .. "): start blocked " ..
     (ok and ("(the launch now names " .. tostring(now) .. ")") or ("FAILED: " .. tostring(err))))
   if Diag.ap_say then pcall(Diag.ap_say, "Locked: " .. tostring(name) .. ". " .. why, "red") end
-  -- ROUND 5 EXPERIMENT: the Journal's launch step only opens the Play / N. Verted choice, and the level that choice
-  -- starts was not the event's text (round 4). So a moment after the launch step, the level names the Journal itself
-  -- holds (tempLevelRowName, recentLevelRowName) are logged and, if one names this level, pointed at the missing row.
-  Journal.after_launch(AP, U.path_of(j), row, true)
 end
 
-local NAME_FIELDS = { "tempLevelRowName", "recentLevelRowName" }
-local function names_now(j)
-  local out = {}
-  for _, f in ipairs(NAME_FIELDS) do
-    local v = "?"
-    pcall(function() v = j[f]:ToString() end)
-    out[#out + 1] = f .. "=" .. v
-  end
-  local bz
-  pcall(function() bz = j.launchAsBizarro end)
-  out[#out + 1] = "launchAsBizarro=" .. tostring(bz)
-  return table.concat(out, ", ")
-end
-
--- A moment after the launch step (by name: the crash rule): what the Journal holds now; for a locked level, every
--- name field that names it is pointed at the missing row.
-function Journal.after_launch(AP, path, row, locked)
-  ExecuteWithDelay(150, function() ExecuteInGameThread(function()
-    local j = path and U.find(path)
-    if not j then return AP.log("[journal] after the launch step: the Journal is gone") end
-    AP.log("[journal] after the launch step (" .. row .. "): " .. names_now(j))
-    if not locked then return end
-    local changed = {}
-    for _, f in ipairs(NAME_FIELDS) do
-      local v
-      pcall(function() v = j[f]:ToString() end)
-      if v == row then
-        local ok = pcall(function() j[f] = FName(Journal.BLANK) end)
-        changed[#changed + 1] = f .. (ok and "" or " FAILED")
+-- ROUND 6 EXPERIMENT: LOCKED IN THE SAVE WHILE THE JOURNAL IS OPEN. The mod opens every level in the save (the map
+-- needs that), and the game refuses to load a level whose save entry is locked (map_shuffle.lua). So when the Journal
+-- opens (Activate), each level locked in the seed is locked in the save (in memory); when the Journal closes
+-- (Deactivate), they are opened again a few seconds later, after a start from the Journal would have happened. (The
+-- map's own start-up pass opens every level again anyway.) The Journal should then show them as locked, and the
+-- game should not start them.
+Journal.relocked = {}
+Journal.RESTORE_MS = 4000
+function Journal.lock_in_save(AP)
+  if not Diag.seed_mode() then return end
+  local D = require("generated_data")
+  local t0 = Diag.now_ms and Diag.now_ms() or 0
+  local sm = Diag.save_manager()
+  if not sm then return AP.log("[journal] no save manager: nothing locked") end
+  local done = {}
+  for _, lv in ipairs(D.levels) do
+    local key = D.game_keys[lv.name]
+    if key and not Journal.relocked[key] and not Journal.level_open(key) then
+      local was
+      pcall(function() was = sm:GetLevelCompletionData(key).bUnlocked end)
+      if was then
+        local ok = pcall(function() sm:SetLevelUnocked(key, false) end)
+        if ok then Journal.relocked[key] = true; done[#done + 1] = key end
       end
     end
-    AP.log("[journal] " .. row .. ": pointed at the missing row: " ..
-      (#changed > 0 and table.concat(changed, ", ") or "nothing named it") .. "; now " .. names_now(j))
+  end
+  Journal.restore_gen = (Journal.restore_gen or 0) + 1 -- (a restore still waiting is called off: open again)
+  AP.log(string.format("[journal] opened: %d levels locked in the seed are locked in the save while it is open " ..
+    "(%.0f ms): %s", #done, (Diag.now_ms and Diag.now_ms() or 0) - t0, table.concat(done, " ")))
+end
+function Journal.unlock_in_save(AP, why)
+  local gen = Journal.restore_gen
+  ExecuteWithDelay(Journal.RESTORE_MS, function() ExecuteInGameThread(function()
+    if Journal.restore_gen ~= gen then return end
+    local sm = Diag.save_manager()
+    local keys = {}
+    for key in pairs(Journal.relocked) do keys[#keys + 1] = key end
+    table.sort(keys)
+    local n = 0
+    for _, key in ipairs(keys) do
+      if sm and pcall(function() sm:SetLevelUnocked(key, true) end) then n = n + 1; Journal.relocked[key] = nil end
+    end
+    AP.log("[journal] " .. tostring(why) .. ": " .. n .. " levels opened in the save again")
   end) end)
 end
 
@@ -135,15 +139,16 @@ function Journal.hook(AP, path)
     if j then pcall(Journal.on_launch, AP, j, ev) end
   end)
   AP.log("[journal] hook on the Journal's level start: " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  -- PROBE (round 5): which of the Journal's steps run after the Play / N. Verted choice, and the level names then
-  for _, fn in ipairs({ "on installing confirmation screen closed", "Deactivate", "fillCurrentLevelToBlackboard" }) do
-    local okp = pcall(RegisterHook, path .. ":" .. fn, function(self)
-      local j
-      pcall(function() j = self:get() end)
-      if j then AP.log("[journal] step '" .. fn .. "': " .. names_now(j)) end
-    end)
-    AP.log("[journal] probe hook '" .. fn .. "': " .. tostring(okp))
-  end
+  local oka = pcall(RegisterHook, path .. ":Activate", function() pcall(Journal.lock_in_save, AP) end)
+  local okd = pcall(RegisterHook, path .. ":Deactivate", function()
+    pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
+  end)
+  -- PROBE: when the Journal reads the save's progress (before or after Activate?)
+  local okg = pcall(RegisterHook, path .. ":GetAllLevelProgression", function()
+    AP.log("[journal] step 'GetAllLevelProgression' (reads the save's progress)")
+  end)
+  AP.log("[journal] hooks: Activate " .. tostring(oka) .. ", Deactivate " .. tostring(okd) ..
+    ", GetAllLevelProgression " .. tostring(okg))
 end
 
 Diag.journal_opened = Journal.opened

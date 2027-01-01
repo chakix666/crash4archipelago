@@ -2386,20 +2386,33 @@ do
   check(e._data._dataString == "Locked" and Diag.entered_level == "3-2", "...a locked level: pointed at a missing row")
   check(logs[#logs]:find("is locked in the seed", 1, true) ~= nil and logs[#logs]:find("now names Locked", 1, true)
     ~= nil and said and said:find("Locked: ", 1, true) == 1, "...logged, and the screen says what it needs")
-  -- a moment later: the Journal's own level names that name the locked level are pointed at the missing row
-  local jr = { tempLevelRowName = "10-BOSS", recentLevelRowName = "7-1", GetFullName = function()
-    return "UI_SP_Journal_Screen_C /Test/Journal_1" end, IsValid = function() return true end }
-  test_object("/Test/Journal_1", jr)
-  local o_delay2 = ExecuteWithDelay
-  local waiting = {}
-  ExecuteWithDelay = function(_, f) waiting[#waiting + 1] = f end
-  ev, e = event("10-BOSS")
-  J.on_launch(ap, jr, ev)
-  ExecuteWithDelay = o_delay2
-  for _, f in ipairs(waiting) do f() end
-  check(jr.tempLevelRowName == "Locked" and jr.recentLevelRowName == "7-1",
-    "...a moment later, the Journal's own level name for it is pointed at the missing row too (others left alone)")
-  test_objects["/Test/Journal_1"] = nil
+  -- while the Journal is open, the levels locked in the seed are locked in the save; a while after it closes, opened
+  local o_sm, o_delay3 = Diag.save_manager, ExecuteWithDelay
+  local flags = { ["1-2"] = true, ["10-BOSS"] = true, ["2-3"] = false }
+  local sets = {}
+  Diag.save_manager = function() return {
+    GetLevelCompletionData = function(_, k) return { bUnlocked = flags[k] == true } end,
+    SetLevelUnocked = function(_, k, v) flags[k] = v; sets[#sets + 1] = k .. "=" .. tostring(v) end } end
+  local later2 = {}
+  ExecuteWithDelay = function(_, f) later2[#later2 + 1] = f end
+  J.relocked = {}
+  J.lock_in_save(ap)
+  check(flags["10-BOSS"] == false and flags["1-2"] == true and #sets == 1,
+    "...Journal open: a level locked in the seed is locked in the save, the others are left alone (" ..
+    table.concat(sets, " ") .. ")")
+  J.unlock_in_save(ap, "test")
+  check(flags["10-BOSS"] == false, "...closed: not opened again at once (a start from the Journal must fail first)")
+  for _, f in ipairs(later2) do f() end
+  check(flags["10-BOSS"] == true and flags["2-3"] == false and next(J.relocked) == nil,
+    "...a while later: opened again, and only what the mod locked")
+  J.lock_in_save(ap)
+  local gen_before = J.restore_gen
+  J.unlock_in_save(ap, "test")
+  J.lock_in_save(ap) -- opened again before the restore
+  later2[#later2]()
+  check(flags["10-BOSS"] == false and J.restore_gen ~= gen_before, "...opened again meanwhile: the restore is called off")
+  Diag.save_manager, ExecuteWithDelay = o_sm, o_delay3
+  J.relocked = {}
   Diag.AP = nil
   ev, e = event("10-BOSS")
   J.on_launch(ap, {}, ev)
@@ -2418,8 +2431,9 @@ do
   J.opened(ap, w)
   local n = 0
   for _ in pairs(hooks) do n = n + 1 end
-  check(n == 4 and hooks["/UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:on launch level"] ~= nil,
-    "...hooks the Journal's level start once, on its own class (and 3 probe steps)")
+  check(n == 4 and hooks["/UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:on launch level"] ~= nil and
+    hooks["/UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:Activate"] ~= nil,
+    "...hooks the Journal's level start, opening and closing once, on its own class")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
   Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
     o_say

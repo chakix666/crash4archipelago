@@ -135,3 +135,21 @@ what it needs from `Diag.lock_message`, with the map panel's lock lines put back
   `recentLevelRowName`, `launchAsBizarro`; for a locked level, a name field that names it is set to `Locked` too.
 - Probe hooks on the Journal's `on installing confirmation screen closed`, `Deactivate`,
   `fillCurrentLevelToBlackboard`: which run after the Play choice, and the names then.
+
+## Round 5 results (owner)
+
+Both the open level (N. Sanity Peak) and the locked one (Rude Awakening) started. The order of the Journal's steps:
+choosing a level runs `fillCurrentLevelToBlackboard`; pressing Play runs `Deactivate` (the Journal closes), then
+`on launch level` (the event names the level), then the level loads about 3 s later. `tempLevelRowName` and
+`recentLevelRowName` stay `None` throughout ("nothing named it"). So the level is started from something we do not
+see (the blackboard, or the choice screen itself).
+
+## Round 6 (experiment): locked in the save while the Journal is open
+
+The game refuses to load a level whose save entry is locked (found for the map: `map_shuffle.lua`), and the mod
+opens every level in the save for the map. So: on the Journal's `Activate`, each level locked in the seed is locked
+in the save (`SetLevelUnocked(key, false)`, in memory; `Journal.relocked` remembers which); on `Deactivate`, they are
+opened again 4 s later (called off if the Journal opens again first; the map's start-up pass opens every level
+anyway). Expected: the Journal shows them locked, and a start does not happen. Probe: when
+`GetAllLevelProgression` (the Journal reading the save) runs, against `Activate`. The round 5 name-field experiment
+and its probe hooks are removed.
