@@ -151,21 +151,36 @@ end
 -- the save says (rounds 7 and 8). Dimension 1's list holds exactly those two, in that order (round 3: 2 items), so
 -- when the Journal fills it, a moment later the list item of a locked one gets its "disabled" flag (bDisabled) and is
 -- told its data changed, so its button should grey out and not be pressed.
+Journal.DISABLE_STEPS = 3 -- ROUND 10: 1 = read only, 2 = also set bDisabled, 3 = also SignalDataChanged
 function Journal.disable_intro(AP, path)
   ExecuteWithDelay(60, function() ExecuteInGameThread(function()
+    -- (each step is logged BEFORE it runs: if the game crashes, the last line says which step it was)
+    AP.log("[journal] dimension 1 list: looking up the Journal")
     local j = path and require("util").find(path)
-    if not j then return end
+    if not j then return AP.log("[journal] dimension 1 list: the Journal is gone") end
+    AP.log("[journal] dimension 1 list: reading its items")
     local items = {}
     pcall(function() j.currentLevelData:ForEach(function(_, el) items[#items + 1] = el:get() end) end)
+    AP.log("[journal] dimension 1 list: " .. #items .. " items")
     for i, key in ipairs(Journal.INTRO) do
       local it = items[i]
       if it and not Journal.level_open(key) then
-        local ok = pcall(function() it.bDisabled = true end)
-        local sig = pcall(function() it:SignalDataChanged(FName("bDisabled")) end)
-        local now
-        pcall(function() now = it.bDisabled end)
-        AP.log("[journal] " .. key .. " (an intro level, locked in the seed): its button disabled: set " .. tostring(ok) ..
-          ", told " .. tostring(sig) .. ", now " .. tostring(now) .. " (" .. #items .. " levels listed)")
+        AP.log("[journal] " .. key .. ": reading its item's disabled flag")
+        local was
+        pcall(function() was = it.bDisabled end)
+        AP.log("[journal] " .. key .. ": disabled flag is " .. tostring(was))
+        if Journal.DISABLE_STEPS >= 2 then
+          AP.log("[journal] " .. key .. ": setting the disabled flag")
+          local ok = pcall(function() it.bDisabled = true end)
+          local now
+          pcall(function() now = it.bDisabled end)
+          AP.log("[journal] " .. key .. ": set " .. tostring(ok) .. ", now " .. tostring(now))
+        end
+        if Journal.DISABLE_STEPS >= 3 then
+          AP.log("[journal] " .. key .. ": telling the item its data changed")
+          local sig = pcall(function() it:SignalDataChanged(FName("bDisabled")) end)
+          AP.log("[journal] " .. key .. ": told " .. tostring(sig))
+        end
       end
     end
   end) end)

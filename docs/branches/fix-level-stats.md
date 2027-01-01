@@ -196,3 +196,14 @@ Dimension 1's list holds exactly those two, in order. On `PopulateLevelList` for
 looked up by name), a locked one's list item (`currentLevelData[i]`) gets `bDisabled = true` and
 `SignalDataChanged("bDisabled")`; logged: `... its button disabled: set, told, now, (N levels listed)`.
 Owner's idea for later: the seed-order lists might put these two in an unopened dimension's list (hidden there).
+
+## Round 9 results (owner): the game crashed when the Journal opened
+
+The last lines: the save lock (`opened: 41 levels ...`), then nothing: the crash came in the new dimension-1 step
+(60 ms after `PopulateLevelList`) before it logged. The crash report has only the ntdll frames. Suspects: reading the
+list while the game rebuilds it, setting `bDisabled`, or `SignalDataChanged` running the button's code at once.
+
+## Round 10: which step crashes
+
+Each step of `Journal.disable_intro` is logged before it runs (looking up the Journal, reading its items, reading the
+flag, setting it, telling the item), so the last line names the step. `Journal.DISABLE_STEPS = 3` (all steps).
