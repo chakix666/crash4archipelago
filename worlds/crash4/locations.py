@@ -24,7 +24,7 @@ class LocData(NamedTuple):
 
 def _build_all() -> Dict[str, LocData]:
     """Every location the game could ever have. Which ones are used for a given
-    seed is decided by the player's options in locations_for_options()."""
+    seed is decided by the player's options in locations_for_level()."""
     table: Dict[str, LocData] = {}
 
     def add(lv: Level, nverted: bool, check: str, num: int, kind: str) -> None:

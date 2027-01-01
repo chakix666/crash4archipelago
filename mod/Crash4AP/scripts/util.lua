@@ -12,19 +12,13 @@ local function text_of(v)
 end
 local function norm_name(s) return (tostring(s):lower():gsub("[^%w]", "")) end
 
-
--- F6: open every path between map nodes by setting ALavaOverlandMapPath.bUnlocked.
--- A test: can the player then walk to levels that are still locked, and what
--- happens when they try to enter one? (Property write only; no Unlock() call, to
--- avoid triggering cutscenes.)
+-- The level a map node holds, as its save key ("3-2"), for the log and for comparing.
 local function node_name(n)
   if not n then return "nil" end
   local ok, v = pcall(function() return n:IsValid() and n.TargetLevel.RowName:ToString() or "invalid" end)
   return ok and v or "?"
 end
--- RESULTS PROBE (read-only, Option A research): at the end of a level, log everything the game knows about
--- what was earned IN THIS RUN, so checks can later come from here instead of from the save.
--- Runs at the moment the finish line is crossed, and again 3 s and 8 s later (results screen up).
+-- Any value as text for the log (a game text or name as what it says).
 local function val(v)
   local ok, s = pcall(function()
     if type(v) ~= "userdata" then return tostring(v) end

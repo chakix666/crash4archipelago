@@ -46,8 +46,8 @@ function Hooks.register(AP)
   end
 
   -- ---------------------------------------------------------------- POLLING
-  -- The setters above never fired, so the game saves through direct C++ calls
-  -- that UE4SS can't see. Instead we look at the level-end actor (a Blueprint,
+  -- Hooks on the save's setters never fire (the game saves through direct C++ calls
+  -- that UE4SS can't see). Instead we look at the level-end actor (a Blueprint,
   -- ALD_LevelEnd_C, which holds the level key in CurrentLevel) and then ask the
   -- save manager what has been earned, using its Get* functions.
   local logged = {}

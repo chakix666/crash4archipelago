@@ -6,7 +6,7 @@
 --     Overlay. Widgets added to a CanvasPanel never show, nor does a screen of our own.
 --   * Colours: write the numbers into the widget's own colour struct (a new table arrives as zeros), in Unreal's
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
--- More in docs/FINDING_HOOKS.md ("Drawing on screen" and "UI from Lua").
+-- More in docs/FINDING_HOOKS.md ("Drawing on screen").
 local Diag = require("diag")
 -- (This file's own names live in its own table, Common; only the names other files use stay on the
 -- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
@@ -36,14 +36,13 @@ end
 -- ------------------------------------------------------------------ boxes in levels (F1 / F2)
 -- ------------------------------------------------------------------ the level screen (HUD), watched
 -- Restarting a level builds a NEW level screen (UI_SP_HUD_Screen_PC_C) without any "game flow created" event, and
--- everything we drew on the old one is freed with it: touching it then crashes the game (crash, level
--- restart with the level status line shown). So the mod watches every new widget the game creates (one class-name
+-- everything we drew on the old one is freed with it: touching it then crashes the game. So the mod watches every new widget the game creates (one class-name
 -- check each) and, on a new level screen:
 --   1. forgets everything on the old level screen without touching it (status line, feed lines, an open box);
 --   2. a second later takes the new screen itself as the place to draw (no search, which would run at most every
 --      10 s and show the status line late).
--- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu): second crash
--- of, a restart makes a new game flow first and the new level screen a few seconds later; in between the
+-- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu):
+-- a restart makes a new game flow first and the new level screen a few seconds later; in between the
 -- mod still drew on the freed old screen. Only in a level (Diag.ui_in_level, from the game flow's class) is a level
 -- screen taken and the level status line drawn (the title screen has such a screen too).
 Diag.ui_level_gen = 0          -- counts new level screens and new game flows
@@ -138,7 +137,7 @@ end
 -- timer. Boxes in levels only keep the keys from the game.)
 
 -- The screen changed (map <-> level, or a new level) while a box was open: the box and its screen are gone. Forget
--- it, never touch its widgets (a freed widget crashes the game, see the items panel crash of); give the
+-- it, never touch its widgets (a freed widget crashes the game); give the
 -- game its input back with the player controller of the new screen.
 function Diag.ui_boxes_forget()
   if not (Diag.cbox or Diag.chat) then return end

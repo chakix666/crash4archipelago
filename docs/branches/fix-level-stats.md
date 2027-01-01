@@ -725,14 +725,14 @@ rounds go into 1.0.3.
    date while open (R3), small ones (CR-18.1, CR-18.2, R4, R5, R6, R8).
 3. [x] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
 4. [x] **Two clients at once** (CR-03).
-5. [ ] **Vehicles and replays:** effects that never end (CR-06), the Nitro timer (CR-07), the N. Sane Relic on a replay
+5. [x] **Vehicles and replays:** effects that never end (CR-06), the Nitro timer (CR-07), the N. Sane Relic on a replay
    (CR-11).
-6. [ ] **No game test:** "tapes only" (CR-12), `real_generate.py` (T-01), comments (D-01 to D-06), the GitHub checks twice
+6. [x] **No game test:** "tapes only" (CR-12), `real_generate.py` (T-01), comments (D-01 to D-06), the GitHub checks twice
    (T-06), a test for the Tracker's tables (R9).
 
 **Later, a clean-up branch of its own:** S-01 to S-07 and R10, T-03 to T-05, CR-18.4, CR-18.5, CR-19, CR-20,
-`start_inventory_from_pool`. **Not done:** R7 (never seen, a second try could hook twice). R1 looks wrong: for a hidden boss
-the mod asks the game for the normal details panel, so the line belongs there; to be looked at once in the game.
+`start_inventory_from_pool`. **Not done:** R7 (never seen, a second try could hook twice). R1 was no bug
+(looked at in the game, round 2).
 
 ## Review round 1: the client (works, owner)
 
@@ -843,7 +843,7 @@ or Connect in the ~12 s in which the launcher is still starting the client (the 
 Owner: a second client opened from the launcher says so and closes; `/restart` works. "Starting..." was over before he was on
 the map; the log has it twice (game start, `/restart`). `/restart` while starting: only in the tests.
 
-## Review round 5: vehicles and replays (built, to be tested in the game)
+## Review round 5: vehicles and replays (works, owner)
 
 - **Shrink, Grow, Low Gravity ending on a vehicle (CR-06):** the player is the vehicle then, so the mod took it for another
   level, undid nothing and forgot it: Crash stayed small (or slow to fall) for the rest of the level. Now it looks again every
@@ -854,3 +854,17 @@ the map; the log has it twice (game start, `/restart`). `/restart` while startin
 - **A level played again from the results screen (CR-11):** the N. Sane Relic is found by comparing the save before and after
   the run; the "before" was noted on Enter on the map only, and used up by the first finish. Now noted again. Log: an
   `[nsane]` line after the second finish too.
+
+Owner, in Hit the Road: works. The log: Grow over while riding, undone once off; the Nitro waited at 30 s and was defused during
+the ride by 11 crates; after playing the level again from the results screen, an `[nsane]` line for the second finish.
+
+## Review round 6: no game test
+
+- **"Tapes only" seeds (CR-12):** when no kind of token can reach 2 at that point of the map, the level now has no lock (it got
+  one of 2, more than the checks so far can hold). Failed seeds: 22 of 60 before, 1 of 60 now. The locks of 180 seeds with
+  default, easy and extreme settings are the same as before, one by one.
+- **`tools/real_generate.py` (T-01):** the APQuest player was only in the first seed of a set; now in all. "Tapes only" added.
+- **GitHub checks (T-06):** on pull requests and on `main` only, so no longer twice, and allowed to read only.
+- **The Tracker's own tables (R9):** `tests/test_tracker_tables.py` compares them with `data.py` and `docs/GAME_DATA.md`. They
+  agreed.
+- **Comments (D-01 to D-04):** broken sentences, wrong key names, headings that no longer exist, review numbers.

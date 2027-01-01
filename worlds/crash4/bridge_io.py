@@ -1,6 +1,6 @@
 """The client's side of the file bridge, as plain functions with no Archipelago imports (so tests can run them).
 
-Three things here, each fixing a problem found in the code reviews of:
+Three things here:
 
 1. bridge_folder_name: the seed folder name. The seed name comes from the server, so it is cleaned before it
    becomes part of a file path (only letters, digits, "_" and "-"), and is_inside checks the result stays in the

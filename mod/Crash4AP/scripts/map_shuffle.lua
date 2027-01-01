@@ -14,7 +14,7 @@ local U = require("util")
 local Locks, Panel = require("locks"), require("level_panel")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
--- F3: shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
+-- F4 (developer mode): shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
 -- skips bosses, B-levels and flashback nodes) by one position. Press again to undo.
 -- Walk onto nodes AFTER pressing: the info panel and the loader read the target on arrival.
 local shuffle_state = nil -- { {node=, orig=, new=}, ... }
@@ -597,7 +597,7 @@ function Diag.hook_auto_shuffle(AP)
   end
 end
 
--- F3: toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
+-- F4 (developer mode): toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
 -- MAP READY (runs once each time the world map loads, ~1.5 s after it appears):
 --   1. open every path and node, so every path is drawn and you can walk anywhere (Archipelago locks
 --      are done by our own blank-row trick, not by the game's path locks);
@@ -951,7 +951,7 @@ function Diag.hook_map_events(AP)
       end
       -- The level that actually LOADS is the shuffled one (shown), not the row the node holds at this moment
       -- (with the shuffle the row rests on the node's own level outside the arrival window). Using the row made
-      -- checks go to the node's level instead of the level played (bug found).
+      -- checks go to the node's level instead of the level played.
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then

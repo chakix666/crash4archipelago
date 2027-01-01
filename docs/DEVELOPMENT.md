@@ -126,6 +126,7 @@ python -I tests/test_mod_main.py        the mod's main.lua under texlua: held ch
 python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
 python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
 python -I tests/test_last_connect.py    remembered connection details and connect requests
+python -I tests/test_tracker_tables.py  the Tracker's own tables against data.py and docs/GAME_DATA.md
 python -I tests/test_chat.py            chat lines from the game
 python -I tests/test_report.py          bug reports: what goes into the zip, and what never does
 python -I tests/test_package.py         the release files: what each holds, and nothing else

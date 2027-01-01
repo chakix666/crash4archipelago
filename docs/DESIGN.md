@@ -75,7 +75,7 @@ it opens, so the first dimensions get easier levels.
 **Locks** (`level_locks`, on by default). Every level except the two starting ones and the final boss has one lock:
 - it asks for a number of **tokens of one kind**, picked at random among the kinds this seed has: gems, N. Verted gems,
   any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes or N. Sane Relics;
-- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2;
+- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2; with few kinds of tokens in the seed (e.g. only tapes) the first levels can have no lock;
 - **in waves:** dimensions are taken in the seed's order, and inside a dimension the levels are cut into small waves,
   so each later wave asks for a bit more.
 

@@ -173,8 +173,8 @@ for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
 -- Sets the two lines written on the info panel of a locked node:
 --   top (dimension line):  "Requires: <what is missing>"
 --   name (level name line): "Locked: <name of the locked level>"
--- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
--- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
+-- The top line can draw the game's icons (<img id="Gem"/>), the name line cannot (it shows the tag as plain text). Ids that
+-- exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
 Locks.text_icons = { gems = "Gem", nvgems = "GemNverted", relics = "RelicT1", sapphire = "RelicT1", gold = "RelicT2",
   tapes = "VHS", nsane = "Nsane" }

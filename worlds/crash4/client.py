@@ -396,7 +396,7 @@ class Crash4Context(CommonContext):
         now = time.time() if now is None else now
         state, reason = (force_state, "") if force_state else self.current_status()
         slot = self.own_name() if self.slot is not None else (getattr(self, "username", None) or "")
-        server = address_without_login(self.server_address)  # (a login in the address is never shown: review M2)
+        server = address_without_login(self.server_address)  # (a login in the address is never shown)
         what = f"{state}|{reason}|{server}|{slot}"
         if what == self.status_written[0] and now - self.status_written[1] < 2:
             return
@@ -433,7 +433,7 @@ class Crash4Context(CommonContext):
     def save_last_connect(self) -> None:
         """After a successful login: remember what worked, for the next time the game starts the client."""
         slot = getattr(self, "auth", None) or getattr(self, "username", None)
-        # (review M2: no login in the saved address; the password has its own PASSWORD line)
+        # (no login in the saved address; the password has its own PASSWORD line)
         server = address_without_login(getattr(self, "server_address", None))
         if not server or not slot:
             return

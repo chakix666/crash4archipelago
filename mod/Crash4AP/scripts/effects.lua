@@ -12,13 +12,8 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
--- DEATH / LIVES / WUMPA PROBE (research for DeathLink, the Nitro Trap and Extra Life). Lines start with
--- [death]. The game's GameEvent_PlayerDied hook never fires, so this tries other signals and logs which ones work:
---   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
---   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
---     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
---   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
---     Ctrl+W = +10 Wumpa
+-- DEATHS. The game's GameEvent_PlayerDied hook never fires; the death rule's OnPlayerDied does, once per death. The other
+-- hooks here only log (lines start with [death]).
 function Diag.death_hooks(AP)
   if Effects.death_hooked then return end
   Effects.death_hooked = true
@@ -34,7 +29,7 @@ function Diag.death_hooks(AP)
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
         Diag.death_count = (Diag.death_count or 0) + 1
-        -- dying cancels a time trial (docs/FINDING_HOOKS.md, "Levels and checks"), so a Nitro Countdown after that
+        -- dying cancels a time trial (docs/FINDING_HOOKS.md, "Reading the game"), so a Nitro Countdown after that
         -- must not go to the feed as if the time trial still ran
         Diag.tt_active = false
         -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)
@@ -55,8 +50,8 @@ end
 -- KillMe (not in the released game), the character's ApplyMaxDamage() / SetActorHealth(0) (Crash has no health:
 -- -1/-1, every hit is lethal). Now: the combat library's KillPlayer(controller, instigator, victim, damage type),
 -- the same kind of call the game's hazards make. The damage type picks the death:
---   Ctrl+K: Nitro      /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
---   Ctrl+H: fall       /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
+--   nitro: /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
+--   fall:  /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
 -- (paths from the UE4SS object dump; Ctrl+J is UE4SS's own "dump all objects" key, so it is not used)
 Effects.kill_damage_types = {
   nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
@@ -871,7 +866,7 @@ function Diag.apply_effect(AP, name)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
   Effects.effect_say(Effects.effect_label(name) .. " waits for the next level")
 end
--- LIVES at the start of a seed (asked for): a save from normal play brought its lives (e.g. 15) into the
+-- LIVES at the start of a seed: a save from normal play brought its lives (e.g. 15) into the
 -- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
 -- difference with the lives rules' UpdatePlayerLives (which also redraws the counter). Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
 -- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).

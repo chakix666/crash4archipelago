@@ -239,7 +239,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row
   -- (the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_path). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
-  -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
+  -- the shown outlines untouched. So: a different shown panel = rebuild the cache.
   local c = Diag.ov_cache
   local shown = Diag.live_panel()
   if not shown then return end -- no panel handed over yet: the game's DataUpdate will draw it

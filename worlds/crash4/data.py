@@ -7,7 +7,7 @@ it can be unit-tested on its own.
 Sources: level order / boss positions / tape levels from PowerPyx guides;
 per-level gem objectives from Activision's support article. Still open: the
 masks / characters needed on the six levels that share a map (docs/DESIGN.md,
-section 7).
+section 6).
 """
 from typing import Dict, List, NamedTuple, Optional, Tuple
 

@@ -129,8 +129,8 @@ def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional
 
 
 def game_gone_unseen(text: Optional[str], now: float) -> bool:
-    """For a client that never saw the game running (the game was closed while the client was still starting, found
-): Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
+    """For a client that never saw the game running (the game was closed while the client was still starting):
+    Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
     t = game_time(text)
     return t is None or now - t > QUICK_GONE_S
 

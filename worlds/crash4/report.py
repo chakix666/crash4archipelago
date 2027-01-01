@@ -106,7 +106,7 @@ def without_login_lines(text: str) -> str:
 
 def mod_fingerprint(mod_dir: Optional[str]) -> List[str]:
     """One line per mod script: name, size, the first 12 characters of its SHA-256. Shows exactly which version of
-    every file the player has (the mod has no version number of its own yet)."""
+    every file the player has, also when only some were updated."""
     if not mod_dir or not os.path.isdir(mod_dir):
         return ["(mod folder not known: the game has not written mod_info.txt yet)"]
     out = []

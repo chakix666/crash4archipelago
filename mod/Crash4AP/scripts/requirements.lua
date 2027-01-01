@@ -1,4 +1,4 @@
--- PLACEHOLDER requirements (random, fixed seed 4) for testing only. Replace with real data later.
+-- Made-up requirements for developer mode's test locks (no seed loaded). In a seed they come from the slot data.
 local R = {}
 R.by_level = {
   ["1-2"] = { mask = "Ika-Ika", character = "Tawna" }, -- TEST: shows the mask word + a character icon on the Requires: line

@@ -1,4 +1,4 @@
--- CONNECTION STATUS (DESIGN.md "In-game client UI"): is the Python client running, and is it
+-- CONNECTION STATUS (docs/DESIGN.md, section 5): is the Python client running, and is it
 -- connected to the Archipelago server?
 --
 -- The client rewrites <bridge root>\status.txt every 2 s (worlds/crash4/status.py):
@@ -153,7 +153,7 @@ function Status.level_tick(AP)
   if not Status.level_on then return end
   local on_map = Diag.on_map and Diag.on_map()
   -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
-  -- crashes the game, see the items panel crash of)
+  -- crashes the game)
   if on_map then Diag.status_level = nil; return end
   -- a finished level: its screen is on its way out; forget the marker, never touch it (crash)
   if Diag.feed_level_over then Diag.status_level = nil; return end

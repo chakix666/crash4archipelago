@@ -1,4 +1,4 @@
--- MESSAGE FEED (DESIGN.md "In-game client UI"): the server messages that involve this slot,
+-- MESSAGE FEED (docs/DESIGN.md, section 5): the server messages that involve this slot,
 -- in Archipelago's colours, bottom left, the newest at the bottom, each one fading after a few seconds.
 --
 -- Where the client puts them: feed.txt in the seed's bridge folder (worlds/crash4/feed.py), one message per line:
