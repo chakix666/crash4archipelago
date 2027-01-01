@@ -48,7 +48,7 @@ function Details.state(row, open, ...)
   return all
 end
 
--- Was the level's tape / N. Sane relic received as an item (kind = "tape" / "nsane")? Not read from the save: there it is
+-- Was the level's tape / N. Sane Relic received as an item (kind = "tape" / "nsane")? Not read from the save: there it is
 -- hidden for the run while its check is still to do (level_results.lua).
 function Details.received(row, kind)
   local AP, name = Diag.AP, Diag.key_to_name[row]
@@ -124,7 +124,7 @@ function Details.nsane(w, row, open, preview)
   if check == "off" then return end -- (not a check in this seed: the game's own look)
   local shadow = w.Shadow
   if not tostring(shadow.Brush.ResourceObject:GetFullName()):find("^Material") then -- (not made yet)
-    Diag.AP.log("[details] making the outline of the N. Sane relic") -- (should it ever crash)
+    Diag.AP.log("[details] making the outline of the N. Sane Relic") -- (should it ever crash)
     make_outline(w)
   end
   Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
@@ -150,7 +150,7 @@ function Details.hide_nsane(screen, row)
 end
 
 -- The tape (filled = its item was received), the outlines of the tape and the relic (one for all its tiers), and the
--- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it, preview = see Details.nsane.
+-- N. Sane Relic. owner = the widget that holds them, nsane = the name of the last one in it, preview = see Details.nsane.
 -- Returns an error, if any.
 function Details.tape_and_relic(owner, row, open, nsane, preview)
   pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.received(row, "tape") and 4 or 1) end)
@@ -160,7 +160,7 @@ function Details.tape_and_relic(owner, row, open, nsane, preview)
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
   local ok, err = pcall(function() Details.nsane(owner[nsane], row, open, preview) end)
-  return not ok and ("N. Sane relic FAILED: " .. tostring(err)) or nil
+  return not ok and ("N. Sane Relic FAILED: " .. tostring(err)) or nil
 end
 
 -- All that is drawn of a level, as one text: when it changes, the level has to be drawn again.

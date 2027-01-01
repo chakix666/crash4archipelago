@@ -33,7 +33,7 @@ NVERTED_PASS = "N. Brio's Potion"    # opens N. Verted (was "N. Verted Pass"; th
 
 
 # ------------------------------------------------------------- tokens (collectibles)
-# Every gem / relic / N. Sane relic / tape LOCATION has its own ITEM ("token"), tied to the same level, so the mod
+# Every gem / relic / N. Sane Relic / tape LOCATION has its own ITEM ("token"), tied to the same level, so the mod
 # can tick that exact gem / relic / tape in the game's save when it arrives. The name starts with the kind of token
 # ("Token (Location - type of check, if any)"):
 #   location "Rude Awakening - Hidden Gem"     <->  item "Gem (Rude Awakening - Hidden)"

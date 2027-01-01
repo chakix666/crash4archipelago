@@ -14,7 +14,7 @@ Crash Bandicoot 4:
   include_nverted: false
   # Flashback tapes
   include_tapes: true
-  # N. Sane relics
+  # N. Sane Relics
   include_nsane: false
   # Time-trial relics: none / sapphire / sapphire_gold / sapphire_gold_platinum / all
   relic_checks: sapphire_gold
@@ -29,7 +29,7 @@ Crash Bandicoot 4:
   final_boss_keys: 8
   # ... and this many open the final boss (never more than the keys in the seed)
   final_boss_keys_needed: 4
-  # Level panel lists what is behind the checks still to do in that level (turn off for a blind run)
+  # The level panel, the Tracker and the level preview list what is behind the checks still to do (off for a blind run)
   show_level_items: true
   # Percentage of filler items that are traps (0-100)
   trap_percentage: 10

@@ -12,8 +12,9 @@ round.
 - **Levels are locked** until you have collected enough of one kind of item (gems, relics, Flashback Tapes ...). The
   map tells you what a locked level needs.
 - **The goal:** collect enough **Progressive Final Boss Keys** (4 of 8 by default) and beat the final boss.
-- **Level Stats shows your whole seed:** which level is where, what is left to do in each one, and what a locked one
-  still needs. You can start any open level from there too.
+- **The Tracker shows your whole seed** (the game's "Level Stats" screen, in the map's menu and the pause menu): which
+  level is where, what is left to do in each one, and what a locked one still needs. You can start any open level from
+  there too.
 - **Everything happens in the game:** a feed shows what you send and receive, the level panel shows which checks are
   left and what is behind them, and F1 / F2 connect and chat without leaving the game. The game starts and closes the
   Archipelago client for you.

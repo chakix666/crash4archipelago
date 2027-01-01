@@ -37,6 +37,15 @@ The zip includes [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (the tool that le
 already set up for Crash 4, so there is nothing else to install. If you already use UE4SS for other mods, this
 replaces your UE4SS files and `UE4SS-settings.ini`; your other mods stay.
 
+### Updating to a newer version
+
+1. Close the game.
+2. Unzip the new `Crash4AP_game_files_v<version>.zip` into the same folder and let it replace the old files.
+3. Double-click the new `crash4.apworld`.
+
+Your seed and your connection details stay. The [release page](https://github.com/chakix666/crash4archipelago/releases)
+says whether a seed you have already started can carry on.
+
 ### Uninstalling
 
 Delete these from `Lava\Binaries\Win64`: `dwmapi.dll`, `UE4SS.dll`, `UE4SS-settings.ini`, `VTableLayout.ini`,
@@ -71,7 +80,7 @@ items, hints, chat and what went wrong in plain words. In a level, the same stat
 | **F2** | Chat box: Enter sends, Esc closes, Up / Down bring back what you sent |
 | **F3** | Bug report: a zip with the logs and the seed's bridge files, saved in `%LOCALAPPDATA%\Crash4AP\reports` |
 
-Both work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
+F1 and F2 work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
 box). In the chat box:
 
 | Type | What it does |

@@ -252,7 +252,7 @@ ITEM_ID_FILLER = BASE_ID + 200            # extra life, wumpa
 ITEM_ID_TRAP = BASE_ID + 300
 ITEM_ID_CHARACTER = BASE_ID + 150         # + character index
 ITEM_ID_FINAL_BOSS_PASS = BASE_ID + 50     # the Final Boss Pass: retired (never reuse this id)
-# Collectible items (gems, relics, N. Sane relics, tapes): one per location of that kind, using the SAME
+# Collectible items (gems, relics, N. Sane Relics, tapes): one per location of that kind, using the SAME
 # level index * 100 + kind numbering as the locations, on their own base so item and location ids never meet.
 ITEM_ID_COLLECTIBLE_BASE = BASE_ID + 10000
 
@@ -300,7 +300,7 @@ RELIC_TIERS = ["Sapphire", "Gold", "Platinum", "Developer"]
 
 
 def has_relic(level: Level) -> bool:
-    """Time-trial relics (and N. Sanely Perfect relics) exist on all 38 normal levels, including the Tawna / Dingodile /
+    """Time-trial relics (and N. Sane Relics) exist on all 38 normal levels, including the Tawna / Dingodile /
     Cortex levels (keys ending in B); only the 5 bosses have none."""
     return not level.is_boss
 
@@ -314,7 +314,7 @@ def tape_for_level(level_name: str) -> Optional[int]:
 
 
 def collectible_item_id(level: Level, kind: int) -> int:
-    """Item id for the gem / relic / N. Sane relic / tape item that belongs to this level and kind
+    """Item id for the gem / relic / N. Sane Relic / tape item that belongs to this level and kind
     (kinds as in location_id: 1..6 gems, 12..17 N. Verted gems, 30 tape, 31 N. Sane, 40..43 relics)."""
     return ITEM_ID_COLLECTIBLE_BASE + level.index * 100 + kind
 

@@ -58,7 +58,7 @@ local function read(r, kind)
   if kind >= 1 and kind <= NG then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
   if kind > NV and kind <= NV + NG then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - NV], r[BZ_GEM_FIELDS[kind - NV]] == true end
   if kind == K.tape then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
-  if kind == K.nsane then return "N. Sane relic", r.bHasNSaneSkull == true end
+  if kind == K.nsane then return "N. Sane Relic", r.bHasNSaneSkull == true end
   if is_relic(kind) then
     local t = kind - K.relic_base + 1
     -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
@@ -97,7 +97,7 @@ end
 local function relic_label(n) return n >= 0 and (RELIC_NAMES[n + 1] .. " relic") or "no relic" end
 local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); return true end
 
--- Gems, relics, N. Sane relics and tapes are ITEMS: the save shows one only once its item was received.
+-- Gems, relics, N. Sane Relics and tapes are ITEMS: the save shows one only once its item was received.
 -- Level clears are not items: the save shows a clear once its location is checked.
 local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
 
@@ -147,7 +147,7 @@ function Sync.state_sig(AP)
   return items .. "/" .. clears
 end
 
--- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
+-- AFTER the re-sync: the save's gems / tapes / N. Sane Relics always show exactly the RECEIVED items. Run when
 -- items arrive and after every level (the game writes what you collected; that is taken out again unless its
 -- item was received). Checks never come from here: they come from the level's own results (core.lua).
 -- Level clears the server has (e.g. sent by hand with /send_location) are put in too: the game opens a level's time

@@ -249,7 +249,7 @@ function Diag.lock_message(node_key, shown_level)
   return Diag.cur_lock_name
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
--- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane relics; not level clears,
+-- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane Relics; not level clears,
 -- which are checks you make).
 -- (the seed's lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are the
 -- debug panel's and developer mode's)
@@ -309,10 +309,10 @@ Diag.check_kinds = require("kinds").check_kinds -- built from generated_data.lua
 Diag.check_kind = require("kinds").by_key   -- e.g. Diag.check_kind.tape
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
 -- WHICH CHECKS EXIST in this seed: the seed's slot data sets these (Diag.apply_slot). Until then the apworld's
--- defaults: relics Sapphire + Gold, N. Verted off, N. Sane relic off.
+-- defaults: relics Sapphire + Gold, N. Verted off, N. Sane Relic off.
 Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer
 Locks.nverted_enabled = false -- N. Verted clear + N. Verted gems
-Locks.nsane_enabled = false   -- N. Sane relic
+Locks.nsane_enabled = false   -- N. Sane Relic
 Locks.gems_enabled = true    -- the six gems (normal and N. Verted)
 Locks.wumpa_enabled = true   -- of those, the three Wumpa gems (40/60/80%): g1-g3 and n1-n3
 Locks.tapes_enabled = true   -- flashback tapes
@@ -350,7 +350,7 @@ Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 Diag.level_index_by_norm = {}
 for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
--- Which levels have a flashback tape (from the game data) and which have an N. Sane relic (all 38 normal levels,
+-- Which levels have a flashback tape (from the game data) and which have an N. Sane Relic (all 38 normal levels,
 -- B levels included; the bosses do not).
 Locks.tape_level_norm = {}
 for _, nm in pairs(D.tape_levels or {}) do Locks.tape_level_norm[norm_name(nm)] = true end

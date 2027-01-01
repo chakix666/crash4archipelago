@@ -54,10 +54,10 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
       details.lua         the checks on a level's gems, tape, relic and star (for the next two)
-      journal.lua         the Level Stats screen: the seed's order, locked levels, checks left
-      preview.lua         the level preview (Play Level / N. Verted): checks left
+      journal.lua         the Tracker (the game's Level Stats): its menu button, the seed's order, locked levels, checks
+      preview.lua         the level preview (Play Level / N. Verted): the same checks
       map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
-      level_results.lua   level end, gems, tapes, relics, N. Sane relic, level watch
+      level_results.lua   level end, gems, tapes, relics, N. Sane Relics, level watch
       effects.lua         deaths, DeathLink, item effects, lives
       ui_feed.lua         the in-game message feed (reads feed.txt; bottom left on the map and in levels)
       ui_items.lua        the collected-items panel on the map (passes as pictures, Progression row)

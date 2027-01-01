@@ -1,5 +1,5 @@
 -- LEVEL RESULTS (checks from playing): level end (finish line, end-of-level hook), gems of this run, tapes,
--- time-trial relics, N. Sanely Perfect relics, the level watch (clears seen during a visit, e.g. bosses). Part of the
+-- time-trial relics, N. Sane Relics, the level watch (clears seen during a visit, e.g. bosses). Part of the
 -- game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
@@ -15,7 +15,7 @@ local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_
 
 -- LEVEL GENERATION: Diag.level_gen goes up by one each time a level is entered
 -- (core.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
--- the results, the N. Sane relic) remembers the number it started with; if a NEW level has started by the time it
+-- the results, the N. Sane Relic) remembers the number it started with; if a NEW level has started by the time it
 -- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
 -- not count as a new level, so results read on the map still work.
 Diag.level_gen = Diag.level_gen or 0
@@ -419,7 +419,7 @@ function Results.level_nsane(AP, name, bz, gems, attempt)
   end)
   local earned = now and not st.had
   if not earned and attempt < 3 then
-    Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
+    Diag.level_later(AP, 3000, "the N. Sane Relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
       attempt + 1) end)
     return
   end

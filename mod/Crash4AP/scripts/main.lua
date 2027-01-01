@@ -307,7 +307,7 @@ function AP.check_tape(level, from_save)
   send_location(location_id(lv.index, D.kind.tape), from_save)
 end
 
--- N. Sanely Perfect relic (all gems except the hidden one in one run, no deaths)
+-- N. Sane Relic (all gems except the hidden one in one run, no deaths)
 function AP.check_nsane(level)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
@@ -418,7 +418,7 @@ local function own_item(owned, code)
   if item.kind == "progpass" then owned.progpass = (owned.progpass or 0) + 1 end
   if item.kind == "bosskey" then owned.bosskeys = (owned.bosskeys or 0) + 1 end
   if item.loc_kind then
-    -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
+    -- gem / relic / N. Sane Relic / tape item: remember WHICH location's collectible it is, and count it
     owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
     local c = owned.counts
     local function add(k) c[k] = (c[k] or 0) + 1 end

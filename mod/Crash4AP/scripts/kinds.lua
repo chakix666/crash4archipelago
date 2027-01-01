@@ -2,7 +2,7 @@
 -- apworld's data.py), so the mod and the apworld can never disagree about the numbers.
 --
 -- A location id is  D.location_base + level index * 100 + kind.  The kinds are:
---   0 clear, 1-6 gems, 11 N. Verted clear, 12-17 N. Verted gems, 30 tape, 31 N. Sane relic,
+--   0 clear, 1-6 gems, 11 N. Verted clear, 12-17 N. Verted gems, 30 tape, 31 N. Sane Relic,
 --   40-43 time-trial relics (Sapphire, Gold, Platinum, Developer).
 -- (The numbers come from D.kind, D.gem_kinds and D.nv_gem_offset; the list above is only a reminder.)
 

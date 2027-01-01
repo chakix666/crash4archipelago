@@ -290,7 +290,7 @@ for ov in ({}, {"include_nverted": 1}, {"relic_checks": 1}, {"include_tapes": 0}
     if ov.get("include_tapes") == 0:
         check("tapes" not in kinds, f"tapes off: no tape locks ({dict(seen)})")
     if ov.get("include_nsane"):
-        check("nsane" in kinds, f"N. Sane on: N. Sane relic locks ({dict(seen)})")
+        check("nsane" in kinds, f"N. Sane on: N. Sane Relic locks ({dict(seen)})")
 # waves: in a dimension of 5 levels, the first level's lock is sized before the other waves
 mw, w = build(seed=2)
 d5 = next(d for d in w.dim_order if len([n for n in w.map_order if data.dimension_number(n) == d]) == 5)

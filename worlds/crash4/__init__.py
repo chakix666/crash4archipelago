@@ -11,9 +11,9 @@ How the world is modelled (Branch 2 design, docs/branches/archipelago-updates.md
   * The seed SHUFFLES the 38 non-boss levels over the 38 non-boss nodes; bosses stay on their own nodes. With a
     difficulty curve, easier levels go to the nodes that open first.
   * Every level except the two starting ones and the final boss gets a LOCK: a number of tokens of one kind
-    (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes, N. Sane relics), sized on what the levels
+    (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes, N. Sane Relics), sized on what the levels
     opened before it could give (65%), dimension by dimension, in waves inside a dimension.
-  * Tokens (gems, relics, N. Sane relics, tapes) are ITEMS, one per location, tied to their level.
+  * Tokens (gems, relics, N. Sane Relics, tapes) are ITEMS, one per location, tied to their level.
   * Goal: beat the final boss (The Past Unmasked), which opens with enough Progressive Final Boss Keys.
 """
 import math

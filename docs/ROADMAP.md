@@ -33,7 +33,7 @@ The first version was built in phases, straight on `main` and one feature branch
       on every connect.
 - [x] **Effects and DeathLink:** the first extras and traps, DeathLink both ways.
 - [x] **Real Archipelago:** played with a real server in a multiworld with Crash Team Racing.
-- [x] **The in-game client UI:** the message feed, the collected-items tracker, the connection status, the game
+- [x] **The in-game client UI:** the message feed, the collected-items panel, the connection status, the game
       starting and closing the client, F1 to connect, F2 to chat, developer mode for the test keys.
 - [x] **Four code reviews**, every point checked against the code and fixed: the bridge files (nothing lost or sent
       twice over reconnects and restarts), held checks, safe file writes, the mod split into one file per feature,
@@ -132,7 +132,15 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish: no gems on the map's panel for bosses.
 - [x] Test in the game: an N. Sane Relic prepared for a level started from Level Stats.
 - [x] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea).
-- [ ] Code review, merge, release.
+- [ ] Level Stats is called "Tracker" in the map's menu and the pause menu (owner's idea; built, to be tested in the game).
+- [ ] Tracker and preview: the line does not name the tape and the N. Sane Relic, which have a picture there (owner's
+      idea; built, to be tested in the game).
+- [x] One spelling everywhere: "N. Sane Relic" (docs, option texts, log).
+- [x] Every document checked against this branch and the patches before it.
+- [ ] Code review, fixes.
+- [ ] **After the code review: check every document again** (owner's reminder): README, HOW_IT_WORKS, the game page, the
+      setup guide, DESIGN, DEVELOPMENT, FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap.
+- [ ] Version 1.0.3, release notes, merge, release, the reply on #20.
 
 ## Release 1.1
 
@@ -169,7 +177,7 @@ New things you can receive from the multiworld.
 - [ ] **Mask data for the six shared-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
       Shipping Error, Seeing Double): checked in the game with mask logging, no guessed data. Needed only once masks
       unlock things again.
-- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
+- [ ] **Token counts on the items panel:** gems, N. Verted gems, each relic tier, tapes, N. Sane Relics.
 
 ### Branch 7: Locks and Goals
 What opens a level, and what wins the game.
@@ -200,7 +208,7 @@ What opens a level, and what wins the game.
 
 ## Dropped
 
-Co-op / second-player awareness. An outline or badge behind the tracker's pictures, a pause while F1 / F2 is open
+Co-op / second-player awareness. An outline or badge behind the items panel's pictures, a pause while F1 / F2 is open
 (it did not stop the relic timer), a Disconnect button. A client icon in the Launcher (optional for Archipelago;
 skipped). Converting the tests to pytest (they already run under it) and smaller Archipelago stand-ins in
 the tests: little gain for the work.

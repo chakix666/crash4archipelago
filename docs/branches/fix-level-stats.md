@@ -671,3 +671,22 @@ down, the pink becomes a purple and the line stays nearly even. The digits' mate
 to compare (`Details.nsane_try`): Bears Repeating 0.3, Rock Blocked 0.12, A Real Grind 0.06.
 
 Owner: Rock Blocked (0.12) is the best. It is now the purple of every locked level; the other two are gone.
+
+## Round 39 (owner, before the code review): four things (1 and 2 built, to be tested in the game)
+
+1. **"Level Stats" becomes "Tracker"** on the button of the map's menu and of the pause menu. Both are lists of the same
+   buttons; the button with the action `...Journal` gets its text in its data (`label`, with `label string` emptied) and
+   on screen. Written when the menu is made and each time it opens, only in a seed. Log: `[menu] ...: the Level Stats
+   button says TRACKER`. In the docs the panel at the top right of the map, called "the tracker" until now, is "the items
+   panel".
+2. **The line in the Tracker and the preview** does not name the tape and the N. Sane Relic under "Checks:" any more: both
+   have a picture there. The map's line stays as it was. Kept: the level clear (its picture is the star, which has no
+   red / green), the N. Verted clear (no picture in the Tracker) and the relics (one outline for all tiers, the line says
+   which). "Items:" can still name them: that is what lies behind the checks, not the checks.
+3. **"N. Sane Relic"** is spelled as the item is everywhere (docs, option texts, log); "N. Sane relic" and "N. Sanely
+   Perfect relic" are gone. The items, checks and option names already had it.
+4. **The documents** checked against the code, this branch and the patches before it. Missing until now: the Tracker and
+   the preview in DESIGN and FINDING_HOOKS, checks kept until the level is open, effects that wait in a vehicle (1.0.2),
+   the gem backup (1.0.1), what purple means on a locked level, how to update (setup guide).
+
+**After the code review: check every document again** (owner's reminder; also on the roadmap).

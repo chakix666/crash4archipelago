@@ -98,8 +98,32 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - An image's colour: write `ColorAndOpacity.R/G/B`, then `SetOpacity(a)`, which hands the whole colour on.
 - Useful panel hooks: `DataUpdate`, `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle`, `PlayOutro`.
 - Compare with the widget's real text before writing (the game overwrites it); delayed callbacks check
-  `Diag.node_gen`, so old text does not come back after you moved on. Finished levels keep the top line empty
+  `Diag.node_gen`, so old text does not come back after you moved on. With nothing to say the top line is written empty
   (otherwise the game's placeholder "Island Name" shows).
+- A panel that is open is not refilled by the spot: the game's own `SetRichTextNames` and `FillGemInfo`, once each, show
+  another level in it.
+
+## Level Stats (the Tracker) and the level preview
+
+- **The screens:** Level Stats is the Journal, `UI_SP_Journal_Screen_C` (made with the map and in levels); the preview
+  is `UI_SP_LevelEntry_Layout_002_C`. Blueprint classes are only known once loaded: the new-widget notice gives the
+  first one, and the hooks are set 200 ms later by the class's own path.
+- **The list:** `PopulateLevelList` has run = the buttons are filled. A button's level is its place in the list
+  (`GetUIListItemFromIndex(i)`, `GetItemFromIndex(i)`); asking the button for its level does not work, and reading the
+  items in other ways crashed.
+- **A button's data** (`TfbListItemData`): `levelRowName` = the level it starts, `buttonAction` = the event it sends,
+  `label` = its text, `label string` = the name of a text of the game instead. Setting them with `SetStringValue`
+  changes the button, before it is pressed. So a locked level's button gets an event nobody listens to. Too late: the
+  hook on `on launch level` (it runs after). The shown text is written on top (`RichText`, `RichText_HL`).
+- **The menus** (`UI_SP_Map_Menu_Screen_C`, `UI_SP_Pause_Screen_C`) have the same kind of list; their buttons
+  (`UI_GEM_Button_Small_C`) show `LabelBase` and `LabelHL`.
+- **The details** of another level: `Update Level Inventory Widget(level)`. Going to a dimension (counted from 0):
+  `SetWorldSelectorToWorld`, `SetLevelListToWorld`, and for the dots `UI_SP_Journal_WorldLine:selectWorld`.
+- **The progress** is read from the save when the screen is made: `GetAllLevelProgression()` reads it again.
+- **The preview** shows or hides its skull with an animation that runs for 5 seconds and sets it again in every frame:
+  `StopAnimation` once. Its `Intro` fades the lower row in between 0.27 and 0.4 s.
+- **Which level is being played:** the game flow names the map folder (`docs/GAME_DATA.md`), but an A and a B level share
+  one, so the choice made in the screen is remembered as well.
 
 ## Reading the game (checks)
 
@@ -109,7 +133,7 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 | Gems of this run | the results blackboard `FrontendBlackboard`, keys `hasWumpaGem1..3`, `hasCratesGem`, `hasDeathsGem`, `hasAllCollectibles` (0/1), read only after `OnEndTriggered` ran in this level (there is no reset at level start). Sometimes it cannot be read at all; then the end-of-level object's getters (`ObjectRules_SPEndOfLevel:GetHas...Gem`, the object the hook ran on), which agreed every time both were read. Not after a Time Trial run. Not yet checked: N. Verted runs, and gems already received as items |
 | Flashback tape | the level's `LavaFlashbackCollectible:GetCurrentFlashbackCollectibleState()` (0 collectable, 1 not, 2 collected) at start and end |
 | Time Trial relic | hook `ObjectRules_TimeAttack:CompletedTimeAttack` (start / restart: `SetTimeTrialStartTime`), then `GetTimeTrialSaveTime()` on the object that hook ran on = the run's time, compared with the goal times (`D.relic_times`). A Gold run sends Sapphire and Gold. Picking up the clock and dying cancels the trial, so there is no level-end fallback |
-| N. Sanely Perfect relic | the save flag `bHasNSaneSkull`: off at Enter, on after the finish = earned now |
+| N. Sane Relic | the save flag `bHasNSaneSkull`: off at Enter, on after the finish = earned now |
 | Boss clears | bosses have no finish line: the level watch sees the save's completed flag switch on during the visit |
 | Level clears, save state | `LavaSaveManager:GetLevelCompletionData(key)` (one record per save key, e.g. `2-1`, `3-1B`, `4-BOSS`). The save's `TimeTrialRelic` is -1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer; `TimeTrialTime` the best time |
 | Death | hook `ObjectRules_PlayerDeaths:OnPlayerDied` (once per death). `LavaGameMode:GameEvent_PlayerDied` never fires. The server sends a DeathLink back to its sender too: the client ignores its own slot's deaths |
@@ -117,7 +141,7 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 | Crates broken | `LavaGameState:GetScoredCrateCount()` / `GetTotalCrateCount()`; stays 0 in a time trial |
 | Time frozen in a time trial | the level's `ObjectRules_TimeAttack:GetTotalTimeTrialPauseTime()` (each time crate adds 1-3 s) |
 
-A tape or N. Sane relic already received, whose check is still to do, is hidden in the save for the run and put back
+A tape or N. Sane Relic already received, whose check is still to do, is hidden in the save for the run and put back
 on the map.
 
 ## Changing the game (items)
