@@ -141,8 +141,8 @@ While a box is open the keys go to the box, not the game.
 **The client.** The game starts the Archipelago client by itself (without a window) and closes it when the game
 closes. It connects with the last details that worked; the first time, the connect box opens on its own.
 
-**DeathLink** (option). Your deaths go out once; deaths from others that arrive together count as one; a death that
-arrives on the map is skipped; the death it causes is not sent back out.
+**DeathLink** (option). Your deaths go out once, and several made while not connected go out as one; deaths from others
+that arrive together count as one; a death that arrives on the map is skipped; the death it causes is not sent back out.
 
 **The bridge.** The game mod cannot open network connections, so the client and the mod share files in
 `%LOCALAPPDATA%\Crash4AP\`: the seed's settings, the items received, the checks done, the feed, the status, the

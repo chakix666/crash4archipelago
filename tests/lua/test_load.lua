@@ -1892,6 +1892,10 @@ check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
 Box.key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
 Box.submit, Box.close = old_submit, old_close
+check(Box.without_login("archipelago://Chaki:hunter2@archipelago.gg:38281?game=Crash") == "archipelago://archipelago.gg:38281"
+  and Box.without_login("S:p@ss@h:1") == "h:1" and Box.without_login("localhost:38281") == "localhost:38281"
+  and Box.without_login("[::1]:38281") == "[::1]:38281" and Box.without_login("wss://h:1") == "wss://h:1",
+  "connect box: a login in the address is never logged or shown")
 -- the form opens by itself for a new player
 local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
 check(Box.should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")

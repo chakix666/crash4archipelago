@@ -65,8 +65,9 @@ class _CommonContext:
     async def send_death(self, text=""):
         self.deaths_sent += 1
 
-    async def update_death_link(self, on):
-        pass
+    async def update_death_link(self, on):  # CommonClient 0.6.8, lines 775-783
+        self.tags = (getattr(self, "tags", {"AP"}) | {"DeathLink"}) if on else (getattr(self, "tags", {"AP"})
+                                                                                 - {"DeathLink"})
 
     def on_deathlink(self, data):
         pass
@@ -160,10 +161,11 @@ with tempfile.TemporaryDirectory() as root:
     ctx = connect(root)
     append(ctx, "LOC 4941100\nDEATH\nDEATH\n")
     poll(ctx)
-    check(ctx.deaths_sent == 2 and checks_sent(ctx) == [4941100], "first poll: 2 deaths and the check are sent")
+    check(ctx.deaths_sent == 1 and checks_sent(ctx) == [4941100],
+          "first poll: the check is sent, and 2 deaths at once go out as one")
     poll(ctx)
     poll(ctx)
-    check(ctx.deaths_sent == 2 and checks_sent(ctx) == [4941100],
+    check(ctx.deaths_sent == 1 and checks_sent(ctx) == [4941100],
           "later polls send nothing again (no repeat while the server has not answered yet)")
     append(ctx, "LOC 49411")  # the game is half-way through writing a line
     poll(ctx)
@@ -177,7 +179,7 @@ with tempfile.TemporaryDirectory() as root:
     ctx.sent = []
     ctx._open_bridge()
     poll(ctx)
-    check(ctx.deaths_sent == 2, "reconnect: old deaths are NOT sent again")
+    check(ctx.deaths_sent == 1, "reconnect: old deaths are NOT sent again")
     check(checks_sent(ctx) == [4941101], "reconnect: a check the server does not have yet is sent again")
 
     # disconnected, then connected again but not logged in yet ("Enter slot name"): nothing is sent or lost
@@ -185,12 +187,12 @@ with tempfile.TemporaryDirectory() as root:
     ctx.slot = None
     append(ctx, "DEATH\n")
     poll(ctx)
-    check(ctx.deaths_sent == 2, "not logged in to the slot: a new death is not sent (and nothing fails)")
+    check(ctx.deaths_sent == 1, "not logged in to the slot: a new death is not sent (and nothing fails)")
     ctx.slot = slot
     poll(ctx)
-    check(ctx.deaths_sent == 3, "...it is sent once logged in again")
+    check(ctx.deaths_sent == 2, "...it is sent once logged in again")
     poll(ctx)
-    check(ctx.deaths_sent == 3, "...and only once")
+    check(ctx.deaths_sent == 2, "...and only once")
 
     # a death goes out AT MOST once. The outbox position is saved
     # before sending, so a send that fails (or a client that stops right there) loses that one death; it is never
@@ -209,7 +211,7 @@ with tempfile.TemporaryDirectory() as root:
     ctx2b = client.Crash4Context(None, None, root)  # a restarted client reads the saved position
     ctx2b.seed_name, ctx2b.slot, ctx2b.slot_data = ctx.seed_name, ctx.slot, ctx.slot_data
     ctx2b._open_bridge()
-    check(ctx.deaths_sent == 3 and ctx2b.state.outbox_done == ctx.state.outbox_done,
+    check(ctx.deaths_sent == 2 and ctx2b.state.outbox_done == ctx.state.outbox_done,
           "DeathLink at most once: a death whose send failed is not sent again (the decided trade-off)")
 
     # DeathLinks received: the game applies DEATHS n when n grows
@@ -721,5 +723,145 @@ check(any("background job" in r.getMessage() and r.exc_info for r in records),
       "...and an error inside one is written to the log, with its traceback")
 c5 = client.Crash4Context(None, None, root)
 check(c5.room_seed is None, "room_seed starts empty (set from RoomInfo)")
+
+# ---- things that go wrong around the connection (each one seen with the real client)
+LINK = "archipelago://Chaki:hunter2@archipelago.gg:38281?game=Crash%20Bandicoot%204&room=x"
+with tempfile.TemporaryDirectory() as root:
+    # a slot link pasted into the F1 box or /connect: Archipelago logs the address as it is, so no login stays in it
+    ln = client.Crash4Context(None, None, root)
+    ln.use_details({"server": LINK, "slot": "typed", "password": ""})
+    check((ln.server_address, ln.username, ln.password) == ("archipelago://archipelago.gg:38281", "Chaki", "hunter2"),
+          "a slot link as the server: split into address, slot and password")
+    with LogCatcher() as caught:
+        asyncio.run(ln.connect_from_game({"server": LINK, "slot": "Chaki", "password": ""}))
+        asyncio.run(ln.connect("Chaki:hunter2@localhost:1"))
+    check(ln.connected_with == ("localhost:1", "Chaki", "hunter2")
+          and not any("hunter2" in r.getMessage() for r in caught.records),
+          "...Archipelago and our log never get the password in the address")
+    ln = client.Crash4Context("ws://Chaki:hunter2@h:1", None, root)
+    check(ln.username == "Chaki" and ln.password == "hunter2", "...nor when it is given at the start")
+    none = client.split_login("archipelago://Chaki:None@h:1")
+    check(none == ("archipelago://h:1", "Chaki", ""), "...the website's \"None\" means no password")
+
+    # DeathLink on in one seed, then the same client connects to a seed with it off
+    dl = client.Crash4Context(None, None, root)
+    dl.seed_name = "dl"
+
+    async def two_seeds():
+        for on in (True, False):
+            dl.slot_data = {}
+            dl.on_package("Connected", {"slot_data": {"death_link": on}})
+            await asyncio.sleep(0)
+            tags.append(set(dl.tags))
+        before = dl.state.deaths
+        dl.on_deathlink({"source": "Somebody"})
+        return dl.state.deaths - before
+    tags = []
+    check(asyncio.run(two_seeds()) == 0 and "DeathLink" in tags[0] and "DeathLink" not in tags[1],
+          "DeathLink goes off again in a seed without it, and a death that still arrives changes nothing")
+
+    # inbox.txt cannot be written when an item arrives: bridge_loop writes it later, without a new message
+    ib = connect(root)
+    ib.exit_event = asyncio.Event()
+    real_atomic, blocked = client._atomic_write, [True]
+
+    def no_inbox(path, text, *tries):
+        if blocked[0] and path.endswith("inbox.txt"):
+            raise PermissionError("a virus scanner has it")
+        return real_atomic(path, text, *tries)
+    client._atomic_write = no_inbox
+
+    async def rounds():
+        loop = asyncio.create_task(client.bridge_loop(ib))
+        await asyncio.sleep(1.2)  # (three rounds)
+        failed = sum("inbox.txt could not" in r.getMessage() for r in caught.records)
+        blocked[0] = False
+        await asyncio.sleep(0.6)
+        ib.exit_event.set()
+        await loop
+        return failed
+    try:
+        with LogCatcher() as caught:
+            ib.items_received = [types.SimpleNamespace(item=4940200)]
+            ib.on_package("ReceivedItems", {"index": 1, "items": []})
+            pending = ib.inbox_pending
+            failed = asyncio.run(rounds())
+    finally:
+        client._atomic_write = real_atomic
+    inbox = open(os.path.join(ib.bridge_dir, "inbox.txt"), encoding="utf-8").read()
+    check(pending and "ITEM 0 4940200" in inbox and not ib.inbox_pending,
+          "an item whose inbox.txt could not be written still reaches the game")
+    check(failed == 1, f"...the error is logged once, not every round ({failed})")
+
+    # a reconnect whose first file cannot be written: checks lost on the way are sent again all the same
+    rc = connect(root)
+    rc.sent_this_connection, rc.goal_sent = {4941100}, True
+
+    def nothing_works(path, text, *tries):
+        raise PermissionError("held")
+    client._atomic_write = nothing_works
+    try:
+        rc.on_package("Connected", {"slot_data": {}})
+    finally:
+        client._atomic_write = real_atomic
+    check(rc.sent_this_connection == set() and not rc.goal_sent and rc.bridge_files_pending,
+          "a reconnect that could not write its files still forgets what the last connection sent")
+
+    # a slow change of server does not stop bridge_loop: status.txt goes on, and it does not show the old server
+    sl = client.Crash4Context(None, None, root)
+    sl.exit_event = asyncio.Event()
+    sl.slot = None
+    connected = []
+
+    async def slow_disconnect(allow_autoreconnect=False):
+        await asyncio.sleep(0.8)
+    sl.disconnect = slow_disconnect
+
+    async def switch():
+        with open(os.path.join(root, "connect.txt"), "w") as f:
+            f.write("SERVER first:1\nSLOT A\n")
+        loop = asyncio.create_task(client.bridge_loop(sl))
+        await asyncio.sleep(0.2)
+        with open(os.path.join(root, "connect.txt"), "w") as f:
+            f.write("SERVER second:2\nSLOT B\n")
+        beats, state = [], sl.current_status()[0]
+        real_status = sl.write_status
+        sl.write_status = lambda *a, **k: (beats.append(1), real_status(*a, **k))
+        await asyncio.sleep(1.1)
+        during = len(beats)
+        await asyncio.sleep(1.6)
+        sl.exit_event.set()
+        await loop
+        return during, state
+    during, state = asyncio.run(switch())
+    check(during >= 2 and state == "connecting", f"changing the server: the loop goes on ({during} rounds)")
+    check(sl.connected_with[0] == "second:2" and sl.username == "B" and not sl.switching,
+          "...and of two requests only the newest one connects")
+
+    # a connect request that cannot be read (held by a virus scanner) is kept for the next round
+    kr = client.Crash4Context(None, None, root)
+    with open(os.path.join(root, "connect.txt"), "w") as f:
+        f.write("SERVER kept:1\nSLOT K\n")
+
+    def held_open(path, *a, **k):
+        raise PermissionError("held")
+    client.open = held_open
+    try:
+        nothing = kr.take_connect_request()
+    finally:
+        del client.open
+    again = kr.take_connect_request()
+    check(nothing is None and again and again["server"] == "kept:1" and kr.take_connect_request() is None,
+          "a connect request that could not be read is not lost, and is used once")
+    with open(os.path.join(root, "connect.txt"), "w") as f:
+        f.write("SERVER once:1\nSLOT K\n")
+    real_remove = client.os.remove
+    client.os.remove = held_open
+    try:
+        first, second = kr.take_connect_request(), kr.take_connect_request()
+    finally:
+        client.os.remove = real_remove
+    check(first and first["server"] == "once:1" and second is None and kr.take_connect_request() is None,
+          "...also when its file cannot be deleted at once")
 
 done()

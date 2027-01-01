@@ -101,6 +101,7 @@ With DeathLink on (YAML `death_link`):
 
 - **Your deaths go out once.** If the client stops at the exact moment it is sending a death, that death may not go
   out; it is never sent twice.
+- **Deaths while you are not connected** are sent as one when you connect again, however many there were.
 - **Deaths from other players:** Crash dies once, in the level you are playing.
   - **Several at once count as one.** Deaths that arrive within a couple of seconds of each other (often one event
     that killed several players) cost one life, not one each.

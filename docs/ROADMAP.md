@@ -140,7 +140,7 @@ The first version was built in phases, straight on `main` and one feature branch
       idea).
 - [x] One spelling everywhere: "N. Sane Relic" (docs, option texts, log).
 - [x] Every document checked against this branch and the patches before it.
-- [ ] Code review, fixes.
+- [ ] Code review (two reports): six rounds of fixes, listed in the branch file.
 - [ ] **After the code review: check every document again** (owner's reminder): README, HOW_IT_WORKS, the game page, the
       setup guide, DESIGN, DEVELOPMENT, FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap.
 - [ ] Version 1.0.3, release notes, merge, release, the reply on #20.

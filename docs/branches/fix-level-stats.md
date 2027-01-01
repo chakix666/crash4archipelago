@@ -706,3 +706,43 @@ the code review.
 
 The log (19:47 to 19:48) shows all three renamed. Its line `no Level Stats button: Rich Text Example, ...` is harmless: the
 game makes the pause menu with the level, before its buttons have their texts; the name is written when it opens.
+
+## The code review (owner, 1 Jan): two reports, checked against the code
+
+Report A (R1 to R11) and report B (CR-01 to CR-20, T-, S-, D-). Neither found a fault in the fix of #20; most findings are
+older code. Checked before planning: ninpalk's zip on #20 holds no password; "tapes only" seeds failed 22 of 60 (defaults 0
+of 60).
+
+**Owner's answers:** a level can be replayed from the results screen without the map (so CR-11 is real); a Nitro Countdown
+waits while Crash is on a vehicle; deaths made while not connected count as one; a second client closes itself; all six
+rounds go into 1.0.3.
+
+1. [ ] **The client:** no password in logs and zips (CR-01), DeathLink off again (CR-02), no freeze when changing the server
+   (CR-04), failed writes tried again (CR-09 = R2, CR-17, CR-18.3), offline deaths as one (CR-13), tests on Archipelago's
+   own client (T-02).
+2. [ ] **The mod's logic:** one failing item does not stop the rest (CR-08), failed save writes logged and tried again (CR-10
+   = R11), Enter on a locked spot without side effects (CR-15), "Items:" after connecting (CR-16), the preview stays up to
+   date while open (R3), small ones (CR-18.1, CR-18.2, R4, R5, R6, R8).
+3. [ ] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
+4. [ ] **Two clients at once** (CR-03).
+5. [ ] **Vehicles and replays:** effects that never end (CR-06), the Nitro timer (CR-07), the N. Sane Relic on a replay
+   (CR-11).
+6. [ ] **No game test:** "tapes only" (CR-12), `real_generate.py` (T-01), comments (D-01 to D-06), the GitHub checks twice
+   (T-06), a test for the Tracker's tables (R9).
+
+**Later, a clean-up branch of its own:** S-01 to S-07 and R10, T-03 to T-05, CR-18.4, CR-18.5, CR-19, CR-20,
+`start_inventory_from_pool`. **Not done:** R7 (never seen, a second try could hook twice). R1 looks wrong: for a hidden boss
+the mod asks the game for the normal details panel, so the line belongs there; to be looked at once in the game.
+
+## Review round 1: the client (built, to be tested in the game)
+
+- **Password:** a slot link (`archipelago://slot:password@host`) pasted into F1 or `/connect` is split at once
+  (`split_login`), so Archipelago's own log line has no login either; the mod's log and feed leave it out; and the zip
+  cleans every log and the feed again, also of the password itself (not "None" and not shorter than 4 letters).
+- **DeathLink** is switched on or off at every connect, and a death that arrives in a seed without it is ignored.
+- **Changing the server** runs beside the client's loop, so `status.txt` goes on and says "connecting". An attempt without an
+  answer is given up at once instead of waited for. Of several requests only the newest connects.
+- **inbox.txt** is written again every 0.5 s until it works; the error is logged once. A reconnect whose files cannot be
+  written forgets all the same what the last connection had sent. A connect request that cannot be read is kept.
+- **Deaths** made while not connected go out as one.
+- New: `worlds/crash4/test/test_client.py` runs the client on Archipelago's real `CommonClient` (also on GitHub).
