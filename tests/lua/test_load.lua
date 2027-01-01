@@ -2343,6 +2343,38 @@ do
   test_objects["/Test/Map.MapLocation6-1"] = nil
 end
 
+-- The Journal (the Level Stats screen, #20): the probe reads the chosen level, hooks once, and changes nothing
+do
+  local J = require("journal")
+  local function nm(t) return { ToString = function() return t end } end
+  local j = { launchLevelKey = nm("3-2"), tempLevelRowName = nm("3-2"), recentLevelRowName = nm("7-1"),
+    launchAsBizarro = false, worldSelectedIndex = 2, unlockAllLevels = false, ["is gameplay level"] = false }
+  local d = J.describe(j)
+  check(d:find("launchLevelKey=3-2", 1, true) and d:find("launchAsBizarro=false", 1, true),
+    "journal: the chosen level is read (" .. d .. ")")
+  local hooks, logs = {}, {}
+  local o_reg, o_delay = RegisterHook, ExecuteWithDelay
+  RegisterHook = function(path, f) hooks[path] = f end
+  ExecuteWithDelay = function(_, f) f() end
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  local w = { GetClass = function() return { GetFullName = function()
+    return "WidgetBlueprintGeneratedClass /Game/UI/Journal/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C" end } end }
+  J.hooked = false
+  J.opened(ap, w)
+  local lp = "/Game/UI/Journal/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C:on launch level"
+  check(hooks[lp] ~= nil, "...hooks 'on launch level' on the Journal's own class")
+  hooks[lp]({ get = function() return j end })
+  check(logs[#logs]:find("on launch level: launchLevelKey=3-2", 1, true) ~= nil, "...and logs the chosen level")
+  local n = 0
+  for _ in pairs(hooks) do n = n + 1 end
+  J.opened(ap, w)
+  local n2 = 0
+  for _ in pairs(hooks) do n2 = n2 + 1 end
+  check(n == 2 and n2 == 2, "...hooked once only")
+  check(tostring(j.launchLevelKey:ToString()) == "3-2", "...nothing in the Journal is changed")
+  RegisterHook, ExecuteWithDelay = o_reg, o_delay
+end
+
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
 for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
 

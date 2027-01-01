@@ -46,3 +46,17 @@ by starting The Past Unmasked from there with 17 of 20 Final Boss Keys.
    is open.
 4. Fallback if the hook does not fire: a level that loads a different map folder without coming from the map or the
    Journal sends nothing from that run.
+
+## Decisions (owner)
+
+- Open levels can be started from the Journal, and their checks count normally.
+- Locked levels look greyed out in the Journal (after steps 1-3 work).
+- Also wanted: the Journal's lists in the seed's order (each dimension lists the levels the shuffle put there).
+- The wrong-level checks (the mod's level taken from the last map spot) are fixed by step 2 (the Journal tells the
+  mod the level) and step 4 (any other route sends nothing from that run).
+
+## Round 1 (probe, read only): to test
+
+`journal.lua`: when the Journal opens (`ui_common.lua`'s new-widget notice), its class path is logged and, once,
+`on launch level` and `PopulateLevelList` are hooked. Logged: `[journal] opened: <class>`, `[journal] hooks: ...`,
+`[journal] PopulateLevelList <world>: <levels>`, `[journal] on launch level: launchLevelKey=..., launchAsBizarro=...`.
