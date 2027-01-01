@@ -318,6 +318,22 @@ if AP_main then
 end
 run_delayed(2)
 
+-- the save is looked at every 10 s (every fifth 2 s step), and at once when a new clear or item arrives
+do
+  local o_sig, o_enforce = Diag.sync.state_sig, Diag.sync.enforce
+  local sig, did = "0/0", {}
+  Diag.sync.state_sig = function() return sig end
+  Diag.sync.enforce = function() did[#did + 1] = "save" end
+  local ap = { scan = function() did[#did + 1] = "scan" end }
+  local function step(tick) did = {}; Diag.save_check(ap, tick, function() end); return table.concat(did, " ") end
+  step(1)
+  check(step(2) == "" and step(5) == "scan", "nothing new: the save is scanned every fifth step only")
+  sig = "0/1"
+  check(step(6) == "scan save", "a clear arrives: scanned and put into the save in the next step, not up to 10 s later")
+  check(step(7) == "", "...once")
+  Diag.sync.state_sig, Diag.sync.enforce = o_sig, o_enforce
+end
+
 -- ---------------------------------------------------------------- shared UI helpers (ui_common.lua)
 local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
 local m = Diag.ui_linear("EE00EE")

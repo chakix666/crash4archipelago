@@ -343,6 +343,25 @@ function Core.newsave_to_map(AP, flow_path, sm)
   ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
 end
 
+-- The save, looked at on the map (every 2 s, core.lua's watcher): the save scan (43 save reads) sends what the save says
+-- was done, then the save is made to show what was RECEIVED and the clears the server has (Sync.enforce; after the scan,
+-- because it takes things out). Every 10 s, and at once when something can have changed: back from a level, new items or
+-- new clears (a few ms together).
+function Diag.save_check(AP, tick, lap)
+  local sig = Diag.sync and Diag.sync.state_sig(AP)
+  local changed = sig ~= nil and sig ~= Core.enforced_sig
+  if not AP.scan or not (tick % 5 == 0 or Core.scan_on_map_return or changed) then return end
+  Core.scan_on_map_return = false
+  pcall(AP.scan)
+  lap("save scan")
+  if sig and (Core.after_level or changed) then
+    pcall(Diag.sync.enforce, AP)
+    Core.enforced_sig = sig
+    Core.after_level = false
+  end
+  lap("save items")
+end
+
 function Diag.install(AP)
   Diag.AP = AP
   -- a check of a level still locked in the seed is kept until it opens (main.lua), and the player is told once
@@ -623,21 +642,7 @@ function Diag.install(AP)
       pcall(Diag.poll_bz, AP)
       lap("N. Verted")
 
-      -- Save scan (43 save reads): on the map only. Level results are picked up as soon as you are back on the map.
-      if on_map and (Core.tick % 5 == 0 or Core.scan_on_map_return) and AP.scan then
-        Core.scan_on_map_return = false
-        pcall(AP.scan)
-        lap("save scan")
-        -- gems / relics / tapes in the save follow RECEIVED items, clears the server (after the scan has sent any new
-        -- checks). Only when something can have changed: back from a level, new items or new clears (it costs ~25 ms).
-        local sig = Diag.sync and Diag.sync.state_sig and Diag.sync.state_sig(AP)
-        if sig and (Core.after_level or sig ~= Core.enforced_sig) then
-          pcall(Diag.sync.enforce, AP)
-          Core.enforced_sig = sig
-          Core.after_level = false
-        end
-        lap("save items")
-      end
+      if on_map then Diag.save_check(AP, Core.tick, lap) end
       if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
       if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
       lap("level watch")

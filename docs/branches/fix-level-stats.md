@@ -508,9 +508,9 @@ Log: `[journal] opened at dimension 3: going to 1 (spot 1-2)`, `[journal] highli
 
 Owner, later: the row of dots under the dimension's name still lit the game's own dimension (the fourth dot for
 N. Sanity Island) until you moved. The dots are their own widget (`UI_SP_Journal_WorldLine`): the mod now calls its
-`selectWorld(index)` too, once per opening. Log: `[journal] dot of dimension 1: ok` (built, to be tested in the game).
+`selectWorld(index)` too, once per opening. Log: `[journal] dot of dimension 1: ok` (works, owner).
 
-## Round 26 (polish): a clear sent by hand opens N. Verted and the time trials (built, to be tested in the game)
+## Round 26 (polish): a clear sent by hand opens N. Verted and the time trials (works, owner)
 
 - The preview of a level not beaten says "Beat the NORMAL level to unlock!" and "Beat Level to Unlock Time Trials"
   (owner's screenshot): both are the game's own rule on the save's beaten flag (`bCompleted`).
@@ -522,4 +522,7 @@ N. Sanity Island) until you moved. The dots are their own widget (`UI_SP_Journal
 - **Found on the way:** the re-sync also wrote "beaten" for the final boss when only the server said so (sent by hand,
   or another player's `!collect`), and the save scan sends the goal for a beaten final boss. Now only a clear this game
   sent itself counts for the final boss.
-
+- **Owner's test:** it works, but the first look at the preview still said "beat the normal level", with the star already
+  there. Log: the clear came at 17:13:36, the preview was opened at 17:13:41, the save was written at 17:13:42 (the mod
+  looked every 10 s; the star comes straight from the server). Now a new clear or item is handled in the next 2 s step
+  (`Diag.save_check` in `core.lua`; scan and write took about 5 ms together in the log). Built, a quick look in the game.
