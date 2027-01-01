@@ -121,7 +121,8 @@ python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, ou
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
-python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
+python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting, a
+                                        second client
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
 python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
 python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
@@ -142,8 +143,8 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 - `python tools/real_generate.py <archipelago folder> [seeds]`: `Generate.py` on every option set and preset;
 - `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
 
-GitHub runs the tests by itself on every push and pull request (`.github/workflows/tests.yml`; a green tick or a
-red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
+GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
+tick or a red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
 
 ## Developer mode
 

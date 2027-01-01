@@ -55,7 +55,8 @@ How extras and traps behave:
 - Received on the map, they wait for your next level. A feed line says when one starts, ends or waits.
 - The ones that change Crash himself (Aku Aku, Invincibility, Lose Aku Aku, Shrink, Grow, Low Gravity, Nitro Countdown)
   wait while you ride a vehicle: the game then treats the vehicle as the player. One that runs when you get on is undone
-  once you are off; a Nitro Countdown stands still meanwhile.
+  once you are off; a Nitro Countdown stands still meanwhile (the vehicle part may have no crates), but
+  crates broken during the ride count.
 
 Item groups (for hints and `start_inventory`): Tokens, Gems, N. Verted Gems, All Gems, Relics, Sapphire / Gold /
 Platinum / Developer Relics, N. Sane Relics, Flashback Tapes, Progression, Extras, Traps.
@@ -75,7 +76,8 @@ it opens, so the first dimensions get easier levels.
 **Locks** (`level_locks`, on by default). Every level except the two starting ones and the final boss has one lock:
 - it asks for a number of **tokens of one kind**, picked at random among the kinds this seed has: gems, N. Verted gems,
   any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes or N. Sane Relics;
-- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2; with few kinds of tokens in the seed (e.g. only tapes) the first levels can have no lock;
+- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2. With few kinds
+  of tokens in the seed (e.g. only tapes) the first levels can be without a lock: 2 would be too many there;
 - **in waves:** dimensions are taken in the seed's order, and inside a dimension the levels are cut into small waves,
   so each later wave asks for a bit more.
 
@@ -90,8 +92,10 @@ The spoiler log lists the dimension order, the map, every lock and the early ite
 ## 5. In the game
 
 **The level panel.** Standing on a map spot shows the Archipelago state of the level that spot loads:
-- **gem outlines:** red = still to do, green = done, purple = not a check now (the level or N. Verted is locked, or it is
-  not in this seed); a boss has no gems, so its row is hidden;
+- **gem outlines:** red = still to do, green = done, purple = not a check now (the level or N. Verted is locked, or
+  it is not in this seed); a boss has no gems, so its row is hidden;
+- **a filled gem:** its item was received, also on a locked level (not in a locked dimension: it would tell which
+  level it is);
 - **top line:** `Checks:` with game icons for every check left (Crash = clear, berry = N. Verted clear, tape, N. Sane
   relic, relic tiers), then `Items:` with what is behind them, short (icons where the game has them; "Pass",
   "2 Keys", "Triple Spin"; "3 for others" for other games' items). The client asks the server once per connection,
@@ -101,9 +105,9 @@ The spoiler log lists the dimension order, the map, every lock and the early ite
   `4/12 <gem icon>`, `1/3 Dimension Passes` or `2/4 Final Boss Keys`. Entering it does nothing. When an item opens the
   spot you stand on, the panel shows the level at once, but Enter only works after stepping off and back on.
 
-**The Tracker** is the game's "Level Stats" screen (in the map's menu and the pause menu), renamed on its button
-and on the map's own prompt. It lists the levels as the seed has them on the map and opens at the spot you stand on (in a
-level: that level's spot):
+**The Tracker** is the game's "Level Stats" screen (in the map's menu and the pause menu), renamed on its button and
+on the map's own prompt (only when the game is in English: both are found by their text). It lists the levels as the
+seed has them on the map and opens at the spot you stand on (in a level: that level's spot):
 - an open level has the number of checks that can be done there now after its name, and can be started;
 - a locked level is named as on the map, says what it needs and cannot be started. A locked dimension also hides which
   levels it has;
@@ -115,10 +119,11 @@ level: that level's spot):
 and the time trials of a level open once the server has its clear, also when that was sent by hand.
 
 **How checks are found.** From the level itself: the finish line, the results screen (when it cannot be read, the
-end-of-level object) and the Time Trial hook. The save is read as a backup. A check or the goal of a level that is not
-open in the seed, however it was entered, is kept and only sent once the level is open. The save always shows exactly the items received: on every connect it is brought in line
-with Archipelago, and progress in it that this seed does not know (another seed, or normal play) is taken out, so
-only what you do in this seed is sent.
+end-of-level object) and the Time Trial hook. The save is read as a backup. A check or the goal of a level that is
+not open in the seed, however it was entered, is kept and only sent once the level is open. The save always shows
+exactly the items received (items that arrive during a level are put in on the map): on every connect it is brought
+in line with Archipelago, and progress in it that this seed does not know (another seed, or normal play) is taken
+out, so only what you do in this seed is sent.
 
 **The items panel** (top right of the map): a **Passes** row in story order and a **Progression** row (Triple Spin,
 N. Brio's Potion, the keys as "count, then picture"), owned items in full colour, missing ones faded.
@@ -128,8 +133,8 @@ and server messages; other players' trades with each other are left out. Colours
 slot magenta, other players yellow, progression items plum, useful blue, filler cyan, traps salmon, locations green).
 A few lines at a time, each fading after a few seconds.
 
-**The status line** (under the items panel on the map, bottom right in levels): connected (green), connecting or
-waiting (amber), refused / not connected / client not running (red), with the keys `[F1] Connect [F2] Chat`.
+**The status line** (under the items panel on the map, bottom right in levels): connected (green), starting, connecting
+or waiting (amber), refused / not connected / client not running (red), with the keys `[F1] Connect [F2] Chat`.
 
 **Keys:**
 - **F1** opens the connect box (server, slot, password), filled in with the last details that worked;

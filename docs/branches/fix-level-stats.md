@@ -868,3 +868,11 @@ the ride by 11 crates; after playing the level again from the results screen, an
 - **The Tracker's own tables (R9):** `tests/test_tracker_tables.py` compares them with `data.py` and `docs/GAME_DATA.md`. They
   agreed.
 - **Comments (D-01 to D-04):** broken sentences, wrong key names, headings that no longer exist, review numbers.
+
+Owner: the Nitro Countdown keeps waiting on a vehicle (easy to defuse in Hit the Road, but fair where there are no crates).
+
+## The documents, after the code review
+
+All checked against the six rounds. Changed: HOW_IT_WORKS, the setup guide, DESIGN, DEVELOPMENT, FINDING_HOOKS, the
+roadmap (with a clean-up branch), the release notes for 1.0.3, the version. Nothing to change: README, the game page,
+GAME_DATA, CLAUDE.

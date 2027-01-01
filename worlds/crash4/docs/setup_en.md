@@ -63,7 +63,8 @@ UE4SS mods). The game is then back to normal.
    plain text: fine for a room password on your own computer, but don't reuse an important password there. To
    forget them, delete that file.)
    A slot link on the Archipelago website (archipelago://...) also works: it opens the Launcher, which offers the
-   Crash Bandicoot 4 Client and connects it straight away.
+   Crash Bandicoot 4 Client and connects it straight away. If the game is running already, the link goes to the client
+   the game uses.
 
 You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
 uses that one and leaves it open. Only one client runs at a time: a second one says so and closes.
@@ -71,8 +72,9 @@ uses that one and leaves it open. Only one client runs at a time: a second one s
 ## In game
 
 On the world map, under the collected-items panel, the line `Archipelago: Connected` shows the connection (green
-connected, yellow connecting / waiting, red refused / not connected / offline); the feed at the bottom left shows
-items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom right.
+connected, yellow starting / connecting / waiting, red refused / not connected / offline); the feed at the bottom
+left shows items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom
+right.
 
 | Key | What it does |
 |---|---|

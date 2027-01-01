@@ -70,8 +70,8 @@ The first version was built in phases, straight on `main` and one feature branch
       merged.
 
 ### Branch 4: Admin ([`admin.md`](branches/admin.md))
-- [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the example YAML and the
-      release notes. Version 1.0.0.
+- [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the
+      example YAML and the release notes. Version 1.0.0.
 - [x] License: MIT.
 - [x] Every document reviewed with the owner (README, How it works, the game page, the setup guide, DESIGN,
       ROADMAP, FINDING_HOOKS, GAME_DATA, DEVELOPMENT, CLAUDE).
@@ -116,11 +116,11 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
 - [x] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map.
 - [x] The lists in Level Stats in the seed's order, with the details and the picture of the right level.
-- [x] Level Stats names a locked level as the map does ("Dimension Locked", "Locked: ..."); a locked dimension also hides
-      the pictures and details of its levels.
+- [x] Level Stats names a locked level as the map does ("Dimension Locked", "Locked: ..."); a locked dimension also
+      hides the pictures and details of its levels.
 - [x] Level Stats shows the gems with the map's outlines (red = check to do, green = done, purple = not now).
-- [x] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not seen
-      while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
+- [x] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not
+      seen while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
 - [x] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
       same: outlines, checks left, what is missing (owner's idea).
 - [x] Level Stats opens at the spot you stand on in the seed.
@@ -140,12 +140,19 @@ The first version was built in phases, straight on `main` and one feature branch
       idea).
 - [x] One spelling everywhere: "N. Sane Relic" (docs, option texts, log).
 - [x] Every document checked against this branch and the patches before it.
-- [ ] Code review (two reports): six rounds of fixes, listed in the branch file.
-- [ ] **After the code review: check every document again** (owner's reminder): README, HOW_IT_WORKS, the game page, the
-      setup guide, DESIGN, DEVELOPMENT, FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap.
+- [x] Code review (two reports): six rounds of fixes, listed in the branch file. Among them: no password in logs and bug
+      reports, DeathLink follows the seed, one failing item does not stop the rest, no second client, crash safety,
+      effects that end on a vehicle, "tapes only" seeds.
+- [x] From the tests of those: less stutter when a level starts, received gems shown on locked levels, the right name on
+      the map after a walk, no gems for a boss of a locked dimension in the Tracker.
+- [x] **After the code review: every document checked again** (owner's reminder).
 - [ ] Version 1.0.3, release notes, merge, release, the reply on #20.
 
 ## Release 1.1
+
+### Clean-up after 1.0.3 (no new features; the points are in [`fix-level-stats.md`](branches/fix-level-stats.md))
+- [ ] The code review's points on structure and tests: errors that are swallowed without a log line, the largest files
+      and tests in smaller parts, the Lua tests on Windows too, a linter for Lua, the mod's version in bug reports.
 
 ### Branch 5: New Checks
 New things in the game that send a check when you do them.
