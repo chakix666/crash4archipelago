@@ -612,4 +612,18 @@ Owner: all tests passed, and the message for Enter stays.
 
 Owner: the new colours look great. **Bosses showed a row of gems too** (The Past Unmasked): the mod drew the twelve gems
 for every spot. Now the row is hidden on a boss's spot, locked or open (`no_gems` in `Diag.apply_level_overlay`), and the
-next level shows it again. Built, to be tested in the game.
+next level shows it again. To be confirmed in the game.
+
+## The N. Sane Relic test (owner, 1 Jan, a new seed): works
+
+Hook, Line, and Sinker: received 18:41:54 and put into the save; started from Level Stats, hidden for the run at 18:42:17;
+back in the save on the map at 18:42:52. Nothing was sent by mistake.
+
+## Round 32 (polish, owner's idea): the N. Sane Relic with an outline (built, to be tested in the game)
+
+- The skull in Level Stats and on the preview showed only once the relic was in the save, without an outline (the game has
+  no outline picture for it). In a seed where it is a check it now always shows: in its colours when received, else dark,
+  with a red / green / purple outline (`Details.nsane`).
+- The outline: the skull's shadow picture gets the game's outline material with the skull as its shape, slightly larger.
+- In a seed without N. Sane Relics nothing changes. Should it fail: `N. Sane relic FAILED: ...` in the `[journal]` or
+  `[preview]` line.

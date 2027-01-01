@@ -48,29 +48,68 @@ function Details.state(row, open, ...)
   return all
 end
 
--- Was the level's tape received as an item? (Not read from the save: there it is hidden for the run while its check is
--- still to do, level_results.lua.)
-function Details.tape_received(row)
+-- Was the level's tape / N. Sane relic received as an item (kind = "tape" / "nsane")? Not read from the save: there it is
+-- hidden for the run while its check is still to do (level_results.lua).
+function Details.received(row, kind)
   local AP, name = Diag.AP, Diag.key_to_name[row]
   local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
   local collect = AP and AP.received and AP.received.collect
-  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + D.kind.tape] == true
+  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + D.kind[kind]] == true
 end
 
--- The tape (filled = its item was received) and the outlines of the tape and the relic (one for all its tiers).
--- owner = the widget that holds both.
-function Details.tape_and_relic(owner, row, open)
-  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.tape_received(row) and 4 or 1) end)
+-- THE N. SANE RELIC (a skull). The game shows it only once it is in the save, and has no outline picture for it.
+-- Here, in a seed where it is a check, it always shows: in its colours when its item was received, else dark, with an
+-- outline:
+--   every outline of the game is one material with a picture for its shape ("Alpha"). The skull's shadow (a second
+--   skull behind it) gets that material with the skull as its shape, a little larger than the skull.
+Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline.UI_MC_GEM_VHS_256_Outline"
+Details.NSANE_SCALE = 1.12
+-- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
+local function tint(image, v)
+  local c = image.ColorAndOpacity
+  c.R, c.G, c.B = v, v, v
+  image:SetOpacity(1)
+end
+function Details.nsane(w, row, open)
+  local check = Diag.check_state(row, Diag.check_kind.nsane)
+  if check == "off" then return end -- (not a check in this seed: the game's own look)
+  local shadow = w.Shadow
+  if not tostring(shadow.Brush.ResourceObject:GetFullName()):find("^Material") then -- (once per widget)
+    local outline = StaticFindObject(Details.OUTLINE)
+    if not U.valid(outline) then error("no outline material") end
+    shadow:SetBrushFromMaterial(outline)
+    shadow:GetDynamicMaterial():SetTextureParameterValue(FName("Alpha"), w.Icon.Brush.ResourceObject)
+    shadow:SetRenderTranslation({ X = 0, Y = 0 })
+    tint(shadow, 1)
+  end
+  Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", Details.NSANE_SCALE, Details.colors)
+  tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0.12)
+  -- the part that holds it, which the game hides while the relic is not in the save
+  local box = w
+  for _ = 1, 6 do
+    box = box:GetParent()
+    if not U.valid(box) then return end
+    if tostring(U.path_of(box)):lower():match("nsane[^%.]*$") then return box:SetVisibility(4) end
+  end
+end
+
+-- The tape (filled = its item was received), the outlines of the tape and the relic (one for all its tiers), and the
+-- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it. Returns an error, if any.
+function Details.tape_and_relic(owner, row, open, nsane)
+  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.received(row, "tape") and 4 or 1) end)
   pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
+  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open) end)
+  return not ok and ("N. Sane relic FAILED: " .. tostring(err)) or nil
 end
 
 -- All that is drawn of a level, as one text: when it changes, the level has to be drawn again.
 function Details.signature(row, open)
-  local saved, out = Details.saved(row), { open and "open" or "locked", tostring(Details.tape_received(row)) }
+  local saved, out = Details.saved(row), { open and "open" or "locked", tostring(Details.received(row, "tape")),
+    tostring(Details.received(row, "nsane")) }
   for _, ck in ipairs(Diag.check_kinds) do out[#out + 1] = Diag.check_state(row, ck) end
   for _, f in ipairs(Kinds.save_gem_flags) do
     local ok, have = pcall(function() return saved[f[1]] == true end)

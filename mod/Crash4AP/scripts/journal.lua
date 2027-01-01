@@ -266,7 +266,9 @@ function Journal.draw_others(journal, at)
   for _, name in ipairs(Journal.PARTS) do
     pcall(function() inv[name]:SetRenderOpacity(hidden and 0 or 1) end)
   end
-  if not hidden then Details.tape_and_relic(inv, at.row, (Journal.level_open(at.row))) end
+  if hidden then return end
+  local err = Details.tape_and_relic(inv, at.row, (Journal.level_open(at.row)), "UI_SP_Journal_Nsane_1")
+  if err then error(err) end
 end
 
 -- The star on the picture: the level clear check (the game's own star follows the level that sits there without the

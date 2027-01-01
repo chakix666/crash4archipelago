@@ -89,6 +89,10 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - Icons in rich text: `<img id="Gem"/>`. Known ids: Gem, GemNverted, RelicT1/T2/T3, TFB, VHS, Nsane, WUMPA, Crash,
   Coco, Cortex, Dingo, Tawna, BERRY, Crate, TimeTrials, Death. Masks have none, and the icon table cannot be changed
   from Lua.
+- **Outlines:** all of the game's outline pictures are one material (`UI_MC_Gradient_C6_C5_Container`) with a picture for
+  its shape (texture parameter `Alpha`), ADDED to what is behind (nothing shows on white). Any picture can be a shape:
+  `Image:SetBrushFromMaterial(<an outline material>)`, then `GetDynamicMaterial():SetTextureParameterValue("Alpha", ...)`.
+- An image's colour: write `ColorAndOpacity.R/G/B`, then `SetOpacity(a)`, which hands the whole colour on.
 - Useful panel hooks: `DataUpdate`, `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle`, `PlayOutro`.
 - Compare with the widget's real text before writing (the game overwrites it); delayed callbacks check
   `Diag.node_gen`, so old text does not come back after you moved on. Finished levels keep the top line empty

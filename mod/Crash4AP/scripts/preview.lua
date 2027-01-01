@@ -47,7 +47,7 @@ function Preview.draw(AP, screen)
       end
     end
   end)
-  Details.tape_and_relic(screen, row, open)
+  notes[#notes + 1] = Details.tape_and_relic(screen, row, open, "UI_SP_Journal_Nsane")
   step("line", function()
     local text = require("level_panel").level_line(row) or ""
     local w = screen.IslandNameDate

@@ -130,7 +130,9 @@ The first version was built in phases, straight on `main` and one feature branch
       Stats and the preview, the line in the middle, Level Stats in the README and the guides.
 - [x] Polish: the outline colours on the map, on a dark edge so they show on bright ground (owner's idea).
 - [ ] Polish: no gems on the map's panel for bosses (built, to be tested in the game).
-- [ ] Test in the game: an N. Sane Relic prepared for a level started from Level Stats (needs a seed with them on).
+- [x] Test in the game: an N. Sane Relic prepared for a level started from Level Stats.
+- [ ] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea; built, to be tested in the
+      game).
 - [ ] Code review, merge, release.
 
 ## Release 1.1

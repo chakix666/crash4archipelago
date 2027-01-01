@@ -2491,7 +2491,9 @@ do
   Diag.AP = { slot = {}, received = {} }
   Diag.is_node_locked = function() return false end
   local done = { g1 = true, clear = true, r1 = true, r2 = true }
-  Diag.check_state = function(_, ck) return done[ck[1]] and "done" or "todo" end
+  Diag.check_state = function(_, ck)
+    return done[ck[1]] and "done" or ck[1] == "nsane" and "off" or "todo" -- (N. Sane relics: not in this seed)
+  end
   Panel.level_line = function(row) return "Checks: of " .. row end
   local drawn = {}
   Panel.draw_outline = function(w, state) drawn[w.name] = state end
@@ -2554,6 +2556,51 @@ do
   check(V.font("Checks: none") == 30 and V.font(("x"):rep(120)) == 24 and V.font(("x"):rep(400)) == 18,
     "...a long line gets a smaller font")
   check(#logs == 4 and logs[4] == "[preview] 3-1: 2 button(s), 24 gems", "...one log line per level (" .. tostring(logs[4]) .. ")")
+  -- the N. Sane relic, in a seed where it is a check
+  do
+    local Details, D = require("details"), require("generated_data")
+    local o_find2, mid, outlined = StaticFindObject, {}, {}
+    local function image(name, resource)
+      return { name = name, ColorAndOpacity = { R = 0, G = 0, B = 0 },
+        Brush = { ResourceObject = { GetFullName = function() return resource end } },
+        SetOpacity = function(self, v) self.A = v end,
+        SetRenderTranslation = function(self, v) self.at = v end,
+        SetBrushFromMaterial = function(self)
+          self.brushes = (self.brushes or 0) + 1
+          self.Brush.ResourceObject = { GetFullName = function() return "MaterialInstanceDynamic /Engine/Transient.M_1" end }
+        end,
+        GetDynamicMaterial = function() return mid end }
+    end
+    mid.SetTextureParameterValue = function(_, k, v) mid.shape = v end
+    StaticFindObject = function(p) return p == Details.OUTLINE and { IsValid = function() return true end } or nil end
+    Panel.draw_outline = function(w, state) outlined[#outlined + 1] = w.OutlineColor.name .. " " .. state end
+    local shown
+    local box = { IsValid = function() return true end, SetVisibility = function(_, v) shown = v end,
+      GetFullName = function() return "Border /Test/Entry_1.WidgetTree_0.Border_NSane_Hint2" end }
+    local scale = { IsValid = function() return true end, GetParent = function() return box end,
+      GetFullName = function() return "ScaleBox /Test/Entry_1.WidgetTree_0.ScaleBox_0" end }
+    local skull = { Icon = image("icon", "Texture2D /Test/Skull"), Shadow = image("shadow", "Texture2D /Test/Skull"),
+      GetParent = function() return scale end }
+    local texture = skull.Icon.Brush.ResourceObject
+    Diag.AP = { slot = {}, received = { collect = {} } }
+    Details.nsane(skull, "3-1", true)
+    check(shown == nil and #outlined == 0, "N. Sane relic: not a check in this seed: the game's own look")
+    Diag.check_state = function() return "todo" end
+    Details.nsane(skull, "3-1", true)
+    check(shown == 4 and outlined[1] == "shadow todo" and mid.shape == texture and skull.Shadow.at.X == 0
+      and skull.Icon.ColorAndOpacity.R < 0.5 and skull.Icon.A == 1,
+      "...a check, not received: a dark skull with an outline in its own shape, also where the game hides it")
+    for _, lv in ipairs(D.levels) do
+      if D.game_keys[lv.name] == "3-1" then
+        Diag.AP.received.collect[D.location_base + lv.index * 100 + D.kind.nsane] = true
+      end
+    end
+    Details.nsane(skull, "3-1", true)
+    check(skull.Icon.ColorAndOpacity.R == 1 and skull.Shadow.brushes == 1, "...received: in its colours (the outline is made once)")
+    Details.nsane(skull, "3-1", false)
+    check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R < 0.5, "...a locked level: dark and purple")
+    StaticFindObject = o_find2
+  end
   V.hooked, V.logged = false, nil
   Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line, Panel.draw_outline = o_ap, o_locked, o_state, o_line,
     o_draw
