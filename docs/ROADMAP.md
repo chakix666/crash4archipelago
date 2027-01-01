@@ -118,8 +118,9 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Level Stats shows the gems with the map's outlines (red = check to do, green = done, purple = not now).
 - [x] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not seen
       while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
-- [ ] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
-      same: outlines, checks left, what is missing (owner's idea; built, to be tested in the game).
+- [x] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
+      same: outlines, checks left, what is missing (owner's idea).
+- [ ] Level Stats opens at the spot you stand on in the seed (built, to be tested in the game).
 - [ ] Polish: a level's N. Verted version opens when its clear was sent by hand (`/send_location`), not only when it
       was beaten in the game.
 - [ ] Code review, merge, release.

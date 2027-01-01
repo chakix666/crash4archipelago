@@ -169,7 +169,7 @@ function Journal.list_filled(AP, widget)
     end
   end
   local head = "[journal] dimension " .. tostring(Journal.world) .. ": "
-  Journal.rows, Journal.at = {}, {}
+  Journal.rows, Journal.at, Journal.highlighted_now = {}, {}, nil
   if not spots or #used ~= #spots then
     return AP.log(head .. #used .. " buttons in use, " .. (spots and #spots or "no") .. " levels known: left alone")
   end
@@ -319,6 +319,7 @@ end
 -- A level was highlighted (its place in the list; the game has just shown its own idea of the details): show the
 -- details of the level the button stands for, with the gems as on the map.
 function Journal.highlighted(AP, journal, index)
+  Journal.highlighted_now = index
   local at = Diag.seed_mode() and Journal.at[index]
   if not at then return end
   local t0, notes = os.clock(), {}
@@ -351,6 +352,54 @@ function Journal.highlighted(AP, journal, index)
   end
   AP.log(string.format("[journal] details of %s: %s (%.0f ms)", at.row, table.concat(notes, ", "),
     (os.clock() - t0) * 1000))
+end
+
+-- WHERE IT OPENS. The game opens the Journal at the dimension in the level's own key (3-1 = Salty Wharf), wherever the
+-- seed has put that level. So, when it was just opened, go to the map spot instead: the one you stand on, or in a level
+-- the one of the level being played.
+function Journal.spot_now()
+  local spot
+  if Diag.on_map() then
+    pcall(function() spot = Diag.node_keys(Diag.current_node()) end)
+  elseif Diag.entered_level then
+    spot = Locks.node_of(Diag.entered_level)
+  end
+  return type(spot) == "string" and spot:match("^%d+%-") and spot or nil -- (not a flashback tape's spot)
+end
+
+-- The place in the list of a spot (nil: not in the dimension shown).
+local function place_of(spot)
+  for i, at in pairs(Journal.at) do
+    if at.spot == spot then return i end
+  end
+end
+
+function Journal.open_at_spot(AP, journal)
+  if not Diag.seed_mode() then return end
+  local spot = Journal.spot_now()
+  local world = spot and spot:match("^(%d+)%-")
+  if not world or not Journal.WORLD[world] then return end
+  local from = Journal.world
+  if from ~= world then
+    -- (the Journal counts the dimensions from 0; the game's own steps when you go to another one. Our hooks on them
+    --  write the buttons and the details.)
+    local index = tonumber(world) - 1
+    AP.log("[journal] opened at dimension " .. tostring(from) .. ": going to " .. world .. " (spot " .. spot .. ")")
+    local ok, err = pcall(function()
+      journal.worldSelectedIndex = index
+      journal:SetWorldSelectorToWorld(index)
+      journal:SetLevelListToWorld(index, false)
+    end)
+    if not ok or Journal.world ~= world then
+      return AP.log("[journal] could not go there: " ..
+        (ok and ("still at dimension " .. tostring(Journal.world)) or tostring(err)))
+    end
+  end
+  local place = place_of(spot)
+  if place and place ~= Journal.highlighted_now then
+    local ok, err = pcall(function() journal:ActivateLevelListAndSelectCurrentLevel(place) end)
+    AP.log("[journal] highlighting spot " .. spot .. " (button " .. place .. "): " .. (ok and "ok" or tostring(err)))
+  end
 end
 
 -- A button was pressed: for a locked level, only logged (the trap already stopped the press, and the line under the
@@ -438,9 +487,17 @@ function Journal.hook(AP, path)
     AP.log("[journal] hook " .. tostring(what:match("([^:]+)$")) .. ": " ..
       (ok and "ok" or ("FAILED " .. tostring(err))))
   end
-  hook(path .. ":Activate", function()
+  hook(path .. ":Activate", function(self, adding)
     Journal.is_open = true
+    local new = Journal.chosen == nil -- (not: back from the Play choice, then it stays where it was)
+    pcall(function() new = new and adding:get() ~= false end)
     pcall(Journal.backed_out, AP)
+    if not new then return end
+    local journal
+    pcall(function() journal = self:get() end)
+    if not journal then return end
+    local ok, err = pcall(Journal.open_at_spot, AP, journal)
+    if not ok then AP.log("[journal] where it opens: error " .. tostring(err)) end
   end)
   hook(path .. ":Deactivate", function()
     Journal.is_open = false

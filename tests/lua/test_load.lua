@@ -2753,6 +2753,40 @@ do
   check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
   hooks["Deactivate"]()
   check(not J.is_open, "...closed")
+  -- where it opens: the spot you stand on, not the dimension in the level's own key
+  do
+    local o_on, o_node, o_keys, o_list = Diag.on_map, Diag.current_node, Diag.node_keys, J.highlighted
+    local calls, standing = {}, "1-2"
+    Diag.on_map, Diag.current_node = function() return true end, function() return {} end
+    Diag.node_keys = function() return standing, "3-2" end
+    J.highlighted = function(_, _, i) J.highlighted_now = i end
+    local journal = { UI_SP_Journal_LevelList = widget, GetAllLevelProgression = function() end }
+    local function param(v) return { get = function() return v end } end
+    journal.SetWorldSelectorToWorld = function(_, i) calls[#calls + 1] = "title " .. i end
+    journal.SetLevelListToWorld = function(_, i)
+      calls[#calls + 1] = "list " .. i
+      hooks["PopulateLevelList"](param(journal), param(text(tostring(i + 1))))
+      J.highlighted_now = 0
+    end
+    journal.ActivateLevelListAndSelectCurrentLevel = function(_, i) calls[#calls + 1] = "select " .. i; J.highlighted_now = i end
+    J.world, J.chosen = "3", nil
+    hooks["Activate"](param(journal), param(true))
+    check(table.concat(calls, ", ") == "title 0, list 0, select 1" and J.world == "1" and journal.worldSelectedIndex == 0,
+      "...it opens at the dimension and the spot you stand on (" .. table.concat(calls, ", ") .. ")")
+    calls = {}
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0, "...already there: nothing to do")
+    J.world, J.chosen = "3", "3-2"
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0 and J.world == "3", "...back from the Play choice: it stays where it was")
+    standing = "FBNode_02"
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0, "...a flashback tape's spot: the game's own choice")
+    Diag.on_map, Diag.entered_level = function() return false end, "3-2"
+    check(J.spot_now() == "5-1", "...in a level: the spot of the level being played")
+    Diag.on_map, Diag.current_node, Diag.node_keys, J.highlighted = o_on, o_node, o_keys, o_list
+    J.highlighted_now, J.is_open, J.chosen = nil, false, nil
+  end
   -- no seed: nothing is locked, nothing is touched
   Diag.AP = nil
   btn[2].data.sets = {}

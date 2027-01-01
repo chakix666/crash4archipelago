@@ -484,7 +484,7 @@ the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Scree
 
 Level Stats is done with this (rounds 1 to 23).
 
-## Round 24: the level preview (built, to be tested in the game)
+## Round 24: the level preview (works, owner)
 
 - It is `UI_SP_LevelEntry_Layout_002_C` (owner's screenshots: the same screen from the map and from Level Stats), with
   the game widgets Level Stats has: gems (`Normal_001` to `006`, `Nverted_001` to `006` on each of its one or two
@@ -495,4 +495,14 @@ Level Stats is done with this (rounds 1 to 23).
 - Drawn after `Activate` and `List Item Selected`, and again after 250, 700 and 1300 ms (the intro takes half a second).
 - The drawing shared with Level Stats is now in `details.lua`.
 - Log: `[preview] 3-1: 1 button(s), 12 gems`.
+
+## Round 25: Level Stats opens where the level is in the seed (built, to be tested in the game)
+
+Owner: it opens at the dimension a level belongs to in the game, not where the seed put it. The game takes the
+dimension from the level's own key (`Get Current World Index` splits "3-1"), which it reads from a UI blackboard, and
+those cannot be written from Lua. So right after `Activate` (only a fresh opening, not when backing out of the Play
+choice) the mod goes to the spot you stand on, or in a level to the spot of the level being played:
+`worldSelectedIndex`, `SetWorldSelectorToWorld`, `SetLevelListToWorld`, then `ActivateLevelListAndSelectCurrentLevel`
+for the right button. The index counts from 0 (dimension 1 = 0).
+Log: `[journal] opened at dimension 3: going to 1 (spot 1-2)`, `[journal] highlighting spot 1-2 (button 1): ok`.
 
