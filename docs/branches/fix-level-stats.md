@@ -807,7 +807,7 @@ delay, where a quick restart or Quit to Map can delete it:
 Owner: all works, no crash. The log: each effect on and over, Grow cut off by two restarts and a Quit to Map, Off Beat's tape
 found by name and sent (`state 2 (at level start 0)`).
 
-### Stutter at each level start (owner's remark; built, to be tested in the game)
+### Stutter at each level start (owner's remark; better, owner)
 
 "A lot of dropped frames" on entering levels and back on the map while entering and quitting quickly. From the log: each level
 start looked up about seven names, each a freeze of 0.1 to 0.2 s (1.3 to 1.8 s in all), more after every restart. Old: the
@@ -822,3 +822,20 @@ logs of 18 December have the same, up to 1.3 s. Round 3 had added one (the level
 - Developer log: 200 slow lookups instead of 40 (the 40 were used up before the part that stuttered).
 
 Proof in the log: `names looked up once (none needed)` and one slow lookup of the level screen per level.
+
+Owner: better. The log: 0.35 to 0.8 s per level start, before 1.3 s and more. What was left: the level's game flow (0.2 to
+0.34 s) and the tape (0.13 to 0.34 s, added by round 3) at the 4 s. Both are now looked up once 0.3 s after the level's game
+flow is made, behind the loading screen. Also: after Quit to Map the feed asked for a line on the old level screen (0.2 s).
+
+## Review round 4: two clients at once (built, to be tested in the game)
+
+Two clients send every check twice, overwrite each other's status and take each other's messages. It happened with `/restart`
+or Connect in the ~12 s in which the launcher is still starting the client (the status said "Offline: ... type /restart").
+
+- **The client** (`one_client.py`): holds a lock on `client.lock` while it runs (Windows lets go of it by itself, also after a
+  crash). A second one waits a little, as the first may just be closing (5 s, 15 s when the game started it), then closes
+  itself. Opened by the player it shows a message; opened with a slot link it passes the link on to the running client
+  first (as the connect box does), so clicking a link on the website still works while the game runs.
+- **The game** (`ui_status.lua`): a client it started counts as starting until it reports, 45 s at most. The status says
+  "Starting..."; `/restart` answers "The client is still starting, one moment..."; Connect hands its details to the client that is
+  starting.

@@ -35,6 +35,7 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
   status.py               the connection status for the game (status.txt), closing with the game
   last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  one_client.py           only one client at a time (client.lock)
   chat.py                 chat from the game (chat.txt)
   report.py               bug reports (/report, F3): the zip
   docs/                   the game page and the setup guide that Archipelago shows

@@ -66,7 +66,7 @@ UE4SS mods). The game is then back to normal.
    Crash Bandicoot 4 Client and connects it straight away.
 
 You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
-uses that one and leaves it open.
+uses that one and leaves it open. Only one client runs at a time: a second one says so and closes.
 
 ## In game
 

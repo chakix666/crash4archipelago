@@ -1107,30 +1107,30 @@ check(Status.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
   "the start command: the launcher, our client, --from-game")
 local ran = {}
 local fake_run = function(cmd) ran[#ran + 1] = cmd; return true end
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "connected", time = now_s }, now_s, fake_run) == "running" and #ran == 0,
   "a running client: nothing started")
 check(Diag.client_autostart_once(sap, nil, now_s, fake_run) == nil, "only one try per game session")
 local fake_launcher = sdir .. "ArchipelagoLauncher.exe"
 local fl = assert(io.open(fake_launcher, "w")); fl:write("x"); fl:close()
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s, fake_run)
   == "started" and #ran == 1 and ran[1]:find(fake_launcher, 1, true), "no client: started with the launcher from status.txt")
 local gf = io.open(sdir .. "game.txt", "r")
 check(gf and gf:read("*a"):match("^TIME %d+") ~= nil, "the game's heartbeat game.txt is written before starting")
 if gf then gf:close() end
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "gone/ArchipelagoLauncher.exe" },
   now_s, fake_run) == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
 -- a command that RAN but failed is reported as failed (not "Starting the client...")
 local fl2 = assert(io.open(fake_launcher, "w")); fl2:write("x"); fl2:close()
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() return nil, "exit", 1 end) == "failed", "the start command ran but failed (exit 1): reported as failed")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() return 0 end) == "started", "an older Lua's 0 means it worked")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() error("no shell") end) == "failed", "a start command that throws: failed")
 -- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
@@ -1139,13 +1139,46 @@ check(Status.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe"
 check(not Status.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
   and not Status.launcher_ok("C:\\AP\\evil.exe") and not Status.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
   and not Status.launcher_ok("") and not Status.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 local before_ran = #ran
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
   now_s, fake_run) == "no_launcher" and #ran == before_ran, "a strange launcher path: the default is used instead (missing here)")
 os.remove(fake_launcher); os.remove(sdir .. "game.txt")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 Diag.feed_local = old_local
+
+-- a client the game has just started: "Starting...", and no second one until it reports (or 45 s are over)
+do
+  local o = { Diag.status, Diag.feed_local, Diag.ap_say, Diag.chat_write, Status.key, Diag.client_start_tried }
+  local started, says, logs = {}, {}, {}
+  local a = { root = sdir, log = function(m) logs[#logs + 1] = m end }
+  Diag.feed_local = function() end
+  Diag.ap_say = function(t) says[#says + 1] = t end
+  Diag.chat_write = function() return true end
+  local launcher = sdir .. "ArchipelagoLauncher.exe"
+  local f = assert(io.open(launcher, "w")); f:write("x"); f:close()
+  local function run(cmd) started[#started + 1] = cmd; return true end
+  local now, old = os.time(), { state = "closed", time = os.time(), launcher = launcher }
+  Diag.client_start_tried, Status.started_at = false, nil
+  Diag.client_autostart_once(a, old, now, run)
+  check(Status.starting(old, now + 12) and #started == 1, "client started: on its way (the old one's 'closed' does not count)")
+  local key, map = Status.view(old, now + 12, true)
+  check(key == "starting" and map[2][2] == "Starting...", "...shown as Starting..., not Offline")
+  Diag.client_start_tried = false
+  check(Diag.client_autostart_once(a, old, now + 12, run) == "starting" and #started == 1, "...no second one (connect box)")
+  Diag.status, says = old, {}
+  Diag.client_restart(a)
+  check(#started == 1 and says[1]:find("still starting", 1, true), "...nor with /restart")
+  check(not Status.starting({ state = "connecting", time = now + 13 }, now + 13), "...it reports: not starting any more")
+  check(not Status.starting({ state = "closed", time = now + 13 }, now + 14), "...it closed again: not starting any more")
+  check(not Status.starting(old, now + Status.START_S + 1), "...not heard of for 45 s: given up, /restart works again")
+  local sf = assert(io.open(sdir .. "status.txt", "w")); sf:write("STATE connected\nTIME " .. now .. "\n"); sf:close()
+  Diag.status_tick(a)
+  check(Status.started_at == nil and Diag.status_row[2][2] == "Connected", "...the status line follows it")
+  os.remove(sdir .. "status.txt"); os.remove(launcher); os.remove(sdir .. "game.txt")
+  Diag.status, Diag.feed_local, Diag.ap_say, Diag.chat_write, Status.key, Diag.client_start_tried = o[1], o[2], o[3],
+    o[4], o[5], o[6]
+end
 
 -- an effect whose game objects are not loaded yet waits on the list
 do

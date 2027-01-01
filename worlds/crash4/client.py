@@ -38,6 +38,8 @@ outbox.txt lines:
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
     (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
+<bridge_root>/client.lock (client only, see one_client.py): held while a client runs, so a second one closes itself.
+
 feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
     <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
 
@@ -64,6 +66,7 @@ from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
 from .report import address_without_login, build_report, keep_previous_log, split_login
+from .one_client import WAIT_FROM_GAME_S, WAIT_S, ClientLock
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
@@ -924,6 +927,23 @@ def parse_launch_args(launch_args) -> "argparse.Namespace":
     return args
 
 
+def already_running(args: "argparse.Namespace") -> str:
+    """Another client runs already, so this one closes. Returns what to tell the player. A client opened with a slot
+    link (or server and slot) passes them on first, like the game's connect box does."""
+    running = "A Crash Bandicoot 4 client is already running, and only one can run at a time."
+    server, slot, password = split_login(args.connect)
+    slot, password = args.slot or slot, args.password or password
+    if server and slot and not args.from_game:
+        try:
+            _atomic_write(os.path.join(args.bridge_dir, CONNECT_REQUEST_FILE),
+                          last_connect_text(server, slot, password))
+            return f"{running} It connects to {server} as {slot} now."
+        except OSError:
+            logger.exception("Could not pass the connection details to the running client")
+    return (f"{running} The game starts one by itself, without a window: press F1 in the game to change the server, "
+            "or type /show in the game's chat box (F2) to see its window.")
+
+
 def launch(*launch_args: str) -> None:
     Utils.init_logging("Crash4Client", exception_logger="Client")
 
@@ -956,11 +976,22 @@ def launch(*launch_args: str) -> None:
 
     import colorama
     args = parse_launch_args(launch_args)
+    lock = ClientLock(args.bridge_dir)
+    if not lock.take(WAIT_FROM_GAME_S if args.from_game else WAIT_S):
+        text = already_running(args)
+        logger.info(f"{text} This one closes.")
+        if not args.from_game:  # (the player opened it: say so on the screen, there is no client window yet)
+            try:
+                Utils.messagebox("Crash Bandicoot 4 Client", text)
+            except Exception:
+                logger.exception("Could not show the message")
+        return
     colorama.init()
     try:
         asyncio.run(main(args))
     finally:
         colorama.deinit()
+        lock.release()
 
 
 if __name__ == "__main__":

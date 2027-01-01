@@ -864,4 +864,38 @@ with tempfile.TemporaryDirectory() as root:
     check(first and first["server"] == "once:1" and second is None and kr.take_connect_request() is None,
           "...also when its file cannot be deleted at once")
 
+# ---- two clients at once: the second one closes itself (a slot link is passed on to the first)
+with tempfile.TemporaryDirectory() as root:
+    from worlds.crash4 import one_client
+    first, second = one_client.ClientLock(root), one_client.ClientLock(root)
+    check(first.take() and not second.take(0.3), "one client holds the lock, a second one does not get it")
+    shown, ran = [], []
+    client.Utils.messagebox = lambda title, text, error=False: shown.append(text)
+    client.Utils.init_logging = lambda *a, **k: None
+    real_wait, client.WAIT_S, client.WAIT_FROM_GAME_S = (client.WAIT_S, client.WAIT_FROM_GAME_S), 0.0, 0.0
+    real_run, client.asyncio.run = client.asyncio.run, lambda coro: (ran.append(1), coro.close())
+    sys.modules.setdefault("colorama", types.SimpleNamespace(init=lambda: None, deinit=lambda: None))
+    try:
+        client.launch("--bridge-dir", root)
+        check(not ran and len(shown) == 1 and "already running" in shown[0] and "F1" in shown[0],
+              "a second client: not run, a message says why")
+        client.launch("--bridge-dir", root, "--from-game")
+        check(not ran and len(shown) == 1, "...started by the game: closes quietly")
+        client.launch("--bridge-dir", root, "archipelago://Chaki:secret@localhost:38281")
+        passed_on = client.Crash4Context(None, None, root).take_connect_request()
+        check(passed_on == {"server": "localhost:38281", "slot": "Chaki", "password": "secret"}
+              and "localhost:38281 as Chaki" in shown[1] and "secret" not in shown[1],
+              "...opened with a slot link: the running client gets the details")
+        first.release()
+        client.launch("--bridge-dir", root)
+        check(len(ran) == 1, "the first one is closed: the next one runs")
+        check(second.take(), "...and lets go of the lock at the end")
+        second.release()
+    finally:
+        client.asyncio.run, (client.WAIT_S, client.WAIT_FROM_GAME_S) = real_run, real_wait
+    with open(os.path.join(root, "blocked"), "w") as f:
+        f.write("a file, not a folder")
+    check(one_client.ClientLock(os.path.join(root, "blocked")).take(),
+          "a folder that cannot be used: the client still runs")
+
 done()
