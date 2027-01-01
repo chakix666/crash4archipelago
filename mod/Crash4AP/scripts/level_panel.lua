@@ -142,6 +142,19 @@ function Diag.apply_top_text(AP)
 end
 
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
+-- The outline of one gem picture (UI_SP_Journal_Gem_C or its N. Verted twin; the map's panel and Level Stats use the
+-- same ones): red = check still to do, green = done, purple = not in logic / not a check in this seed.
+function Panel.draw_outline(w, state)
+  local col = Panel.outline_colors[state] or Panel.outline_colors.todo
+  local img = w.OutlineColor
+  pcall(function() img:SetRenderScale({ X = Panel.outline_scale, Y = Panel.outline_scale }) end)
+  img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
+  local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
+  mid:SetScalarParameterValue(FName("UseGlobal"), 1)
+  mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
+  mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
+  mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
+end
 function Diag.apply_level_overlay(AP, key, force, all_state)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
@@ -183,16 +196,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
         if all_state then pcall(function() w:SetValue(false) end) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
-        -- Outline colour: red = check still to do, green = done, purple = not in logic / not a check in this seed.
-        local col = Panel.outline_colors[state] or Panel.outline_colors.todo
-        local img = w.OutlineColor
-        pcall(function() img:SetRenderScale({ X = Panel.outline_scale, Y = Panel.outline_scale }) end)
-        img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
-        local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
-        mid:SetScalarParameterValue(FName("UseGlobal"), 1)
-        mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
-        mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
-        mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
+        Panel.draw_outline(w, state)
         setv = setv + 1
       end
     end)

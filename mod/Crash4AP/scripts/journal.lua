@@ -4,13 +4,18 @@
 --
 -- HOW THE LIST WORKS: each button (UI_SP_Journal_LevelSelectButton_C) has a data object with named texts. Three matter:
 -- "levelRowName" (the level, e.g. "3-2"), "label" (the name shown) and "buttonAction" (the event a press sends,
--- "Nav.Journal.LaunchLevel", which makes the Journal open the Play / N. Verted choice). The list has 7 buttons. The game
--- fills them again each time a dimension is shown (PopulateLevelList); the ones it does not need are disabled.
+-- "Nav.Journal.LaunchLevel", which makes the Journal open the Play / N. Verted choice). The list has 7 buttons. The
+-- game fills them again each time a dimension is shown (PopulateLevelList); the ones it does not need are disabled.
 --
 -- Right after that the mod writes its own texts (Journal.list_filled):
 --   * THE SEED'S ORDER: a dimension lists the levels that sit on its map spots in this seed, in the order of the spots.
 --   * LOCKED LEVELS are named as on the map ("Locked: <name>", "Dimension Locked"), and their button gets an action
 --     nobody listens to, so pressing it does nothing (the trap is set BEFORE the press, also as on the map).
+-- A button does not draw a changed name by itself, so the name is also written on its two texts.
+--
+-- THE DETAILS beside the list (gems, relic, tape): when a level is highlighted the game looks it up by its number in
+-- its OWN list, which still has the game's order. So the mod asks the Journal to show the seed's level instead
+-- (Journal.highlighted), and draws the gem outlines of the map's panel: red = to do, green = done, purple = not now.
 --
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
@@ -74,18 +79,38 @@ Journal.WORLD = {
 }
 Journal.world = nil -- the dimension listed now ("1" to "10", "FB")
 Journal.rows = {} -- name of a button -> the level it stands for
+Journal.at = {} -- place in the list (from 0) -> { row = the level, text = the name the mod wrote, if any }
 
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
 
--- The name on an open level's button, as the game writes it: picture, name, picture ({Tawna} = the game's own code).
+-- The name on an open level's button, as the game writes it: picture, NAME, picture ({Tawna} = the game's own code).
 local function open_label(row)
   local pic = Journal.PICTURES[row] or {}
-  return (pic[1] and ("{" .. pic[1] .. "} ") or "") .. level_name(row) .. (pic[2] and (" {" .. pic[2] .. "}") or "")
+  return (pic[1] and ("{" .. pic[1] .. "} ") or "") .. level_name(row):upper() ..
+    (pic[2] and (" {" .. pic[2] .. "}") or "")
 end
 
--- Write one button's texts. spot = the map spot it stands for (the level the game put there). Returns the level it
--- stands for now, and a note for the log.
-local function write_button(data, spot)
+-- Show a name on a button: its two texts (normal and highlighted). Only written when something else is there. Returns
+-- whether anything was written, and whether both show the name now.
+local function show_name(button, text)
+  local wrote, good = false, true
+  for _, part in ipairs({ "RichText", "RichText_HL" }) do
+    local ok = pcall(function()
+      local w = button[part]
+      if w:GetText():ToString() ~= text then
+        w:SetTextAndRebuild(FText(text))
+        wrote = true
+      end
+      if w:GetText():ToString() ~= text then good = false end
+    end)
+    good = good and ok
+  end
+  return wrote, good
+end
+
+-- Make one button stand for the level on its spot (spot = the level the game put there). Returns that level, the name
+-- written on the button (nil: the game's own name is right) and a note for the log.
+local function write_button(button, data, spot)
   local function set(what, text) return pcall(function() data:SetStringValue(FName(what), text) end) end
   local row, notes = Locks.level_at(spot), {}
   if row ~= spot and not set("levelRowName", row) then
@@ -93,15 +118,17 @@ local function write_button(data, spot)
     notes[#notes + 1] = "LEVEL NOT SET"
   end
   local open, _, title = Journal.level_open(row)
-  if not open then
-    if not set("label", title) then notes[#notes + 1] = "NAME NOT SET" end
-  elseif row ~= spot then
-    if not set("label", open_label(row)) then notes[#notes + 1] = "NAME NOT SET" end
+  local text = nil
+  if not open then text = title:upper() elseif row ~= spot then text = open_label(row) end
+  if text then
+    set("label", text) -- (for when the game draws the name again)
+    local _, good = show_name(button, text)
+    if not good then notes[#notes + 1] = "NAME NOT SHOWN" end
   end
   if not set("buttonAction", open and Journal.LAUNCH_ACTION or Journal.DEAD_ACTION) then
     notes[#notes + 1] = "ACTION NOT SET"
   end
-  return row, (open and "open" or "locked") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
+  return row, text, (open and "open" or "locked") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
 end
 
 -- The list was just filled by the game: write the seed's levels and locks on its buttons. A button's spot follows from
@@ -121,23 +148,84 @@ function Journal.list_filled(AP, widget)
     pcall(function() data = list:GetItemFromIndex(i) end)
     if U.valid(button) and U.valid(data) then
       pcall(function() spare = button:IsDisabled() end)
-      if spare ~= true then used[#used + 1] = { button = button, data = data } end
+      if spare ~= true then used[#used + 1] = { i = i, button = button, data = data } end
     end
   end
   local head = "[journal] dimension " .. tostring(Journal.world) .. ": "
-  Journal.rows = {}
+  Journal.rows, Journal.at = {}, {}
   if not spots or #used ~= #spots then
     return AP.log(head .. #used .. " buttons in use, " .. (spots and #spots or "no") .. " levels known: left alone")
   end
   AP.log(head .. "writing " .. #used .. " buttons") -- (the last line of the log, should this ever crash)
   local shown = {}
   for at, u in ipairs(used) do
-    local row, note = write_button(u.data, spots[at])
+    local row, text, note = write_button(u.button, u.data, spots[at])
+    Journal.at[u.i] = { row = row, text = text }
     local name = U.path_of(u.button)
     if name then Journal.rows[name] = row end
     shown[#shown + 1] = (row ~= spots[at] and (spots[at] .. " holds ") or "") .. row .. " " .. note
   end
   AP.log(head .. table.concat(shown, ", "))
+end
+
+-- The gems of the details, in the order of the check kinds g1 to g6 / n1 to n6 (UI_SP_Journal_LevelInventory_002_C).
+Journal.GEMS = { "GemWumpaMin", "GemWumpaMid", "GemWumpaMax", "GemCrate", "GemDeaths", "GemHidden" }
+
+-- Draw the gems of the details as on the map's panel: filled = the gem is in the save (its item was received), the
+-- outline = its check. A locked level: all empty and purple. Returns how many gems were drawn.
+function Journal.draw_gems(journal, row)
+  local Panel, Kinds = require("level_panel"), require("kinds")
+  local open, n, saved = Journal.level_open(row), 0, nil
+  pcall(function() saved = Diag.save_manager():GetLevelCompletionData(row) end)
+  for k, name in ipairs(Journal.GEMS) do
+    local pair = { { "Normal", "g", Kinds.save_gem_field[k] }, { "nverted", "n", Kinds.save_nv_gem_field[k] } }
+    for _, kind in ipairs(pair) do
+      local ok = pcall(function()
+        local w = journal.UI_SP_Journal_LevelInventory_002[name][kind[1]]
+        local have
+        pcall(function() have = saved[kind[3]] == true end)
+        if not open then w:SetValue(false) elseif have ~= nil then w:SetValue(have) end
+        Panel.draw_outline(w, open and Diag.check_state(row, Diag.check_kind[kind[2] .. k]) or "off")
+      end)
+      if ok then n = n + 1 end
+    end
+  end
+  return n
+end
+
+-- A level was highlighted (its place in the list; the game has just shown its own idea of the details): show the
+-- details of the level the button stands for, with the gems as on the map.
+function Journal.highlighted(AP, journal, index)
+  local at = Diag.seed_mode() and Journal.at[index]
+  if not at then return end
+  local t0, notes = os.clock(), {}
+  -- names the game drew again in the meantime
+  pcall(function()
+    local list = journal.UI_SP_Journal_LevelList.levelList
+    for i, b in pairs(Journal.at) do
+      if b.text and show_name(list:GetUIListItemFromIndex(i), b.text) then
+        notes[#notes + 1] = "name " .. i .. " again"
+      end
+    end
+  end)
+  AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.row) -- (last line, should it crash)
+  local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.row) end)
+  if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
+  if not at.row:find("BOSS", 1, true) then
+    notes[#notes + 1] = Journal.draw_gems(journal, at.row) .. " gems drawn"
+    -- the details' own animation may draw the gems again: once more when it is over (looked up by name, the crash rule)
+    local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
+    Journal.turn = turn
+    for _, ms in ipairs({ 250, 700 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+        if not Journal.is_open or Journal.turn ~= turn then return end
+        local again = path and U.find(path)
+        if again then pcall(Journal.draw_gems, again, at.row) end
+      end) end)
+    end
+  end
+  AP.log(string.format("[journal] details of %s: %s (%.0f ms)", at.row, table.concat(notes, ", "),
+    (os.clock() - t0) * 1000))
 end
 
 -- A button was pressed: for a locked level, say what it needs (the trap already stopped the press).
@@ -222,21 +310,25 @@ end
 function Journal.hook(AP, path)
   local function hook(what, fn)
     local ok, err = pcall(RegisterHook, what, fn)
-    AP.log("[journal] hook " .. tostring(what:match("([^:]+)$")) .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
+    AP.log("[journal] hook " .. tostring(what:match("([^:]+)$")) .. ": " ..
+      (ok and "ok" or ("FAILED " .. tostring(err))))
   end
   hook(path .. ":Activate", function()
     Journal.is_open = true
     pcall(Journal.backed_out, AP)
   end)
-  hook(path .. ":Deactivate", function() Journal.is_open = false end)
+  hook(path .. ":Deactivate", function()
+    Journal.is_open = false
+    Journal.turn = (Journal.turn or 0) + 1 -- (no delayed drawing on a closed Journal)
+  end)
   hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
-  -- (a level is highlighted: its details are shown beside the list. Only logged: which level the game shows)
-  hook(path .. ":ChangeLevelInventory", function(_, ev)
-    local e, text, int
-    pcall(function() e = ev:get() end)
-    pcall(function() text = e._data._dataString:ToString() end)
-    pcall(function() int = e._data._dataInt end)
-    AP.log("[journal] highlighted: '" .. tostring(text) .. "' / " .. tostring(int))
+  hook(path .. ":ChangeLevelInventory", function(self, ev)
+    local index, journal
+    pcall(function() index = tonumber(ev:get()._data._dataInt) end)
+    pcall(function() journal = self:get() end)
+    if not (index and journal) then return end
+    local ok, err = pcall(Journal.highlighted, AP, journal, index)
+    if not ok then AP.log("[journal] highlighted: error " .. tostring(err)) end
   end)
   -- (the list has been filled by the time this runs)
   hook(path .. ":PopulateLevelList", function(self, world)
@@ -244,6 +336,12 @@ function Journal.hook(AP, path)
     pcall(function() Journal.world = world:get():ToString() end)
     pcall(function() w = self:get().UI_SP_Journal_LevelList end)
     if not w then return end
+    -- The Journal remembers every level's progress from when it was made (with the map), so items received since, or a
+    -- new seed, would not show: let it read the save again.
+    if Diag.seed_mode() then
+      local okp, errp = pcall(function() self:get():GetAllLevelProgression() end)
+      if not okp then AP.log("[journal] reading the progress again: FAILED " .. tostring(errp)) end
+    end
     local ok, err = pcall(Journal.list_filled, AP, w)
     if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
   end)

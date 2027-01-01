@@ -2357,7 +2357,7 @@ end
 -- The Journal (the Level Stats screen, #20): the button of a level locked in the seed does nothing when pressed; a level
 -- started from it is the level being played, once it has loaded
 do
-  local J = require("journal")
+  local J, U = require("journal"), require("util")
   local o_ap, o_locked, o_msg, o_entered, o_say = Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level,
     Diag.ap_say
   -- the seed: spot 5-1 holds level 3-2; the final boss sits on its own spot
@@ -2399,6 +2399,10 @@ do
     local button = { IsValid = function() return true end, IsDisabled = function() return spare == true end,
       GetData = function() return data end }
     button.GetFullName = function() return "LevelSelectButton /Test/List.Button_" .. i end
+    for _, part in ipairs({ "RichText", "RichText_HL" }) do -- (the name as the game drew it)
+      button[part] = { now = "GAME NAME " .. i, GetText = function(self) return text(self.now) end,
+        SetTextAndRebuild = function(self, v) self.now = tostring(v); self.writes = (self.writes or 0) + 1 end }
+    end
     return { button = button, data = data }
   end
   local btn = { make_button(0), make_button(1), make_button(2, true) }
@@ -2409,9 +2413,11 @@ do
   local function clear() for _, b in ipairs(btn) do b.data.sets = {} end end
   J.world = "1"
   J.list_filled(ap, widget)
-  check(sets(1) == "label=Locked: Rude Awakening buttonAction=" .. J.DEAD_ACTION,
+  check(sets(1) == "label=LOCKED: RUDE AWAKENING buttonAction=" .. J.DEAD_ACTION
+    and btn[1].button.RichText.now == "LOCKED: RUDE AWAKENING" and btn[1].button.RichText_HL.now == "LOCKED: RUDE AWAKENING",
     "...a locked level is named as on the map, and its button gets an action nobody listens to (" .. sets(1) .. ")")
-  check(sets(2) == "buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0,
+  check(sets(2) == "buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0
+    and btn[2].button.RichText.now == "GAME NAME 1" and btn[3].button.RichText.now == "GAME NAME 2",
     "...an open level on its own spot keeps the game's name; a spare button is left alone")
   check(logged("dimension 1: 1-1 locked, 1-2 open"), "...one log line says what each button is")
   -- pressing a locked level's button says what it needs; an open one says nothing
@@ -2431,14 +2437,60 @@ do
   Diag.AP.slot.shuffle = { ["1-1"] = "3-2", ["1-2"] = "2-3B", ["3-2"] = "1-1", ["2-3B"] = "1-2" }
   locked["2-3B"], logs = true, {}
   J.list_filled(ap, widget)
-  check(sets(1) == "levelRowName=3-2 label=Hook, Line, and Sinker {Tawna} buttonAction=" .. J.LAUNCH_ACTION,
+  check(sets(1) == "levelRowName=3-2 label=HOOK, LINE, AND SINKER {Tawna} buttonAction="
+    .. J.LAUNCH_ACTION and btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}",
     "...a button stands for the level on its spot in this seed, named as the game does (" .. sets(1) .. ")")
-  check(sets(2) == "levelRowName=2-3B label=Locked: Truck Stopped buttonAction=" .. J.DEAD_ACTION,
+  check(sets(2) == "levelRowName=2-3B label=LOCKED: TRUCK STOPPED buttonAction=" .. J.DEAD_ACTION,
     "...a locked one too (" .. sets(2) .. ")")
   check(logged("dimension 1: 1-1 holds 3-2 open, 1-2 holds 2-3B locked"), "...the log says which spot holds what")
   said, J.is_open = nil, true
   J.pressed(ap, btn[2].button)
   check(said and said:find("Locked: Truck Stopped.", 1, true) == 1, "...pressing it is about the level it stands for")
+  -- highlighting a button: the details of the level it stands for, with the map's gem outlines
+  do
+    local o_sm, o_state, o_delay, o_game = Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread
+    local o_find = U.find
+    Diag.save_manager = function() return { GetLevelCompletionData = function(_, row)
+      return { bHasCratesGem = row == "3-2", bHasBZHiddenGem = false } end } end
+    Diag.check_state = function(row, ck) return (row == "3-2" and ck[1] == "g1") and "done" or "todo" end
+    local Panel = require("level_panel")
+    local o_draw, drawn = Panel.draw_outline, {}
+    Panel.draw_outline = function(w, state) drawn[w.name] = state end
+    local function gem(name) return { name = name, SetValue = function(self, v) self.fill = v end } end
+    local inv, shown = {}, {}
+    for _, g in ipairs(J.GEMS) do inv[g] = { Normal = gem(g), nverted = gem(g .. "_nv") } end
+    local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv,
+      GetFullName = function() return "Screen /Test/Journal.Journal_1" end,
+      ["Update Level Inventory Widget"] = function(_, row) shown[#shown + 1] = row end }
+    local delayed = {}
+    ExecuteWithDelay = function(ms, f) delayed[#delayed + 1] = { ms, f } end
+    ExecuteInGameThread = function(f) f() end
+    U.find = function(path) return path == "/Test/Journal.Journal_1" and journal or nil end
+    J.is_open = true
+    btn[1].button.RichText.now = "GAME NAME 0" -- (the game drew its own name again)
+    J.highlighted(ap, journal, 0)
+    check(shown[1] == "3-2" and btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}",
+      "...highlighted: the details of the level the button stands for, and its name is put back")
+    check(drawn.GemWumpaMin == "done" and drawn.GemCrate == "todo" and drawn.GemHidden_nv == "todo"
+      and inv.GemCrate.Normal.fill == true and inv.GemWumpaMin.Normal.fill == false,
+      "...gems as on the map: the outline is the check, filled is what the save has")
+    drawn = {}
+    delayed[1][2]()
+    check(drawn.GemCrate == "todo" and #delayed == 2, "...drawn once more when the details' animation is over")
+    J.highlighted(ap, journal, 1)
+    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.fill == false,
+      "...a locked level: all gems empty and purple, as on the map")
+    drawn = {}
+    delayed[2][2]()
+    check(next(drawn) == nil, "...an older delayed drawing does nothing once another level is highlighted")
+    J.is_open = false
+    delayed[#delayed][2]()
+    check(next(drawn) == nil, "...nor after the Journal was closed")
+    J.highlighted(ap, journal, 6)
+    check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
+    Panel.draw_outline, U.find = o_draw, o_find
+    Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_state, o_delay, o_game
+  end
   -- the level cannot be written: the button still starts the game's level, so it keeps that level's name and lock
   clear()
   local real_set = btn[1].data.SetStringValue
@@ -2448,7 +2500,7 @@ do
   end
   logs = {}
   J.list_filled(ap, widget)
-  check(sets(1) == "label=Locked: Rude Awakening buttonAction=" .. J.DEAD_ACTION and logged("LEVEL NOT SET"),
+  check(sets(1) == "label=LOCKED: RUDE AWAKENING buttonAction=" .. J.DEAD_ACTION and logged("LEVEL NOT SET"),
     "...a level that could not be written: the button keeps the name and the lock of the one it starts")
   btn[1].data.SetStringValue = real_set
   Diag.AP.slot.shuffle, locked["2-3B"], J.is_open = o_shuffle, nil, false
@@ -2518,9 +2570,12 @@ do
     "...hooks the Journal, its list and its buttons once")
   J.world = "2"
   clear()
-  hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget } end },
+  local read_again = 0
+  hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget,
+      GetAllLevelProgression = function() read_again = read_again + 1 end } end },
     { get = function() return text("1") end })
-  check(J.world == "1" and #btn[1].data.sets == 2, "...a dimension's list is filled: written for that dimension")
+  check(J.world == "1" and #btn[1].data.sets == 2 and read_again == 1,
+    "...a dimension's list is filled: written for that dimension, and the save is read again")
   J.chosen = "3-2"
   hooks["Activate"]()
   check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
@@ -2533,7 +2588,7 @@ do
   J.list_filled(ap, widget)
   check(#btn[2].data.sets == 0 and J.level_open("10-BOSS"), "...no seed: nothing is locked")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
-  J.rows, J.world = {}, nil
+  J.rows, J.at, J.world = {}, {}, nil
   Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
     o_say
 end

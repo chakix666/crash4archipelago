@@ -367,7 +367,7 @@ The lock text was only forgotten when walking off a spot. From the map no level 
 enough; from Level Stats it can. Now the text is also forgotten when a level starts (`Map.forget_panel_text`, called by
 `Diag.forget_map_objects`). Log: `[panel] level started from a locked spot: '...' forgotten`.
 
-## Round 19: the seed's order, and the map's names for locked levels (built, to be tested in the game)
+## Round 19: the seed's order, and the map's names for locked levels
 
 From the exported Journal files (their functions' inner variables): `PopulateLevelList` makes new data objects each time
 a dimension is shown, and a label is `{1}{0}{2}` = picture, name, picture, with the level table's `CharacterName1/2`
@@ -385,3 +385,29 @@ To look at in the game: do the details and the picture beside the list belong to
 Journal also has its own copy of the list, `currentLevelData`, in the game's order); do long names fit; the tick of a
 100% level (still the one of the game's level on that spot).
 Not done yet: what a locked level needs ("Requires: ..."), still only in the chat.
+
+## Round 19 results (owner, screenshot): the level changes, its name and its details do not
+
+- Works: the picture, the Play choice (`chosen: Potion Commotion (4-1B)` from Rude Awakening's button) and the locks are
+  those of the seed's level, so `levelRowName` is the right text to change.
+- The name on the button stays the game's: a new `label` in the data is not drawn by itself.
+- The details beside the list are the game's level: `ChangeLevelInventory` only gets the button's number (`_dataInt`),
+  and looks it up in the Journal's own list.
+- All six gems looked collected in a new seed. Most likely cause: the Journal is made together with the map and keeps
+  every level's progress from that moment (`levelProgressionData`, `GetAllLevelProgression`); the re-sync took the old
+  seed's gems out of the save a second later (16:04:56 / 16:04:57).
+- Owner: the gems should have the map's outlines (red = check to do, green = done, purple = not now).
+
+## Round 20: names, details and gem outlines (built, to be tested in the game)
+
+- The name is also written on the button's two texts (`RichText`, `RichText_HL`), and again when a level is highlighted
+  if the game drew its own in the meantime (log: `name 0 again`).
+- When a list is filled, the Journal reads the save again (`GetAllLevelProgression`).
+- When a level is highlighted, `Update Level Inventory Widget` is called with the seed's level, then the gems are drawn:
+  filled = in the save (its item was received), outline = its check, by the map panel's own code
+  (`Panel.draw_outline`; Level Stats uses the same gem widgets, `UI_SP_Journal_Gem_C`). Drawn again after 250 and 700 ms,
+  when the details' animation is over. A locked level: all gems empty and purple, as on the map.
+- Log: `[journal] highlighted 0: showing the details of 4-1B`, then `[journal] details of 4-1B: 12 gems drawn (x ms)`.
+
+Still to do: what a locked level needs; outlines for the relic and the tape, and the clears (the map shows those as
+icons in its "Checks: ..." line).
