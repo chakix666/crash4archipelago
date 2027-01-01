@@ -314,3 +314,17 @@ the mod takes that button for: `chosen: <name> (<row>, its button is known as <r
 Still to do: keep checks and the goal for levels not open in the seed (any route); the tape / N. Sane preparation for a
 level started from the Journal; the lists in the seed's order; polish (the message says `RelicT2` for a Gold Relic, and
 repeats at each press).
+
+## Added by the owner (after round 16)
+
+- **Text:** the chat is not visible while the menu is open. Level Stats should say what the map says for a locked level.
+- **Checks:** Level Stats should show which checks a level has left, as the map's panel does.
+- **N. Verted after a clear sent by hand:** the owner saw that `/send_location` of a level's clear does not open its
+  N. Verted version. From the code: N. Verted as a whole opens with N. Brio's Potion (`BZUnlockLevel`,
+  `Locks.nverted_wanted_row`), and nothing of ours opens it per level, so that is the game's own rule, most likely the
+  save's clear flag. The mod writes the server's clears into the save only at the re-sync after connecting
+  (`sync.lua`), so a clear sent by hand should count after a reconnect. To check; the fix would be to write it when it
+  arrives.
+
+Order: the safety net and the tape / N. Sane preparation; the list (seed's order and locked text, both change what a
+button shows); the checks left; polish.

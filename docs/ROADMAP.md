@@ -107,6 +107,19 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
 - [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
+### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md)) - current
+- [x] A level locked in the seed cannot be started from Level Stats (the map's menu and the pause menu) (#20).
+- [x] A level started from there sends its checks for the right level.
+- [ ] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
+- [ ] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map.
+- [ ] The lists in Level Stats in the seed's order.
+- [ ] Level Stats shows a locked level as the map does ("Dimension Locked", "Locked: ...", "Requires: ..."). The chat
+      message is not seen while the menu is open, so it goes.
+- [ ] Level Stats shows the checks a level has left, as the map's panel does.
+- [ ] Polish: a level's N. Verted version opens when its clear was sent by hand (`/send_location`), not only when it
+      was beaten in the game; "Gold Relic" instead of `RelicT2` in the message.
+- [ ] Code review, merge, release.
+
 ## Release 1.1
 
 ### Branch 5: New Checks
