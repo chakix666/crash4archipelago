@@ -173,3 +173,9 @@ A locked Rude Awakening / N. Sanity Peak is also marked NOT completed while the 
 `Deactivate`). Safe to flip: the save scan and the re-sync never count these two clears (`AP.intro_levels`), and if
 the game ever loaded Rude Awakening with the intro not done, the mod's new-save skip marks both completed and goes to
 the map. Expected: the Journal no longer lists it.
+
+## Round 7 results (owner)
+
+Rude Awakening is still listed with its save entry locked AND not completed (`marked not completed while it is
+open`), and it started (`L134`, after `completed again (the Journal closed)`). So the Journal lists it whatever its
+save entry says: probably the first level of the game is always listed. Back on the map 14 s later, normal.
