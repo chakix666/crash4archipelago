@@ -244,6 +244,11 @@ function Feed.tick(AP)
   -- the host: kept while valid; looked for again after a map / level change (at most every 2 s)
   local host = Diag.feed_host
   if not (host and valid(host.overlay)) then
+    if host then -- its screen is gone, and the lines on it: forget their names (asking for them costs time)
+      for _, path in ipairs(Diag.feed_widgets) do U.drop(path) end
+      Diag.feed_widgets = {}
+      for _, m in ipairs(Diag.feed_msgs) do m.widget_path = nil end
+    end
     Diag.feed_host = nil
     if #Diag.feed_msgs > 0 and now >= (Feed.host_retry or 0) then
       Feed.host_retry = now + 2000

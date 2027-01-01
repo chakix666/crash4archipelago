@@ -466,6 +466,8 @@ function Diag.install(AP)
     local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
     if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
     Diag.tapes[path] = {}
+    -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
+    ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
     ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
       local tape, known = U.find(path), Diag.tapes[path]
       if not (tape and known) then return end
@@ -500,6 +502,8 @@ function Diag.install(AP)
         Diag.level_watch = nil
       end
       if name:find("LavaSPGameFlow", 1, true) then
+        -- (its name is needed a few seconds from now; the first lookup costs 0.2-0.3 s, here behind the loading screen)
+        U.find(flow_path)
         Diag.leaving_map = nil -- the level has loaded
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
