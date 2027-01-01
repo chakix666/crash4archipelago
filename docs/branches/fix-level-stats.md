@@ -124,3 +124,14 @@ what it needs from `Diag.lock_message`, with the map panel's lock lines put back
 - Hit the Road (2-3): blocked the same way, and no level loaded after it (to ask the owner what the screen did).
 - An open level, Hook, Line, and Sinker (3-2): `starting ... open in the seed`, `L074` loaded: the open path works.
 - The owner wants to keep trying to lock it in the Journal, not send the player back to the map.
+- The owner: choosing a level in the Journal opens a second choice (Play, and N. Verted when it is open), like the
+  map; the level starts from there. He backed out of that choice for Hit the Road. The red message showed.
+  So `on launch level` only opens that choice; the level it starts is held somewhere else.
+
+## Round 5 (experiment + probe)
+
+- Kept: the event's row becomes `Locked` for a locked level.
+- New: 150 ms after the launch step (the Journal looked up by name), log the Journal's `tempLevelRowName`,
+  `recentLevelRowName`, `launchAsBizarro`; for a locked level, a name field that names it is set to `Locked` too.
+- Probe hooks on the Journal's `on installing confirmation screen closed`, `Deactivate`,
+  `fillCurrentLevelToBlackboard`: which run after the Play choice, and the names then.

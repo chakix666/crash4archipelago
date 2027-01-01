@@ -10,6 +10,7 @@
 --     spot on the map, so it does not start; the screen says what it needs.
 -- The crash rule: the Journal is never kept; the hook reads the object and the event it is given, at once.
 local Diag = require("diag")
+local U = require("util")
 
 local Journal = {}
 Journal.hooked = false
@@ -64,6 +65,7 @@ function Journal.on_launch(AP, j, ev)
     Diag.entered_level = row
     AP.log("[journal] starting " .. tostring(name) .. " (" .. row .. (bz and ", N. Verted" or "") ..
       "): open in the seed, its checks count for it")
+    Journal.after_launch(AP, U.path_of(j), row, false)
     return
   end
   local ok, err = pcall(function() e._data._dataString = Journal.BLANK end)
@@ -71,6 +73,46 @@ function Journal.on_launch(AP, j, ev)
   AP.log("[journal] " .. tostring(name) .. " (" .. row .. ") is locked in the seed (" .. why .. "): start blocked " ..
     (ok and ("(the launch now names " .. tostring(now) .. ")") or ("FAILED: " .. tostring(err))))
   if Diag.ap_say then pcall(Diag.ap_say, "Locked: " .. tostring(name) .. ". " .. why, "red") end
+  -- ROUND 5 EXPERIMENT: the Journal's launch step only opens the Play / N. Verted choice, and the level that choice
+  -- starts was not the event's text (round 4). So a moment after the launch step, the level names the Journal itself
+  -- holds (tempLevelRowName, recentLevelRowName) are logged and, if one names this level, pointed at the missing row.
+  Journal.after_launch(AP, U.path_of(j), row, true)
+end
+
+local NAME_FIELDS = { "tempLevelRowName", "recentLevelRowName" }
+local function names_now(j)
+  local out = {}
+  for _, f in ipairs(NAME_FIELDS) do
+    local v = "?"
+    pcall(function() v = j[f]:ToString() end)
+    out[#out + 1] = f .. "=" .. v
+  end
+  local bz
+  pcall(function() bz = j.launchAsBizarro end)
+  out[#out + 1] = "launchAsBizarro=" .. tostring(bz)
+  return table.concat(out, ", ")
+end
+
+-- A moment after the launch step (by name: the crash rule): what the Journal holds now; for a locked level, every
+-- name field that names it is pointed at the missing row.
+function Journal.after_launch(AP, path, row, locked)
+  ExecuteWithDelay(150, function() ExecuteInGameThread(function()
+    local j = path and U.find(path)
+    if not j then return AP.log("[journal] after the launch step: the Journal is gone") end
+    AP.log("[journal] after the launch step (" .. row .. "): " .. names_now(j))
+    if not locked then return end
+    local changed = {}
+    for _, f in ipairs(NAME_FIELDS) do
+      local v
+      pcall(function() v = j[f]:ToString() end)
+      if v == row then
+        local ok = pcall(function() j[f] = FName(Journal.BLANK) end)
+        changed[#changed + 1] = f .. (ok and "" or " FAILED")
+      end
+    end
+    AP.log("[journal] " .. row .. ": pointed at the missing row: " ..
+      (#changed > 0 and table.concat(changed, ", ") or "nothing named it") .. "; now " .. names_now(j))
+  end) end)
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook its launch step by the class's
@@ -93,6 +135,15 @@ function Journal.hook(AP, path)
     if j then pcall(Journal.on_launch, AP, j, ev) end
   end)
   AP.log("[journal] hook on the Journal's level start: " .. (ok and "ok" or ("FAILED " .. tostring(err))))
+  -- PROBE (round 5): which of the Journal's steps run after the Play / N. Verted choice, and the level names then
+  for _, fn in ipairs({ "on installing confirmation screen closed", "Deactivate", "fillCurrentLevelToBlackboard" }) do
+    local okp = pcall(RegisterHook, path .. ":" .. fn, function(self)
+      local j
+      pcall(function() j = self:get() end)
+      if j then AP.log("[journal] step '" .. fn .. "': " .. names_now(j)) end
+    end)
+    AP.log("[journal] probe hook '" .. fn .. "': " .. tostring(okp))
+  end
 end
 
 Diag.journal_opened = Journal.opened
