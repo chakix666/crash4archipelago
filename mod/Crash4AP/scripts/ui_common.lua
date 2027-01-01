@@ -6,7 +6,7 @@
 --     Overlay. Widgets added to a CanvasPanel never show, nor does a screen of our own.
 --   * Colours: write the numbers into the widget's own colour struct (a new table arrives as zeros), in Unreal's
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
--- More in docs/FINDING_HOOKS.md ("Drawing on screen" and "UI from Lua").
+-- More in docs/FINDING_HOOKS.md ("Drawing on screen").
 local Diag = require("diag")
 -- (This file's own names live in its own table, Common; only the names other files use stay on the
 -- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
@@ -36,14 +36,13 @@ end
 -- ------------------------------------------------------------------ boxes in levels (F1 / F2)
 -- ------------------------------------------------------------------ the level screen (HUD), watched
 -- Restarting a level builds a NEW level screen (UI_SP_HUD_Screen_PC_C) without any "game flow created" event, and
--- everything we drew on the old one is freed with it: touching it then crashes the game (crash, level
--- restart with the level status line shown). So the mod watches every new widget the game creates (one class-name
+-- everything we drew on the old one is freed with it: touching it then crashes the game. So the mod watches every new widget the game creates (one class-name
 -- check each) and, on a new level screen:
 --   1. forgets everything on the old level screen without touching it (status line, feed lines, an open box);
 --   2. a second later takes the new screen itself as the place to draw (no search, which would run at most every
 --      10 s and show the status line late).
--- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu): second crash
--- of, a restart makes a new game flow first and the new level screen a few seconds later; in between the
+-- Also forgotten the moment the game makes any new game flow (a level, a RESTART, the map, the menu):
+-- a restart makes a new game flow first and the new level screen a few seconds later; in between the
 -- mod still drew on the freed old screen. Only in a level (Diag.ui_in_level, from the game flow's class) is a level
 -- screen taken and the level status line drawn (the title screen has such a screen too).
 Diag.ui_level_gen = 0          -- counts new level screens and new game flows
@@ -66,14 +65,15 @@ end
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
+  require("util").forget_gone()
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
   -- its path: the effects ask the game for the player's controller with it (no search; effects.lua)
   Diag.ui_flow_path = nil
   pcall(function() Diag.ui_flow_path = obj:GetFullName():match("^%S+%s+(.+)$") end)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
-  -- no level any more (map / menu): forget the old level's finish line (crash reports)
-  if cls ~= "LavaSPGameFlow" then Diag.level_end_path = nil end
+  -- no level any more (map / menu): forget the old level's finish line and its tapes
+  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
   Diag.ui_level_forget()
 end
@@ -87,7 +87,7 @@ function Common.level_screen_ready(AP, hud, gen)
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
   local U = require("util")
   if not (root and U.valid(root)) then return end
-  Diag.ui_hud_host = U.host(root, tree, "level", gen) -- (names only: util.lua)
+  Diag.ui_hud_host = U.host_of_screen(hud, "level", gen) -- (its name only: util.lua)
   Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
   if AP then AP.log("[ui] new level screen #" .. gen .. ": drawing there") end
 end
@@ -97,12 +97,21 @@ function Diag.ui_watch_level_screen(AP)
   local ok = pcall(NotifyOnNewObject, "/Script/UMG.UserWidget", function(obj)
     local name
     pcall(function() name = obj:GetClass():GetFName():ToString() end)
+    if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then return pcall(Diag.journal_opened, AP, obj) end
+    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
+      return pcall(Diag.preview_opened, AP, obj)
+    end
+    if Diag.journal_names and Diag.journal_names[name] then return pcall(Diag.journal_names[name], AP, obj, name) end
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
     Diag.ui_level_forget()
+    local path = require("util").path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
     ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-      pcall(Common.level_screen_ready, AP, obj, gen)
+      if gen ~= Diag.ui_level_gen then return end
+      local hud = require("util").find(path)
+      if hud then pcall(Common.level_screen_ready, AP, hud, gen)
+      else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
     end) end)
   end)
   Diag.ui_watching = ok
@@ -128,7 +137,7 @@ end
 -- timer. Boxes in levels only keep the keys from the game.)
 
 -- The screen changed (map <-> level, or a new level) while a box was open: the box and its screen are gone. Forget
--- it, never touch its widgets (a freed widget crashes the game, see the items panel crash of); give the
+-- it, never touch its widgets (a freed widget crashes the game); give the
 -- game its input back with the player controller of the new screen.
 function Diag.ui_boxes_forget()
   if not (Diag.cbox or Diag.chat) then return end

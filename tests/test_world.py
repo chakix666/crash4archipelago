@@ -170,6 +170,7 @@ for label, ov in {
     "tapes off": {"include_tapes": 0},
     "100% traps": {"trap_percentage": 100},
     "keys 20 of 20": {"final_boss_keys": 20, "final_boss_keys_needed": 20},
+    "tapes only": {"include_gems": 0, "relic_checks": 0},
 }.items():
     mw, w = build(**ov)
     real_locs = [l for l in mw.get_locations(1) if l.address is not None]
@@ -290,7 +291,15 @@ for ov in ({}, {"include_nverted": 1}, {"relic_checks": 1}, {"include_tapes": 0}
     if ov.get("include_tapes") == 0:
         check("tapes" not in kinds, f"tapes off: no tape locks ({dict(seen)})")
     if ov.get("include_nsane"):
-        check("nsane" in kinds, f"N. Sane on: N. Sane relic locks ({dict(seen)})")
+        check("nsane" in kinds, f"N. Sane on: N. Sane Relic locks ({dict(seen)})")
+# tapes only: the first levels have too few checks for a lock of 2 tapes,
+# so they get none (a third of the seeds failed)
+for s in range(6):
+    mw, w = build(seed=s, include_gems=0, relic_checks=0)
+    check(all(list(lock) == ["tapes"] and lock["tapes"] >= 2 for lock in w.locks.values()) and len(w.locks) > 20,
+          f"tapes only seed {s}: {len(w.locks)} locks, all of 2 tapes or more")
+    first = next(n for n in w.map_order if data.dimension_number(n) == w.dim_order[0])
+    check(w.node_to_level[first] not in w.locks, f"tapes only seed {s}: the first new level has no lock")
 # waves: in a dimension of 5 levels, the first level's lock is sized before the other waves
 mw, w = build(seed=2)
 d5 = next(d for d in w.dim_order if len([n for n in w.map_order if data.dimension_number(n) == d]) == 5)

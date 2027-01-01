@@ -32,7 +32,7 @@ try:
     write(os.path.join(mods, "main.lua"), "-- main\n")
     write(os.path.join(mods, "sync.lua"), "-- sync\n")
     write(os.path.join(mods, "notes.txt"), "not a script\n")
-    write(os.path.join(game, "UE4SS.log"), "game log of this session\n")
+    write(os.path.join(game, "UE4SS.log"), "game log of this session\n")  # (the next one has the password in it)
     write(os.path.join(root, "mod_info.txt"),
           f"MOD_DIR {mods}\nUE4SS_LOG {os.path.join(game, 'UE4SS.log')}\n")
     # (a slot link pasted as the server carries the password in the address)
@@ -43,7 +43,9 @@ try:
     for name in ("slot_data.lua", "inbox.txt", "outbox.txt", "lua_state.txt"):
         write(os.path.join(seed, name), name + "\n")
     client_log = os.path.join(tmp, "logs", "Crash Bandicoot 4 Client_2026.txt")
-    write(client_log, "client log\n")
+    # a link pasted into the F1 box ends up in the logs too (older builds wrote it there): with and without "://"
+    write(client_log, "client log\nConnecting to Archipelago server at ws://Chaki:hunter2@localhost:38281\n")
+    write(os.path.join(seed, "feed.txt"), "1|white|Connecting to Chaki:hunter2@localhost:38281 as Chaki...\n")
 
     check(report.read_mod_info(root).get("UE4SS_LOG", "").endswith("UE4SS.log"), "mod_info.txt is read")
     check(report.without_password("SERVER a\nSLOT b\nPASSWORD c\n") == "SERVER a\nSLOT b\n",
@@ -57,7 +59,8 @@ try:
     # the game closes: its log is kept as UE4SS.previous.log
     kept = report.keep_previous_log(root)
     check(kept and open(kept).read() == "game log of this session\n", "the game's log is copied when the game closes")
-    write(os.path.join(game, "UE4SS.log"), "game log after a restart\n")
+    write(os.path.join(game, "UE4SS.log"), "game log after a restart\n[cbox] request for Chaki at "
+          "archipelago://Chaki:hunter2@localhost:38281 written\nthe password is hunter2, hunter22 is not\n")
 
     path = report.build_report(root, seed, client_log, "  N. Verted did not open  ",
                                {"Crash 4 apworld build": "test", "Slot": "Chaki"}, now=1797000000)
@@ -70,12 +73,20 @@ try:
                  "seed/inbox.txt", "seed/outbox.txt", "seed/lua_state.txt", "bridge/status.txt",
                  "bridge/last_connect.txt", "bridge/mod_info.txt"):
         check(want in names, "in the report: " + want)
-    check(text["UE4SS.log"] == "game log after a restart\n"
+    check(text["UE4SS.log"].startswith("game log after a restart\n")
           and text["UE4SS.previous.log"] == "game log of this session\n",
           "this session's log and the one before (after a restart)")
     all_text = "\n".join(text.values())
-    check("hunter2" not in all_text and "secret" not in all_text and not any("connect.txt" == n.split("/")[-1]
-          for n in names), "never in the report: the password (last_connect.txt cleaned, connect.txt left out)")
+    check("hunter2" not in all_text.replace("hunter22", "") and "secret" not in all_text
+          and not any("connect.txt" == n.split("/")[-1] for n in names),
+          "never in the report: the password (last_connect.txt cleaned, connect.txt left out)")
+    check("archipelago://localhost:38281 written" in text["UE4SS.log"]
+          and "the password is (password), hunter22 is not" in text["UE4SS.log"]
+          and text["client.log"].endswith("at ws://localhost:38281\n")
+          and text["seed/feed.txt"] == "1|white|Connecting to localhost:38281 as Chaki...\n",
+          "...the logs and the feed keep everything else")
+    check(report.without_secrets(b"[12:30:01] a: b@c, None 123", ("None", "123")) == b"[12:30:01] a: b@c, None 123",
+          "...ordinary lines stay as they are; no password (\"None\") or a very short one is not searched for")
     check("SLOT Chaki" in text["bridge/last_connect.txt"], "...the server and slot stay")
     check("SERVER archipelago://localhost:38281" in text["bridge/last_connect.txt"]
           and "SERVER ws://localhost:38281" in text["bridge/status.txt"],

@@ -32,7 +32,7 @@ class IncludeTapes(DefaultOnToggle):
 
 
 class IncludeNSaneRelics(Toggle):
-    """The N. Sane relic (N. Sanely Perfect run) of every normal level becomes a location."""
+    """The N. Sane Relic (N. Sanely Perfect run) of every normal level becomes a location."""
     display_name = "N. Sane Relic Checks"
 
 
@@ -77,7 +77,7 @@ class DifficultyCurve(Choice):
 
 class LevelLocks(DefaultOnToggle):
     """Every level except the two starting ones and the final boss needs a number of tokens (gems, N. Verted gems,
-    relics, Flashback Tapes or N. Sane relics, whichever this seed has) before you can play it. A lock asks for
+    relics, Flashback Tapes or N. Sane Relics, whichever this seed has) before you can play it. A lock asks for
     about two thirds of what the levels opened before it could give, so you never have to do everything to move on.
     Locks grow from dimension to dimension, and step up inside a dimension too."""
     display_name = "Level Locks"
@@ -151,8 +151,8 @@ class TrapWeights(OptionCounter):
 
 # ----------------------------------------------------------------------------------------------------- display
 class ShowLevelItems(DefaultOnToggle):
-    """The map's level panel lists what is behind the checks you still have to do in an open level
-    (e.g. "Items: 2 Gems, a Progressive Final Boss Key, 3 for others"). Turn off for a blind run."""
+    """The level panel on the map, the Tracker and the level preview list what is behind the checks you still have to do
+    in an open level (e.g. "Items: 2 Gems, a Progressive Final Boss Key, 3 for others"). Turn off for a blind run."""
     display_name = "Show Level Items"
 
 

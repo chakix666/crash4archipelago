@@ -165,7 +165,9 @@ function Chat.send(AP)
     if Diag.client_restart then Diag.client_restart(AP) end
     return
   elseif how == "offline" then
-    if Diag.ap_say then Diag.ap_say("The client isn't running: type /restart to start it") end
+    local starting = require("ui_status").starting(Diag.status, os.time())
+    if Diag.ap_say then Diag.ap_say(starting and "The client is still starting, one moment..."
+      or "The client isn't running: type /restart to start it") end
     pcall(function() c.widget:SetKeyboardFocus() end)
     AP.log("[chat] not sent: no client")
     return

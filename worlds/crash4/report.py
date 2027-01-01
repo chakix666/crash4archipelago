@@ -12,7 +12,8 @@
     bridge/<file>               the bridge folder's own small files (status, active seed, last connect WITHOUT the
                                 password)
 Never in it: the room password (last_connect.txt is copied without its PASSWORD line; connect.txt, which can hold
-one, is left out), crash dumps (too big; asked for by hand when needed).
+one, is left out; logins in addresses and the password itself are taken out of every log), crash dumps (too big; asked
+for by hand when needed).
 
 <bridge_root>/mod_info.txt (written by the mod at start-up) says where the mod and the game's log are:
     MOD_DIR <the mod's scripts folder>
@@ -20,10 +21,12 @@ one, is left out), crash dumps (too big; asked for by hand when needed).
 """
 import hashlib
 import os
+import re
 import shutil
 import time
+import urllib.parse
 import zipfile
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 MOD_INFO_FILE = "mod_info.txt"
 REPORTS_DIR = "reports"
@@ -54,19 +57,40 @@ def without_password(text: str) -> str:
     return "".join(line for line in text.splitlines(keepends=True) if not line.startswith("PASSWORD"))
 
 
-def address_without_login(address: Optional[str]) -> str:
-    """A server address without a login in it: the website's slot links look like
-    archipelago://Slot:password@host:port, and pasted into the F1 box or /connect, Archipelago keeps the whole thing
-    as the server address. "ws://S:p@h:1" -> "ws://h:1", "S:p@h:1" -> "h:1"; "h:1" and "[::1]:38281" stay."""
-    if not address:
-        return ""
-    text = str(address)
+def split_login(address: Optional[str]) -> Tuple[str, str, str]:
+    """(address without a login, slot name, password) of a server address: the website's slot links look like
+    archipelago://Slot:password@host:port, and players paste them into the F1 box or /connect. Left in the address,
+    Archipelago writes the password into its log. "ws://S:p@h:1" -> ("ws://h:1", "S", "p"), "S:p@h:1" -> ("h:1", "S",
+    "p"); "h:1" and "[::1]:38281" stay as they are, with "" for the other two. The website's links end in "?game=...",
+    and say "None" when there is no password."""
+    text = str(address or "")
     scheme, sep, rest = text.partition("://")
     if not sep:
         scheme, rest = "", text
-    login, at, host = rest.rpartition("@")
-    rest = host if at else rest
-    return (scheme + "://" + rest) if sep else rest
+    login, _, host = rest.rpartition("@")
+    host = host.partition("?")[0]
+    slot, _, password = login.partition(":")
+    password = "" if password == "None" else urllib.parse.unquote(password)
+    return scheme + sep + host, urllib.parse.unquote(slot), password
+
+
+def address_without_login(address: Optional[str]) -> str:
+    return split_login(address)[0]
+
+
+# A login in an address, in any text: after "://" up to the last @ of the word, and "slot:password@" without it.
+_LOGIN = re.compile(rb"(://)[^/\s]*@|(?<![^\s\"'(])[^\s/:@]+:[^\s/]*@(?=[\w\[])")
+SHORTEST_SECRET = 4  # a shorter password is not searched for by itself: too many other words would be hit
+
+
+def without_secrets(data: bytes, secrets: Iterable[str] = ()) -> bytes:
+    """A log without logins in addresses and without the given passwords (as whole words)."""
+    data = _LOGIN.sub(lambda m: m.group(1) or b"", data)
+    for secret in secrets:
+        word = str(secret or "").encode("utf-8")
+        if len(word) >= SHORTEST_SECRET and word != b"None":  # (the website's links say "None" for no password)
+            data = re.sub(rb"(?<!\w)" + re.escape(word) + rb"(?!\w)", b"(password)", data)
+    return data
 
 
 def without_login_lines(text: str) -> str:
@@ -82,7 +106,7 @@ def without_login_lines(text: str) -> str:
 
 def mod_fingerprint(mod_dir: Optional[str]) -> List[str]:
     """One line per mod script: name, size, the first 12 characters of its SHA-256. Shows exactly which version of
-    every file the player has (the mod has no version number of its own yet)."""
+    every file the player has, also when only some were updated."""
     if not mod_dir or not os.path.isdir(mod_dir):
         return ["(mod folder not known: the game has not written mod_info.txt yet)"]
     out = []
@@ -133,7 +157,11 @@ def summary(note: str, now: float, facts: Dict[str, str], fingerprint: List[str]
     return "\n".join(lines) + "\n"
 
 
-def _read_for_zip(arc: str, path: str) -> bytes:
+# the game's own data: numbers and names the mod works with, never an address or a password
+PLAIN_DATA = ("seed/slot_data.lua", "seed/inbox.txt", "seed/outbox.txt", "seed/lua_state.txt", "seed/client_state.txt")
+
+
+def _read_for_zip(arc: str, path: str, secrets: Iterable[str] = ()) -> bytes:
     with open(path, "rb") as f:
         size = os.fstat(f.fileno()).st_size
         if size > MAX_FILE_BYTES:
@@ -145,12 +173,25 @@ def _read_for_zip(arc: str, path: str) -> bytes:
         data = without_password(data.decode("utf-8", "replace")).encode("utf-8")
     if arc in ("bridge/last_connect.txt", "bridge/status.txt"):
         data = without_login_lines(data.decode("utf-8", "replace")).encode("utf-8")
-    return data
+    return data if arc in PLAIN_DATA else without_secrets(data, secrets)
+
+
+def saved_password(bridge_root: str) -> str:
+    """The PASSWORD of last_connect.txt ("" when there is none)."""
+    try:
+        with open(os.path.join(bridge_root, "last_connect.txt"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("PASSWORD "):
+                    return line[9:].rstrip("\r\n")
+    except OSError:
+        pass
+    return ""
 
 
 def build_report(bridge_root: str, seed_dir: Optional[str], client_log: Optional[str], note: str,
-                 facts: Dict[str, str], now: Optional[float] = None) -> str:
-    """Write the zip; returns its path."""
+                 facts: Dict[str, str], now: Optional[float] = None, password: Optional[str] = None) -> str:
+    """Write the zip; returns its path. password = the one the client uses now: taken out of every log, like the
+    saved one."""
     now = time.time() if now is None else now
     files = gather(bridge_root, seed_dir, client_log)
     info = read_mod_info(bridge_root)
@@ -168,11 +209,12 @@ def build_report(bridge_root: str, seed_dir: Optional[str], client_log: Optional
             break
         except FileExistsError:
             n += 1
+    secrets = {password or "", saved_password(bridge_root)}
     with z:
-        z.writestr("report.txt", text)
+        z.writestr("report.txt", without_secrets(text.encode("utf-8"), secrets))
         for arc, path in files:
             try:
-                z.writestr(arc, _read_for_zip(arc, path))
+                z.writestr(arc, _read_for_zip(arc, path, secrets))
             except OSError as e:
                 z.writestr(arc + ".unreadable.txt", f"could not read {path}: {e}\n")
     return out

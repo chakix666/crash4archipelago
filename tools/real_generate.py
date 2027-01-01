@@ -24,6 +24,7 @@ SETS = {
     "clears only, no locks": {"include_gems": False, "include_tapes": False, "relic_checks": "none",
                               "level_locks": False},
     "20 of 20 keys, 100% traps": {"final_boss_keys": 20, "final_boss_keys_needed": 20, "trap_percentage": 100},
+    "tapes only": {"include_gems": False, "relic_checks": "none"},
     "defaults + APQuest": {"_other": True},
     "N. Verted + APQuest": {"include_nverted": True, "_other": True},
 }
@@ -38,12 +39,12 @@ for name, over in SETS.items():
         with tempfile.TemporaryDirectory() as tmp:
             pdir, out = os.path.join(tmp, "players"), os.path.join(tmp, "out")
             os.makedirs(pdir); os.makedirs(out)
-            over = dict(over)
-            if over.pop("_other", False):
+            changes = {k: v for k, v in over.items() if k != "_other"}
+            if "_other" in over:
                 yaml.safe_dump({"name": "Quester", "game": "APQuest", "APQuest": {}},
                                open(os.path.join(pdir, "q.yaml"), "w"))
             for i in (1, 2):
-                opts = dict(BASE); opts.update(over)
+                opts = dict(BASE); opts.update(changes)
                 yaml.safe_dump({"name": f"Crash{i}", "game": "Crash Bandicoot 4", "Crash Bandicoot 4": opts},
                                open(os.path.join(pdir, f"p{i}.yaml"), "w"))
             r = subprocess.run([sys.executable, "Generate.py", "--player_files_path", pdir, "--outputpath", out,

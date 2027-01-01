@@ -12,9 +12,12 @@ Legend: `[x]` done, `[ ]` to do.
 2. **Build and test** one piece at a time. Anything in `mod/` is tested in the game by the owner, one risky change per
    round, with a log line that proves it worked.
 3. **Polish**: anything that came up on the way.
-4. **Code review** of the whole branch.
-5. **Fix** what the review finds.
-6. **Merge** into `main` (a pull request, the GitHub checks green).
+4. **Update the documents**: check every one (README, HOW_IT_WORKS, the game page, the setup guide, DESIGN, DEVELOPMENT,
+   FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap) against what the branch changed.
+5. **Code review** of the whole branch.
+6. **Fix** what the review finds.
+7. **Update the documents again** with what the fixes changed.
+8. **Merge** into `main` (a pull request, the GitHub checks green).
 
 ## Before the branches
 
@@ -33,7 +36,7 @@ The first version was built in phases, straight on `main` and one feature branch
       on every connect.
 - [x] **Effects and DeathLink:** the first extras and traps, DeathLink both ways.
 - [x] **Real Archipelago:** played with a real server in a multiworld with Crash Team Racing.
-- [x] **The in-game client UI:** the message feed, the collected-items tracker, the connection status, the game
+- [x] **The in-game client UI:** the message feed, the collected-items panel, the connection status, the game
       starting and closing the client, F1 to connect, F2 to chat, developer mode for the test keys.
 - [x] **Four code reviews**, every point checked against the code and fixed: the bridge files (nothing lost or sent
       twice over reconnects and restarts), held checks, safe file writes, the mod split into one file per feature,
@@ -67,8 +70,8 @@ The first version was built in phases, straight on `main` and one feature branch
       merged.
 
 ### Branch 4: Admin ([`admin.md`](branches/admin.md))
-- [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the example YAML and the
-      release notes. Version 1.0.0.
+- [x] Release packaging: `tools/package_release.py` builds the apworld, the game files zip (UE4SS included), the
+      example YAML and the release notes. Version 1.0.0.
 - [x] License: MIT.
 - [x] Every document reviewed with the owner (README, How it works, the game page, the setup guide, DESIGN,
       ROADMAP, FINDING_HOOKS, GAME_DATA, DEVELOPMENT, CLAUDE).
@@ -107,7 +110,49 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
 - [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
+### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md)) - current
+- [x] A level locked in the seed cannot be started from Level Stats (the map's menu and the pause menu) (#20).
+- [x] A level started from there sends its checks for the right level.
+- [x] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
+- [x] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map.
+- [x] The lists in Level Stats in the seed's order, with the details and the picture of the right level.
+- [x] Level Stats names a locked level as the map does ("Dimension Locked", "Locked: ..."); a locked dimension also
+      hides the pictures and details of its levels.
+- [x] Level Stats shows the gems with the map's outlines (red = check to do, green = done, purple = not now).
+- [x] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not
+      seen while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
+- [x] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
+      same: outlines, checks left, what is missing (owner's idea).
+- [x] Level Stats opens at the spot you stand on in the seed.
+- [x] Polish: a level's N. Verted version and time trials open when its clear was sent by hand (`/send_location`), not
+      only when it was beaten in the game; a clear of the final boss that only the server has never sends the goal.
+- [x] Polish: a received tape stays hidden until the run started from Level Stats; locks open at once when an item
+      arrives (Level Stats; a map spot you stand on says to step off and back on); the tape looks the same from both
+      ways in.
+- [x] Polish: the number of checks left after each level's name, "All checks done", clearer outline colours in Level
+      Stats and the preview, the line in the middle, Level Stats in the README and the guides.
+- [x] Polish: the outline colours on the map, on a dark edge so they show on bright ground (owner's idea).
+- [x] Polish: no gems on the map's panel for bosses.
+- [x] Test in the game: an N. Sane Relic prepared for a level started from Level Stats.
+- [x] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea).
+- [x] Level Stats is called "Tracker" in the map's menu, the pause menu and the map's prompt (owner's idea).
+- [x] Tracker and preview: the line does not name the tape and the N. Sane Relic, which have a picture there (owner's
+      idea).
+- [x] One spelling everywhere: "N. Sane Relic" (docs, option texts, log).
+- [x] Every document checked against this branch and the patches before it.
+- [x] Code review (two reports): six rounds of fixes, listed in the branch file. Among them: no password in logs and bug
+      reports, DeathLink follows the seed, one failing item does not stop the rest, no second client, crash safety,
+      effects that end on a vehicle, "tapes only" seeds.
+- [x] From the tests of those: less stutter when a level starts, received gems shown on locked levels, the right name on
+      the map after a walk, no gems for a boss of a locked dimension in the Tracker.
+- [x] **After the code review: every document checked again** (owner's reminder).
+- [ ] Version 1.0.3, release notes, merge, release, the reply on #20.
+
 ## Release 1.1
+
+### Clean-up after 1.0.3 (no new features; the points are in [`fix-level-stats.md`](branches/fix-level-stats.md))
+- [ ] The code review's points on structure and tests: errors that are swallowed without a log line, the largest files
+      and tests in smaller parts, the Lua tests on Windows too, a linter for Lua, the mod's version in bug reports.
 
 ### Branch 5: New Checks
 New things in the game that send a check when you do them.
@@ -142,7 +187,7 @@ New things you can receive from the multiworld.
 - [ ] **Mask data for the six shared-map levels** (Truck Stopped, Potion Commotion, Dino Dash, Rock Blocked,
       Shipping Error, Seeing Double): checked in the game with mask logging, no guessed data. Needed only once masks
       unlock things again.
-- [ ] **Token counts on the tracker:** gems, N. Verted gems, each relic tier, tapes, N. Sane relics.
+- [ ] **Token counts on the items panel:** gems, N. Verted gems, each relic tier, tapes, N. Sane Relics.
 
 ### Branch 7: Locks and Goals
 What opens a level, and what wins the game.
@@ -173,7 +218,7 @@ What opens a level, and what wins the game.
 
 ## Dropped
 
-Co-op / second-player awareness. An outline or badge behind the tracker's pictures, a pause while F1 / F2 is open
+Co-op / second-player awareness. An outline or badge behind the items panel's pictures, a pause while F1 / F2 is open
 (it did not stop the relic timer), a Disconnect button. A client icon in the Launcher (optional for Archipelago;
 skipped). Converting the tests to pytest (they already run under it) and smaller Archipelago stand-ins in
 the tests: little gain for the work.

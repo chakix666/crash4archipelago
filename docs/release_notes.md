@@ -1,33 +1,66 @@
-# Crash Bandicoot 4 Archipelago 1.0.2
+# Crash Bandicoot 4 Archipelago 1.0.3
 
 A bug-fix release for the Crash Bandicoot 4: It's About Time (PC / Steam) randomiser for
-[Archipelago](https://archipelago.gg) multiworlds. Your seeds keep working: the generation did not change, so a game
-started with 1.0.0 or 1.0.1 can carry on with 1.0.2.
+[Archipelago](https://archipelago.gg) multiworlds, with a new **Tracker**. Your seeds keep working: a game started with
+1.0.0, 1.0.1 or 1.0.2 can carry on with 1.0.3.
 
-## Updating from 1.0.0 or 1.0.1
+## Updating
 
 1. Close the game.
-2. Unzip `Crash4AP_game_files_v1.0.2.zip` into the game's `Lava\Binaries\Win64\` folder and let it replace the old
+2. Unzip `Crash4AP_game_files_v1.0.3.zip` into the game's `Lava\Binaries\Win64\` folder and let it replace the old
    files.
-3. Optional: install the new `crash4.apworld` (only its version number changed).
+3. Double-click the new `crash4.apworld`. This time it has fixes too, so install both.
 
-## Fixed
+## Fixed: the Level Stats screen ignored the locks (#20)
 
-- **An Aku Aku received while riding a vehicle was lost** (#18): while you ride, the game treats the vehicle as the
-  player, so the mask went to the vehicle. Items that change Crash himself (Aku Aku, Invincibility, Lose Aku Aku,
-  Shrink, Grow, Low Gravity, Nitro Countdown) now wait until you are off the vehicle, then arrive. Extra Life, Lose a
-  Life and the Wumpa items still arrive straight away.
+Any level could be started from the game's "Level Stats" screen, even a locked one or the final boss, and its checks
+could count for the wrong level. Now a locked level cannot be started there, and checks always go to the level you are
+playing. As a safety net, checks made in a level that is not open yet are kept and sent once it is.
 
-1.0.1 fixed gems and Time Trial relics not being sent, a freeze when an item arrived, slow loading, and the wrong level
-after a map cutscene: see the
-[1.0.1 release](https://github.com/chakix666/crash4archipelago/releases/tag/v1.0.1).
+## New: the Tracker
+
+The "Level Stats" screen (on the map, in its menu and in the pause menu) now shows your whole seed:
+
+- every dimension lists the levels **your seed** put there, and it opens where you stand;
+- each level shows the checks left, what is behind them, and what a locked one still needs;
+- gems, tape, relic and N. Sane Relic have coloured outlines: red = to do, green = done, purple = not now. A filled gem
+  is one you have received;
+- the screen with "Play Level" shows the same.
+
+It is called "Tracker" when the game is in English. In other languages it keeps the game's own name; everything in it
+works the same.
+
+On the map, the outline colours are clearer on bright ground, a finished level says "All checks done", and a level that
+opens while you stand on it says so.
+
+## Also fixed
+
+- **Your room password could end up in the logs and in a bug report zip** if you had typed or pasted a slot link
+  (`archipelago://slot:password@...`) as the server. It is taken out everywhere now. If you posted such a zip publicly,
+  delete it there.
+- **DeathLink** stayed on when you went from a seed with it to one without it. Several deaths while you were not
+  connected now count as one.
+- **Two clients could run at once** (after `/restart` or Connect while one was still starting) and get in each other's
+  way. Now only one runs, and the game says "Starting..." meanwhile.
+- **Changing the server** no longer hangs for up to 20 seconds when the old one does not answer.
+- **Shrink, Grow and Low Gravity** that ended while you were on a vehicle were never undone. A Nitro Countdown now waits
+  while you ride.
+- **Less stutter** at the start of a level, above all after restarts.
+- **One item that went wrong** could hold back all others and your checks.
+- **The N. Sane Relic** was not noticed when you played a level again straight from the results screen.
+- **The map** could show the name of the level you had just left.
+- **Crashes:** several places where a quick restart or Quit to Map could crash the game.
+- **Seeds with only Flashback Tapes** as tokens (gems and relics off) failed to generate about 1 time in 3.
+
+For older fixes see the [1.0.2](https://github.com/chakix666/crash4archipelago/releases/tag/v1.0.2) and
+[1.0.1](https://github.com/chakix666/crash4archipelago/releases/tag/v1.0.1) releases.
 
 ## Downloads
 
 | File | What it is |
 |---|---|
 | `crash4.apworld` | The Archipelago world. Double-click it (Archipelago 0.6.7 or newer) to install it. |
-| `Crash4AP_game_files_v1.0.2.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
+| `Crash4AP_game_files_v1.0.3.zip` | The game mod, with UE4SS included. Unzip it into the game's `Lava\Binaries\Win64\` folder. |
 | `Crash4_Player.yaml` | Example player settings: rename the `name`, change what you like, put it in `Players`. |
 
 > **Warning: this mod overwrites your Crash 4 save. Back up your main save before you install it, and do not load

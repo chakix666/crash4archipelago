@@ -12,6 +12,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - Never hook a function that a Blueprint menu calls: hooking `LavaSaveManager:SetRewardUnLocked` crashes the skins
   menu (found by switching hooks off one group at a time).
 - Never hook functions with FText parameters (e.g. `ScrambleToNewTextIfDifferent`): slow and noisy.
+- **When a hook runs:** for the game's own C++ functions (`/Script/...`, `Registered native hook` in the log) it runs
+  BEFORE the function; for Blueprint functions (`Registered script hook`) it runs AFTER. So changing what a Blueprint
+  function was given, in its hook, is too late (the Journal's `on launch level`, #20).
 - A hook that runs before a call cannot cancel it, and changing a Blueprint hook's return value does nothing.
 - The pause menu's `LavaGameFlowState_Menu:OnQuitToMapSelected / OnRestartSelected` hook fine but never fire.
 
@@ -20,14 +23,19 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   a direct lookup by name). The game deletes a level's objects when you leave it; reading a kept one crashed inside
   UE4SS (`UE4SS+87a0d4` in the crash report). Asking a deleted object `IsValid()` can itself crash, while a lookup by
   name simply returns nothing.
-- Two copies of one object are never `==`: compare `GetAddress()`.
+- Two copies of one object are never `==`: compare `GetAddress()`. To know later whether the player is still the same
+  one, keep his address and name as a text (`Effects.who`): a new object can get a deleted one's address.
 - **The first lookup of a new name is slow**: 140-210 ms for a widget the mod has just made on the map screen, about
   57 ms for a widget inside a game panel, 20-170 ms for a level's objects (more after a level restart, up to ~500 ms,
-  as the old copies pile up until the game clears them); later lookups of the same name are fast. The effects' names
-  are therefore looked up once during a level's intro (`Diag.warm_level_lookups`), not when an item arrives. So a widget the mod uses again is
-  kept together with the name of the screen part it lives in, its guard (`U.keep(widget, guard)`,
-  `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten when the mod takes it off
-  (`U.drop`) or the game flow changes (`U.drop_all`).
+  as the old copies pile up until the game clears them); later lookups of the same name are fast. So ask for as few
+  names as possible: **what the game hands out itself needs no name and costs nothing** (from the level's game flow:
+  `GetPlayerController`, then `.PlayerState`, `GetGameState`, its `ActiveObjectRules`; a widget's `GetOuter()` is its
+  tree). What is left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
+  first needed.
+- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s.
+- A widget the mod uses again is kept together with the name of the screen part it lives in, its guard
+  (`U.keep(widget, guard)`, `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten
+  when the mod takes it off (`U.drop`) or the game flow changes (`U.drop_all`).
 - `FindAllOf` / `FindFirstOf` search every object: fine once per map, felt as a hitch on every UI change and in levels.
   Find a screen place once per map or level and keep its name.
 - **Several copies of one object can be alive at once** after a level restart (e.g. the Time Trial rules: the current
@@ -60,12 +68,15 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   levels too. Did not work: `bUnlocked = false` or `bActive = false` on the spot, the save's `bUnlocked`,
   `SetPlayerControlsEnabled(false)`, cancelling `LevelSelect` from a hook.
 - **The shuffle:** writing `node.TargetLevel.RowName` changes the level shown and loaded, but only if written before
-  you arrive. Spots rest on their real levels; on `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its
-  shuffled level and about 600 ms later its real one back, so the panel and the loader see the shuffled level and the
-  camera the real one. **A map cutscene** (`Arrive...`, `Forward_...`, class `OLMap_CinematicController_C`) makes the
-  game read the spot when the cutscene ends, after that window: so when one ends, the spot you stand on holds its
-  shuffled level until you leave and is asked to fill the panel again (`OnLocationHovered`). Did not work: hooking `LavaGameFlow:LoadLevel` (never called; calling it crashes), the
-  engine's `OpenLevel` / `LoadStreamLevel` (crash).
+  you arrive (at the arrival the game notes the level on a UI blackboard, key `map-levelRowName`; the panel and Enter
+  use that note). Did not renew the note while you stand there: `OnLocationHovered`, `PathToLocation` to the same
+  spot, the spot's `Depart()` + `Arrive()` (moves the camera). Spots rest on their real levels; on
+  `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its shuffled level and about 600 ms later its real one
+  back, so the panel and the loader see the shuffled level and the camera the real one. **A map cutscene**
+  (`Arrive...`, `Forward_...`, class `OLMap_CinematicController_C`) makes the game read the spot when the cutscene
+  ends, after that window: so when one ends, the spot you stand on holds its shuffled level until you leave and is
+  asked to fill the panel again (`OnLocationHovered`). Did not work: hooking `LavaGameFlow:LoadLevel` (never called;
+  calling it crashes), the engine's `OpenLevel` / `LoadStreamLevel` (crash).
 - **The map can open late ("slow start"):** after some levels and on a loaded save, the game opens the map's spots and
   paths seconds after the map object exists. If the mod opens them first, the game finds them already open and draws
   no routes. The mod waits until the game has opened most spots itself (`Diag.open_when_game_ready`), and holds the
@@ -84,10 +95,50 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - Icons in rich text: `<img id="Gem"/>`. Known ids: Gem, GemNverted, RelicT1/T2/T3, TFB, VHS, Nsane, WUMPA, Crash,
   Coco, Cortex, Dingo, Tawna, BERRY, Crate, TimeTrials, Death. Masks have none, and the icon table cannot be changed
   from Lua.
+- **Outlines:** all of the game's outline pictures are one material (`UI_MC_Gradient_C6_C5_Container`) with a picture
+  for its shape (texture parameter `Alpha`), ADDED to what is behind (nothing shows on white). Its colour is
+  multiplied with the picture's own, so on a colourful picture only full colours come out even (a purple: a blue far
+  above full and a little red). Tried for the N. Sane Relic and looked worse: `UI_TFB_Blue` (the same one, but
+  paints) and `UI_MC_Number_Depth_C10_C10_0` (the back of the counters' digits). Any picture can be a shape:
+  `Image:SetBrushFromMaterial(<an outline material>)`, then `GetDynamicMaterial():SetTextureParameterValue("Alpha",
+  ...)`.
+- An image's colour: write `ColorAndOpacity.R/G/B`, then `SetOpacity(a)`, which hands the whole colour on.
 - Useful panel hooks: `DataUpdate`, `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle`, `PlayOutro`.
 - Compare with the widget's real text before writing (the game overwrites it); delayed callbacks check
-  `Diag.node_gen`, so old text does not come back after you moved on. Finished levels keep the top line empty
+  `Diag.node_gen`, so old text does not come back after you moved on. With nothing to say the top line is written empty
   (otherwise the game's placeholder "Island Name" shows).
+- A panel that is open is not refilled by the spot: the game's own `SetRichTextNames` and `FillGemInfo`, once each, show
+  another level in it.
+- **It is not refilled either when it is at the level already.** While the panel fades out, the game goes to the
+  level of the spot's own name; arriving at a spot the seed gave that very level, nothing changes for the game (no
+  `DataUpdate`), and an old name put back for the fade-out stays. So the mod calls `SetRichTextNames` itself then
+  (`Panel.fix_kept_title`).
+
+## Level Stats (the Tracker) and the level preview
+
+- **The screens:** Level Stats is the Journal, `UI_SP_Journal_Screen_C` (made with the map and in levels); the preview
+  is `UI_SP_LevelEntry_Layout_002_C`. Blueprint classes are only known once loaded: the new-widget notice gives the
+  first one, and the hooks are set 200 ms later by the class's own path.
+- **The list:** `PopulateLevelList` has run = the buttons are filled. A button's level is its place in the list
+  (`GetUIListItemFromIndex(i)`, `GetItemFromIndex(i)`); asking the button for its level does not work, and reading the
+  items in other ways crashed.
+- **A button's data** (`TfbListItemData`): `levelRowName` = the level it starts, `buttonAction` = the event it sends,
+  `label` = its text, `label string` = the name of a text of the game instead. Setting them with `SetStringValue`
+  changes the button, before it is pressed. So a locked level's button gets an event nobody listens to. Too late: the
+  hook on `on launch level` (it runs after). The shown text is written on top (`RichText`, `RichText_HL`).
+- **The menus** (`UI_SP_Map_Menu_Screen_C`, `UI_SP_Pause_Screen_C`) have the same kind of list; their buttons
+  (`UI_GEM_Button_Small_C`) show `LabelBase` and `LabelHL`. Find a button by that text: reading its data
+  (`GetStringValue`) gives garbage, without an error.
+- **The prompts** at the bottom of a screen are `UI_SP_Footer_Item_C` (`TextBlock`); `LabelUpdated` runs each time the
+  text was set.
+- **The details** of another level: `Update Level Inventory Widget(level)`. Going to a dimension (counted from 0):
+  `SetWorldSelectorToWorld`, `SetLevelListToWorld`, and for the dots `UI_SP_Journal_WorldLine:selectWorld`.
+- **The progress** is read from the save when the screen is made: `GetAllLevelProgression()` reads it again.
+- **The preview** shows or hides its skull with an animation that runs for 5 seconds and sets it again in every frame:
+  `StopAnimation` once. Its `Intro` fades the lower row in between 0.27 and 0.4 s.
+- **Which level is being played:** the game flow names the map folder (`docs/GAME_DATA.md`), but an A and a B level
+  share one, so the choice made in the screen is remembered as well. Playing a level again from the results screen
+  makes a new game flow too, without the map in between.
 
 ## Reading the game (checks)
 
@@ -95,9 +146,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 |---|---|
 | Level finished | the finish-line actor (`LavaLevelEnd`, seen with `NotifyOnNewObject`): `LevelEnded` turns true; plus the hook `ObjectRules_SPEndOfLevel:OnEndTriggered` (fires at every finish) |
 | Gems of this run | the results blackboard `FrontendBlackboard`, keys `hasWumpaGem1..3`, `hasCratesGem`, `hasDeathsGem`, `hasAllCollectibles` (0/1), read only after `OnEndTriggered` ran in this level (there is no reset at level start). Sometimes it cannot be read at all; then the end-of-level object's getters (`ObjectRules_SPEndOfLevel:GetHas...Gem`, the object the hook ran on), which agreed every time both were read. Not after a Time Trial run. Not yet checked: N. Verted runs, and gems already received as items |
-| Flashback tape | the level's `LavaFlashbackCollectible:GetCurrentFlashbackCollectibleState()` (0 collectable, 1 not, 2 collected) at start and end |
+| Flashback tape | the level's `LavaFlashbackCollectible` (its name noted with `NotifyOnNewObject`, no search): `GetCurrentFlashbackCollectibleState()` (0 collectable, 1 not, 2 collected) at start and end |
 | Time Trial relic | hook `ObjectRules_TimeAttack:CompletedTimeAttack` (start / restart: `SetTimeTrialStartTime`), then `GetTimeTrialSaveTime()` on the object that hook ran on = the run's time, compared with the goal times (`D.relic_times`). A Gold run sends Sapphire and Gold. Picking up the clock and dying cancels the trial, so there is no level-end fallback |
-| N. Sanely Perfect relic | the save flag `bHasNSaneSkull`: off at Enter, on after the finish = earned now |
+| N. Sane Relic | the save flag `bHasNSaneSkull`: off at the level's start (Enter, or played again from the results screen), on after the finish = earned now |
 | Boss clears | bosses have no finish line: the level watch sees the save's completed flag switch on during the visit |
 | Level clears, save state | `LavaSaveManager:GetLevelCompletionData(key)` (one record per save key, e.g. `2-1`, `3-1B`, `4-BOSS`). The save's `TimeTrialRelic` is -1 none, 0 Sapphire, 1 Gold, 2 Platinum, 3 Developer; `TimeTrialTime` the best time |
 | Death | hook `ObjectRules_PlayerDeaths:OnPlayerDied` (once per death). `LavaGameMode:GameEvent_PlayerDied` never fires. The server sends a DeathLink back to its sender too: the client ignores its own slot's deaths |
@@ -105,7 +156,7 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 | Crates broken | `LavaGameState:GetScoredCrateCount()` / `GetTotalCrateCount()`; stays 0 in a time trial |
 | Time frozen in a time trial | the level's `ObjectRules_TimeAttack:GetTotalTimeTrialPauseTime()` (each time crate adds 1-3 s) |
 
-A tape or N. Sane relic already received, whose check is still to do, is hidden in the save for the run and put back
+A tape or N. Sane Relic already received, whose check is still to do, is hidden in the save for the run and put back
 on the map.
 
 ## Changing the game (items)
@@ -115,7 +166,7 @@ on the map.
 | Collectibles in the save | `SetHasGem`, `SetHasVHSFlashbackCollectible`, `SetHasNSaneSkull`, `SetTimeTrialRelic(key, tier)`, `SetLevelComplete` |
 | Lives (Extra Life, Lose a Life) | the level's own `ObjectRules_SPPlayerLives` (pick it by Crash's level path: leftover copies sit in `/Engine/Transient`): `UpdatePlayerLives(pc, n, false)` then `UpdateUI(pc, false)` redraws at once. Retro mode only (Modern mode has no lives). `SetPlayerLivesToDefault` changes the value but never the counter |
 | Wumpa | `LavaPlayerState:AddWumpa(n)`, then `ObjectRules_Wumpa:UpdateUI(pc, pawn, pawn, 0)` redraws |
-| Aku Aku | `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(char, level, show)` (0-3; 3 = invincible, the game ends it), `RemoveAllAkuMasks`, `GetAkuMaskPowerLevel`. Read the level back: while riding a vehicle the controller's pawn is the mount (`BP_CL13389_BallMount_C`), the call "works" and nothing changes (#18). So every effect on Crash waits while the pawn's class names a vehicle (`Effects.VEHICLE_CLASSES`) |
+| Aku Aku | `LavaMaskManagerFunctionLibrary:GrantAkuAkuMask(char, level, show)` (0-3; 3 = invincible, the game ends it), `RemoveAllAkuMasks`, `GetAkuMaskPowerLevel`. Read the level back: while riding a vehicle the controller's pawn is the mount (`BP_CL13389_BallMount_C`), the call "works" and nothing changes (#18). So every effect on Crash waits while the pawn's class names a vehicle (`Effects.VEHICLE_CLASSES`), and one that ends during the ride is undone after it |
 | Size, speed, gravity | `pawn:SetActorScale3D`, `CharacterMovement.MaxWalkSpeed` (250 normal), `CharacterMovement.GravityScale`: every character |
 | On-screen timer | `LavaUIFunctionLibrary:HudTimerShow(world, secs, format)` (format 4 = seconds.tenths, 0 = M:SS), `HudTimerUpdateTime` (does not count by itself), `HudTimerHide`; in a time trial it is the trial's clock |
 | Triple spin | `LavaSaveManager:SetTripleSpinUnlockStatus(on, false)` works at once (reading it back right after still gives the old value) |
@@ -132,6 +183,8 @@ on the map.
 | A texture the screen has not loaded | look it up by name, else UE4SS `LoadAsset(path)` (on the game thread) |
 | Typing in game | `UMG.EditableTextBox` in an Overlay; `SetKeyboardFocus()`, `SetUserFocus(pc)`, then `Default__WidgetBlueprintLibrary:SetInputMode_UIOnlyEx(pc, box, 0)` so the game ignores the keys; back with `SetInputMode_GameOnly(pc)`. Enter keeps the text and drops the focus. Read with `box:GetText():ToString()` |
 | Buttons | Lua cannot receive a Button's OnClicked event; watch it every 50 ms instead: `IsPressed()` going from true to false, or the button taking the keyboard focus. Count a click once (500 ms), as Enter on a focused button also triggers it |
+| Text with the game's icons | make one of the game's own widgets that holds such a text: `Default__WidgetBlueprintLibrary:Create(screen, class, player controller)`, e.g. the gem hint `UI_SP_Journal_Gem_Hint_002_C` (`HintText`), and put it into an Overlay |
+| The game's animations | never start one from the mod again and again (a widget's own `SetValue`, `setStar`, `PlayAnimation`): Level Stats crashed in `PlayAnimation` ("Pure virtual function being called") after two minutes. Most of them only change the `Visibility` of one picture (the exported widget says which): change that, or hide a whole part with `SetRenderOpacity(0)` |
 | Limits | colours only darken (no white tint); too many widgets (about 150 extra) hid the map's paths |
 
 **Screens that go away**
@@ -147,8 +200,9 @@ on the map.
 ## Speed
 
 The costs to avoid: log lines, `FindAllOf`, `GetFullName` in loops, `SetLevelUnocked` (about 28 ms), the first lookup
-of a new name. The inbox is only read again when it changed. The mod's own work is about 1-2 ms per map move. UI work
-over 15 ms is logged as `[time] ...`.
+of a new name and any lookup of a name that is gone (above, "Game objects"). In developer mode every lookup of 20 ms
+or more is logged (`[time] slow lookup by name`). The inbox is only read again when it changed. The mod's own work is
+about 1-2 ms per map move. UI work over 15 ms is logged as `[time] ...`.
 
 ## Finding something new
 

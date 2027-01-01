@@ -25,7 +25,7 @@ Tawna, Dingodile or Cortex) and 5 bosses.
 | Three Wumpa gems: 40% / 60% / 80% Wumpa | every normal level | on (own option, `include_wumpa_gems`) |
 | Flashback Tape | the 21 levels that have one | on |
 | Time Trial relics | every normal level | Sapphire + Gold (choices: none / Sapphire / + Gold / + Platinum / + Developer) |
-| N. Sane relic (N. Sanely Perfect) | every normal level | off |
+| N. Sane Relic (N. Sanely Perfect) | every normal level | off |
 | N. Verted clear and N. Verted gems | every level that has N. Verted | off |
 
 With everything on there are 748 checks.
@@ -39,7 +39,7 @@ Potion** item, not by beating N. Brio as in the normal game.
 |---|---|---|
 | **Progressive Dimension Pass** | 9 (none with open dimensions) | the n-th opens the n-th dimension of the seed's order |
 | **Progressive Final Boss Key** | `final_boss_keys` | enough of them open the final boss (the goal) |
-| **Tokens**: one per gem, relic, N. Sane relic and tape check, named after it, e.g. "Gem (Rude Awakening - Hidden)" or "Gold Relic (Stay Frosty)" | one per such check | the game's save shows it as collected; locks count them |
+| **Tokens**: one per gem, relic, N. Sane Relic and tape check, named after it, e.g. "Gem (Rude Awakening - Hidden)" or "Gold Relic (Stay Frosty)" | one per such check | the game's save shows it as collected; locks count them |
 | **N. Brio's Potion** | 1, with N. Verted checks on | opens N. Verted |
 | **Triple Spin** | 1 | the faster spin from the final boss. With Platinum / Developer relics on, those relics need it in logic (the game never blocks a trial) |
 | **Extras**: Extra Life, Wumpa Bundle, Aku Aku, Invincibility, Shrink | the rest of the pool, by `extra_weights` | help in the running level |
@@ -53,6 +53,10 @@ How extras and traps behave:
   instead). It never asks for more crates than the level has left; a level with no crates passes it on to the next.
 - **Lose a Life** never takes the last life.
 - Received on the map, they wait for your next level. A feed line says when one starts, ends or waits.
+- The ones that change Crash himself (Aku Aku, Invincibility, Lose Aku Aku, Shrink, Grow, Low Gravity, Nitro Countdown)
+  wait while you ride a vehicle: the game then treats the vehicle as the player. One that runs when you get on is undone
+  once you are off; a Nitro Countdown stands still meanwhile (the vehicle part may have no crates), but
+  crates broken during the ride count.
 
 Item groups (for hints and `start_inventory`): Tokens, Gems, N. Verted Gems, All Gems, Relics, Sapphire / Gold /
 Platinum / Developer Relics, N. Sane Relics, Flashback Tapes, Progression, Extras, Traps.
@@ -71,15 +75,16 @@ it opens, so the first dimensions get easier levels.
 
 **Locks** (`level_locks`, on by default). Every level except the two starting ones and the final boss has one lock:
 - it asks for a number of **tokens of one kind**, picked at random among the kinds this seed has: gems, N. Verted gems,
-  any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes or N. Sane relics;
-- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2;
+  any gem, Sapphire relics, Gold relics, any relic, Flashback Tapes or N. Sane Relics;
+- **size:** 65% of the tokens of that kind that the levels before it are expected to hold, at least 2. With few kinds
+  of tokens in the seed (e.g. only tapes) the first levels can be without a lock: 2 would be too many there;
 - **in waves:** dimensions are taken in the seed's order, and inside a dimension the levels are cut into small waves,
   so each later wave asks for a bit more.
 
 **Early items.** N. Brio's Potion (with N. Verted on) and the Triple Spin (with Platinum / Developer relics on) are
 placed among the first checks you can reach, so one item that opens many checks cannot block the fill.
 
-**Presets:** Easy, Normal, Hard and Extreme set the curve, the keys needed, the relic tiers, N. Sane relics,
+**Presets:** Easy, Normal, Hard and Extreme set the curve, the keys needed, the relic tiers, N. Sane Relics,
 N. Verted and the trap share (5 / 10 / 15 / 20%).
 
 The spoiler log lists the dimension order, the map, every lock and the early items.
@@ -87,20 +92,40 @@ The spoiler log lists the dimension order, the map, every lock and the early ite
 ## 5. In the game
 
 **The level panel.** Standing on a map spot shows the Archipelago state of the level that spot loads:
-- **gem outlines:** red = still to do, green = done, purple = not a check in this seed;
+- **gem outlines:** red = still to do, green = done, purple = not a check now (the level or N. Verted is locked, or
+  it is not in this seed); a boss has no gems, so its row is hidden;
+- **a filled gem:** its item was received, also on a locked level (not in a locked dimension: it would tell which
+  level it is);
 - **top line:** `Checks:` with game icons for every check left (Crash = clear, berry = N. Verted clear, tape, N. Sane
   relic, relic tiers), then `Items:` with what is behind them, short (icons where the game has them; "Pass",
   "2 Keys", "Triple Spin"; "3 for others" for other games' items). The client asks the server once per connection,
-  without creating hints. Option `show_level_items` (on) turns this part off for a blind run;
+  without creating hints. Option `show_level_items` (on) turns this part off for a blind run. `All checks done` when
+  nothing is left;
 - **a locked spot:** the title becomes `Locked: <level>` and the top line `Requires:` lists what is missing, e.g.
-  `4/12 <gem icon>`, `1/3 Dimension Passes` or `2/4 Final Boss Keys`. Entering it does nothing.
+  `4/12 <gem icon>`, `1/3 Dimension Passes` or `2/4 Final Boss Keys`. Entering it does nothing. When an item opens the
+  spot you stand on, the panel shows the level at once, but Enter only works after stepping off and back on.
 
-**How checks are found.** From the level itself: the finish line, the results screen and the Time Trial hook. The
-save is read as a backup. The save always shows exactly the items received: on every connect it is brought in line
-with Archipelago, and progress in it that this seed does not know (another seed, or normal play) is taken out, so
-only what you do in this seed is sent.
+**The Tracker** is the game's "Level Stats" screen (in the map's menu and the pause menu), renamed on its button and
+on the map's own prompt (only when the game is in English: both are found by their text). It lists the levels as the
+seed has them on the map and opens at the spot you stand on (in a level: that level's spot):
+- an open level has the number of checks that can be done there now after its name, and can be started;
+- a locked level is named as on the map, says what it needs and cannot be started. A locked dimension also hides which
+  levels it has;
+- gems, tape, relic (one outline for all its tiers) and N. Sane Relic have the map's outline colours; the star is the
+  level clear. The line at the bottom is the map's top line without the tape and the N. Sane Relic, which have a picture
+  here.
 
-**The tracker** (top right of the map): a **Passes** row in story order and a **Progression** row (Triple Spin,
+**The level preview** (the screen with "Play Level" and "N. Verted") shows the same outlines, stars and line. N. Verted
+and the time trials of a level open once the server has its clear, also when that was sent by hand.
+
+**How checks are found.** From the level itself: the finish line, the results screen (when it cannot be read, the
+end-of-level object) and the Time Trial hook. The save is read as a backup. A check or the goal of a level that is
+not open in the seed, however it was entered, is kept and only sent once the level is open. The save always shows
+exactly the items received (items that arrive during a level are put in on the map): on every connect it is brought
+in line with Archipelago, and progress in it that this seed does not know (another seed, or normal play) is taken
+out, so only what you do in this seed is sent.
+
+**The items panel** (top right of the map): a **Passes** row in story order and a **Progression** row (Triple Spin,
 N. Brio's Potion, the keys as "count, then picture"), owned items in full colour, missing ones faded.
 
 **The feed** (bottom left, on the map and in levels): what this slot sends and receives, hints about its items, chat
@@ -108,8 +133,8 @@ and server messages; other players' trades with each other are left out. Colours
 slot magenta, other players yellow, progression items plum, useful blue, filler cyan, traps salmon, locations green).
 A few lines at a time, each fading after a few seconds.
 
-**The status line** (under the tracker on the map, bottom right in levels): connected (green), connecting or
-waiting (amber), refused / not connected / client not running (red), with the keys `[F1] Connect [F2] Chat`.
+**The status line** (under the items panel on the map, bottom right in levels): connected (green), starting, connecting
+or waiting (amber), refused / not connected / client not running (red), with the keys `[F1] Connect [F2] Chat`.
 
 **Keys:**
 - **F1** opens the connect box (server, slot, password), filled in with the last details that worked;
@@ -120,10 +145,11 @@ waiting (amber), refused / not connected / client not running (red), with the ke
 While a box is open the keys go to the box, not the game.
 
 **The client.** The game starts the Archipelago client by itself (without a window) and closes it when the game
-closes. It connects with the last details that worked; the first time, the connect box opens on its own.
+closes. It connects with the last details that worked; the first time, the connect box opens on its own. Only one client
+runs at a time: a second one closes itself and says so (opened with a slot link, it passes the link on first).
 
-**DeathLink** (option). Your deaths go out once; deaths from others that arrive together count as one; a death that
-arrives on the map is skipped; the death it causes is not sent back out.
+**DeathLink** (option). Your deaths go out once, and several made while not connected go out as one; deaths from others
+that arrive together count as one; a death that arrives on the map is skipped; the death it causes is not sent back out.
 
 **The bridge.** The game mod cannot open network connections, so the client and the mod share files in
 `%LOCALAPPDATA%\Crash4AP\`: the seed's settings, the items received, the checks done, the feed, the status, the

@@ -10,7 +10,7 @@ local Diag = require("diag")
 -- shared Diag table: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
 -- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
 -- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic, Diag.results_reset_ok,
--- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.tape_start_state, Diag.timing_on, Diag.uncull_all,
+-- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.timing_on, Diag.uncull_all,
 -- Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
 -- Diag.level_gen (hooks.lua).)
 local Core = {}
@@ -29,6 +29,8 @@ require("ui_status")
 require("ui_connectbox")
 require("ui_chat")
 require("debug_probes")
+require("journal") -- the Level Stats screen (#20)
+require("preview") -- the level preview (Play Level / N. Verted)
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).
@@ -341,8 +343,42 @@ function Core.newsave_to_map(AP, flow_path, sm)
   ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
 end
 
+-- The save, looked at on the map (every 2 s, core.lua's watcher): the save scan (43 save reads) sends what the save says
+-- was done, then the save is made to show what was RECEIVED and the clears the server has (Sync.enforce; after the scan,
+-- because it takes things out). Every 10 s, and at once when something can have changed: back from a level, new items or
+-- new clears (a few ms together).
+Core.ENFORCE_TRIES, Core.enforce_tries = 5, 0
+function Diag.save_check(AP, tick, lap)
+  local sig = Diag.sync and Diag.sync.state_sig(AP)
+  local changed = sig ~= nil and sig ~= Core.enforced_sig
+  if not AP.scan or not (tick % 5 == 0 or Core.scan_on_map_return or changed) then return end
+  Core.scan_on_map_return = false
+  pcall(AP.scan)
+  lap("save scan")
+  if sig and (Core.after_level or changed) then
+    -- (back from a level: its hidden tape may be shown again, unless the next one is chosen already)
+    if Core.after_level and not Diag.journal_choosing() then Diag.tape_hidden_for = nil end
+    local ok, failed = pcall(Diag.sync.enforce, AP)
+    if not ok then failed = { "error: " .. tostring(failed) } end
+    if failed and #failed > 0 and Core.enforce_tries < Core.ENFORCE_TRIES then
+      -- (tried again in the next step, 2 s; not for ever, so the save is not read in every step from then on)
+      Core.enforce_tries = Core.enforce_tries + 1
+      AP.log("[sync] could not be put into the save, try " .. Core.enforce_tries .. " of " .. Core.ENFORCE_TRIES ..
+        ": " .. table.concat(failed, ", "))
+    elseif failed then
+      Core.enforced_sig, Core.after_level, Core.enforce_tries = sig, false, 0
+    end -- (nil: the re-sync comes first; the next step looks again)
+  end
+  lap("save items")
+end
+
 function Diag.install(AP)
   Diag.AP = AP
+  -- a check of a level still locked in the seed is kept until it opens (main.lua), and the player is told once
+  AP.level_locked = Diag.level_locked
+  AP.say_locked = function(name)
+    Diag.ap_say(name .. " is still locked: its checks are sent once it opens", "yellow")
+  end
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
   pcall(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
   pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
@@ -427,10 +463,16 @@ function Diag.install(AP)
   -- the tape object of a level: remember its state shortly after the level starts (to tell "collected in this
   -- run" from "already collected before")
   pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj)
-    Diag.tape_start_state = nil
+    local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
+    if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
+    Diag.tapes[path] = {}
+    -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
+    ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
     ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
-      pcall(function() if obj:IsValid() then Diag.tape_start_state = tonumber(obj:GetCurrentFlashbackCollectibleState()) end end)
-      AP.log("[results] tape at level start: state " .. tostring(Diag.tape_start_state))
+      local tape, known = U.find(path), Diag.tapes[path]
+      if not (tape and known) then return end
+      pcall(function() known.start = tonumber(tape:GetCurrentFlashbackCollectibleState()) end)
+      AP.log("[results] tape at level start: state " .. tostring(known.start) .. " (" .. path:match("[^.]*$") .. ")")
     end) end)
   end)
   -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
@@ -442,9 +484,9 @@ function Diag.install(AP)
     if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then pcall(Diag.forget_map_objects) end
     -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
     if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
+    local name, flow_path = "?", U.path_of(obj) -- (read now: the flow can be gone when the 300 ms are over)
+    pcall(function() name = obj:GetFullName() end)
     ExecuteWithDelay(300, function() ExecuteInGameThread(function()
-      local name = "?"
-      pcall(function() name = obj:GetFullName() end)
       local st = {}
       pcall(function()
         local sm = Diag.save_manager()
@@ -460,6 +502,8 @@ function Diag.install(AP)
         Diag.level_watch = nil
       end
       if name:find("LavaSPGameFlow", 1, true) then
+        -- (its name is needed a few seconds from now; the first lookup costs 0.2-0.3 s, here behind the loading screen)
+        U.find(flow_path)
         Diag.leaving_map = nil -- the level has loaded
         Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
         -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
@@ -478,6 +522,7 @@ function Diag.install(AP)
       AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
       pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
       if name:find("LavaSPGameFlow", 1, true) then
+        pcall(Diag.journal_level_loaded, AP, name) -- (started from the Journal? then it is the level played now)
         pcall(Diag.watch_level_start, AP)
         pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
         ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
@@ -513,7 +558,7 @@ function Diag.install(AP)
           -- request goes out right after that (about 1 s in). (3) Another request only if the level is still there 6 s
           -- after a request that worked, so two loads never overlap. (4) The level's
           -- game flow is kept by name, not as an object (the crash rule).
-          pcall(Core.newsave_to_map, AP, U.path_of(obj), sm)
+          pcall(Core.newsave_to_map, AP, flow_path, sm)
         end
       end
     end) end)
@@ -615,22 +660,12 @@ function Diag.install(AP)
       pcall(Diag.poll_bz, AP)
       lap("N. Verted")
 
-      -- Save scan (43 save reads): on the map only. Level results are picked up as soon as you are back on the map.
-      if on_map and (Core.tick % 5 == 0 or Core.scan_on_map_return) and AP.scan then
-        Core.scan_on_map_return = false
-        pcall(AP.scan)
-        lap("save scan")
-        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks).
-        -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
-        local nrec = 0
-        for _ in pairs((AP.received and AP.received.collect) or {}) do nrec = nrec + 1 end
-        if Diag.sync and Diag.sync.enforce and (Core.after_level or nrec ~= Core.enforced_count) then
-          pcall(Diag.sync.enforce, AP)
-          Core.enforced_count = nrec
-          Core.after_level = false
-        end
-        lap("save items")
-      end
+      if on_map then Diag.save_check(AP, Core.tick, lap) end
+      -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
+      if on_map then pcall(Diag.lock_refresh, AP) end
+      pcall(Diag.journal_refresh, AP)
+      pcall(Diag.preview_refresh, AP)
+      lap("locks")
       if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
       if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
       lap("level watch")

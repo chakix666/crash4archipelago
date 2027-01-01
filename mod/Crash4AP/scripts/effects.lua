@@ -12,13 +12,8 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
--- DEATH / LIVES / WUMPA PROBE (research for DeathLink, the Nitro Trap and Extra Life). Lines start with
--- [death]. The game's GameEvent_PlayerDied hook never fires, so this tries other signals and logs which ones work:
---   hooks (log only): the death and lives rule objects' OnPlayerDied, the game mode's respawn functions
---   watched every 2 s in a level (cached objects, no searching): lives (PlayerLives:GetPlayerLives) and the
---     level's death counter on the HUD blackboard (key from PlayerDeaths.DeathsKey)
---   test keys in a level: Ctrl+K / Ctrl+H = kill Crash (Nitro / fall), Ctrl+L = +1 life,
---     Ctrl+W = +10 Wumpa
+-- DEATHS. The game's GameEvent_PlayerDied hook never fires; the death rule's OnPlayerDied does, once per death. The other
+-- hooks here only log (lines start with [death]).
 function Diag.death_hooks(AP)
   if Effects.death_hooked then return end
   Effects.death_hooked = true
@@ -34,7 +29,7 @@ function Diag.death_hooks(AP)
       -- not reported back (AP.death_is_ours: a window of a few seconds after the kill, see main.lua).
       if is_death then
         Diag.death_count = (Diag.death_count or 0) + 1
-        -- dying cancels a time trial (docs/FINDING_HOOKS.md, "Levels and checks"), so a Nitro Countdown after that
+        -- dying cancels a time trial (docs/FINDING_HOOKS.md, "Reading the game"), so a Nitro Countdown after that
         -- must not go to the feed as if the time trial still ran
         Diag.tt_active = false
         -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)
@@ -55,8 +50,8 @@ end
 -- KillMe (not in the released game), the character's ApplyMaxDamage() / SetActorHealth(0) (Crash has no health:
 -- -1/-1, every hit is lethal). Now: the combat library's KillPlayer(controller, instigator, victim, damage type),
 -- the same kind of call the game's hazards make. The damage type picks the death:
---   Ctrl+K: Nitro      /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
---   Ctrl+H: fall       /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
+--   nitro: /CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C
+--   fall:  /DeathSequences/Data/DamageData_Generic/DT_FallToDeath.DT_FallToDeath_C
 -- (paths from the UE4SS object dump; Ctrl+J is UE4SS's own "dump all objects" key, so it is not used)
 Effects.kill_damage_types = {
   nitro = "/CharacterCommon/Data/DT_NitroDamage.DT_NitroDamage_C",
@@ -69,13 +64,17 @@ Effects.kill_damage_types = {
 -- Only the object's NAME is kept, never the object (crash reports / 12-01: reading an object the game
 -- had deleted crashed inside UE4SS). Each use looks the name up (StaticFindObject: a direct lookup, not a search),
 -- which simply finds nothing once the object is gone.
+-- But the first lookup of each name costs ~0.2 s, a freeze. What the game hands out itself needs no name at all: `ask`
+-- is such a question (the controller, its state, the level's rules, the game state), put to the game on every use.
 Effects.level_cache = { gen = -1 }
 -- an object's path (its full name without the class in front), and the object for a path (nil when gone)
 -- (one way to look a game object up by name, util.lua's, so the slow-lookup timing and the kept-widget guards apply
 -- everywhere; these two names stay for the files that use them)
 Diag.obj_path = U.path_of
 Diag.by_path = U.find
-function Effects.cached(key, find)
+function Effects.cached(key, find, ask)
+  local given = ask and ask()
+  if valid(given) then return given end
   local c = Effects.level_cache
   local gen = Diag.ui_level_gen or 0
   if c.gen ~= gen then c = { gen = gen }; Effects.level_cache = c end
@@ -90,7 +89,7 @@ local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
 -- The player's controller: the game hands it out (GameplayStatics GetPlayerController) given any object of the level,
 -- here the level's game flow (its path is kept when the game creates it, ui_common.lua). FindFirstOf would search the
 -- game's objects (~60 ms the first time in each level), so it is only the fallback.
-function Diag.find_player_controller()
+function Effects.ask_controller()
   local t0 = Diag.now_ms and Diag.now_ms()
   local flow = Diag.by_path(Diag.ui_flow_path)
   local t1 = Diag.now_ms and Diag.now_ms()
@@ -103,11 +102,22 @@ function Diag.find_player_controller()
       (t1 or 0) - (t0 or 0), (Diag.now_ms and t1) and Diag.now_ms() - t1 or -1), t0)
     return pc
   end
+end
+function Diag.find_player_controller()
+  local t0 = Diag.now_ms and Diag.now_ms()
+  local pc = Effects.ask_controller()
+  if pc then return pc end
   Effects.rules_note("PlayerController", "searched", t0)
   return FindFirstOf("LavaPlayerController")
 end
+-- The level's game state, from any object of the level.
+function Effects.ask_game_state(of)
+  local gs
+  pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(of) end)
+  return valid(gs) and gs or nil
+end
 function Effects.player_pawn()
-  local pc = Effects.cached("pc", Diag.find_player_controller)
+  local pc = Effects.cached("pc", Diag.find_player_controller, Effects.ask_controller)
   if not valid(pc) then return nil, nil end
   local pawn
   pcall(function() pawn = pc:K2_GetPawn() end)
@@ -160,9 +170,8 @@ end
 -- ~150 ms on the first extra of a level. nil = not found there.
 -- class: the rules class without its package (all are in /Script/Lava).
 function Effects.rules_from_state(pawn, class, prefer)
-  local gs, cls
-  pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(pawn) end)
-  if not valid(gs) then return nil end
+  local gs, cls = Effects.ask_game_state(pawn), nil
+  if not gs then return nil end
   pcall(function() cls = StaticFindObject("/Script/Lava." .. class) end)
   if not valid(cls) then return nil end
   local first, found
@@ -212,21 +221,31 @@ function Effects.level_rules(pawn, class, prefer, find_all)
   end
   return first
 end
-function Effects.lives_rules(pawn)
-  return Effects.cached("lives", function() return Effects.level_rules(pawn, "ObjectRules_PlayerLives",
-    "SPPlayerLives") end)
+function Effects.rules(pawn, key, class, prefer)
+  return Effects.cached(key, function() return Effects.level_rules(pawn, class, prefer) end, function()
+    local t0 = Diag.now_ms and Diag.now_ms()
+    local r = Effects.rules_from_state(pawn, class, prefer)
+    if r then Effects.rules_note(class, "from the level's rules list", t0) end
+    return r
+  end)
 end
+function Effects.lives_rules(pawn)
+  return Effects.rules(pawn, "lives", "ObjectRules_PlayerLives", "SPPlayerLives")
+end
+function Effects.wumpa_rules(pawn) return Effects.rules(pawn, "wumpa", "ObjectRules_Wumpa") end
 -- The player's state (Wumpa count) straight from the controller (APlayerController.PlayerState). FindFirstOf would
 -- search the game's objects (~60 ms on the first Wumpa Bundle of a level), so it is only the fallback.
 function Effects.player_state()
   return Effects.cached("ps", function()
+    Effects.rules_note("PlayerState", "not on the controller: searched")
+    return FindFirstOf("LavaPlayerState")
+  end, function()
     local t0 = Diag.now_ms and Diag.now_ms()
     local _, pc = Effects.player_pawn()
     local ps
     pcall(function() ps = pc.PlayerState end)
-    if valid(ps) then Effects.rules_note("PlayerState", "from the player's controller", t0); return ps end
-    Effects.rules_note("PlayerState", "not on the controller: searched", t0)
-    return FindFirstOf("LavaPlayerState")
+    if valid(ps) then Effects.rules_note("PlayerState", "from the player's controller", t0) end
+    return ps
   end)
 end
 -- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
@@ -244,7 +263,7 @@ end
 -- LEVEL START WARM-UP: the first game calls of a level cost ~50 ms however the objects are found. Doing every lookup
 -- the effects need once at level start (with the mod's other level start work) means the first extra or trap of a level
 -- finds them ready instead of stalling play. Cached per level.
--- Then each kept NAME is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
+-- Then each kept NAME (only what the game did not hand out itself: normally none) is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
 -- ~170 ms (the second costs nothing), and an extra or trap paid it in play (Wumpa Drain Trap: 352 ms, Extra Life:
 -- 182 ms; the third item onwards under 25 ms). Paid here, it falls in the level's intro.
 Effects.warm_name_ms = 400
@@ -262,7 +281,7 @@ function Diag.warm_level_lookups(AP)
   if AP and AP.log then AP.log("[rules] level start: the player is " .. Effects.pawn_class(pawn)) end
   Effects.player_state()
   Effects.lives_rules(pawn)
-  Effects.cached("wumpa", function() return Effects.level_rules(pawn, "ObjectRules_Wumpa") end)
+  Effects.wumpa_rules(pawn)
   if AP and AP.log and t0 then
     AP.log(string.format("[rules] level start: lookups for the effects done in %.0f ms", Diag.now_ms() - t0))
   end
@@ -273,7 +292,7 @@ function Diag.warm_level_lookups(AP)
     local key = Effects.warm_names[i]
     if not key then
       if AP and AP.log then
-        AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")")
+        AP.log("[rules] level start: names looked up once (" .. (#times > 0 and table.concat(times, ", ") or "none needed") .. ")")
         if #(AP.pending_effects or {}) > 0 then
           AP.log("[rules] level start: warm-up over, applying the items that came while loading")
         end
@@ -295,7 +314,7 @@ end
 function Effects.wumpa_redraw(pawn, pc)
   -- only the level's own rules are kept for the level; the plain search is a fallback for this one call (it can
   -- find a leftover copy, as with the lives rules)
-  local rules = Effects.cached("wumpa", function() return Effects.level_rules(pawn, "ObjectRules_Wumpa") end)
+  local rules = Effects.wumpa_rules(pawn)
   if not valid(rules) then
     rules = FindFirstOf("ObjectRules_Wumpa")
     if Diag.AP and Diag.AP.log then Diag.AP.log("[effect] Wumpa counter: the level's own rules not found, used a plain search") end
@@ -314,43 +333,54 @@ Effects.SIZE = { small = { scale = 0.6, speed = 1.15 }, big = { scale = 1.5, spe
 Effects.LOW_GRAVITY = 0.35 -- (tried in game: 0.65 and 0.5 were not strong enough)
 local MASK_LIB = "/Script/Lava.Default__LavaMaskManagerFunctionLibrary"
 function Effects.mask_lib() local o = StaticFindObject(MASK_LIB); return valid(o) and o or nil end
--- the same Crash? (two copies of one game object are never == in Lua: compare where they live in memory)
-function Effects.same_object(a, b)
-  local ok, r = pcall(function() return a:GetAddress() == b:GetAddress() end)
-  if ok then return r == true end
-  local ok2, r2 = pcall(function() return a:GetFullName() == b:GetFullName() end)
-  return ok2 and r2 == true
+-- WHO the player is, as a text that can be kept (the crash rule: not the object): where it lives in memory and its name.
+-- Effects.is_who tells later whether the player now is still the same one.
+function Effects.who(pawn)
+  local address
+  pcall(function() address = pawn:GetAddress() end)
+  local path = U.path_of(pawn)
+  return (address or path) and (tostring(address) .. " " .. tostring(path)) or nil
 end
+function Effects.is_who(pawn, who) return who ~= nil and valid(pawn) and Effects.who(pawn) == who end
 -- One timed change of a kind ("size", "gravity") at a time. The first one notes Crash's normal values (base); a
 -- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
 -- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
+-- Over while Crash rides a vehicle (the player is the vehicle then): undone as soon as he is off it.
+-- read_base(pawn) returns the normal values; apply(pawn, base) and restore(pawn, base) get the player of that moment.
 Effects.timed = {}
 -- the name shown in the feed: the item name without " Trap"
 function Effects.effect_label(name) return (tostring(name):gsub(" Trap$", "")) end
 function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
   local st = Effects.timed[kind]
-  if not (st and Effects.same_object(st.pawn, pawn)) then
-    local ok, base = pcall(read_base)
+  if not (st and Effects.is_who(pawn, st.who)) then
+    local ok, base = pcall(read_base, pawn)
     if not ok then AP.log("[effect] " .. label .. ": could not read Crash's values: " .. tostring(base)); return false end
-    st = { pawn = pawn, base = base, gen = 0 }
+    st = { who = Effects.who(pawn), base = base, gen = 0 }
     Effects.timed[kind] = st
   end
   st.gen = st.gen + 1
   local mine = st.gen
-  local ok, err = pcall(apply, st.base)
+  local ok, err = pcall(apply, pawn, st.base)
   AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Effects.EFFECT_SECONDS .. " s") or ("failed " ..
     tostring(err))))
   if not ok then return false end
-  ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(function()
+  local visit, waited = Diag.ui_level_gen, false
+  local function over()
     local cur = Effects.timed[kind]
     if not cur or cur.gen ~= mine then return end -- a newer one of this kind took over
-    Effects.timed[kind] = nil
     local now = Effects.player_pawn()
-    if not (valid(now) and Effects.same_object(now, cur.pawn)) then return end -- another level: nothing to undo
-    local ok2, err2 = pcall(restore, cur.base)
+    if Diag.ui_level_gen == visit and valid(now) and not Effects.on_crash(now) then
+      if not waited then AP.log("[effect] " .. label .. ": over, but Crash is riding: undone once he is off") end
+      waited = true
+      return ExecuteWithDelay(1000, function() ExecuteInGameThread(over) end)
+    end
+    Effects.timed[kind] = nil
+    if not Effects.is_who(now, cur.who) then return end -- another level: nothing to undo
+    local ok2, err2 = pcall(restore, now, cur.base)
     AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
     if ok2 then Effects.effect_say(Effects.effect_label(label) .. " wore off") end
-  end) end)
+  end
+  ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(over) end)
   return true
 end
 local function movement(pawn)
@@ -359,24 +389,25 @@ local function movement(pawn)
   return valid(m) and m or nil
 end
 function Effects.resize_crash(AP, label, pawn, size)
-  local m = movement(pawn)
-  return Effects.timed_change(AP, "size", label, pawn, function()
-    local s = pawn:GetActorScale3D()
+  return Effects.timed_change(AP, "size", label, pawn, function(crash)
+    local s, m = crash:GetActorScale3D(), movement(crash)
     return { scale = { X = s.X, Y = s.Y, Z = s.Z }, speed = m and m.MaxWalkSpeed }
-  end, function(base)
-    local k = size.scale
-    pawn:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
+  end, function(crash, base)
+    local k, m = size.scale, movement(crash)
+    crash:SetActorScale3D({ X = base.scale.X * k, Y = base.scale.Y * k, Z = base.scale.Z * k })
     if m and base.speed then m.MaxWalkSpeed = base.speed * size.speed end
-  end, function(base)
-    pawn:SetActorScale3D(base.scale)
+  end, function(crash, base)
+    local m = movement(crash)
+    crash:SetActorScale3D(base.scale)
     if m and base.speed then m.MaxWalkSpeed = base.speed end
   end)
 end
 function Effects.low_gravity(AP, pawn)
-  local m = movement(pawn)
-  if not m then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
-  return Effects.timed_change(AP, "gravity", "Low Gravity Trap", pawn, function() return m.GravityScale end,
-    function(base) m.GravityScale = base * Effects.LOW_GRAVITY end, function(base) m.GravityScale = base end)
+  if not movement(pawn) then AP.log("[effect] Low Gravity Trap: no movement component"); return false end
+  return Effects.timed_change(AP, "gravity", "Low Gravity Trap", pawn,
+    function(crash) return movement(crash).GravityScale end,
+    function(crash, base) movement(crash).GravityScale = base * Effects.LOW_GRAVITY end,
+    function(crash, base) movement(crash).GravityScale = base end)
 end
 -- Aku Aku: one level more (0 none, 1, 2 gold, 3 invincible), like a mask crate; Invincibility: straight to 3.
 function Effects.aku_level(pawn)
@@ -469,13 +500,13 @@ end
 -- and say when it is over. A newer Invincibility takes over the watch.
 function Effects.watch_invincibility(AP, pawn)
   Effects.invinc_id = (Effects.invinc_id or 0) + 1
-  local id, gen, tries = Effects.invinc_id, Diag.ui_level_gen, 0
+  local id, gen, who, tries = Effects.invinc_id, Diag.ui_level_gen, Effects.who(pawn), 0
   local function check()
     if Effects.invinc_id ~= id or Diag.ui_level_gen ~= gen or Diag.feed_level_over then return end
     tries = tries + 1
     local now = Effects.player_pawn()
-    if not (valid(now) and Effects.same_object(now, pawn)) then return end
-    local l = Effects.aku_level(pawn)
+    if not Effects.is_who(now, who) then return end
+    local l = Effects.aku_level(now)
     if l and l < 3 then
       AP.log("[effect] Invincibility: over (masks " .. l .. ")")
       Effects.effect_say("Invincibility wore off")
@@ -495,6 +526,8 @@ end
 --     level is still running
 --   * a second countdown while one runs: the time goes back to 30 and it needs 10 more crates
 --   * the game paused: the time stands still
+--   * Crash on a vehicle: it waits (the time stands still, the timer is hidden) until he is off it. Crates broken
+--     meanwhile count: otherwise fewer could be left than it needs.
 --   * a TIME TRIAL: the HUD timer is the time trial's own clock, so the countdown is not shown on
 --     it; a feed line says the time and crates left every NITRO_TEXT_EVERY seconds instead (the clock is untouched).
 --     The clock picked up while a countdown runs: it moves to the feed at once (Diag.nitro_to_text, called from the
@@ -511,7 +544,8 @@ Effects.nitro = nil
 local TIMER_LIB = "/Script/Lava.Default__LavaUIFunctionLibrary"
 local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then pcall(fn, ui) end end
 local function crates_now()
-  local gs = Effects.cached("gamestate", function() return FindFirstOf("LavaGameState") end)
+  local gs = Effects.cached("gamestate", function() return FindFirstOf("LavaGameState") end,
+    function() return Effects.ask_game_state((Effects.player_pawn())) end)
   local scored, total
   pcall(function() scored = tonumber(gs:GetScoredCrateCount()) end)
   pcall(function() total = tonumber(gs:GetTotalCrateCount()) end)
@@ -530,11 +564,11 @@ end
 -- the time trial's frozen time so far (nil when unknown). The time trial rules are found once per countdown (retried
 -- at most every 5 s if missing), so no object search runs every second (the research version did and lagged).
 local function frozen_now(n)
-  -- (the rules' name is kept, not the object: looked up for each read; see Effects.cached)
-  local ta = Diag.by_path(n.ta_path)
+  -- (from the level's rules list, else by the name found before; see Effects.cached)
+  local ta = Effects.rules_from_state((Effects.player_pawn()), "ObjectRules_TimeAttack") or Diag.by_path(n.ta_path)
   if not ta then
     if n.ta_retry and n.ta_retry > 0 then n.ta_retry = n.ta_retry - 1; return nil end
-    ta = Effects.level_rules(n.pawn, "ObjectRules_TimeAttack")
+    ta = Effects.level_rules((Effects.player_pawn()), "ObjectRules_TimeAttack")
     if not ta then n.ta_retry = 4; return nil end
     n.ta_path = Diag.obj_path(ta)
   end
@@ -594,7 +628,7 @@ function Effects.nitro_start(AP, pawn)
   local scored, total = crates_now()
   if not scored then return Effects.nitro_defer(AP, "no crate count in this level") end
   local n = Effects.nitro
-  if n and n.gen == Diag.ui_level_gen and Effects.same_object(n.pawn, pawn) then
+  if n and n.gen == Diag.ui_level_gen and Effects.is_who(pawn, n.who) then
     if n.time_trial then
       n.left = Effects.NITRO.seconds
       n.freeze_need = n.freeze_need + Effects.NITRO.freeze
@@ -621,7 +655,7 @@ function Effects.nitro_start(AP, pawn)
   end
   local need = math.min(Effects.NITRO.crates, math.max(0, (total or scored) - scored))
   if need == 0 then return Effects.nitro_defer(AP, "no crates left in this level") end
-  n = { pawn = pawn, gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Effects.NITRO.seconds,
+  n = { who = Effects.who(pawn), gen = Diag.ui_level_gen, start = scored, broken = 0, need = need, left = Effects.NITRO.seconds,
     deaths = Diag.death_count or 0, id = (Effects.nitro_id or 0) + 1 }
   Effects.nitro_id = n.id
   Effects.nitro = n
@@ -647,7 +681,8 @@ end
 local function nitro_end(n, hide)
   if Effects.nitro == n then Effects.nitro = nil end
   if hide and not n.time_trial and not Diag.feed_level_over and n.gen == Diag.ui_level_gen then
-    hud_timer(function(ui) ui:HudTimerHide(n.pawn) end)
+    local pawn = Effects.player_pawn()
+    if valid(pawn) then hud_timer(function(ui) ui:HudTimerHide(pawn) end) end
   end
 end
 -- Crash died of something else while a countdown runs (death hook above): stop it and say so in the feed
@@ -662,7 +697,10 @@ function Effects.nitro_tick(AP, id)
   local n = Effects.nitro
   if not n or n.id ~= id then return end
   local pawn = Effects.player_pawn()
-  if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not (valid(pawn) and Effects.same_object(pawn, n.pawn)) then
+  local same_level = n.gen == Diag.ui_level_gen and not Diag.feed_level_over and valid(pawn)
+  local riding = same_level and not Effects.on_crash(pawn)
+  if same_level and n.riding and not riding then n.who = Effects.who(pawn) end -- (off it: whoever is Crash now)
+  if not same_level or not (riding or Effects.is_who(pawn, n.who)) then
     -- still in a level and not at the finish line: a new screen in the same level? Say so
     local odd = not Diag.feed_level_over and Effects.in_level and Effects.in_level()
     AP.log("[effect] Nitro Countdown Trap: " .. (odd and "stopped (new screen in the same level?)" or "the level ended or changed: stopped"))
@@ -670,6 +708,19 @@ function Effects.nitro_tick(AP, id)
     return nitro_end(n, false)
   end
   if (Diag.death_count or 0) ~= n.deaths then return Effects.nitro_died(AP) end -- (in case the death hook missed it)
+  if riding ~= (n.riding == true) then
+    n.riding = riding
+    AP.log("[effect] Nitro Countdown Trap: " .. (riding and "Crash is riding: it waits (" or "Crash is off it: it goes on (") ..
+      n.left .. " s left)")
+    Effects.effect_say(riding and "Nitro waits while you ride" or ("Nitro goes on: " .. n.left .. " seconds left"))
+    if not n.time_trial then
+      hud_timer(function(ui)
+        if riding then return ui:HudTimerHide(pawn) end
+        ui:HudTimerUpdateTime(pawn, n.left + 0.0)
+        ui:HudTimerShow(pawn, n.left + 0.0, Effects.NITRO.timer_format)
+      end)
+    end
+  end
   if not n.time_trial and Effects.in_time_trial() then Diag.nitro_to_text(AP) end -- (in case the hook missed it)
   if n.time_trial then
     local f = frozen_now(n)
@@ -696,13 +747,15 @@ function Effects.nitro_tick(AP, id)
       end
     end
   end
-  if not game_paused(pawn) then
+  if not riding and not game_paused(pawn) then
     n.left = n.left - 1
     -- last-seconds warning
     if n.left > 0 and n.left <= 3 then Effects.effect_say("Nitro! " .. n.left .. "...", "salmon")
     elseif n.time_trial and n.left > 0 and n.left % Effects.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
   end
-  if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
+  if not n.time_trial and not riding then
+    hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end)
+  end
   if n.left <= 0 then
     AP.log("[effect] Nitro Countdown Trap: time is up (" .. (n.time_trial and (tostring(n.frozen) .. " of " ..
       n.freeze_need .. " s frozen") or (n.broken .. " of " .. n.need .. " crates")) .. "): boom")
@@ -813,7 +866,7 @@ function Diag.apply_effect(AP, name)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
   Effects.effect_say(Effects.effect_label(name) .. " waits for the next level")
 end
--- LIVES at the start of a seed (asked for): a save from normal play brought its lives (e.g. 15) into the
+-- LIVES at the start of a seed: a save from normal play brought its lives (e.g. 15) into the
 -- seed. The first time a level is played with a seed, lives are set back to the game's default (4), by adding the
 -- difference with the lives rules' UpdatePlayerLives (which also redraws the counter). Done once per seed (LIVES_RESET in lua_state.txt), so reconnecting never
 -- refills lives. Extra Life items received are added on top as usual (effects come 2 s later).

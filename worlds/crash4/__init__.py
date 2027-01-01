@@ -11,9 +11,9 @@ How the world is modelled (Branch 2 design, docs/branches/archipelago-updates.md
   * The seed SHUFFLES the 38 non-boss levels over the 38 non-boss nodes; bosses stay on their own nodes. With a
     difficulty curve, easier levels go to the nodes that open first.
   * Every level except the two starting ones and the final boss gets a LOCK: a number of tokens of one kind
-    (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes, N. Sane relics), sized on what the levels
+    (gems, N. Verted gems, any gem, Sapphire / Gold / any relic, tapes, N. Sane Relics), sized on what the levels
     opened before it could give (65%), dimension by dimension, in waves inside a dimension.
-  * Tokens (gems, relics, N. Sane relics, tapes) are ITEMS, one per location, tied to their level.
+  * Tokens (gems, relics, N. Sane Relics, tapes) are ITEMS, one per location, tied to their level.
   * Goal: beat the final boss (The Past Unmasked), which opens with enough Progressive Final Boss Keys.
 """
 import math
@@ -366,12 +366,14 @@ class Crash4World(World):
             early[TRIPLE_SPIN] = 1
 
     def _make_locks(self, pool: Dict[str, int], seed: int) -> None:
-        """Locks by dimension. Every level except the starting ones and the final boss is locked.
-        Dimensions are taken in the seed's order; inside a dimension the levels (map order) are cut into waves by
-        the dimension's size. A level's lock asks for LOCK_SHARE of the tokens of one kind (picked at random) that
-        the levels before its wave are expected to hold, worked out from their number of checks and how common the
-        kind is in the seed (items are placed at random, so a seed can come out tighter or looser). At least LOCK_MIN;
-        a kind that can't reach that here gives way to another. Each level draws from its own random generator."""
+        """Locks by dimension. Every level except the starting ones and the final boss is locked. Dimensions are
+        taken in the seed's order; inside a dimension the levels (map order) are cut into waves by the dimension's
+        size. A level's lock asks for LOCK_SHARE of the tokens of one kind (picked at random) that the levels before
+        its wave are expected to hold, worked out from their number of checks and how common the kind is in the seed
+        (items are placed at random, so a seed can come out tighter or looser). At least LOCK_MIN; a kind that can't
+        reach that here gives way to another, and when none can (a seed with few kinds, early on), the level has no
+        lock: one of LOCK_MIN would ask for more than the checks so far can hold. Each level draws from its own
+        random generator."""
         total = sum(len(self._level_locations(lv)) for lv in LEVELS)
         density = {k: pool[k] / total for k in LOCK_KINDS}
         kinds = self._lock_kinds(pool)
@@ -392,8 +394,10 @@ class Crash4World(World):
                     kind = rnd.choice(kinds)
                     if need[kind] < LOCK_MIN:
                         ok = [k for k in kinds if need[k] >= LOCK_MIN]
-                        kind = rnd.choice(ok) if ok else max(kinds, key=lambda k: need[k])
-                    self.locks[key] = {kind: min(max(LOCK_MIN, need[kind]), pool[kind])}
+                        if not ok:
+                            continue
+                        kind = rnd.choice(ok)
+                    self.locks[key] = {kind: min(need[kind], pool[kind])}
                 earlier += sum(checks(n) for n in wave)
                 start += size
 
@@ -406,8 +410,7 @@ class Crash4World(World):
             classification = ItemClassification.progression
         if name == TRIPLE_SPIN and self._triple_spin_logic():
             classification = ItemClassification.progression
-        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression (code
-        # review M6).
+        # A token only matters when this seed COUNTS its kind (a lock): otherwise it is not progression.
         if name in COLLECTIBLES and not any(k in self._counted_kinds() for k in token_kinds(name)):
             classification = ItemClassification.useful
         return Crash4Item(name, classification, data.code, self.player)

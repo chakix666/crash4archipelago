@@ -37,6 +37,15 @@ The zip includes [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) (the tool that le
 already set up for Crash 4, so there is nothing else to install. If you already use UE4SS for other mods, this
 replaces your UE4SS files and `UE4SS-settings.ini`; your other mods stay.
 
+### Updating to a newer version
+
+1. Close the game.
+2. Unzip the new `Crash4AP_game_files_v<version>.zip` into the same folder and let it replace the old files.
+3. Double-click the new `crash4.apworld`.
+
+Your seed and your connection details stay. The [release page](https://github.com/chakix666/crash4archipelago/releases)
+says whether a seed you have already started can carry on.
+
 ### Uninstalling
 
 Delete these from `Lava\Binaries\Win64`: `dwmapi.dll`, `UE4SS.dll`, `UE4SS-settings.ini`, `VTableLayout.ini`,
@@ -54,16 +63,18 @@ UE4SS mods). The game is then back to normal.
    plain text: fine for a room password on your own computer, but don't reuse an important password there. To
    forget them, delete that file.)
    A slot link on the Archipelago website (archipelago://...) also works: it opens the Launcher, which offers the
-   Crash Bandicoot 4 Client and connects it straight away.
+   Crash Bandicoot 4 Client and connects it straight away. If the game is running already, the link goes to the client
+   the game uses.
 
 You can still start the client yourself from the Archipelago launcher ("Crash Bandicoot 4 Client"); the game then
-uses that one and leaves it open.
+uses that one and leaves it open. Only one client runs at a time: a second one says so and closes.
 
 ## In game
 
 On the world map, under the collected-items panel, the line `Archipelago: Connected` shows the connection (green
-connected, yellow connecting / waiting, red refused / not connected / offline); the feed at the bottom left shows
-items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom right.
+connected, yellow starting / connecting / waiting, red refused / not connected / offline); the feed at the bottom
+left shows items, hints, chat and what went wrong in plain words. In a level, the same status line is at the bottom
+right.
 
 | Key | What it does |
 |---|---|
@@ -71,7 +82,7 @@ items, hints, chat and what went wrong in plain words. In a level, the same stat
 | **F2** | Chat box: Enter sends, Esc closes, Up / Down bring back what you sent |
 | **F3** | Bug report: a zip with the logs and the seed's bridge files, saved in `%LOCALAPPDATA%\Crash4AP\reports` |
 
-Both work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
+F1 and F2 work on the map and in levels (in a level the game keeps running while a box is open, but your keys go to the
 box). In the chat box:
 
 | Type | What it does |
@@ -92,6 +103,7 @@ With DeathLink on (YAML `death_link`):
 
 - **Your deaths go out once.** If the client stops at the exact moment it is sending a death, that death may not go
   out; it is never sent twice.
+- **Deaths while you are not connected** are sent as one when you connect again, however many there were.
 - **Deaths from other players:** Crash dies once, in the level you are playing.
   - **Several at once count as one.** Deaths that arrive within a couple of seconds of each other (often one event
     that killed several players) cost one life, not one each.

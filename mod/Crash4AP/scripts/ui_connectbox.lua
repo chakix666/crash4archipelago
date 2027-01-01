@@ -59,6 +59,14 @@ local function input_lib()
 end
 Diag.ui_input_lib = input_lib -- (shared with the chat box, ui_chat.lua)
 
+-- A server address without a login: a slot link of the website (archipelago://slot:password@host:port?game=...) can be
+-- typed or pasted there. The client takes the login from it; the log and the feed never show it. (report.py's twin)
+function Box.without_login(address)
+  local scheme, rest = tostring(address or ""):match("^(%a[%w+.-]*://)(.*)$")
+  rest = rest or tostring(address or "")
+  return (scheme or "") .. rest:gsub("^.*@", ""):gsub("%?.*$", "")
+end
+
 local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function one_line(s) return ((s or ""):gsub("[\r\n]", "")) end
 
@@ -316,7 +324,8 @@ function Box.submit(AP)
     return
   end
   local ok = Box.write_request(AP, text)
-  AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. trim(server) .. (ok and " written" or " NOT written"))
+  AP.log("[cbox] connect request for " .. trim(slot) .. " at " .. Box.without_login(trim(server)) ..
+    (ok and " written" or " NOT written"))
   if not ok then
     -- keep the form and everything typed in it: Connect again to retry
     if Diag.ap_say then Diag.ap_say("Could not pass the details to the client. Press Connect to try again") end
@@ -324,7 +333,7 @@ function Box.submit(AP)
     return
   end
   Box.close(AP, "connect")
-  if Diag.ap_say then Diag.ap_say("Connecting to " .. trim(server) .. " as " .. trim(slot) .. "...") end
+  if Diag.ap_say then Diag.ap_say("Connecting to " .. Box.without_login(trim(server)) .. " as " .. trim(slot) .. "...") end
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then
     Diag.client_start_tried = false

@@ -11,9 +11,10 @@ local Diag = require("diag")
 -- require("map_shuffle").)
 local Map = {}
 local U = require("util")
+local Locks, Panel = require("locks"), require("level_panel")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
--- F3: shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
+-- F4 (developer mode): shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
 -- skips bosses, B-levels and flashback nodes) by one position. Press again to undo.
 -- Walk onto nodes AFTER pressing: the info panel and the loader read the target on arrival.
 local shuffle_state = nil -- { {node=, orig=, new=}, ... }
@@ -188,7 +189,21 @@ end
 -- the level panel) crash the game when the next map's start-up checks them with IsValid(), which itself reads the
 -- deleted object (after the main menu and a new save the memory is reused). So the moment a level or menu starts (its
 -- game flow is created), every object kept from the map is dropped WITHOUT touching it.
+-- The panel's text of the spot you stood on is forgotten too. Walking off a spot does that as well, but a level can be
+-- started from Level Stats while you stand on a LOCKED spot: back on the map you are put on another spot, whose panel
+-- would still say "Locked: ..." with the name of the old one.
+function Map.forget_panel_text()
+  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name, Diag.cur_lock_msg = false, nil, nil, nil
+  Diag.lock_title, Diag.title_last, Diag.top_text, Diag.top_last, Diag.top_empty = nil, nil, nil, nil, false
+  Diag.overlay_key, Diag.overlay_done_key = nil, nil
+  Diag.node_gen = (Diag.node_gen or 0) + 1 -- (stops the delayed re-writes of the old text)
+  Diag.step_off_key = nil
+end
 function Diag.forget_map_objects()
+  if Diag.lock_pending and Diag.AP then
+    Diag.AP.log("[panel] level started from a locked spot: '" .. tostring(Diag.cur_lock_name) .. "' forgotten")
+  end
+  Map.forget_panel_text()
   shuffle_state = nil
   Map.held = nil
   Diag.gameflow_path = nil
@@ -368,6 +383,54 @@ function Map.hold(AP, path, orig, new, why)
   return okh
 end
 
+-- The game refuses to load a level whose save entry is still locked (its dimension was never reached): unlock the one
+-- about to be shown, in memory, with the game's own setter (spelled "SetLevelUnocked" there). Once per level and game
+-- session (~28 ms).
+function Map.unlock_entry(AP, show)
+  local ok, err = pcall(function()
+    Map.unlocked_rows = Map.unlocked_rows or {}
+    if show ~= "Locked" and not Map.unlocked_rows[show] then
+      Diag.save_manager():SetLevelUnocked(show, true)
+      Map.unlocked_rows[show] = true
+    end
+  end)
+  AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(ok) .. " " .. tostring(err))
+end
+
+-- THE LOCK OF THE SPOT YOU STAND ON, looked at again every 2 s (core.lua's watcher). The arrival hook decides it once, so
+-- without this an item that arrives while you stand there would only count after walking off the spot and back.
+--   still locked: the "Requires: ..." line and the gems are drawn again when they changed;
+--   open now:     the panel shows the level, and a line that says to step off and back on. Enter does not work before
+--                 that: the game notes the spot's level on a UI blackboard ("map-levelRowName") at the ARRIVAL and Enter
+--                 uses the note, which still says "Locked" and cannot be written from Lua.
+-- Not while Level Stats is open over the map: the panel would be drawn behind it (done as soon as it is closed).
+function Diag.lock_refresh(AP)
+  if not (Diag.lock_pending and Diag.seed_mode()) or Diag.leaving_map then return end
+  if Diag.journal_showing and Diag.journal_showing() then return end
+  local node = Diag.current_node()
+  if not node then return end
+  local orig, shown = Diag.node_keys(node)
+  if not (orig and orig:match("^%d+%-")) then return end
+  if Diag.is_node_locked(orig, shown) then
+    local before = Diag.cur_lock_top
+    Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+    local filled = Locks.locked_row and require("details").filled(Locks.locked_row)
+    if Diag.cur_lock_top ~= before or filled ~= Locks.locked_filled then
+      Locks.locked_filled = filled
+      AP.log("[lock] node " .. orig .. ": now " .. tostring(Diag.cur_lock_top))
+      pcall(Diag.write_lock_text, AP)
+    end
+    return
+  end
+  AP.log("[lock] node " .. orig .. ": " .. shown .. " opened while you stand on it") -- (should this ever crash)
+  Map.forget_panel_text() -- (also stops the delayed steps of the arrival, which still say "locked")
+  Map.restore_blanked(AP)
+  Map.unlock_entry(AP, shown)
+  pcall(function() node.bUnlocked = true end)
+  Map.hold(AP, U.path_of(node), orig, shown, "opened") -- (should the game read the spot again, it finds this level)
+  Diag.refill_panel(AP, shown)
+end
+
 function Diag.hook_camera(AP)
   if cam_hooked then return end
   local base = "/L111/Blueprints/BP_L111_CameraInfluencer.BP_L111_CameraInfluencer_C:"
@@ -375,7 +438,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local body = function(self, loc)
       if Map.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
+      if fn == "PlayerLeftLocation" then Diag.step_off_key = nil; Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
       if fn == "PlayerLeftLocation" and Map.held then
         local h = Map.held
         Map.held = nil
@@ -424,9 +487,11 @@ function Diag.hook_camera(AP)
           -- The panel hook (DataUpdate) applies it as soon as the game has filled the panel; these re-applies
           -- catch anything the game's own intro animation rewrites afterwards.
           local g2 = Diag.node_gen
-          for _, ms in ipairs({ 250, 700 }) do
+          for _, ms in ipairs({ 16, 250, 700 }) do
             ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-              if Diag.overlay_key == shown and Diag.node_gen == g2 then pcall(Diag.apply_level_overlay, AP, shown, true) end
+              if Diag.overlay_key ~= shown or Diag.node_gen ~= g2 then return end
+              pcall(Panel.fix_kept_title, AP, shown, ms == 700)
+              if ms > 16 then pcall(Diag.apply_level_overlay, AP, shown, true) end
             end) end)
           end
         end)
@@ -452,21 +517,9 @@ function Diag.hook_camera(AP)
         e.node.TargetLevel.RowName = FName(show)
 
         Diag.tmark(AP, "after lock text/row swap")
-        -- The game refuses to load a level whose save entry is still locked (its dimension
-        -- was never reached). Unlock the level we are about to show, in memory, via the game's
-        -- own setter (spelled "SetLevelUnocked" in the game).
         if Diag.cam_invert and Map.unlock_shown then
-          local oku, erru = pcall(function()
-            -- Costly (~28 ms): only once per level per session; the save manager is cached.
-            Map.unlocked_rows = Map.unlocked_rows or {}
-            if show ~= "Locked" and not Map.unlocked_rows[show] then
-              local sm = Diag.save_manager()
-              sm:SetLevelUnocked(show, true)
-              Map.unlocked_rows[show] = true
-            end
-          end)
+          Map.unlock_entry(AP, show)
           Diag.tmark(AP, "after SetLevelUnocked")
-          AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(oku) .. " " .. tostring(erru))
         end
         AP.log("[cam] " .. fn .. " node " .. e.orig .. ": showing " .. show .. " now, " .. rest .. " in " ..
           Map.cam_delay_ms .. "ms")
@@ -544,7 +597,7 @@ function Diag.hook_auto_shuffle(AP)
   end
 end
 
--- F3: toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
+-- F4 (developer mode): toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
 -- MAP READY (runs once each time the world map loads, ~1.5 s after it appears):
 --   1. open every path and node, so every path is drawn and you can walk anywhere (Archipelago locks
 --      are done by our own blank-row trick, not by the game's path locks);
@@ -714,7 +767,7 @@ function Map.unlock_all_levels(AP)
   AP.log("[mapready] unlocking " .. #todo .. " levels in the save: " .. table.concat(todo, " "))
   for i, key in ipairs(todo) do
     ExecuteWithDelay(i * 40, function() ExecuteInGameThread(function()
-      pcall(function() sm:SetLevelUnocked(key, true) end)
+      pcall(function() Diag.save_manager():SetLevelUnocked(key, true) end) -- (asked for each time: the crash rule)
       if i == #todo then
         pcall(Diag.open_everything, AP)
         if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
@@ -887,14 +940,22 @@ function Diag.hook_map_events(AP)
       AP.log("[map] LevelSelect pressed at " .. key .. " node.bUnlocked=" ..
         try(function() return cur.bUnlocked end) .. " " .. saved)
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
-      -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
+      -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes). First of
+      -- all: the steps below get the level ready (its tape is hidden...), and this one does not start.
       local orig, shown = Diag.node_keys(cur)
+      if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
+        Diag.blank_node(cur, key)
+        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
+        Diag.show_lock(AP, orig, shown)
+        return
+      end
       -- The level that actually LOADS is the shuffled one (shown), not the row the node holds at this moment
       -- (with the shuffle the row rests on the node's own level outside the arrival window). Using the row made
-      -- checks go to the node's level instead of the level played (bug found).
+      -- checks go to the node's level instead of the level played.
       if key ~= "Locked" then Diag.entered_level = (shown and shown ~= "Locked") and shown or key end
       AP.log("[enter] node " .. tostring(orig) .. " -> playing " .. tostring(Diag.entered_level))
       if key ~= "Locked" then
+        pcall(Diag.journal_forget) -- (a level chosen in Level Stats but never started is not the one that loads now)
         Map.return_expected = { node = orig, level = Diag.entered_level }
         -- (slow starts research: what happened in the level, for the [mapstart] line)
         Map.visit = { node = orig, level = Diag.entered_level, deaths0 = Diag.death_count or 0, t0 = os.time() }
@@ -905,12 +966,6 @@ function Diag.hook_map_events(AP)
         if Diag.skip_map_cinematic_soon then pcall(Diag.skip_map_cinematic_soon, AP) end
         pcall(Diag.prepare_level_tape, AP, Diag.entered_level)
         pcall(Diag.prepare_level_nsane, AP, Diag.entered_level)
-      end
-      if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
-        Diag.blank_node(cur, key)
-        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
-        Diag.show_lock(AP, orig, shown)
-        return
       end
       if key ~= "Locked" then Map.leaving_map_start(AP) end
     end)

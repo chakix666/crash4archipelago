@@ -1,12 +1,12 @@
 -- LEVEL RESULTS (checks from playing): level end (finish line, end-of-level hook), gems of this run, tapes,
--- time-trial relics, N. Sanely Perfect relics, the level watch (clears seen during a visit, e.g. bosses). Part of the
+-- time-trial relics, N. Sane Relics, the level watch (clears seen during a visit, e.g. bosses). Part of the
 -- game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Results; only the names other files use stay on the
 -- shared Diag table: Diag.eol_called, Diag.eol_fresh, Diag.eol_hooks, Diag.level_later, Diag.level_results,
 -- Diag.poll_level_end, Diag.prepare_level_nsane, Diag.prepare_level_tape, Diag.relic_hooks, Diag.tt_completed,
--- Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
+-- Diag.tapes, Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
 -- require("level_results").)
 local Results = {}
 local U = require("util")
@@ -15,7 +15,7 @@ local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_
 
 -- LEVEL GENERATION: Diag.level_gen goes up by one each time a level is entered
 -- (core.lua, when the level's game flow appears). Work that runs a few seconds after a level ends (reading
--- the results, the N. Sane relic) remembers the number it started with; if a NEW level has started by the time it
+-- the results, the N. Sane Relic) remembers the number it started with; if a NEW level has started by the time it
 -- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
 -- not count as a new level, so results read on the map still work.
 Diag.level_gen = Diag.level_gen or 0
@@ -352,7 +352,9 @@ function Diag.level_results(AP, name, bz, attempt)
 end
 -- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
 -- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
--- tape for this run (save flag off). Back on the map Sync.enforce puts received items into the save again.
+-- tape for this run (save flag off). Back on the map Sync.enforce puts received items into the save again; until then
+-- it leaves this one alone (Diag.tape_hidden_for = the level's save key): a level chosen in Level Stats is not loading
+-- yet, and an item can arrive while the player is still on the level preview.
 function Diag.prepare_level_tape(AP, key)
   if not (AP.slot and AP.server and key) then return end
   local name = Diag.key_to_name[key]
@@ -368,6 +370,8 @@ function Diag.prepare_level_tape(AP, key)
     local ok = pcall(function() sm:SetHasVHSFlashbackCollectible(key, false) end)
     AP.log("[tape] " .. name .. ": received tape hidden for this run, so picking it up counts (" ..
       (ok and "done" or "FAILED") .. "; it comes back on the map)")
+    if ok then Diag.tape_hidden_for = key end
+    return ok -- (true: a tape was hidden)
   end
 end
 -- N. SANELY PERFECT RELIC (all gems except the hidden one in one run, without dying). The game keeps it as one flag
@@ -415,7 +419,7 @@ function Results.level_nsane(AP, name, bz, gems, attempt)
   end)
   local earned = now and not st.had
   if not earned and attempt < 3 then
-    Diag.level_later(AP, 3000, "the N. Sane relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
+    Diag.level_later(AP, 3000, "the N. Sane Relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
       attempt + 1) end)
     return
   end
@@ -431,13 +435,17 @@ function Results.level_nsane(AP, name, bz, gems, attempt)
   if earned and AP.check_nsane then AP.check_nsane(name) end
   Results.nsane_start = nil
 end
+-- The tapes of the level, by name (core.lua notes each one when the game makes it): name -> { start = its state at the
+-- level start }. No search for them: that would also hand out the tapes of a level that is being taken down.
+Diag.tapes = {}
 function Results.level_tape(AP, name)
   if not (AP.slot and name) then return end
-  for _, t in ipairs(FindAllOf("LavaFlashbackCollectible") or {}) do
+  for path, known in pairs(Diag.tapes) do
     pcall(function()
-      if not t:IsValid() then return end
+      local t = U.find(path)
+      if not t then return end -- (deleted: a try before a restart)
       local st = tonumber(t:GetCurrentFlashbackCollectibleState())
-      local start = Diag.tape_start_state
+      local start = known.start
       AP.log("[results] " .. name .. " tape: state " .. tostring(st) .. " (at level start " .. tostring(start) .. ")")
       if st == 2 and start ~= 2 and AP.check_tape then AP.check_tape(name) end
       if st == 2 and start == 2 then AP.log("[results] tape was already marked collected when the level started: cannot tell this run") end
@@ -458,7 +466,7 @@ function Diag.poll_level_end(AP)
   pcall(function() key = a.CurrentLevel:ToString() end)
   -- CurrentLevel came back EMPTY in the test, so fall back to the level the player entered from the map
   -- (remembered when Enter was pressed on a node: that is the level actually loaded, also with the shuffle on).
-  if (not key or key == "") and Diag.entered_level then key = Diag.entered_level end
+  if (not key or key == "" or key == "None") and Diag.entered_level then key = Diag.entered_level end
   local name = key and Diag.key_to_name[key]
   local bz = false
   pcall(function()

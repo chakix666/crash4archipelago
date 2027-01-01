@@ -145,6 +145,26 @@ function Diag.is_node_locked(node_key, shown_level)
   if shown_level == Locks.final_boss_key and #Locks.final_boss_missing() > 0 then return true end
   return false
 end
+-- The map spot that holds a level in this seed (the shuffle: spot -> level); bosses and levels not shuffled sit on
+-- their own spot.
+function Locks.node_of(key)
+  local sh = Diag.seed_mode() and Diag.AP.slot.shuffle
+  if type(sh) == "table" then
+    for node, lv in pairs(sh) do
+      if lv == key then return node end
+    end
+  end
+  return key
+end
+-- The other way round: the level that sits on a map spot in this seed.
+function Locks.level_at(node)
+  local sh = Diag.seed_mode() and Diag.AP.slot.shuffle
+  return type(sh) == "table" and sh[node] or node
+end
+-- Is this level (its save key, e.g. "3-2") still locked in the seed, by the map's own rules? Without a seed: never.
+function Diag.level_locked(key)
+  return key ~= nil and Diag.seed_mode() and Diag.is_node_locked(Locks.node_of(key), key) == true
+end
 Diag.dim_names = D.dimensions -- from data.py through generated_data.lua (no hand-made copy to get out of step)
 -- Text for the level-name line of a locked node: says what is missing.
 local GD = require("generated_data")
@@ -153,8 +173,8 @@ for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
 -- Sets the two lines written on the info panel of a locked node:
 --   top (dimension line):  "Requires: <what is missing>"
 --   name (level name line): "Locked: <name of the locked level>"
--- Inline icons (<img id="Gem"/>) are NOT drawn by this panel's text boxes (tested: the tag shows as plain text), so
--- they are off. Ids that exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
+-- The top line can draw the game's icons (<img id="Gem"/>), the name line cannot (it shows the tag as plain text). Ids that
+-- exist in the game: Gem GemNverted GemEmpty GemNvertedEmpty RelicT1-3 FlashbackT1-3 Nsane VHS WUMPA.
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
 Locks.text_icons = { gems = "Gem", nvgems = "GemNverted", relics = "RelicT1", sapphire = "RelicT1", gold = "RelicT2",
   tapes = "VHS", nsane = "Nsane" }
@@ -229,7 +249,7 @@ function Diag.lock_message(node_key, shown_level)
   return Diag.cur_lock_name
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
--- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane relics; not level clears,
+-- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane Relics; not level clears,
 -- which are checks you make).
 -- (the seed's lock kinds: gems, nvgems, anygems, sapphire, gold, relics, tapes, nsane; the relics_* names are the
 -- debug panel's and developer mode's)
@@ -256,6 +276,9 @@ end
 -- game's own panel code overwrites it. Same code for dimension locks and level locks.
 function Diag.show_lock(AP, orig, shown)
   Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+  Locks.boss_spot = tostring(shown or orig):find("BOSS", 1, true) ~= nil
+  Locks.locked_row = not Locks.node_dim_locked(orig) and shown or nil -- (a locked dimension does not tell its levels)
+  Locks.locked_filled = Locks.locked_row and require("details").filled(Locks.locked_row)
   Diag.overlay_key = nil
   Diag.lock_pending = true
   pcall(Diag.write_lock_text, AP)
@@ -277,7 +300,8 @@ function Diag.write_lock_text(AP)
     Diag.lock_title = Diag.cur_lock_name or "Locked"
     pcall(Diag.apply_top_text, AP)
     -- gem outlines: purple (not in logic) instead of the colours of the level shown before
-    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off")
+    -- (none on a boss's spot: bosses have no gems, and they are never shuffled, so this gives nothing away)
+    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
   end)
 end
 
@@ -287,10 +311,10 @@ Diag.check_kinds = require("kinds").check_kinds -- built from generated_data.lua
 Diag.check_kind = require("kinds").by_key   -- e.g. Diag.check_kind.tape
 -- which tiers are checks in this seed (later: from slot data). Tiers not enabled show as "off" (nothing left).
 -- WHICH CHECKS EXIST in this seed: the seed's slot data sets these (Diag.apply_slot). Until then the apworld's
--- defaults: relics Sapphire + Gold, N. Verted off, N. Sane relic off.
+-- defaults: relics Sapphire + Gold, N. Verted off, N. Sane Relic off.
 Diag.relic_enabled = { true, true, false, false } -- Sapphire, Gold, Platinum, Developer
 Locks.nverted_enabled = false -- N. Verted clear + N. Verted gems
-Locks.nsane_enabled = false   -- N. Sane relic
+Locks.nsane_enabled = false   -- N. Sane Relic
 Locks.gems_enabled = true    -- the six gems (normal and N. Verted)
 Locks.wumpa_enabled = true   -- of those, the three Wumpa gems (40/60/80%): g1-g3 and n1-n3
 Locks.tapes_enabled = true   -- flashback tapes
@@ -328,7 +352,7 @@ Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
 Diag.level_index_by_norm = {}
 for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
--- Which levels have a flashback tape (from the game data) and which have an N. Sane relic (all 38 normal levels,
+-- Which levels have a flashback tape (from the game data) and which have an N. Sane Relic (all 38 normal levels,
 -- B levels included; the bosses do not).
 Locks.tape_level_norm = {}
 for _, nm in pairs(D.tape_levels or {}) do Locks.tape_level_norm[norm_name(nm)] = true end

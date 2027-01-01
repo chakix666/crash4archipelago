@@ -38,6 +38,8 @@ outbox.txt lines:
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
     (--from-game) closes itself when the game's process is gone (asked every 2 s); this heartbeat is the backup.
 
+<bridge_root>/client.lock (client only, see one_client.py): held while a client runs, so a second one closes itself.
+
 feed.txt (client -> game, appended; see feed.py): the in-game message feed, one server message per line:
     <number>\t<colour>\t<text>\t<colour>\t<text>...   only messages that involve this slot, plus chat
 
@@ -63,7 +65,8 @@ from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
-from .report import address_without_login, build_report, keep_previous_log
+from .report import address_without_login, build_report, keep_previous_log, split_login
+from .one_client import WAIT_FROM_GAME_S, WAIT_S, ClientLock
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
 from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
@@ -169,22 +172,23 @@ def default_bridge_root() -> str:
 # relic and tape taken out until the next inbox). So the inbox waits for the items, or this long when none come.
 INBOX_WAIT_S = 1.0
 
+REQUEST_KEPT_S = 120.0   # a connect request that could not be read is tried again this long
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
 REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up
 
 
-def _atomic_write(path: str, text: str) -> None:
+def _atomic_write(path: str, text: str, tries: int = REPLACE_TRIES) -> None:
     folder = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp_")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        for attempt in range(REPLACE_TRIES):  # the Lua side never sees a half-written file
+        for attempt in range(tries):  # the Lua side never sees a half-written file
             try:
                 os.replace(tmp, path)
                 break
             except PermissionError:
-                if attempt == REPLACE_TRIES - 1:
+                if attempt == tries - 1:
                     raise
                 time.sleep(REPLACE_WAIT_S)
     except Exception:
@@ -222,7 +226,10 @@ class Crash4Context(CommonContext):
 
     def __init__(self, server_address: Optional[str], password: Optional[str],
                  bridge_root: str) -> None:
-        super().__init__(server_address, password)
+        address, slot, link_password = split_login(server_address)
+        super().__init__(address or None, password or link_password or None)
+        if slot:
+            self.username = slot
         self.bridge_root = bridge_root
         self.bridge_dir: Optional[str] = None
         self.slot_data: dict = {}
@@ -233,6 +240,9 @@ class Crash4Context(CommonContext):
         self.bridge_files_pending = False  # slot_data.lua / active.txt still to write
         self.bridge_fail_logged = False
         self.connect_gen = 0  # counts the game's connect requests (connect_from_game): old questions see it change
+        self.connect_lock = asyncio.Lock()  # one connect request at a time
+        self.switching = False  # a connect request from the game is being carried out
+        self.request_left = None  # a taken connect request whose file could not be deleted (take_connect_request)
         self.session = 0
         self.feed_number = 0  # number of the last feed.txt line written (only ever grows)
         self.refused = ""  # why the server refused the last login, in plain words (cleared on the next try)
@@ -243,6 +253,8 @@ class Crash4Context(CommonContext):
         self.game_seen = False  # Windows has shown the game's process running at least once
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
+        self.inbox_pending = False  # inbox.txt still has to be written (again)
+        self.inbox_fail_logged = False
         self.inbox_wait_until = 0.0  # after Connected: the inbox waits for the item list until then (see INBOX_WAIT_S)
         self.room_seed: Optional[str] = None  # the seed name from RoomInfo (ctx.seed_name can still be empty then)
         self._tasks: set = set()  # background jobs started with _spawn (kept so they are not lost, see there)
@@ -281,11 +293,11 @@ class Crash4Context(CommonContext):
 
     def on_package(self, cmd: str, args: dict) -> None:
         # Archipelago treats an error here as a lost connection: a bridge file the game holds open for a moment must
-        # not cost the connection. The next package (or the 2 s loop) writes it again.
+        # not cost the connection. bridge_loop writes it again.
         try:
             self._on_package(cmd, args)
         except Exception:
-            logger.exception(f"Updating the bridge files after {cmd} failed (tried again with the next update)")
+            logger.exception(f"Updating the bridge files after {cmd} failed (tried again every 0.5 s)")
 
     def _on_package(self, cmd: str, args: dict) -> None:
         if cmd == "RoomInfo":
@@ -301,8 +313,8 @@ class Crash4Context(CommonContext):
             self.inbox_wait_until = time.time() + INBOX_WAIT_S  # written once the items are here (inbox_catch_up)
             # DeathLink and scouting first: they do not need the bridge files, and a
             # bridge file that cannot be written yet (below) must not skip them
-            if self.slot_data.get("death_link"):
-                self._spawn(self.update_death_link(True))
+            # (on or off: this client may have been connected to another seed before)
+            self._spawn(self.update_death_link(bool(self.slot_data.get("death_link"))))
             self.scouted = set()
             self._scout_missing()
             self._open_bridge()
@@ -361,6 +373,8 @@ class Crash4Context(CommonContext):
         await super().send_connect(**kwargs)
 
     def current_status(self) -> "tuple[str, str]":
+        if self.switching:
+            return "connecting", ""  # (not the old server any more)
         server = self.server
         return connection_state(
             has_socket=bool(server and getattr(server, "socket", None)),
@@ -382,7 +396,7 @@ class Crash4Context(CommonContext):
         now = time.time() if now is None else now
         state, reason = (force_state, "") if force_state else self.current_status()
         slot = self.own_name() if self.slot is not None else (getattr(self, "username", None) or "")
-        server = address_without_login(self.server_address)  # (a login in the address is never shown: review M2)
+        server = address_without_login(self.server_address)  # (a login in the address is never shown)
         what = f"{state}|{reason}|{server}|{slot}"
         if what == self.status_written[0] and now - self.status_written[1] < 2:
             return
@@ -419,7 +433,7 @@ class Crash4Context(CommonContext):
     def save_last_connect(self) -> None:
         """After a successful login: remember what worked, for the next time the game starts the client."""
         slot = getattr(self, "auth", None) or getattr(self, "username", None)
-        # (review M2: no login in the saved address; the password has its own PASSWORD line)
+        # (no login in the saved address; the password has its own PASSWORD line)
         server = address_without_login(getattr(self, "server_address", None))
         if not server or not slot:
             return
@@ -446,51 +460,91 @@ class Crash4Context(CommonContext):
     def take_connect_request(self) -> Optional[dict]:
         """A connect request from the game's connect box (connect.txt): take it, return it (or None).
 
-        Taken like chat.txt: first renamed to connect.txt.taking, then read and deleted. A
-        newer request the game writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and
-        deleting after could delete that newer request unread."""
+        Taken like chat.txt: first renamed to connect.txt.taking, then read and deleted. A newer request the game
+        writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and deleting after could
+        delete that newer request unread. One that cannot be read now (a virus scanner has it open) is kept for the
+        next round."""
         path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
         taking = path + ".taking"
         try:
             os.replace(path, taking)
+            self.request_left = None
         except OSError:
-            return None  # no request (or the game is still writing it: next time)
+            # no new request (or the game is still writing it: next time): one left over from the last round?
+            try:
+                if time.time() - os.path.getmtime(taking) > REQUEST_KEPT_S:
+                    os.remove(taking)
+                    return None
+            except OSError:
+                return None
         try:
             with open(taking, encoding="utf-8") as f:
                 text = f.read()
         except OSError:
             return None
-        finally:
-            try:
-                os.remove(taking)
-            except OSError:
-                pass
-        return parse_last_connect(text)
+        done = self.request_left == text  # (carried out already, only its file was still there)
+        try:
+            os.remove(taking)
+            self.request_left = None
+        except OSError:
+            self.request_left = text
+        return None if done else parse_last_connect(text)
 
     def use_details(self, details: dict) -> None:
-        """Log in with these details next (server, slot, password): the slot name is used without asking."""
-        self.server_address = details["server"]
-        self.username = details["slot"]
-        self.password = details["password"] or None
+        """Log in with these details next (server, slot, password): the slot name is used without asking. The server
+        may be a slot link (archipelago://slot:password@host): what it says wins, and the address is kept without it."""
+        self.server_address, slot, password = split_login(details["server"])
+        self.username = slot or details["slot"]
+        self.password = password or details["password"] or None
         self.auth = None  # (the slot name of the old connection must not be reused: get_username takes the new one)
         self.refused, self.last_error = "", ""
 
+    async def connect(self, address: Optional[str] = None) -> None:
+        """Archipelago's own connect (/connect, connect_from_game), with a login taken out of the address first:
+        Archipelago writes the address into its log as it is."""
+        if address:
+            address, slot, password = split_login(address)
+            self.username = slot or self.username
+            self.password = password or self.password
+        await super().connect(address or None)
+
     async def connect_from_game(self, details: dict) -> None:
-        """The connect box in the game asked for another server / slot: drop the current connection, connect anew."""
-        logger.info(f"The game asks to connect: {details['slot']} at {details['server']}")
+        """The connect box in the game asked for another server / slot: drop the current connection, connect anew.
+        Runs beside bridge_loop (closing the old connection can take a while). With several requests in a row only the
+        newest one connects."""
+        logger.info(f"The game asks to connect: {details['slot']} at {address_without_login(details['server'])}")
         # a question still waiting for typed input (slot name, password) can never be answered without a window:
         # let it go first, or the old connection would wait on it for ever
         self.connect_gen += 1
+        gen = self.connect_gen
         while getattr(self, "input_requests", 0) > 0:
             self.input_requests -= 1
             self.input_queue.put_nowait(None)
-        # close the old connection FIRST: the question let go above carries on while it closes, and Archipelago's
-        # server_auth then writes None into self.password. The new details set AFTER that win (otherwise the password
-        # typed in the connect box would be wiped and the game would ask for it again).
-        await self.disconnect()
-        await asyncio.sleep(0)  # (one more turn for a let-go question)
-        self.use_details(details)
-        await self.connect(details["server"])  # Archipelago's own (its disconnect has nothing left to do)
+        self.switching = True
+        try:
+            async with self.connect_lock:
+                # close the old connection FIRST: the question let go above carries on while it closes, and
+                # Archipelago's server_auth then writes None into self.password. The new details set AFTER that win
+                # (otherwise the password typed in the connect box would be wiped and the game would ask for it again).
+                await self.stop_connecting()
+                await self.disconnect()
+                await asyncio.sleep(0)  # (one more turn for a let-go question)
+                if self.connect_gen != gen:
+                    return
+                self.use_details(details)
+                await self.connect(self.server_address)  # (its own disconnect has nothing left to do)
+        finally:
+            if self.connect_gen == gen:
+                self.switching = False
+
+    async def stop_connecting(self) -> None:
+        """An attempt to connect that has no answer yet: give it up. Archipelago's disconnect would wait for it, up to
+        20 s with a server that takes the connection and then says nothing."""
+        task = getattr(self, "server_task", None)
+        if task is not None and not task.done() and not self.server:
+            self.disconnected_intentionally = True  # (no automatic reconnect)
+            task.cancel()
+            await asyncio.wait([task])
 
     def take_chat(self) -> List[str]:
         """Lines from the game's chat box: chat.txt is moved aside first (the game may append to a new one at once),
@@ -565,7 +619,8 @@ class Crash4Context(CommonContext):
             "Started by the game": "yes" if self.from_game else "no",
         }
         try:
-            path = build_report(self.bridge_root, self.bridge_dir, _client_log_path(), note, facts)
+            path = build_report(self.bridge_root, self.bridge_dir, _client_log_path(), note, facts,
+                                password=getattr(self, "password", None))
         except Exception as e:
             logger.error(f"Could not make the bug report: {e}")
             return None
@@ -674,6 +729,8 @@ class Crash4Context(CommonContext):
         # A death that comes from this slot is never applied.
         if data.get("source") is not None and data.get("source") == self.own_name():
             return
+        if not self.slot_data.get("death_link"):
+            return  # (this seed has DeathLink off)
         self.state.deaths += 1
         self._save_state()  # kept over client restarts (the game only applies DEATHS when it grows)
         self._write_inbox()
@@ -697,26 +754,26 @@ class Crash4Context(CommonContext):
         folder = os.path.join(self.bridge_root, name)
         if not is_inside(self.bridge_root, folder):
             raise ValueError(f"bridge folder {folder!r} is not inside {self.bridge_root!r}")
-        self.bridge_dir = folder
-        self.bridge_files_pending = True  # until slot_data.lua and active.txt are written (_write_bridge_files)
-        self.bridge_fail_logged = False
-        os.makedirs(self.bridge_dir, exist_ok=True)
-        outbox = os.path.join(self.bridge_dir, "outbox.txt")
-        open(outbox, "a").close()
-        # what this seed folder already handled: old deaths in outbox.txt are never sent again, and the DeathLink
-        # count carries on from where it was (also after a client restart)
-        self.state = ClientState.load(self.bridge_dir)
-        self._save_state()
+        # first what a failed write below must not keep from the seed before
         self.sent_this_connection = set()
         self.goal_sent = False
+        self.bridge_files_pending = True  # until everything below is written (_write_bridge_files)
+        self.bridge_fail_logged = False
+        # what this seed folder already handled: old deaths in outbox.txt are never sent again, and the DeathLink
+        # count carries on from where it was (also after a client restart)
+        self.state = ClientState.load(folder)
+        self.bridge_dir = folder
         self._write_bridge_files()
 
     def _write_bridge_files(self) -> None:
-        """The seed's settings (slot_data.lua), then active.txt: the game switches to this seed folder when it sees
-        active.txt, and its settings are already there. (Windows can refuse a write
-        while the game or a virus scanner holds the file; bridge_loop calls this again until it works, so the game
-        never stays on the old seed.)"""
+        """The seed folder, its settings (slot_data.lua), then active.txt: the game switches to this seed folder when
+        it sees active.txt, and its settings are already there. (Windows can refuse a write while the game or a virus
+        scanner holds the file; bridge_loop calls this again until it works, so the game never stays on the old
+        seed.)"""
         name = os.path.basename(self.bridge_dir)
+        os.makedirs(self.bridge_dir, exist_ok=True)
+        open(os.path.join(self.bridge_dir, "outbox.txt"), "a").close()
+        self._save_state()
         _atomic_write(os.path.join(self.bridge_dir, "slot_data.lua"),
                       slot_data_file(self.slot_data, name, self.slot))
         _atomic_write(os.path.join(self.bridge_root, "active.txt"), name)
@@ -728,15 +785,18 @@ class Crash4Context(CommonContext):
             _atomic_write(os.path.join(self.bridge_dir, ClientState.FILE), self.state.text())
 
     def inbox_catch_up(self) -> None:
-        """Called by the bridge loop: a connect that brought no items (none received yet) still gets its inbox."""
+        """Called by the bridge loop: a connect that brought no items (none received yet) still gets its inbox, and an
+        inbox that could not be written is written again, until it works."""
         if self.inbox_wait_until and time.time() >= self.inbox_wait_until:
             self.inbox_wait_until = 0.0
-            if self.slot is not None:  # still connected (a lost connection empties the slot)
-                self._write_inbox()
+            self.inbox_pending = True
+        if self.inbox_pending and self.slot is not None:  # still connected (a lost connection empties the item list)
+            self._write_inbox(tries=1)
 
-    def _write_inbox(self) -> None:
+    def _write_inbox(self, tries: int = REPLACE_TRIES) -> None:
         if not self.bridge_dir or self.inbox_wait_until:
             return  # (no seed yet, or just connected and the item list is not here yet)
+        self.inbox_pending = True  # until it is written
         seed = self.seed_name or self.room_seed
         lines: List[str] = [f"SEED {seed} {self.slot}"]
         for index, item in enumerate(self.items_received):
@@ -751,7 +811,8 @@ class Crash4Context(CommonContext):
             if info is not None:
                 own = 1 if info.player == self.slot else 0
                 lines.append(f"SCOUT {loc} {own} {info.item} {info.flags}")
-        _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n")
+        _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n", tries)
+        self.inbox_pending = self.inbox_fail_logged = False
 
     async def poll_outbox(self) -> None:
         """Send what the game wrote to outbox.txt (only complete lines; see bridge_io.read_outbox)."""
@@ -773,9 +834,9 @@ class Crash4Context(CommonContext):
         if read.goal and not self.goal_sent:
             self.goal_sent = True
             await self.send_msgs([{"cmd": "StatusUpdate", "status": ClientStatus.CLIENT_GOAL}])
-        if self.slot_data.get("death_link"):
-            for _ in range(read.new_deaths):
-                await self.send_death("Crash died.")
+        # several at once were made while not connected: together they are one death for the others
+        if self.slot_data.get("death_link") and read.new_deaths:
+            await self.send_death("Crash died.")
         # every location still to do on the server, sent once per connection (a reconnect sends any left again)
         new_checks = (read.locations & set(self.missing_locations)) - self.sent_this_connection
         if new_checks:
@@ -807,11 +868,13 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         try:
             ctx.inbox_catch_up()
         except Exception:
-            logger.exception("Writing inbox.txt failed")
+            if not ctx.inbox_fail_logged:  # (once, like the files above)
+                ctx.inbox_fail_logged = True
+                logger.exception("inbox.txt could not be written yet: trying again every 0.5 s")
         try:
             request = ctx.take_connect_request()
             if request:
-                await ctx.connect_from_game(request)
+                ctx._spawn(ctx.connect_from_game(request))  # (beside this loop: status.txt must go on)
         except Exception:
             logger.exception("Connecting as the game asked failed")
         try:
@@ -859,9 +922,26 @@ def parse_launch_args(launch_args) -> "argparse.Namespace":
         args.connect = host + (f":{port}" if port else "")
         if url.username:
             args.slot = urllib.parse.unquote(url.username)
-        if url.password:
+        if url.password and url.password != "None":  # (the website's way of saying: no password)
             args.password = urllib.parse.unquote(url.password)
     return args
+
+
+def already_running(args: "argparse.Namespace") -> str:
+    """Another client runs already, so this one closes. Returns what to tell the player. A client opened with a slot
+    link (or server and slot) passes them on first, like the game's connect box does."""
+    running = "A Crash Bandicoot 4 client is already running, and only one can run at a time."
+    server, slot, password = split_login(args.connect)
+    slot, password = args.slot or slot, args.password or password
+    if server and slot and not args.from_game:
+        try:
+            _atomic_write(os.path.join(args.bridge_dir, CONNECT_REQUEST_FILE),
+                          last_connect_text(server, slot, password))
+            return f"{running} It connects to {server} as {slot} now."
+        except OSError:
+            logger.exception("Could not pass the connection details to the running client")
+    return (f"{running} The game starts one by itself, without a window: press F1 in the game to change the server, "
+            "or type /show in the game's chat box (F2) to see its window.")
 
 
 def launch(*launch_args: str) -> None:
@@ -896,11 +976,22 @@ def launch(*launch_args: str) -> None:
 
     import colorama
     args = parse_launch_args(launch_args)
+    lock = ClientLock(args.bridge_dir)
+    if not lock.take(WAIT_FROM_GAME_S if args.from_game else WAIT_S):
+        text = already_running(args)
+        logger.info(f"{text} This one closes.")
+        if not args.from_game:  # (the player opened it: say so on the screen, there is no client window yet)
+            try:
+                Utils.messagebox("Crash Bandicoot 4 Client", text)
+            except Exception:
+                logger.exception("Could not show the message")
+        return
     colorama.init()
     try:
         asyncio.run(main(args))
     finally:
         colorama.deinit()
+        lock.release()
 
 
 if __name__ == "__main__":

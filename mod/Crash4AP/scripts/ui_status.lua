@@ -1,4 +1,4 @@
--- CONNECTION STATUS (DESIGN.md "In-game client UI"): is the Python client running, and is it
+-- CONNECTION STATUS (docs/DESIGN.md, section 5): is the Python client running, and is it
 -- connected to the Archipelago server?
 --
 -- The client rewrites <bridge root>\status.txt every 2 s (worlds/crash4/status.py):
@@ -38,6 +38,8 @@ Status.client_autostart = true
 Status.client_launcher_default = "C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe"
 Status.client_component = "Crash Bandicoot 4 Client"
 Diag.client_start_tried = false -- only one try per game session
+Status.started_at = nil          -- when the game started a client that has not reported yet (see Status.starting)
+Status.START_S = 45              -- the launcher takes about 12 s, a slow PC or a virus scanner longer
 Status.game_beat_s = 5           -- how often game.txt is written
 Status.game_beat_last = 0
 
@@ -74,12 +76,13 @@ local function sentence(text)
   return text:sub(1, 1):upper() .. text:sub(2)
 end
 
-function Status.view(st, now_s)
+function Status.view(st, now_s, starting)
   local function out(key, colour, word, detail)
     local map = { { "orange", "Archipelago: " }, { colour, word } }
     local feed = detail and { { "orange", "Archipelago: " }, { "white", detail } } or nil
     return key, map, feed
   end
+  if starting then return out("starting", "amber", "Starting...", nil) end -- (the feed said so when it was started)
   if not st or (st.state ~= "closed" and (not st.time or now_s - st.time > Status.stale_s)) then
     return out("no_client", "red", "Offline", "Offline: the client isn't running. Press F2 and type /restart")
   end
@@ -150,7 +153,7 @@ function Status.level_tick(AP)
   if not Status.level_on then return end
   local on_map = Diag.on_map and Diag.on_map()
   -- back on the map: the level screen and our marker are gone with it; forget it, never touch it (a freed widget
-  -- crashes the game, see the items panel crash of)
+  -- crashes the game)
   if on_map then Diag.status_level = nil; return end
   -- a finished level: its screen is on its way out; forget the marker, never touch it (crash)
   if Diag.feed_level_over then Diag.status_level = nil; return end
@@ -207,6 +210,10 @@ end
 -- /restart (typed in the F2 box, handled here as a closed client cannot answer): no client running = start one now;
 -- a client running = ask it to close (chat.txt "/restart") and start a fresh one once it is gone (status_tick).
 function Diag.client_restart(AP)
+  if Status.starting(Diag.status, os.time()) then
+    AP.log("[client] restart: a client is starting already")
+    return Diag.ap_say("The client is still starting, one moment...")
+  end
   if Diag.client_running(Diag.status, os.time()) then
     Status.client_restart_wanted = true
     local ok = Diag.chat_write and Diag.chat_write(AP, "/restart")
@@ -227,6 +234,14 @@ end
 -- Is a client running now (a fresh status.txt that does not say "closed")? Pure, so it can be tested.
 function Diag.client_running(st, now_s)
   return st ~= nil and st.state ~= "closed" and st.time ~= nil and now_s - st.time <= Status.stale_s
+end
+
+-- Is a client on its way, started by the game less than START_S ago and not heard of yet? Without this, /restart or the
+-- connect box in those seconds started a second one. Over as soon as a client reports, or closes again. (Pure.)
+function Status.starting(st, now_s)
+  local t = Status.started_at
+  if not t or now_s - t > Status.START_S or Diag.client_running(st, now_s) then return false end
+  return not (st and st.state == "closed" and st.time and st.time > t)
 end
 
 -- Only a launcher path that looks like Archipelago's own launcher is used: the path
@@ -272,6 +287,10 @@ function Diag.client_autostart_once(AP, st, now_s, run)
     AP.log("[client] already running, not starting another")
     return "running"
   end
+  if Status.starting(st, now_s) then
+    AP.log("[client] one is starting already, not starting another")
+    return "starting"
+  end
   local launcher = Status.client_launcher_default
   if st and st.launcher and st.launcher ~= "" then
     if Status.launcher_ok(st.launcher) then launcher = st.launcher
@@ -290,6 +309,7 @@ function Diag.client_autostart_once(AP, st, now_s, run)
     and ("the command answered " .. tostring(a) .. " " .. tostring(why) .. " " .. tostring(code)) or tostring(a))
     .. "): ")) .. Status.client_command(launcher))
   if ok then
+    Status.started_at = now_s
     Diag.ap_say("Starting the client...")
   else
     -- no automatic retry (it failed for a reason); /restart tries again on purpose
@@ -320,7 +340,8 @@ function Diag.status_tick(AP)
     Diag.client_autostart_once(AP, Diag.status, now_s)
   end
   if Diag.cbox_auto_open then pcall(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
-  local key, map, feed = Status.view(Diag.status, now_s)
+  if Status.started_at and not Status.starting(Diag.status, now_s) then Status.started_at = nil end
+  local key, map, feed = Status.view(Diag.status, now_s, Status.started_at ~= nil)
   Diag.status_row = map
   Diag.status_hint_row = Status.hints(map)
   pcall(Status.level_tick, AP) -- in levels: the marker while not connected

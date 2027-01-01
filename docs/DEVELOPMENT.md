@@ -35,6 +35,7 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
   status.py               the connection status for the game (status.txt), closing with the game
   last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  one_client.py           only one client at a time (client.lock)
   chat.py                 chat from the game (chat.txt)
   report.py               bug reports (/report, F3): the zip
   docs/                   the game page and the setup guide that Archipelago shows
@@ -53,8 +54,11 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
       kinds.lua           check kind numbers and save field names, built from generated_data.lua
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
+      details.lua         the checks on a level's gems, tape, relic and star (for the next two)
+      journal.lua         the Tracker (the game's Level Stats): its menu button, the seed's order, locked levels, checks
+      preview.lua         the level preview (Play Level / N. Verted): the same checks
       map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
-      level_results.lua   level end, gems, tapes, relics, N. Sane relic, level watch
+      level_results.lua   level end, gems, tapes, relics, N. Sane Relics, level watch
       effects.lua         deaths, DeathLink, item effects, lives
       ui_feed.lua         the in-game message feed (reads feed.txt; bottom left on the map and in levels)
       ui_items.lua        the collected-items panel on the map (passes as pictures, Progression row)
@@ -117,11 +121,13 @@ python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, ou
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
-python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
+python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting, a
+                                        second client
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
 python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
 python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
 python -I tests/test_last_connect.py    remembered connection details and connect requests
+python -I tests/test_tracker_tables.py  the Tracker's own tables against data.py and docs/GAME_DATA.md
 python -I tests/test_chat.py            chat lines from the game
 python -I tests/test_report.py          bug reports: what goes into the zip, and what never does
 python -I tests/test_package.py         the release files: what each holds, and nothing else
@@ -137,8 +143,8 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 - `python tools/real_generate.py <archipelago folder> [seeds]`: `Generate.py` on every option set and preset;
 - `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
 
-GitHub runs the tests by itself on every push and pull request (`.github/workflows/tests.yml`; a green tick or a
-red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
+GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
+tick or a red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
 
 ## Developer mode
 

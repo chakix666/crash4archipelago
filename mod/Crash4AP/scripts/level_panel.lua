@@ -11,9 +11,10 @@ local U = require("util")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
-Panel.outline_colors = {
-  todo = { 3.0, 0.1, 0.1 }, done = { 0.2, 3.0, 0.4 }, off = { 1.8, 0.4, 3.0 }, -- >1 = extra bright (the outline glows additively)
-}
+-- The game ADDS an outline's colour to what is behind it: pure colours stay themselves the longest, and on the map, where
+-- anything can be behind the panel (white ice), each gem also gets a dark edge (Panel.draw_back).
+Panel.outline_colors = { todo = { 3.0, 0, 0 }, done = { 0, 1.0, 0 }, off = { 0.35, 0.02, 0.6 } }
+Panel.back_scale, Panel.back_opacity = 1.16, 0.85
 Panel.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside the white gem fill
 
 -- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
@@ -141,17 +142,104 @@ function Diag.apply_top_text(AP)
   end)
 end
 
+local function is_boss(key) return tostring(key):find("BOSS", 1, true) ~= nil end
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
-function Diag.apply_level_overlay(AP, key, force, all_state)
+-- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
+-- top line; the Tracker and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
+-- pictures = the screen shows the level's tape and N. Sane Relic with their outlines: the line does not name them then.
+function Panel.level_line(key, pictures)
+  local left = {}
+  if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
+  end
+  if not is_boss(key) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
+  end
+  if not pictures and Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
+  if not pictures and Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
+  if Diag.level_has_relic(key) then
+    for t = 1, 4 do
+      if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
+        local ic = Diag.relic_tiers[t][1]
+        left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
+      end
+    end
+  end
+  local parts = {}
+  if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
+  local needs = Panel.level_requires(key)
+  if needs then parts[#parts + 1] = "Requires: " .. needs end
+  local items = Diag.show_items and Panel.items_summary(key) or nil
+  if items then parts[#parts + 1] = "Items: " .. items end
+  if #parts > 0 then return table.concat(parts, "   ") end
+  return Panel.all_done(key) and "All checks done" or nil
+end
+-- Every check this level has in the seed is done (and it has any). The gems count too: they are not in the line, which
+-- names only what the outlines do not show.
+function Panel.all_done(key)
+  local any = false
+  for _, ck in ipairs(Diag.check_kinds) do
+    local state = Diag.check_state(key, ck, true)
+    if state == "todo" then return false end
+    any = any or state == "done"
+  end
+  return any
+end
+-- How many checks can be done in this level now (the red ones). nil = not known (the server's lists are not here yet).
+function Panel.checks_left(key)
+  local srv = Diag.AP and Diag.AP.server
+  if not srv or not (next(srv.missing or {}) or next(srv.checked or {})) then return nil end
+  local n = 0
+  for _, ck in ipairs(Diag.check_kinds) do
+    if Diag.check_state(key, ck) == "todo" then n = n + 1 end
+  end
+  return n
+end
+-- Show a gem picture filled or empty. The game's own SetValue(on) does the same with a short animation, but started by
+-- the mod that often, those crashed the game (Level Stats, "Pure virtual function being called"); so the mod only
+-- shows or hides the filling itself. In an N. Verted gem only the picture inside the filling can be reached: shown, it
+-- is still up to the game's filling around it (so on = "as the game has it" there).
+function Panel.fill_gem(w, nverted, on)
+  w[nverted and "Icon" or "Overlay_Icon"]:SetVisibility(on and 4 or 1) -- (shown / collapsed)
+end
+-- The outline of one gem picture (UI_SP_Journal_Gem_C or its N. Verted twin; the map's panel and Level Stats use the
+-- same ones): red = check still to do, green = done, purple = not in logic / not a check in this seed.
+-- (Level Stats' tape and relic pictures have the same kind of outline; scale: how much larger it is drawn.)
+-- colors: another set than the map's.
+function Panel.draw_outline(w, state, scale, colors)
+  colors = colors or Panel.outline_colors
+  local col = colors[state] or colors.todo
+  local img = w.OutlineColor
+  scale = scale or Panel.outline_scale
+  pcall(function() img:SetRenderScale({ X = scale, Y = scale }) end)
+  img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
+  local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
+  mid:SetScalarParameterValue(FName("UseGlobal"), 1)
+  mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
+  mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
+  mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
+end
+-- The dark shape behind a gem (the game's own, black and half see-through), larger than the outline and darker, so the
+-- outline never lies on the map itself. (It is drawn first, so nothing of the gem is covered.)
+function Panel.draw_back(w)
+  local base = w.Base
+  base:SetRenderScale({ X = Panel.back_scale, Y = Panel.back_scale })
+  base:SetOpacity(Panel.back_opacity)
+end
+-- no_gems: the locked spot holds a boss (its key is "Locked" then). A boss has no gems: the whole row is hidden.
+-- locked_row: the level on a locked spot, when its name is shown: its received gems are filled.
+function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
   sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
+  -- (the line too: what is behind the checks can arrive after the panel was drawn)
+  if not all_state then sig = sig .. " " .. tostring(Panel.level_line(key)) end
   -- (the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_path). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left
-  -- the shown outlines untouched (bug found). So: a different shown panel = rebuild the cache.
+  -- the shown outlines untouched. So: a different shown panel = rebuild the cache.
   local c = Diag.ov_cache
   local shown = Diag.live_panel()
   if not shown then return end -- no panel handed over yet: the game's DataUpdate will draw it
@@ -171,57 +259,33 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
     end
     Diag.ov_cache = c
   end
-  local setv = 0
+  local Details, setv = require("details"), 0
+  local saved = locked_row and Details.saved(locked_row)
+  no_gems = no_gems or is_boss(key)
   for i = 1, 12 do
     local w = c.gems[i] and U.find(c.gems[i])
     pcall(function()
-      if w then
+      if w and no_gems then w:SetVisibility(1) -- (collapsed; the next level with gems shows them again)
+      elseif w then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
-        -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a
-        -- locked node hands it an invalid level row). SetValue is the gem widget's own fill switch.
-        if all_state then pcall(function() w:SetValue(false) end) end
+        -- locked node: fill every gem ourselves (the game sometimes keeps the fills of the level shown before, because
+        -- a locked node hands it an invalid level row).
+        -- (an open node: the N. Verted gem's picture is given back to the game)
+        if all_state then
+          pcall(Panel.fill_gem, w, i > 6,
+            locked_row ~= nil and Details.has_gem(locked_row, i > 6 and i - 6 or i, i > 6, saved))
+        elseif i > 6 then pcall(Panel.fill_gem, w, true, true) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
-        -- Outline colour: red = check still to do, green = done, purple = not in logic / not a check in this seed.
-        local col = Panel.outline_colors[state] or Panel.outline_colors.todo
-        local img = w.OutlineColor
-        pcall(function() img:SetRenderScale({ X = Panel.outline_scale, Y = Panel.outline_scale }) end)
-        img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
-        local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
-        mid:SetScalarParameterValue(FName("UseGlobal"), 1)
-        mid:SetScalarParameterValue(FName("GlobalColorOn"), 1)
-        mid:SetScalarParameterValue(FName("TeamColorOn"), 0)
-        mid:SetVectorParameterValue(FName("GlobalColor"), { R = col[1], G = col[2], B = col[3], A = 1 })
+        pcall(Panel.draw_back, w)
+        Panel.draw_outline(w, state)
         setv = setv + 1
       end
     end)
   end
   if all_state then c.sig = nil; return end -- outlines only; the next real level is drawn in full again
-  local left = {}
-  if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
-    left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
-  end
-  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
-    left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
-  end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
-  if Diag.level_has_relic(key) then
-    for t = 1, 4 do
-      if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
-        local ic = Diag.relic_tiers[t][1]
-        left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
-      end
-    end
-  end
-  local parts = {}
-  if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
-  local needs = Panel.level_requires(key)
-  if needs then parts[#parts + 1] = "Requires: " .. needs end
-  local items = Diag.show_items and Panel.items_summary(key) or nil
-  if items then parts[#parts + 1] = "Items: " .. items end
-  local text = #parts > 0 and table.concat(parts, "   ") or nil
+  local text = Diag.step_off_key == key and Panel.STEP_OFF or Panel.level_line(key)
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
@@ -232,6 +296,32 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   c.text = text
   c.sig = sig
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
+end
+
+-- SHOW ANOTHER LEVEL on a panel that is already up (the locked spot you stand on opened). The game does not fill it again
+-- by itself then, and its DataUpdate would read the old level once more (from a UI blackboard, which cannot be written
+-- from Lua). So: the panel's own two steps for the name and the gems, called ONCE each (the gem step starts the game's
+-- animations: never in a loop, docs/FINDING_HOOKS.md), then our drawing, again when those animations are over.
+Panel.STEP_OFF = "Now open! Step off and back on to play it" -- (why: map_shuffle.lua, Diag.lock_refresh)
+function Diag.refill_panel(AP, key)
+  Diag.step_off_key = key -- (until the player walks on)
+  local live = Diag.live_panel()
+  if not live then return AP.log("[panel] no panel to show " .. key .. " on") end
+  AP.log("[panel] showing " .. key .. " on the open panel") -- (should this ever crash)
+  local ok, err = pcall(function()
+    live.LevelRowName = FName(key)
+    live:SetRichTextNames(FName(key))
+    live:FillGemInfo()
+  end)
+  if not ok then AP.log("[panel] the game's steps FAILED: " .. tostring(err)) end
+  Diag.overlay_key, Diag.overlay_done_key = key, nil
+  pcall(Diag.apply_level_overlay, AP, key, true)
+  local gen = Diag.node_gen
+  for _, ms in ipairs({ 250, 700 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      if Diag.overlay_key == key and Diag.node_gen == gen then pcall(Diag.apply_level_overlay, AP, key, true) end
+    end) end)
+  end
 end
 
 -- The items still missing for this level's checks: "N. Brio's Potion" when N. Verted is closed and has a check
@@ -409,8 +499,25 @@ function Panel.keep_outro_title(AP)
   local ln = live and live.levelName
   if ln and ln:IsValid() and ln:GetText():ToString() ~= t then
     ln:SetTextAndRebuild(FText(t))
+    Panel.kept = { title = t, key = Panel.outro_key }
     if Diag.timing_on then AP.log("[time] kept outro title '" .. t .. "'") end
   end
+end
+
+-- ARRIVED at an open level while the title above is still on screen. That happens when the level here is the one whose
+-- own spot was just left: the game went to its name during the fade-out (and we put the old one back), so for the game
+-- nothing changes now and it does not fill the panel again. So: the panel's own name step, once.
+-- last = the last look (then also when the panel does not say which level it is at).
+function Panel.fix_kept_title(AP, key, last)
+  local kept = Panel.kept
+  if not kept or kept.key == key then return end
+  local live = Diag.live_panel()
+  if not live or live.levelName:GetText():ToString() ~= kept.title then return end
+  local row = live.LevelRowName:ToString()
+  if row ~= key and not last then return end -- (the game is going to fill it)
+  Panel.kept = nil
+  AP.log("[name] the panel still says " .. kept.title .. " (the panel is at " .. row .. "): writing the name of " .. key)
+  live:SetRichTextNames(FName(key))
 end
 
 function Diag.hook_panel(AP)
@@ -438,6 +545,7 @@ function Diag.hook_panel(AP)
       local ln = live and live.levelName
       if ln and ln:IsValid() then
         Diag.outro_title = ln:GetText():ToString()
+        Panel.outro_key, Panel.kept = Diag.overlay_key, nil
         Panel.outro_t = Diag.now_ms()
         Panel.outro_gen = (Panel.outro_gen or 0) + 1
         local g = Panel.outro_gen

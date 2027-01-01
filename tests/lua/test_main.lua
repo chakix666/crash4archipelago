@@ -127,6 +127,38 @@ AP.dir = real_dir
 AP.flush_held()
 check(count(read(dir .. "outbox.txt"), "LOC 4941101") == 1 and AP.sent[4941101], "...and written on the next try")
 
+-- A level still locked in the seed (#20: started some other way than from the map): its checks are kept, not sent,
+-- and go out by themselves once it is open.
+local o_missing = AP.server.missing
+AP.server.missing = { [4945300] = true, [4941000] = true, [4941101] = true, [4941103] = true }
+local open_levels, said = { ["1-1"] = true }, {}
+AP.level_locked = function(key) return not open_levels[key] end
+AP.say_locked = function(name) said[#said + 1] = name end
+AP.goal_sent = false
+local goals = count(read(dir .. "outbox.txt"), "GOAL")
+AP.check_clear("The Past Unmasked", false)
+AP.check_clear("The Past Unmasked", false, true) -- (the save scan finds it too)
+AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 0 and AP.held[4945300] and not AP.sent[4945300],
+  "a locked level's check is kept, not sent")
+check(count(read(dir .. "outbox.txt"), "GOAL") == goals and not AP.goal_sent,
+  "...the final boss beaten without enough keys: no GOAL")
+check(#said == 1 and said[1] == "The Past Unmasked", "...the player is told once")
+check(read(dir .. "lua_state.txt"):find("HELD 4945300") ~= nil, "...it is kept over a game restart")
+AP.check_gem("Rude Awakening", "80% Fruit", false)
+check(count(read(dir .. "outbox.txt"), "LOC 4941103") == 1, "...an open level's check goes out as usual")
+AP.flush_held(); AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 0 and not AP.goal_sent, "...still locked: still kept")
+open_levels["10-BOSS"] = true
+AP.flush_held(); AP.goal(true); AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 1 and not AP.held[4945300] and
+  count(read(dir .. "outbox.txt"), "GOAL") == goals + 1, "...the last key arrives: the check and GOAL go out, once")
+AP.level_locked = function() error("locks not ready") end
+AP.sent[4941103] = nil
+AP.check_gem("Rude Awakening", "80% Fruit", false)
+check(count(read(dir .. "outbox.txt"), "LOC 4941103") == 2, "...the lock rules cannot answer: sent as before, never lost")
+AP.level_locked, AP.say_locked, AP.server.missing = nil, nil, o_missing
+
 -- a write that FAILS after the file opened (full disk) is not taken as done
 do
   local real_open = io.open
@@ -389,6 +421,61 @@ do
   FindFirstOf = o_find
 end
 
+-- level clears the server has (sent by hand) go into the save at once: the game opens a level's time trials and its
+-- N. Verted version only for a level the save calls beaten
+do
+  local Sync = require("sync")
+  local D = require("generated_data")
+  local function id(name, kind)
+    for _, lv in ipairs(D.levels) do if lv.name == name then return D.location_base + lv.index * 100 + kind end end
+  end
+  local save, writes = { ["3-3"] = { bCompleted = true } }, {}
+  local sm = { IsValid = function() return true end,
+    GetLevelCompletionData = function(_, key) save[key] = save[key] or {}; return save[key] end,
+    SetLevelComplete = function(_, key, v) writes[#writes + 1] = key .. "=" .. tostring(v); save[key].bCompleted = v end,
+    SetBizarroLevelComplete = function(_, key, v) writes[#writes + 1] = key .. " nv=" .. tostring(v) end }
+  local o_sm = require("diag").save_manager
+  require("diag").save_manager = function() return sm end
+  local logs = {}
+  local booty, jetty, boss = id("Booty Calls", D.kind.clear), id("Jetboard Jetty", D.kind.clear), id(D.final_level, D.kind.clear)
+  local fake = { slot = {}, received = { collect = {} }, sent = {}, held = {},
+    server = { session = 5, checked = {}, missing = { [booty] = true, [jetty] = true, [boss] = true } },
+    sync_pending = function() return false end, log = function(m) logs[#logs + 1] = m end }
+  local before = Sync.state_sig(fake)
+  Sync.enforce(fake)
+  check(#writes == 0, "a clear the server does not have is left alone (one just made may not be sent yet)")
+  fake.server.checked, fake.server.missing = { [booty] = true, [boss] = true }, { [jetty] = true }
+  check(Sync.state_sig(fake) ~= before, "a clear sent by hand: the save is checked again")
+  Sync.enforce(fake)
+  check(table.concat(writes, ", ") == "3-1=true" and logs[#logs]:find("beaten on the server, put into the save: Booty Calls", 1, true),
+    "...and the level is beaten in the save at once (" .. table.concat(writes, ", ") .. ")")
+  check(not Sync.wanted(fake)[boss], "...but not the final boss: that would send the goal without beating it")
+  fake.sent[boss] = true
+  check(Sync.wanted(fake)[boss] == true, "...unless this game sent it itself")
+  -- a received tape hidden for the run that is about to start (chosen in Level Stats) is not put back before it
+  local tape, tape_writes = id("Booty Calls", D.kind.tape), 0
+  sm.SetHasVHSFlashbackCollectible = function() tape_writes = tape_writes + 1 end
+  fake.received.collect, fake.server.missing[tape] = { [tape] = true }, true
+  require("diag").tape_hidden_for = "3-1"
+  Sync.enforce(fake)
+  check(tape_writes == 0, "a tape hidden for the run: an item arriving on the level preview does not put it back")
+  require("diag").tape_hidden_for = nil
+  Sync.enforce(fake)
+  check(tape_writes == 1, "...it comes back after the run")
+  -- a write the game refuses, or a level that cannot be read, is reported
+  check(#Sync.enforce(fake) == 0, "the save could be brought up to date: nothing reported")
+  sm.SetHasVHSFlashbackCollectible = function() error("refused") end
+  local failed = Sync.enforce(fake)
+  check(#failed == 1 and failed[1]:find("Booty Calls (flashback tape", 1, true), "a write that fails is reported: "
+    .. tostring(failed[1]))
+  sm.GetLevelCompletionData = function() return nil end
+  failed = Sync.enforce(fake)
+  check(#failed > 0 and failed[1]:find("not read", 1, true), "...and a level that cannot be read: " .. tostring(failed[1]))
+  require("diag").save_manager = function() return nil end
+  check(Sync.enforce(fake) == nil, "...no save yet: not possible now")
+  require("diag").save_manager = o_sm
+end
+
 -- the 2 s loop only hands its work to the game thread (so lua_state.txt is never saved twice at once), and a received
 -- extra is on the effects list before the state file is saved
 do
@@ -413,6 +500,37 @@ do
     and st:find("EFFECT 4940200", 1, true),
     "...a received Extra Life is on the list in the same step, so the saved state already holds it")
   ExecuteInGameThread = o_exec
+  write(root .. "active.txt", "seed_1\n")
+end
+
+-- an item whose effect fails does not stop the items after it, the server's list or a DeathLink; a new seed whose
+-- settings cannot be read does not keep the old seed's
+do
+  local dir7 = root .. "seed_7/"
+  make_dir(dir7)
+  write(dir7 .. "slot_data.lua", "return { death_link = true }\n")
+  write(dir7 .. "inbox.txt", "SEED s7 1\nSESSION 3\nMISSING 4941100\nITEM 0 4940302\nITEM 1 4940200\nITEM 2 4940070\nDEATHS 1\n")
+  write(root .. "active.txt", "seed_7\n")
+  local hooks = package.loaded["hooks"]
+  local o_apply, o_kill, tried, lines, o_print = hooks.apply_effect, hooks.kill_player, {}, {}, print
+  hooks.apply_effect = function(item, AP) tried[#tried + 1] = item.name; if #tried == 1 then error("boom") end end
+  hooks.kill_player = function() error("no Crash") end
+  print = function(m) lines[#lines + 1] = m end
+  local A = new_main()
+  loop()
+  loop()
+  print = o_print
+  local text = table.concat(lines, "\n")
+  check(#tried == 2 and A.applied == 3 and A.received.progpass == 1 and A.server.session == "3",
+    "an item whose effect fails: the others still count, and it is not applied twice")
+  check(select(2, text:gsub("item 4940302 FAILED", "")) == 1 and text:find("DeathLink FAILED", 1, true),
+    "...logged once, with the item")
+  hooks.apply_effect, hooks.kill_player = o_apply, o_kill
+  make_dir(root .. "seed_8/")
+  write(root .. "seed_8/slot_data.lua", "return {{{\n")
+  write(root .. "active.txt", "seed_8\n")
+  loop()
+  check(A.slot == nil, "a new seed whose settings cannot be read: the old seed's are not used for it")
   write(root .. "active.txt", "seed_1\n")
 end
 

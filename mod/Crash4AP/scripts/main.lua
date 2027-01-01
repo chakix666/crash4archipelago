@@ -97,13 +97,13 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
--- (developer mode: report slow lookups by name, at most 40 lines per game start; while an item's effect runs
+-- (developer mode: report slow lookups by name, at most 200 lines per game start; while an item's effect runs
 --  (AP.timing_tag set), always, so the time an effect takes can be split up)
 do
   local reported = 0
   pcall(function()
     require("util").set_slow_find(function(path, ms, found)
-      if not AP.dev_log or (reported >= 40 and not AP.timing_tag) then return end
+      if not AP.dev_log or (reported >= 200 and not AP.timing_tag) then return end
       reported = reported + 1
       log(string.format("[time] slow lookup by name: %.0f ms (%s)%s %s", ms, found and "found" or "not found",
         AP.timing_tag and (" during " .. AP.timing_tag) or "", path))
@@ -200,7 +200,8 @@ local function location_id(level_index, kind)
 end
 
 local level_by_name = {}
-for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
+local level_by_index = {}
+for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv; level_by_index[lv.index] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
@@ -212,10 +213,31 @@ function AP.sync_pending()
   return AP.server.session ~= AP.synced_session
 end
 
+-- The level (data.py name) a check belongs to, when that level is still locked in the seed; else nil.
+-- (AP.level_locked comes from locks.lua, set in core.lua: the same rules as the map.)
+local function locked_level(id)
+  if not AP.level_locked then return nil end
+  local lv = level_by_index[math.floor((id - D.location_base) / 100)]
+  local key = lv and D.game_keys[lv.name]
+  if not key then return nil end
+  local ok, locked = pcall(AP.level_locked, key)
+  return ok and locked and lv.name or nil
+end
+-- Say once per level (and game session) why nothing is sent.
+local function say_locked(name, what)
+  AP.locked_said = AP.locked_said or {}
+  if AP.locked_said[name] then return end
+  AP.locked_said[name] = true
+  log("[locked] " .. name .. " is still locked in the seed: " .. what .. " kept until it opens")
+  if AP.say_locked then pcall(AP.say_locked, name) end
+end
+
 -- Write one check to the outbox. A check is HELD instead of lost:
 --   * made while the save re-sync is still waiting (connected while already in a level): written once the re-sync
 --     is done (see AP.flush_held)
 --   * when writing the outbox failed: it is only marked "sent" once written, and retried every 2 s
+--   * made in a level that is still LOCKED in the seed (a way in the mod does not block, #20): sent by itself once the
+--     level is open there. The server cannot take a check back, and one sent early can break the order of the seed.
 -- Held checks are kept in lua_state.txt (HELD lines), so they also survive a game restart.
 -- from_save = true: the check was found by reading the SAVE (the save scan). Such a check is never held during the
 -- pending re-sync: the save may still hold another seed's or normal play's progress, which the re-sync is about to
@@ -231,6 +253,12 @@ local function send_location(id, from_save)
   end
   if AP.sync_pending() then
     if not AP.held[id] then AP.held[id] = true; save_state(); log("check " .. id .. " held until the save re-sync is done") end
+    return
+  end
+  local locked = locked_level(id)
+  if locked then
+    if not AP.held[id] then AP.held[id] = true; save_state(); log("check " .. id .. " held: " .. locked .. " is locked") end
+    say_locked(locked, "its checks are")
     return
   end
   if not append_line(AP.dir .. "outbox.txt", "LOC " .. id) then
@@ -279,7 +307,7 @@ function AP.check_tape(level, from_save)
   send_location(location_id(lv.index, D.kind.tape), from_save)
 end
 
--- N. Sanely Perfect relic (all gems except the hidden one in one run, no deaths)
+-- N. Sane Relic (all gems except the hidden one in one run, no deaths)
 function AP.check_nsane(level)
   local lv = level_by_name[level]
   if not lv then return log("unknown level " .. tostring(level)) end
@@ -306,6 +334,12 @@ function AP.goal(from_save)
       AP.goal_wait_logged = session
       log("[goal] ignored: save re-sync pending (the save may still hold another seed's progress)")
     end
+    return
+  end
+  -- beaten without the Final Boss Keys it needs: not yet. (The save scan asks again every 10 s, and the save keeps the
+  -- clear as long as its check is held, so GOAL goes out by itself once the keys are there.)
+  if locked_level(D.location_base + level_by_name[D.final_level].index * 100) then
+    say_locked(D.final_level, "the goal is")
     return
   end
   if append_line(AP.dir .. "outbox.txt", "GOAL") then
@@ -384,7 +418,7 @@ local function own_item(owned, code)
   if item.kind == "progpass" then owned.progpass = (owned.progpass or 0) + 1 end
   if item.kind == "bosskey" then owned.bosskeys = (owned.bosskeys or 0) + 1 end
   if item.loc_kind then
-    -- gem / relic / N. Sane relic / tape item: remember WHICH location's collectible it is, and count it
+    -- gem / relic / N. Sane Relic / tape item: remember WHICH location's collectible it is, and count it
     owned.collect[D.location_base + item.index * 100 + item.loc_kind] = true
     local c = owned.counts
     local function add(k) c[k] = (c[k] or 0) + 1 end
@@ -477,6 +511,7 @@ local function poll()
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
+    AP.slot = nil -- (and until they are read, the old seed's locks do not count)
     AP.inbox_text = nil -- ...and its inbox
     AP.server = nil -- the old seed's server list must not filter this seed's checks (pending until the new inbox)
     load_state()
@@ -499,6 +534,7 @@ local function poll()
   for line in text:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   local changed = false
   local applying_ms = 0 -- time spent applying new items (their effects run from here)
+  local new_items, deaths = {}, nil
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = empty_owned()
   local server = { session = "0", checked = {}, missing = {}, scouts = {} }
@@ -512,27 +548,32 @@ local function poll()
     if sl then server.scouts[tonumber(sl)] = { own = so == "1", item = tonumber(si), flags = tonumber(sf) } end
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
     if idx then own_item(owned, tonumber(code)) end
-    if idx and tonumber(idx) >= AP.applied then
-      local ta = os.clock()
-      apply_item(tonumber(code))
-      applying_ms = applying_ms + (os.clock() - ta) * 1000
-      AP.applied = tonumber(idx) + 1
-      changed = true
-    end
+    if idx and tonumber(idx) >= AP.applied then new_items[#new_items + 1] = { tonumber(idx), tonumber(code) } end
     -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
     -- dies ONCE: deaths that arrive together are one event.
-    local n = line:match("^DEATHS (%d+)$")
-    if n and tonumber(n) > AP.deaths_applied then
-      AP.deaths_applied = tonumber(n)
-      changed = true
-      -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
-      -- later)
-      AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
-      Hooks.kill_player(AP)
-    end
+    deaths = tonumber(line:match("^DEATHS (%d+)$")) or deaths
   end
+  -- first everything the inbox says, then what it makes happen in the game: an effect that fails must not keep the
+  -- items (locks would stay shut) and the server's list (no check would go out) from counting
   AP.received = owned
   AP.server = server
+  for _, it in ipairs(new_items) do
+    local ta = os.clock()
+    AP.applied = it[1] + 1 -- (whatever comes of it: an item is never applied twice)
+    changed = true
+    local ok, err = pcall(apply_item, it[2])
+    if not ok then log("item " .. tostring(it[2]) .. " FAILED: " .. tostring(err)) end
+    applying_ms = applying_ms + (os.clock() - ta) * 1000
+  end
+  if deaths and deaths > AP.deaths_applied then
+    AP.deaths_applied = deaths
+    changed = true
+    -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
+    -- later)
+    AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
+    local ok, err = pcall(Hooks.kill_player, AP)
+    if not ok then log("DeathLink FAILED: " .. tostring(err)) end
+  end
   local ts = os.clock()
   if changed then save_state() end
   local save_ms = (os.clock() - ts) * 1000

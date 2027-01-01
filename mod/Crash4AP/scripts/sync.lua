@@ -58,7 +58,7 @@ local function read(r, kind)
   if kind >= 1 and kind <= NG then return "gem " .. GEM_FIELDS[kind], r[GEM_FIELDS[kind]] == true end
   if kind > NV and kind <= NV + NG then return "N. Verted gem " .. BZ_GEM_FIELDS[kind - NV], r[BZ_GEM_FIELDS[kind - NV]] == true end
   if kind == K.tape then return "flashback tape", r.bHasVHSFlashbackCollectible == true end
-  if kind == K.nsane then return "N. Sane relic", r.bHasNSaneSkull == true end
+  if kind == K.nsane then return "N. Sane Relic", r.bHasNSaneSkull == true end
   if is_relic(kind) then
     local t = kind - K.relic_base + 1
     -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
@@ -97,7 +97,7 @@ end
 local function relic_label(n) return n >= 0 and (RELIC_NAMES[n + 1] .. " relic") or "no relic" end
 local function write_relic(sm, key, value) sm:SetTimeTrialRelic(key, value); return true end
 
--- Gems, relics, N. Sane relics and tapes are ITEMS: the save shows one only once its item was received.
+-- Gems, relics, N. Sane Relics and tapes are ITEMS: the save shows one only once its item was received.
 -- Level clears are not items: the save shows a clear once its location is checked.
 local function item_backed(kind) return kind ~= K.clear and kind ~= K.nv_clear end
 
@@ -109,6 +109,9 @@ local function map_loaded()
   pcall(function() ok = gf ~= nil and gf:IsValid() end)
   return ok
 end
+
+-- A tape hidden for the run about to start (level_results.lua, prepare_level_tape) is not put back yet.
+local function held_back(e) return e.kind == K.tape and e.key ~= nil and e.key == Diag.tape_hidden_for end
 
 -- What the save SHOULD show, per location id of this seed.
 function Sync.wanted(AP)
@@ -122,6 +125,11 @@ function Sync.wanted(AP)
     else
       -- done on the server, written to the outbox, or held to be written after the re-sync (made before it finished)
       want[id] = AP.server.checked[id] == true or (AP.sent or {})[id] == true or (AP.held or {})[id] == true
+      -- The FINAL BOSS only when this game sent its clear itself: a "beaten" in the save sends the goal (hooks.lua), and
+      -- the server's word alone can come from /send_location or from another player's !collect.
+      if e.kind == K.clear and e.level.name == D.final_level then
+        want[id] = (AP.sent or {})[id] == true or (AP.held or {})[id] == true
+      end
     end
   end
   for id in pairs(AP.server.checked) do decide(id) end
@@ -129,38 +137,77 @@ function Sync.wanted(AP)
   return want
 end
 
--- AFTER the re-sync: the save's gems / tapes / N. Sane relics always show exactly the RECEIVED items. Run when
+-- What enforce depends on, as one text: it only has to run again when this changes (or after a level).
+function Sync.state_sig(AP)
+  local items, clears = 0, 0
+  for _ in pairs((AP.received and AP.received.collect) or {}) do items = items + 1 end
+  for id in pairs((AP.server and AP.server.checked) or {}) do
+    if by_id[id] and not item_backed(by_id[id].kind) then clears = clears + 1 end
+  end
+  return items .. "/" .. clears
+end
+
+-- AFTER the re-sync: the save's gems / tapes / N. Sane Relics always show exactly the RECEIVED items. Run when
 -- items arrive and after every level (the game writes what you collected; that is taken out again unless its
 -- item was received). Checks never come from here: they come from the level's own results (core.lua).
+-- Level clears the server has (e.g. sent by hand with /send_location) are put in too: the game opens a level's time
+-- trials and N. Verted version only once the save says it was beaten. A clear is never taken out here: one just made
+-- in the game may not be sent yet.
+-- Returns nil = not possible now (the re-sync comes first, or no save), else a list of what could not be read or written
+-- (empty = the save is right).
 function Sync.enforce(AP)
-  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
+  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return nil end
   local sm = Diag.save_manager()
-  if not (sm and sm:IsValid()) then return end
+  if not (sm and sm:IsValid()) then return nil end
   local want = Sync.wanted(AP)
-  local cache, removed, added = {}, {}, {}
+  local cache, removed, added, clears = {}, {}, {}, {}
+  local failed, unread = {}, {}
+  local function not_read(level)
+    if not unread[level.name] then unread[level.name] = true; failed[#failed + 1] = level.name .. " (not read)" end
+  end
+  local function put(level, label, f, ...)
+    local ok, err = pcall(f, sm, ...)
+    if not ok then failed[#failed + 1] = level.name .. " (" .. label .. ": " .. tostring(err) .. ")" end
+    return ok
+  end
   for id, should in pairs(want) do
     local e = by_id[id]
     if e and e.key and item_backed(e.kind) and e.kind < K.relic_base then -- relic tiers: not written yet
       local r = level_data(sm, cache, e.key)
       if r then
         local label, have = read(r, e.kind)
-        if label and have ~= should and pcall(write, sm, e, should) then
+        if label and have ~= should and not (should and held_back(e)) and put(e.level, label, write, e, should) then
           local t = should and added or removed
           t[#t + 1] = e.level.name .. " (" .. label .. ")"
         end
-      end
+      else not_read(e.level) end
+    elseif e and e.key and should and not item_backed(e.kind) then
+      local r = level_data(sm, cache, e.key)
+      if r then
+        local label, have = read(r, e.kind)
+        if label and not have and put(e.level, label, write, e, true) then
+          clears[#clears + 1] = e.level.name .. " (" .. label .. ")"
+        end
+      else not_read(e.level) end
     end
   end
   for key, t in pairs(relic_targets(want)) do
     local r = level_data(sm, cache, key)
     local have = r and tonumber(r.TimeTrialRelic) or nil
-    if have and have ~= t.value and pcall(write_relic, sm, key, t.value) then
+    if not have then not_read(t.level) end
+    if have and have ~= t.value and put(t.level, "time trial", write_relic, key, t.value) then
       local list = t.value > have and added or removed
       list[#list + 1] = t.level.name .. " (time trial: " .. relic_label(have) .. " -> " .. relic_label(t.value) .. ")"
     end
   end
   if #removed > 0 then AP.log("[sync] collected in a level, removed until its item arrives: " .. table.concat(removed, ", ")) end
   if #added > 0 then AP.log("[sync] received items put into the save: " .. table.concat(added, ", ")) end
+  if #clears > 0 then
+    table.sort(clears)
+    AP.log("[sync] beaten on the server, put into the save: " .. table.concat(clears, ", "))
+  end
+  table.sort(failed)
+  return failed
 end
 
 -- Called every 2 s on the game thread (core.lua's watcher).
@@ -195,7 +242,7 @@ function Sync.tick(AP)
     if not label then skipped = skipped + 1; return end
     local should = want[id] == true
     if is_relic(e.kind) then return end -- relic tiers: handled per level below
-    if have ~= should then
+    if have ~= should and not (should and held_back(e)) then
       if should then to_set = to_set + 1 else to_clear = to_clear + 1 end
       changes[#changes + 1] = { e = e, value = should, label = label }
       lines[#lines + 1] = string.format("[sync]   %s %s (%s): save=%s, Archipelago=%s",

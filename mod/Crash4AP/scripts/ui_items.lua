@@ -1,4 +1,4 @@
--- COLLECTED-ITEMS PANEL (DESIGN.md "In-game client UI"): on the world map, top right below the
+-- COLLECTED-ITEMS PANEL (docs/DESIGN.md, section 5): on the world map, top right below the
 -- lives counter and the Tab prompt: the masks, characters and Dimension Passes of this seed as pictures, the ones
 -- you have in full colour and the missing ones faded (names in white / grey if a picture is not found). Only the
 -- kinds that are shuffled in this seed are listed. Done and tested in game.
@@ -178,7 +178,7 @@ local PASS_TEX = {
   ["Eggipus Dimension"] = portrait("UI_Portrait_Coco_MarsupusErectus_2160PlatformOnly"),
   ["Bermugula's Orbit"] = portrait("UI_Portrait_Crash_InterstellarBuccaneer_2160PlatformOnly"),
   ["The Sn@xx Dimension"] = portrait("UI_Portrait_Crash_FuturePast_2160PlatformOnly"),
-  ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro), 21:23
+  ["Cortex Island"] = portrait("UI_Portrait_Crash_TheClassic_2160PlatformOnly"), -- The Classic (retro)
   -- (the Final Boss Pass portrait, Through the Wringer, went with the pass: keys are in the Progression row)
 }
 -- the unlock items: the Triple Spin has no picture of its own in the game, so Aku Aku's (1200x1200); N. Brio's

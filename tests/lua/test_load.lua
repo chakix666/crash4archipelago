@@ -318,6 +318,77 @@ if AP_main then
 end
 run_delayed(2)
 
+-- the save is looked at every 10 s (every fifth 2 s step), and at once when a new clear or item arrives
+do
+  local o_sig, o_enforce, o_hidden = Diag.sync.state_sig, Diag.sync.enforce, Diag.tape_hidden_for
+  local sig, did = "0/0", {}
+  Diag.sync.state_sig = function() return sig end
+  local failing
+  Diag.sync.enforce = function() did[#did + 1] = "save"; return failing or {} end
+  local ap = { log = function() end, scan = function() did[#did + 1] = "scan" end }
+  local function step(tick) did = {}; Diag.save_check(ap, tick, function() end); return table.concat(did, " ") end
+  step(1)
+  check(step(2) == "" and step(5) == "scan", "nothing new: the save is scanned every fifth step only")
+  sig = "0/1"
+  check(step(6) == "scan save", "a clear arrives: scanned and put into the save in the next step, not up to 10 s later")
+  check(step(7) == "", "...once")
+  sig, Diag.tape_hidden_for = "1/1", "3-2"
+  step(8)
+  check(Diag.tape_hidden_for == "3-2", "...an item arrives on the level preview: the tape hidden for the run stays hidden")
+  Diag.tape_hidden_for = o_hidden
+  -- a save write that fails is tried again in the next steps, but not for ever
+  sig, failing = "2/1", { "Booty Calls (gem bHasCratesGem: no)" }
+  check(step(11) == "scan save" and step(12) == "scan save", "a received item that could not be written is tried again")
+  failing = nil
+  check(step(13) == "scan save" and step(14) == "", "...until it works")
+  sig, failing = "3/1", { "Booty Calls (not read)" }
+  local tries = 0
+  for i = 1, 12 do if step(i * 5 + 1) ~= "" then tries = tries + 1 end end
+  check(tries == Diag.core.ENFORCE_TRIES + 1, "...one that never works is given up after a few tries (" .. tries .. ")")
+  sig, failing = "4/1", nil
+  Diag.sync.enforce = function() did[#did + 1] = "save"; return nil end
+  check(step(21) == "scan save" and step(22) == "scan save", "...not possible yet (the re-sync comes first): looked at again")
+  Diag.sync.state_sig, Diag.sync.enforce = o_sig, o_enforce
+end
+
+-- the line of a level: "All checks done" only when every check of the seed there is done, gems included
+do
+  local Panel = require("level_panel")
+  local o_state, o_req, o_items = Diag.check_state, Panel.level_requires, Panel.items_summary
+  local state = {}
+  Diag.check_state = function(_, ck) return state[ck[1]] or "off" end
+  Panel.level_requires, Panel.items_summary = function() end, function() end
+  state = { clear = "done", g1 = "done", g2 = "done" }
+  check(Panel.level_line("3-2") == "All checks done", "a level with every check done says so")
+  state.g2 = "todo"
+  check(Panel.level_line("3-2") == nil, "...not while a gem is left (the line does not name gems, the outlines show them)")
+  state = {}
+  check(Panel.level_line("3-2") == nil, "...nor for a level without any check")
+  Panel.level_requires = function() return "N. Brio's Potion" end
+  state = { clear = "done" }
+  check(Panel.level_line("3-2") == "Requires: N. Brio's Potion", "...nor while something is still needed there")
+  -- the screens with a picture of the tape and the N. Sane Relic do not name them in the line; the map does
+  Panel.level_requires = function() end
+  local o_icons = Diag.use_text_icons
+  Diag.use_text_icons = false
+  state = { clear = "todo", nsane = "todo", r1 = "todo", tape = "todo" }
+  local map, screen = Panel.level_line("1-2"), Panel.level_line("1-2", true)
+  check(map:find("N. Sane Relic", 1, true) and not screen:find("N. Sane", 1, true) and not screen:find("Tape", 1, true)
+    and screen == "Checks: Level Clear, Sapphire Relic", "...Tracker and preview: no tape and N. Sane Relic (" .. screen .. ")")
+  state = { nsane = "todo" }
+  check(Panel.level_line("1-2", true) == nil, "...only the N. Sane Relic left: nothing to say there, and not \"all done\"")
+  Diag.use_text_icons = o_icons
+  Panel.level_requires = function() return "N. Brio's Potion" end
+  local o_ap = Diag.AP
+  state = { clear = "done", g1 = "todo", r1 = "todo", n1 = "off" }
+  Diag.AP = { server = { missing = {}, checked = {} } }
+  check(Panel.checks_left("3-2") == nil, "checks left in a level: not known before the server's lists are here")
+  Diag.AP = { server = { missing = { [1] = true }, checked = {} } }
+  check(Panel.checks_left("3-2") == 2, "...then the ones that can be done now")
+  Diag.AP = o_ap
+  Diag.check_state, Panel.level_requires, Panel.items_summary = o_state, o_req, o_items
+end
+
 -- ---------------------------------------------------------------- shared UI helpers (ui_common.lua)
 local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
 local m = Diag.ui_linear("EE00EE")
@@ -377,7 +448,43 @@ do
   test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil -- the game deleted the level screen
   ov.IsValid = function() read_dead = true; return false end
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
-  test_objects["/Test/HUD.WidgetTree"] = nil
+  -- the tree comes from the overlay itself: no lookup of its name (each first one costs ~0.1 s)
+  local o_find, asked = StaticFindObject, {}
+  StaticFindObject = function(p) asked[#asked + 1] = p; return test_objects[p] end
+  ov = test_object("/Test/HUD.WidgetTree.Overlay_1", { IsValid = function() return true end, GetOuter = function() return tr end })
+  h = U.host(ov, tr, "map")
+  check(h.tree == tr and table.concat(asked, " ") == "/Test/HUD.WidgetTree.Overlay_1",
+    "...the widget tree: from the overlay, not by its own name")
+  ov.GetOuter = function() return ov end
+  check(h.tree == tr, "...an answer that is not the tree: by its name after all")
+  test_objects["/Test/HUD.WidgetTree"], test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil, nil
+  -- the level screen: one name for all
+  tr.RootWidget, ov.IsValid = ov, function() return true end
+  test_object("/Test/HUD", { IsValid = function() return true end, WidgetTree = tr })
+  h, asked = U.host_of_screen(test_objects["/Test/HUD"], "level", 8), {}
+  check(h.overlay == ov and h.tree == tr and h.overlay_path == "/Test/HUD" and h.gen == 8
+    and table.concat(asked, " ") == "/Test/HUD /Test/HUD", "level screen: its overlay and tree with the screen's name only")
+  test_objects["/Test/HUD"] = nil
+  check(h.overlay == nil and h.tree == nil, "...deleted: nil")
+  -- a slow miss is not asked for again at once
+  local o_clock, now = os.clock, 100
+  os.clock = function() return now end
+  StaticFindObject = function(p) asked[#asked + 1] = p; now = now + 0.04; return test_objects[p] end
+  asked = {}
+  check(U.find("/Test/Gone") == nil and U.find("/Test/Gone") == nil and #asked == 1, "a name not found: a slow miss is asked for once")
+  local back = test_object("/Test/Gone", { IsValid = function() return true end })
+  U.path_of(back)
+  check(U.find("/Test/Gone") == back, "...an object of that name was handed to the mod: found at once")
+  test_objects["/Test/Gone"] = nil
+  check(U.find("/Test/Gone") == nil, "...gone again")
+  test_objects["/Test/Gone"] = back
+  U.forget_gone()
+  check(U.find("/Test/Gone") == back, "...a new game flow: asked for again")
+  test_objects["/Test/Gone"] = nil
+  check(U.find("/Test/Gone") == nil, "...gone once more")
+  test_objects["/Test/Gone"], now = back, now + 6
+  check(U.find("/Test/Gone") == back, "...5 s later: asked for again")
+  test_objects["/Test/Gone"], os.clock, StaticFindObject = nil, o_clock, o_find
 end
 -- new save: every level unlocked in the save first, then the map asked for at once, not again while it loads
 do
@@ -430,11 +537,16 @@ end
 do
   local o_all, searches = FindAllOf, 0
   FindAllOf = function() searches = searches + 1; return {} end
-  local drawn = 0
+  local drawn, fills, backs, seen = 0, {}, 0, {}
   local function gem(path)
     local mid = { SetScalarParameterValue = function() end, SetVectorParameterValue = function() drawn = drawn + 1 end }
-    return test_object(path, { IsValid = function() return true end, SetVisibility = function() end,
-      SetValue = function() end, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
+    return test_object(path, { IsValid = function() return true end,
+      SetVisibility = function(_, v) seen[path] = v end,
+      SetValue = function() error("an animation was started") end,
+      Overlay_Icon = { SetVisibility = function(_, v) fills["normal"] = v end },
+      Base = { SetRenderScale = function(_, v) backs = backs + (v.X > Panel.outline_scale and 1 or 0) end,
+        SetOpacity = function(_, v) backs = backs + (v > 0.5 and 1 or 0) end },
+      Icon = { SetVisibility = function(_, v) fills["nverted"] = v end }, OutlineColor = { SetRenderScale = function() end, SetVisibility = function() end,
       GetDynamicMaterial = function() return mid end } })
   end
   local panel = { IsValid = function() return true end }
@@ -450,6 +562,67 @@ do
   Diag.apply_level_overlay({ log = function() end }, "1-1", true)
   check(drawn == 12 and type(Diag.ov_cache.gems[1]) == "string",
     "...the 12 gem outlines are drawn through names (no widget object kept)")
+  check(backs == 24, "...each on a dark shape larger than the outline (so the colours show on a bright map)")
+  check(fills.normal == nil and fills.nverted == 4, "...an open level: how full the gems are is left to the game")
+  Diag.apply_level_overlay({ log = function() end }, "Locked", true, "off")
+  check(fills.normal == 1 and fills.nverted == 1, "...a locked one: all empty, without starting the game's animation")
+  -- a boss has no gems
+  local function all_seen(v)
+    local n = 0
+    for _, x in pairs(seen) do if x == v then n = n + 1 end end
+    return n == 12
+  end
+  local quiet, before = { log = function() end }, drawn
+  check(all_seen(4), "...the gems of a level are shown")
+  Diag.apply_level_overlay(quiet, "4-BOSS", true)
+  check(all_seen(1) and drawn == before, "...an open boss: no gems")
+  Diag.apply_level_overlay(quiet, "1-1", true)
+  check(all_seen(4), "...the next level: shown again")
+  local o_lock, o_live2 = Diag.lock_message, Diag.lock_pending
+  Diag.lock_message = function() end
+  Diag.show_lock(quiet, "10-BOSS", "10-BOSS")
+  check(all_seen(1), "...a locked boss: no gems")
+  Diag.show_lock(quiet, "5-1", "3-2")
+  check(all_seen(4), "...a locked level: shown again")
+  do
+    local Details, Locks = require("details"), require("locks")
+    local o_has, o_dim = Details.has_gem, Locks.node_dim_locked
+    Details.has_gem = function(row, _, nverted) return row == "3-2" and not nverted end
+    Diag.show_lock(quiet, "5-1", "3-2")
+    check(fills.normal == 4 and fills.nverted == 1, "...its received gems are filled, the others empty")
+    Locks.node_dim_locked = function() return true end
+    Diag.show_lock(quiet, "5-1", "3-2")
+    check(fills.normal == 1, "...in a locked dimension: all empty (nothing tells which level it is)")
+    Details.has_gem, Locks.node_dim_locked = o_has, o_dim
+  end
+  -- the level's name after a walk: the game does not write it when it was at that level already
+  do
+    local title, wrote, row = "HOOK, LINE, AND SINKER", nil, "1-2"
+    local function text(t) return { ToString = function() return t end } end
+    panel.levelName = { GetText = function() return text(title) end }
+    panel.LevelRowName = { ToString = function() return row end }
+    panel.SetRichTextNames = function(_, key) wrote = tostring(key); title = "N. SANITY PEAK" end
+    Panel.kept = nil
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == nil, "arriving: no old name was put back: the name is left to the game")
+    Panel.kept = { title = "HOOK, LINE, AND SINKER", key = "3-2" }
+    Panel.fix_kept_title(quiet, "3-2")
+    check(wrote == nil, "...back on the same spot: its name is right")
+    row = "5-1"
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == nil and Panel.kept, "...the panel is still at another level: the game is going to fill it")
+    row = "1-2"
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == "1-2", "...the panel is at this level already, but says the one before: the name is written")
+    wrote = nil
+    Panel.fix_kept_title(quiet, "1-2", true)
+    check(wrote == nil, "...once")
+    Panel.kept, row, title = { title = "HOOK, LINE, AND SINKER", key = "3-2" }, "5-1", "HOOK, LINE, AND SINKER"
+    Panel.fix_kept_title(quiet, "1-2", true)
+    check(wrote == "1-2", "...still wrong at the last look: written whatever level the panel is at")
+  end
+  Diag.lock_message, Diag.lock_pending = o_lock, o_live2
+  drawn = 12
   test_objects["/Map/Panel"] = nil
   check(Diag.live_panel() == nil and Diag.panel_path == nil, "...gone (map left): nil, nothing read")
   check(Diag.live_panel(true) == nil and searches == 1 and Diag.live_panel(true) == nil and searches == 1,
@@ -561,6 +734,17 @@ do
   check(not touched and Map.held == nil and Diag.gameflow_path == nil and Diag.panel_path == nil and Diag.ov_cache == nil
     and Diag.blanked_now == nil and Diag.on_map() == false,
     "map crash rule: a level or menu starting drops the kept map objects untouched (held node, flow, panel)")
+  -- a level started from Level Stats while standing on a locked spot: back on the map the old lock text was written
+  -- on the panel of the level just played
+  local o_ap, o_gen, said = Diag.AP, Diag.node_gen, ""
+  Diag.AP, Diag.node_gen = { log = function(s) said = s end }, 7
+  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name = true, "Requires: 12/20 Gem", "Locked: Truck Stopped"
+  Diag.lock_title, Diag.top_text, Diag.overlay_key = "Locked: Truck Stopped", "Requires: 12/20 Gem", "2-3B"
+  Diag.forget_map_objects()
+  check(Diag.lock_pending == false and not (Diag.cur_lock_top or Diag.cur_lock_name or Diag.lock_title or Diag.top_text
+    or Diag.overlay_key) and Diag.node_gen == 8 and said:find("Truck Stopped", 1, true) ~= nil,
+    "...and the panel text of the spot you left (a locked one, when the level was started from Level Stats)")
+  Diag.AP, Diag.node_gen = o_ap, o_gen
 end
 -- performance: the map's Start_ / Enter_ cinematics are indexed once per map load; picking a level then only looks
 -- up the wanted names by path (no search), and the skip tries run only when one exists and the rename did not work
@@ -873,6 +1057,23 @@ do
       and Diag.feed_msgs[1].widget_path == nil and not touched,
       "level screens: a new level screen (e.g. a restart) forgets the old screen's status line and feed, untouched")
     check(#delayed == d0 + 1, "level screens: the new screen is taken a second later")
+    do -- ...found again by its name; one that is gone by then is not touched
+      local o_ready, o_gen, taken = Common.level_screen_ready, Diag.ui_level_gen, {}
+      Common.level_screen_ready = function(_, hud) taken[#taken + 1] = hud end
+      local hud = widget_of("UI_SP_HUD_Screen_PC_C")
+      hud.IsValid = function() return true end
+      test_object("/Test/Hud_1", hud)
+      watch(hud)
+      table.remove(delayed)()
+      watch(hud)
+      test_objects["/Test/Hud_1"] = nil
+      hud.IsValid = function() error("a deleted screen was asked something") end
+      table.remove(delayed)()
+      Common.level_screen_ready = o_ready
+      check(#taken == 1 and taken[1] == hud,
+        "level screens: one still there is taken, one deleted within the second is not touched")
+      Diag.ui_level_gen = o_gen
+    end
     -- a restart: the game makes a new game flow first, the new level screen only later; the old screen must be
     -- forgotten at once
     local function flow(class) return { GetClass = function() return { GetFName = function() return
@@ -906,30 +1107,30 @@ check(Status.client_command("C:\\AP\\ArchipelagoLauncher.exe") ==
   "the start command: the launcher, our client, --from-game")
 local ran = {}
 local fake_run = function(cmd) ran[#ran + 1] = cmd; return true end
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "connected", time = now_s }, now_s, fake_run) == "running" and #ran == 0,
   "a running client: nothing started")
 check(Diag.client_autostart_once(sap, nil, now_s, fake_run) == nil, "only one try per game session")
 local fake_launcher = sdir .. "ArchipelagoLauncher.exe"
 local fl = assert(io.open(fake_launcher, "w")); fl:write("x"); fl:close()
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s, fake_run)
   == "started" and #ran == 1 and ran[1]:find(fake_launcher, 1, true), "no client: started with the launcher from status.txt")
 local gf = io.open(sdir .. "game.txt", "r")
 check(gf and gf:read("*a"):match("^TIME %d+") ~= nil, "the game's heartbeat game.txt is written before starting")
 if gf then gf:close() end
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = sdir .. "gone/ArchipelagoLauncher.exe" },
   now_s, fake_run) == "no_launcher" and #ran == 1, "no launcher there: not started, the player is told")
 -- a command that RAN but failed is reported as failed (not "Starting the client...")
 local fl2 = assert(io.open(fake_launcher, "w")); fl2:write("x"); fl2:close()
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() return nil, "exit", 1 end) == "failed", "the start command ran but failed (exit 1): reported as failed")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() return 0 end) == "started", "an older Lua's 0 means it worked")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = fake_launcher }, now_s,
   function() error("no shell") end) == "failed", "a start command that throws: failed")
 -- the launcher path from status.txt goes into a Windows command: only a plain ArchipelagoLauncher.exe path is used
@@ -938,13 +1139,46 @@ check(Status.launcher_ok("C:\\ProgramData\\Archipelago\\ArchipelagoLauncher.exe"
 check(not Status.launcher_ok('C:\\AP\\ArchipelagoLauncher.exe" & calc & "')
   and not Status.launcher_ok("C:\\AP\\evil.exe") and not Status.launcher_ok("C:\\%TEMP%\\ArchipelagoLauncher.exe")
   and not Status.launcher_ok("") and not Status.launcher_ok(nil), "launcher path: quotes, &, %, other programs are refused")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 local before_ran = #ran
 check(Diag.client_autostart_once(sap, { state = "closed", time = now_s, launcher = 'x" & calc & "ArchipelagoLauncher.exe' },
   now_s, fake_run) == "no_launcher" and #ran == before_ran, "a strange launcher path: the default is used instead (missing here)")
 os.remove(fake_launcher); os.remove(sdir .. "game.txt")
-Diag.client_start_tried = false
+Diag.client_start_tried, Status.started_at = false, nil
 Diag.feed_local = old_local
+
+-- a client the game has just started: "Starting...", and no second one until it reports (or 45 s are over)
+do
+  local o = { Diag.status, Diag.feed_local, Diag.ap_say, Diag.chat_write, Status.key, Diag.client_start_tried }
+  local started, says, logs = {}, {}, {}
+  local a = { root = sdir, log = function(m) logs[#logs + 1] = m end }
+  Diag.feed_local = function() end
+  Diag.ap_say = function(t) says[#says + 1] = t end
+  Diag.chat_write = function() return true end
+  local launcher = sdir .. "ArchipelagoLauncher.exe"
+  local f = assert(io.open(launcher, "w")); f:write("x"); f:close()
+  local function run(cmd) started[#started + 1] = cmd; return true end
+  local now, old = os.time(), { state = "closed", time = os.time(), launcher = launcher }
+  Diag.client_start_tried, Status.started_at = false, nil
+  Diag.client_autostart_once(a, old, now, run)
+  check(Status.starting(old, now + 12) and #started == 1, "client started: on its way (the old one's 'closed' does not count)")
+  local key, map = Status.view(old, now + 12, true)
+  check(key == "starting" and map[2][2] == "Starting...", "...shown as Starting..., not Offline")
+  Diag.client_start_tried = false
+  check(Diag.client_autostart_once(a, old, now + 12, run) == "starting" and #started == 1, "...no second one (connect box)")
+  Diag.status, says = old, {}
+  Diag.client_restart(a)
+  check(#started == 1 and says[1]:find("still starting", 1, true), "...nor with /restart")
+  check(not Status.starting({ state = "connecting", time = now + 13 }, now + 13), "...it reports: not starting any more")
+  check(not Status.starting({ state = "closed", time = now + 13 }, now + 14), "...it closed again: not starting any more")
+  check(not Status.starting(old, now + Status.START_S + 1), "...not heard of for 45 s: given up, /restart works again")
+  local sf = assert(io.open(sdir .. "status.txt", "w")); sf:write("STATE connected\nTIME " .. now .. "\n"); sf:close()
+  Diag.status_tick(a)
+  check(Status.started_at == nil and Diag.status_row[2][2] == "Connected", "...the status line follows it")
+  os.remove(sdir .. "status.txt"); os.remove(launcher); os.remove(sdir .. "game.txt")
+  Diag.status, Diag.feed_local, Diag.ap_say, Diag.chat_write, Status.key, Diag.client_start_tried = o[1], o[2], o[3],
+    o[4], o[5], o[6]
+end
 
 -- an effect whose game objects are not loaded yet waits on the list
 do
@@ -1057,7 +1291,7 @@ do
   Diag.ui_level_gen = 4242
   Effects.level_cache = { gen = 4242, pc = nil }
   local o_cached = Effects.cached
-  Effects.cached = function(_, find) return find() end -- (no object paths in the test)
+  Effects.cached = function(_, find, ask) return ask and ask() or find() end -- (no object paths in the test)
   check(Effects.player_state() == ps and first_calls == 1, "player state: from the controller (only the controller found)")
   Effects.cached, FindFirstOf, Effects.level_cache, Diag.ui_level_gen = o_cached, o_first, o_cache, o_gen
   -- the player's controller comes from the game (GetPlayerController with the level's game flow), not a search
@@ -1091,6 +1325,19 @@ do
   FindAllOf = o_all
   test_objects["/Script/Engine.Default__GameplayStatics"] = nil
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
+end
+
+-- what the game hands out itself is asked for on every use: no name is looked up, no object kept
+do
+  local o_cache, o_gen = Effects.level_cache, Diag.ui_level_gen
+  Diag.ui_level_gen, Effects.level_cache = 43, { gen = 43 }
+  local thing, searched = { IsValid = function() return true end }, 0
+  local function search() searched = searched + 1 end
+  check(Effects.cached("y", search, function() return thing end) == thing and searched == 0
+    and Effects.level_cache.y == nil, "handed out by the game: nothing searched, no name kept")
+  Effects.cached("y", search, function() return nil end)
+  check(searched == 1, "...the game has none: searched as before")
+  Effects.level_cache, Diag.ui_level_gen = o_cache, o_gen
 end
 
 -- objects are found once per level and remembered until the next game flow
@@ -1145,6 +1392,11 @@ do
   Effects.run_effect(ap, "Grow Trap")
   check(math.abs(pawn.scale.X - 1.5) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 212.5) < 1e-6,
     "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
+  do
+    local kept = false
+    for _, v in pairs(Effects.timed.size) do if v == pawn or v == pawn.CharacterMovement then kept = true end end
+    check(not kept and type(Effects.timed.size.who) == "string", "...who was changed is kept as a text, not as an object")
+  end
   later[1]()
   check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
   later[2]()
@@ -1155,6 +1407,13 @@ do
   pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
   later[1]()
   check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
+  do -- the old Crash was deleted and the new one lives at the same place in memory: the name tells them apart
+    local old, new = fake_pawn(9), fake_pawn(9)
+    old.GetFullName = function() return "BP_Crash_C /L1/A.A:PersistentLevel.BP_Crash_C_1" end
+    new.GetFullName = function() return "BP_Crash_C /L2/B.B:PersistentLevel.BP_Crash_C_2" end
+    check(Effects.is_who(old, Effects.who(old)) and not Effects.is_who(new, Effects.who(old))
+      and not Effects.is_who(nil, Effects.who(old)) and not Effects.is_who(old, nil), "...who the player is: place and name")
+  end
   -- masks
   local level = 0
   Effects.mask_lib = function() return {
@@ -1247,6 +1506,22 @@ do
   for _, m in ipairs(mlogs) do if m:find("Shrink: done after 3 tries", 1, true) then done = true end end
   check(done and Effects.crash_wait == nil, "...logged with the number of tries")
   check(Effects.on_crash(crash) and Effects.on_crash(fake_pawn(5)), "...Crash, or a pawn whose class is unknown: not blocked")
+  -- the 10 s are over while he rides: undone once he is off, not forgotten (he stayed small for good)
+  later = { later[#later] }
+  pawn = mount
+  table.remove(later, 1)()
+  check(crash.scale.X < 1 and mount.scale.X == 1 and #later == 1 and Effects.timed.size ~= nil,
+    "...Shrink ends while he rides: not undone yet, looked at again")
+  table.remove(later, 1)()
+  pawn = crash
+  table.remove(later, 1)()
+  check(crash.scale.X == 1 and #later == 0 and Effects.timed.size == nil, "...undone once he is off")
+  Effects.run_effect(ap, "Shrink")
+  pawn, later = mount, { later[#later] }
+  table.remove(later, 1)()
+  Diag.ui_level_gen = Diag.ui_level_gen + 1
+  table.remove(later, 1)()
+  check(#later == 0 and Effects.timed.size == nil and mount.scale.X == 1, "...another level meanwhile: nothing to undo")
   Effects.timed = {}
   Effects.crash_wait, ap.pending_effects, ap.log = nil, {}, o_log
   Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state = o_now, o_gen, o_flush, o_save
@@ -1288,12 +1563,41 @@ do
   fresh()
   Effects.run_effect(ap, "Nitro Countdown Trap")
   check(Effects.nitro and Effects.nitro.need == 10 and Effects.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  check(type(Effects.nitro.who) == "string" and Effects.nitro.pawn == nil, "...Crash is not kept as an object")
   scored = 9; tick()
   check(Effects.nitro and Effects.nitro.broken == 4 and Effects.nitro.left == 29, "...4 crates broken, 29 s left")
   Effects.run_effect(ap, "Nitro Countdown Trap")
   check(Effects.nitro.need == 20 and Effects.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
   check(Effects.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  -- Crash on a vehicle: the countdown waits, and goes on when he is off it
+  do
+    local function named(class, address)
+      return { IsValid = function() return true end, GetAddress = function() return address end,
+        GetClass = function() return { GetFName = function() return { ToString = function() return class end } end } end }
+    end
+    local shown, o_pawn = {}, pawn
+    test_object("/Script/Lava.Default__LavaUIFunctionLibrary", { IsValid = function() return true end,
+      HudTimerShow = function(_, _, t) shown[#shown + 1] = "show " .. t end,
+      HudTimerHide = function() shown[#shown + 1] = "hide" end, HudTimerUpdateTime = function() end })
+    scored, later = 5, {}
+    Effects.run_effect(ap, "Nitro Countdown Trap")
+    tick()
+    pawn = named("BP_CL13389_BallMount_C", 8)
+    tick(); tick(); tick()
+    check(Effects.nitro and Effects.nitro.left == 29 and kills == 0 and table.concat(shown, ", ") == "show 30.0, hide",
+      "Nitro while riding: the time stands still, the timer is hidden once (" .. table.concat(shown, ", ") .. ")")
+    scored = 9; tick()
+    check(Effects.nitro.broken == 4, "...crates broken meanwhile count")
+    pawn = named("BP_Crash_C", 9)
+    tick()
+    check(Effects.nitro and Effects.nitro.left == 28 and shown[#shown] == "show 29.0", "...off it: it goes on, shown again")
+    pawn = named("BP_Crash_C", 10)
+    tick()
+    check(Effects.nitro == nil and kills == 0, "...another Crash without a ride (a new screen): stopped, as before")
+    pawn, later = o_pawn, {}
+    test_objects["/Script/Lava.Default__LavaUIFunctionLibrary"] = nil
+  end
   -- a second one never asks for more crates than the level still has
   scored, total = 85, 100; later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
@@ -1462,14 +1766,14 @@ do
   Effects.level_cache, Effects.nitro = { gen = -1 }, nil
 end
 
--- N. Sane relics as a lock kind: the map counts and shows them
+-- N. Sane Relics as a lock kind: the map counts and shows them
 do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
     dimension_passes = 0 }
   ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
-  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
+  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane Relic lock: 1 of 2 received = locked")
   Diag.lock_message("2-1", "2-1")
   check(Diag.cur_lock_top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
   ap.received.counts.nsane = 2
@@ -1719,6 +2023,37 @@ end
 do
   local lap = { log = function() end }
   test_object("/Test/Level.LevelEnd_1", { IsValid = function() return true end, LevelEnded = false })
+  do -- the level's tape: noted by name when the game makes it, never searched for
+    local R, made = require("level_results"), notify["/Script/Lava.LavaFlashbackCollectible"]
+    local state, sent, o_all, searched, o_tapes = 0, {}, FindAllOf, false, Diag.tapes
+    FindAllOf = function() searched = true; return {} end
+    local ap = { slot = {}, log = function() end, check_tape = function(n) sent[#sent + 1] = n end }
+    Diag.tapes = {}
+    local tape = { IsValid = function() return true end, GetCurrentFlashbackCollectibleState = function() return state end }
+    test_object("/L1/Maps/L1.L1:PersistentLevel.Tape_1", tape)
+    made({ GetFullName = function() return "BP_Tape_C /Game/Tape.Default__BP_Tape_C" end })
+    check(next(Diag.tapes) == nil, "tape: the class's own template is not a tape")
+    made(tape)
+    table.remove(delayed)()
+    R.level_tape(ap, "Booty Calls")
+    check(#sent == 0, "...not collected: nothing sent")
+    state = 2
+    R.level_tape(ap, "Booty Calls")
+    check(sent[1] == "Booty Calls" and not searched, "...collected in this run: sent, without a search")
+    made(tape) -- (played again, collected before)
+    table.remove(delayed)()
+    R.level_tape(ap, "Booty Calls")
+    check(#sent == 1, "...already collected at the level start: not sent")
+    made(tape)
+    test_objects["/L1/Maps/L1.L1:PersistentLevel.Tape_1"] = nil
+    tape.IsValid = function() error("a deleted tape was asked something") end
+    check(pcall(table.remove(delayed)) and pcall(R.level_tape, ap, "Booty Calls") and #sent == 1,
+      "...deleted before the 4 s are over: not touched")
+    Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return
+      { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
+    check(next(Diag.tapes) == nil, "...the map forgets the old level's tapes")
+    FindAllOf, Diag.tapes = o_all, o_tapes
+  end
   Diag.level_end_path, Diag.level_end_reported = "/Test/Level.LevelEnd_1", false
   check(pcall(Diag.poll_level_end, lap) and Diag.level_end_path ~= nil, "finish line: read by its name while it exists")
   test_objects["/Test/Level.LevelEnd_1"] = nil -- Quit to Map: the game deletes it
@@ -1794,6 +2129,10 @@ check(closed == 1 and Diag.cbox == nil, "connect box: Esc closes the form")
 Box.key({}, "enter")
 check(submitted == 1, "connect box: keys do nothing when the form is closed")
 Box.submit, Box.close = old_submit, old_close
+check(Box.without_login("archipelago://Chaki:hunter2@archipelago.gg:38281?game=Crash") == "archipelago://archipelago.gg:38281"
+  and Box.without_login("S:p@ss@h:1") == "h:1" and Box.without_login("localhost:38281") == "localhost:38281"
+  and Box.without_login("[::1]:38281") == "[::1]:38281" and Box.without_login("wss://h:1") == "wss://h:1",
+  "connect box: a login in the address is never logged or shown")
 -- the form opens by itself for a new player
 local none, saved = { server = "", slot = "", password = "" }, { server = "localhost", slot = "Chaki", password = "" }
 check(Box.should_auto_open(none, { state = "waiting" }, true, true, false), "connect box: opens by itself for a new player")
@@ -2338,9 +2677,848 @@ do
   node.TargetLevel.RowName = "6-1"
   Core.cinematic_ended(ap, "Generic_LevelStart (OLMap_LevelStartCinematic_C)")
   check(node.TargetLevel.RowName == "6-1" and hovered == 0, "...not when a level is starting (off the map)")
+  -- the spot you stand on opens: the same hold, without walking off and back
+  do
+    local o_pending, o_ap, o_msg, o_write, o_showing = Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text,
+      Diag.journal_showing
+    local o_keys, o_saves, o_blank, o_top = Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top
+    local o_live, o_over, o_later, o_game = Diag.live_panel, Diag.apply_level_overlay, ExecuteWithDelay, ExecuteInGameThread
+    local calls, drawn, later = {}, {}, {}
+    local panel = { SetRichTextNames = function(_, k) calls[#calls + 1] = "name " .. tostring(k) end,
+      FillGemInfo = function() calls[#calls + 1] = "gems" end }
+    Diag.live_panel = function() return panel end
+    Diag.apply_level_overlay = function(_, k) drawn[#drawn + 1] = k end
+    ExecuteWithDelay = function(_, f) later[#later + 1] = f end
+    ExecuteInGameThread = function(f) f() end
+    local still, text, wrote, unlocked, over = true, "Requires: 1/3 Dimension Passes", 0, nil, false
+    Diag.AP = { slot = {} }
+    Diag.node_keys = function() return "5-1", "3-2" end
+    Diag.is_node_locked = function() return still end
+    Diag.lock_message = function() Diag.cur_lock_top = text end
+    Diag.write_lock_text = function() wrote = wrote + 1 end
+    Diag.journal_showing = function() return over end
+    Diag.save_manager = function() return { SetLevelUnocked = function(_, k) unlocked = k end } end
+    Map.held, Map.unlocked_rows = nil, {}
+    Diag.lock_pending, Diag.cur_lock_top = true, text
+    Diag.lock_refresh(ap)
+    check(wrote == 0 and Map.held == nil, "standing on a locked spot: nothing new, nothing written")
+    text = "Requires: 2/3 Dimension Passes"
+    Diag.lock_refresh(ap)
+    check(wrote == 1 and Map.held == nil and Diag.lock_pending, "...a count went up: the line is written again")
+    still, over = false, true
+    Diag.lock_refresh(ap)
+    check(Map.held == nil, "...it opens while Level Stats is over the map: not yet")
+    over = false
+    Diag.lock_refresh(ap)
+    check(Map.held and Map.held.orig == "5-1" and Map.held.new == "3-2" and unlocked == "3-2" and not Diag.lock_pending,
+      "...it opens: the spot gets its level at once")
+    check(table.concat(calls, ", ") == "name 3-2, gems" and tostring(panel.LevelRowName) == "3-2" and #drawn == 1,
+      "...the open panel shows it: the game's own steps for name and gems, once each, then our outlines and line")
+    check(Diag.step_off_key == "3-2", "...and it says to step off and back on (Enter only works after an arrival)")
+    later[1]()
+    check(#drawn == 2, "...drawn once more when the game's animation is over")
+    Diag.node_gen = (Diag.node_gen or 0) + 1
+    later[2]()
+    check(#drawn == 2, "...not when you have walked on")
+    Map.held = nil
+    Diag.lock_refresh(ap)
+    check(Map.held == nil and #calls == 2, "...once")
+    Diag.live_panel, Diag.apply_level_overlay, ExecuteWithDelay, ExecuteInGameThread = o_live, o_over, o_later, o_game
+    Map.forget_panel_text()
+    check(Diag.step_off_key == nil, "...not any more once the player is somewhere else")
+    Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text, Diag.journal_showing = o_pending, o_ap, o_msg,
+      o_write, o_showing
+    Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top = o_keys, o_saves, o_blank, o_top
+  end
   Diag.current_node, Diag.entry_for, Diag.on_map, Diag.is_node_locked, Diag.auto_shuffle, Map.held = o_cur, o_entry,
     o_onmap, o_locked, o_auto, o_held
   test_objects["/Test/Map.MapLocation6-1"] = nil
+end
+
+-- Enter on a locked spot that the arrival missed: blocked, and nothing else happens (its tape stays in the save)
+do
+  local o_reg, o_keys, o_locked, o_blank, o_show = RegisterHook, Diag.node_keys, Diag.is_node_locked, Diag.blank_node,
+    Diag.show_lock
+  local o_tape, o_nsane, o_level, o_sm = Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.entered_level,
+    Diag.save_manager
+  local hook, did, locked = nil, {}, true
+  RegisterHook = function(_, f) hook = f end
+  Diag.node_keys = function() return "5-1", "3-2" end
+  Diag.is_node_locked = function() return locked end
+  Diag.blank_node = function() did[#did + 1] = "blank" end
+  Diag.show_lock = function() did[#did + 1] = "message" end
+  Diag.prepare_level_tape = function(_, key) did[#did + 1] = "tape " .. key end
+  Diag.prepare_level_nsane = function() end
+  Diag.save_manager = function() return nil end
+  Diag.entered_level = "7-1"
+  Diag.hook_map_events({ log = function() end })
+  local node = { TargetLevel = { RowName = { ToString = function() return "3-2" end } } }
+  local flow = { get = function() return { GetCurrentLocation = function() return node end } end }
+  hook(flow, nil)
+  check(table.concat(did, ", ") == "blank, message" and Diag.entered_level == "7-1",
+    "Enter on a locked spot: blocked, no tape hidden, not taken for the level played (" .. table.concat(did, ", ") .. ")")
+  locked, did = false, {}
+  hook(flow, nil)
+  check(did[1] == "tape 3-2" and Diag.entered_level == "3-2", "...an open one is got ready as before")
+  RegisterHook, Diag.node_keys, Diag.is_node_locked, Diag.blank_node, Diag.show_lock = o_reg, o_keys, o_locked, o_blank,
+    o_show
+  Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.entered_level, Diag.save_manager = o_tape, o_nsane, o_level, o_sm
+end
+
+-- the number of a level's check (row = its save key, kind = "g1", "n6", "tape" ...)
+local function check_id(row, kind)
+  local D = require("generated_data")
+  for _, lv in ipairs(D.levels) do
+    if D.game_keys[lv.name] == row then return D.location_base + lv.index * 100 + Diag.check_kind[kind][2] end
+  end
+end
+
+-- The level preview (Play Level / N. Verted): the map's checks on its gems, tape, relic, stars and top line
+do
+  local V, U, Panel = require("preview"), require("util"), require("level_panel")
+  local o_ap, o_locked, o_state, o_line, o_draw = Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line,
+    Panel.draw_outline
+  local o_sm, o_find, o_reg, o_delay, o_game = Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
+  Diag.AP = { slot = {}, received = { collect = { [check_id("3-1", "g4")] = true } } }
+  Diag.is_node_locked = function() return false end
+  local done = { g1 = true, clear = true, r1 = true, r2 = true }
+  Diag.check_state = function(_, ck)
+    return done[ck[1]] and "done" or ck[1] == "nsane" and "off" or "todo" -- (N. Sane Relics: not in this seed)
+  end
+  Panel.level_line = function(row) return "Checks: of " .. row end
+  local drawn = {}
+  Panel.draw_outline = function(w, state) drawn[w.name] = state end
+  Diag.save_manager = function() return { GetLevelCompletionData = function() return { bHasWumpaLowPctGem = true } end } end
+  local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end,
+    SetRenderOpacity = function() end } end
+  local function gem(name) local g = part(name); g.Overlay_Icon, g.Icon = part("fill"), part("fill"); return g end
+  local function button(n)
+    local b = { IsValid = function() return true end, UI_SP_Level_Image = { UI_SP_Star = part("star") } }
+    b.UI_SP_Level_Image.UI_SP_Star.Star = part("gold")
+    for k = 1, 6 do b["Normal_00" .. k], b["Nverted_00" .. k] = gem(n .. "g" .. k), gem(n .. "n" .. k) end
+    return b
+  end
+  local buttons, row = { button(1), button(2) }, "3-1"
+  local function text(t) return { ToString = function() return t end } end
+  local line = { now = "SALTY WHARF, 1717", GetText = function(self) return text(self.now) end,
+    SetFontSizeOverride = function(self, v) self.font = v end, SetTextAndRebuild = function(self, v) self.now = tostring(v) end }
+  local screen = { LevelRowName = { ToString = function() return row end }, IslandNameDate = line,
+    UI_SP_Journal_VHS = gem("tape"), UI_SP_Journal_TimeTrial_Hint2 = { UI_SP_Journal_Relic = part("relic") },
+    TfbUIListEx_62 = { GetItemCount = function() return 2 end,
+      GetUIListItemFromIndex = function(_, i) return buttons[i + 1] end },
+    GetFullName = function() return "Screen /Test/Entry_1" end,
+    GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass /UI/Entry.Entry_C" end } end }
+  local logs, hooks, delayed = {}, {}, {}
+  local ap = { log = function(s) logs[#logs + 1] = s end }
+  U.find = function(path) return path == "/Test/Entry_1" and screen or nil end
+  RegisterHook = function(path, f) hooks[path] = f end
+  ExecuteInGameThread = function(f) f() end
+  ExecuteWithDelay = function(ms, f) if ms == 200 then f() else delayed[#delayed + 1] = f end end
+  V.hooked = false
+  V.opened(ap, screen)
+  check(hooks["/UI/Entry.Entry_C:Activate"] and hooks["/UI/Entry.Entry_C:List Item Selected"]
+    and line.now == "Checks: of 3-1", "level preview: hooked, and the first one is drawn by hand")
+  check(drawn["1g1"] == "done" and drawn["1g4"] == "todo" and drawn["2n6"] == "todo" and drawn.tape == "todo"
+    and drawn.relic == "todo" and buttons[1].Normal_004.Overlay_Icon.vis == 4
+    and buttons[1].Normal_001.Overlay_Icon.vis == 1, "...its gems, tape and relic as on the map's panel; filled is what was received, not what the save has")
+  check(buttons[1].UI_SP_Level_Image.UI_SP_Star.Star.vis == 4 and buttons[2].UI_SP_Level_Image.UI_SP_Star.Star.vis == 1,
+    "...the stars: the level clear, and the N. Verted clear")
+  line.now = "SALTY WHARF, 1717" -- (the game's intro wrote its own again)
+  check(screen.UI_SP_Journal_VHS.Icon.vis == 1, "...a tape not received: empty")
+  local D = require("generated_data")
+  for _, lv in ipairs(D.levels) do
+    if D.game_keys[lv.name] == "3-1" then
+      Diag.AP.received.collect = { [D.location_base + lv.index * 100 + D.kind.tape] = true }
+    end
+  end
+  delayed[1]()
+  check(line.now == "Checks: of 3-1", "...drawn again when the intro is over")
+  check(screen.UI_SP_Journal_VHS.Icon.vis == 4, "...a received tape: filled, whatever the save says for this run")
+  -- a check is done while the preview is open: drawn again, once
+  local asked = #logs
+  V.refresh(ap)
+  check(#logs == asked, "...nothing new while it is open: not drawn again")
+  done.g4, line.now = true, "old"
+  V.refresh(ap)
+  check(drawn["1g4"] == "done" and line.now == "Checks: of 3-1", "...a check done while it is open: drawn again")
+  asked = #logs
+  V.refresh(ap)
+  check(#logs == asked, "...once")
+  -- a gem item arrives
+  Diag.AP.received.collect[check_id("3-1", "n2")] = true
+  V.refresh(ap)
+  check(buttons[2].Nverted_002.Icon.vis == 4, "...a gem that arrives while it is open is filled")
+  done.g4 = nil
+  logs = { logs[1], logs[2], logs[3], logs[4] }
+  hooks["/UI/Entry.Entry_C:Deactivate"]()
+  line.now = "left alone"
+  V.refresh(ap)
+  check(line.now == "left alone", "...closed: not touched any more")
+  delayed[2]()
+  check(line.now == "left alone", "...not after it was closed")
+  row = "FB-1"
+  hooks["/UI/Entry.Entry_C:Activate"]({ get = function() return screen end })
+  check(line.now == "left alone", "...a flashback level: left alone")
+  row, Diag.AP = "3-1", nil
+  hooks["/UI/Entry.Entry_C:Activate"]({ get = function() return screen end })
+  check(line.now == "left alone", "...no seed: left alone")
+  check(V.font("Checks: none") == 30 and V.font(("x"):rep(120)) == 24 and V.font(("x"):rep(400)) == 18,
+    "...a long line gets a smaller font")
+  check(#logs == 4 and logs[4] == "[preview] 3-1: 2 button(s), 24 gems", "...one log line per level (" .. tostring(logs[4]) .. ")")
+  -- the N. Sane Relic, in a seed where it is a check
+  do
+    local Details, D = require("details"), require("generated_data")
+    local o_find2, mid, outlined, pictures, colour = StaticFindObject, {}, {}, {}, nil
+    local function material(path)
+      return { IsValid = function() return true end, GetFullName = function() return "MaterialInstanceConstant " .. path end }
+    end
+    mid.IsValid = function() return true end
+    local function image(name, resource)
+      pictures[name] = { name = name, ColorAndOpacity = { R = 0, G = 0, B = 0 },
+        Brush = { ResourceObject = { GetFullName = function() return resource end } },
+        SetOpacity = function(self, v) self.A = v end,
+        SetRenderTranslation = function(self, v) self.at = v end,
+        SetBrushFromMaterial = function(self, m)
+          self.brushes = (self.brushes or 0) + 1
+          if m ~= mid then mid.Parent = m end
+          self.painted = true
+          self.Brush.ResourceObject = { GetFullName = function() return "MaterialInstanceDynamic /Engine/Transient.M_1" end }
+        end,
+        GetDynamicMaterial = function(self) return self.painted and mid or nil end }
+      return pictures[name]
+    end
+    mid.SetTextureParameterValue = function(_, k, v) mid.shape = v end
+    local o_construct, order = StaticConstructObject, { "shadow", "icon" }
+    StaticFindObject = function(p)
+      return (p == Details.OUTLINE or p == "/Script/UMG.Image") and material(p) or nil
+    end
+    StaticConstructObject = function(_, _, name)
+      local new = image(tostring(name), "None")
+      new.Brush.ImageSize, new.IsValid = {}, function() return true end
+      return new
+    end
+    local overlay = { GetChildrenCount = function() return #order end,
+      GetChildAt = function(_, i) return pictures[order[i + 1]] end, AddChildToOverlay = function(_, c)
+        order[#order + 1] = c.name
+        return { SetHorizontalAlignment = function() end, SetVerticalAlignment = function() end }
+      end,
+      RemoveChild = function(_, c)
+        for i, n in ipairs(order) do if n == c.name then return table.remove(order, i) end end
+      end }
+    Panel.draw_outline = function(w, state, _, colors)
+      outlined[#outlined + 1], colour = w.OutlineColor.name .. " " .. state, colors[state]
+    end
+    local shown
+    local box = { IsValid = function() return true end, SetVisibility = function(_, v) shown = v end,
+      GetFullName = function() return "Border /Test/Entry_1.WidgetTree_0.Border_NSane_Hint2" end }
+    local scale = { IsValid = function() return true end, GetParent = function() return box end,
+      GetFullName = function() return "ScaleBox /Test/Entry_1.WidgetTree_0.ScaleBox_0" end }
+    local skull = { Icon = image("icon", "Texture2D /Test/Skull"), Shadow = image("shadow", "Texture2D /Test/Skull"),
+      GetParent = function() return scale end, Loop = { IsValid = function() return true end }, bobs = true,
+      IsAnimationPlaying = function(self) return self.bobs end,
+      StopAnimation = function(self, which) self.bobs = which ~= self.Loop end }
+    skull.Icon.GetParent = function() return overlay end
+    local texture = skull.Icon.Brush.ResourceObject
+    Diag.AP = { slot = {}, received = { collect = {} }, log = function() end }
+    Details.nsane(skull, "3-1", true)
+    check(shown == nil and #outlined == 0, "N. Sane Relic: not a check in this seed: the game's own look")
+    Diag.check_state = function() return "todo" end
+    Details.nsane(skull, "3-1", true)
+    check(shown == 4 and outlined[1] == "shadow todo" and mid.shape == texture and skull.Icon.ColorAndOpacity.R == 0
+      and skull.Icon.A == 1,
+      "...a check, not received: its dark shape with an outline, also where the game hides it")
+    check(skull.bobs == false, "...it stands still")
+    check(mid.Parent:GetFullName():find(Details.OUTLINE, 1, true) and colour == Details.colors.todo,
+      "...red and green with the material and the colours of the game's outlines")
+    local all = true
+    for i = 1, 8 do if not pictures[order[i]].painted then all = false end end
+    check(all, "...all eight pictures have it")
+    check(#order == 9 and order[1] == "shadow" and order[9] == "icon",
+      "...the outline is eight pictures behind the skull (" .. #order .. " parts, last " .. order[#order] .. ")")
+    for _, lv in ipairs(D.levels) do
+      if D.game_keys[lv.name] == "3-1" then
+        Diag.AP.received.collect[D.location_base + lv.index * 100 + D.kind.nsane] = true
+      end
+    end
+    Details.nsane(skull, "3-1", true)
+    check(skull.Icon.ColorAndOpacity.R == 1 and pictures[order[2]].brushes == 1 and #order == 9,
+      "...received: in its colours (the outline is made once)")
+    -- the preview's own animation that hides the skull is stopped, once; the skull waits for the rest of its row
+    local playing, stopped = true, 0
+    local entry = { NsaneOFF = { IsValid = function() return true end }, UI_SP_Journal_Nsane = skull,
+      IsAnimationPlaying = function(_, a) return a.time ~= nil or playing end,
+      StopAnimation = function() playing, stopped = false, stopped + 1 end,
+      GetAnimationCurrentTime = function(_, a) return a.time end }
+    Details.nsane(skull, "3-1", true, { screen = entry, wait = true })
+    check(stopped == 1 and shown == 2, "...the preview's animation that hides it is stopped; not seen yet, its place is kept")
+    Details.nsane(skull, "3-1", true, { screen = entry, wait = false })
+    check(stopped == 1 and shown == 4, "...seen once the row has faded in")
+    Details.hide_nsane(entry, "3-1")
+    check(shown == 2, "...and gone at once when the preview closes")
+    local o_now, now = Diag.now_ms, 5000
+    Diag.now_ms, V.opened_ms = function() return now end, 4900
+    check(V.waiting(entry), "...waits for the row: just opened")
+    now = 5300
+    check(not V.waiting(entry), "...opened a while ago: no")
+    entry.Intro = { time = 0.1 }
+    check(V.waiting(entry), "...the intro started late: yes")
+    entry.Intro.time = 0.35
+    check(not V.waiting(entry), "...the row has faded in: no")
+    Diag.now_ms, V.opened_ms = o_now, nil
+    Details.nsane(skull, "3-1", false)
+    check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 1,
+      "...a locked level: purple, and still in its colours when it was received")
+    -- gems: a seed without them shows the save's
+    Diag.check_state = function() return "off" end
+    check(Details.has_gem("3-1", 1, false, { bHasWumpaLowPctGem = true }) and not Details.has_gem("3-1", 2, false, {})
+      and not Details.has_gem("3-1", 1, false, nil), "a gem that is no check in the seed: as in the save")
+    Diag.check_state = function() return "todo" end
+    check(colour[3] > 100 and colour[1] > 0 and colour[1] < 1, "...its purple: a full blue with a little red")
+    StaticFindObject, StaticConstructObject = o_find2, o_construct
+  end
+  V.hooked, V.logged = false, nil
+  Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line, Panel.draw_outline = o_ap, o_locked, o_state, o_line,
+    o_draw
+  Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_find, o_reg, o_delay, o_game
+end
+
+-- "Level Stats" says "Tracker" in a seed: on the button of the two menus, and on the map's prompt
+do
+  local J, U = require("journal"), require("util")
+  local o_ap, o_find, o_reg, o_delay, o_game = Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
+  local function text(t) return { ToString = function() return t end } end
+  local function label(t, count)
+    return { now = t, GetText = function(self) return text(self.now) end,
+      SetTextAndRebuild = function(self, v) self.now = tostring(v); count.writes = count.writes + 1 end }
+  end
+  local function entry(name)
+    local data = { set = {}, IsValid = function() return true end }
+    data.GetStringValue = function() return text("garbage") end -- (as in the game)
+    data.SetStringValue = function(self, k, v) self.set[tostring(k)] = v end
+    local button = { IsValid = function() return true end, writes = 0 }
+    button.LabelBase, button.LabelHL = label(name, button), label(name, button)
+    return { data = data, button = button }
+  end
+  local list = { entry("CONTINUE"), entry("LEVEL STATS") }
+  local widget = { GetItemCount = function() return #list end, GetItemFromIndex = function(_, i) return list[i + 1].data end,
+    GetUIListItemFromIndex = function(_, i) return list[i + 1].button end }
+  local function of_class(t, path)
+    t.GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass " .. path end } end
+    return t
+  end
+  local screen = of_class({ UI_SP_CompactMenu = { PauseList = widget }, UI_SP_Pause_ButtonList = { buttonList = widget },
+    GetFullName = function() return "Screen /Test/Menu_1" end }, "/UI/Menu.Menu_C")
+  local logs, hooks = {}, {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  U.find = function(path) return path == "/Test/Menu_1" and screen or nil end
+  RegisterHook = function(path, f) hooks[path] = f end
+  ExecuteWithDelay, ExecuteInGameThread = function(_, f) f() end, function(f) f() end
+  J.classes_hooked = {}
+  Diag.AP = nil
+  Diag.journal_names.UI_SP_Map_Menu_Screen_C(ap, screen, "UI_SP_Map_Menu_Screen_C")
+  check(list[2].button.writes == 0, "Tracker's name: no seed: the game's own text")
+  Diag.AP = { slot = {}, received = {} }
+  hooks["/UI/Menu.Menu_C:Activate"]({ get = function() return screen end })
+  check(list[2].button.LabelBase.now == "TRACKER" and list[2].button.LabelHL.now == "TRACKER" and list[2].button.writes == 2
+    and list[2].data.set.label == "TRACKER" and list[2].data.set["label string"] == "",
+    "...in a seed the map menu's button says Tracker, written once")
+  check(list[1].button.writes == 0 and next(list[1].data.set) == nil, "...the other buttons are left alone")
+  list[2] = entry("LEVEL STATS")
+  Diag.journal_names.UI_SP_Pause_Screen_C(ap, screen, "UI_SP_Pause_Screen_C")
+  check(list[2].button.LabelBase.now == "TRACKER", "...the same in the pause menu")
+  for _, m in ipairs(logs) do
+    check(not m:find("FAILED", 1, true) and not m:find("no Level Stats", 1, true), "...no error (" .. m .. ")")
+  end
+  list[2] = entry("NIVEAUX")
+  Diag.journal_names.UI_SP_Pause_Screen_C(ap, screen, "UI_SP_Pause_Screen_C")
+  check(logs[#logs]:find("no Level Stats button: CONTINUE, NIVEAUX", 1, true) and list[2].button.writes == 0,
+    "...not found: the log says what the buttons say")
+  -- the map's prompt
+  local block = { now = "SKINS", GetText = function(self) return text(self.now) end,
+    SetText = function(self, v) self.now = tostring(v) end }
+  local prompt = of_class({ TextBlock = block }, "/UI/Item.Item_C")
+  Diag.journal_names.UI_SP_Footer_Item_C(ap, prompt, "UI_SP_Footer_Item_C")
+  local updated = hooks["/UI/Item.Item_C:LabelUpdated"]
+  updated({ get = function() return prompt end })
+  check(block.now == "SKINS", "...another prompt keeps its text")
+  block.now = "LEVEL STATS"
+  updated({ get = function() return prompt end })
+  check(block.now == "TRACKER", "...the map's prompt says Tracker")
+  J.classes_hooked, J.menu_note, J.prompt_logged = {}, nil, nil
+  Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_ap, o_find, o_reg, o_delay, o_game
+end
+
+-- The Journal (the Level Stats screen, #20): the button of a level locked in the seed does nothing when pressed; a level
+-- started from it is the level being played, once it has loaded
+do
+  local J, U = require("journal"), require("util")
+  local o_ap, o_locked, o_msg, o_entered, o_say = Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level,
+    Diag.ap_say
+  -- the seed: spot 5-1 holds level 3-2; the final boss sits on its own spot
+  Diag.AP = { slot = { shuffle = { ["5-1"] = "3-2", ["3-2"] = "5-1" } }, received = {} }
+  local asked, locked = {}, { ["10-BOSS"] = true, ["1-1"] = true }
+  Diag.is_node_locked = function(node, level) asked[#asked + 1] = node .. ">" .. level; return locked[level] == true end
+  Diag.lock_message = function(_, level)
+    Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
+    Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+  end
+  local said
+  Diag.ap_say = function(t) said = t end
+  check(Locks.node_of("3-2") == "5-1" and Locks.node_of("10-BOSS") == "10-BOSS",
+    "journal: finds the spot a level sits on")
+  check(Locks.level_at("5-1") == "3-2" and Locks.level_at("10-BOSS") == "10-BOSS", "...and the level on a spot")
+  check(Diag.level_locked("10-BOSS") and not Diag.level_locked("3-2") and not Diag.level_locked(nil),
+    "...and whether it is locked in the seed")
+  Diag.cur_lock_top, Diag.cur_lock_name = "the map's own line", nil
+  local open, why, title = J.level_open("10-BOSS")
+  check(not open and why == "Requires: 17/20 Gem Final Boss Keys" and title == "Locked: The Past Unmasked"
+    and Diag.cur_lock_top == "the map's own line" and Diag.cur_lock_name == nil,
+    "...a locked level: says what it needs, and the map panel's lock line is left as it was (" .. tostring(why) .. ")")
+  local every = true
+  for _, key in pairs(require("generated_data").game_keys) do if not J.FOLDER[key] then every = false end end
+  check(every, "...every level's map folder is known")
+
+  local logs = {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  local function logged(text)
+    for _, m in ipairs(logs) do if m:find(text, 1, true) then return true end end
+    return false
+  end
+  local function text(t) return { ToString = function() return t end } end
+  -- a list of 3 buttons: Rude Awakening (locked), N. Sanity Peak (open), a spare one
+  local function make_button(i, spare)
+    local data = { sets = {}, IsValid = function() return true end,
+      GetFullName = function() return "TfbListItemData /Test/List.Item_" .. i end }
+    data.SetStringValue = function(self, k, v) self.sets[#self.sets + 1] = tostring(k) .. "=" .. tostring(v) end
+    local button = { IsValid = function() return true end, IsDisabled = function() return spare == true end,
+      GetData = function() return data end }
+    button.GetFullName = function() return "LevelSelectButton /Test/List.Button_" .. i end
+    for _, part in ipairs({ "RichText", "RichText_HL" }) do -- (the name as the game drew it)
+      button[part] = { now = "GAME NAME " .. i, GetText = function(self) return text(self.now) end,
+        SetTextAndRebuild = function(self, v) self.now = tostring(v); self.writes = (self.writes or 0) + 1 end }
+    end
+    return { button = button, data = data }
+  end
+  local btn = { make_button(0), make_button(1), make_button(2, true) }
+  local widget = { levelList = { IsValid = function() return true end, GetItemCount = function() return #btn end,
+    GetUIListItemFromIndex = function(_, i) return btn[i + 1].button end,
+    GetItemFromIndex = function(_, i) return btn[i + 1].data end } }
+  local function sets(i) return table.concat(btn[i].data.sets, " ") end
+  local function clear() for _, b in ipairs(btn) do b.data.sets = {} end end
+  J.world = "1"
+  J.list_filled(ap, widget)
+  check(sets(1) == "label=LOCKED: RUDE AWAKENING buttonAction=" .. J.DEAD_ACTION
+    and btn[1].button.RichText.now == "LOCKED: RUDE AWAKENING" and btn[1].button.RichText_HL.now == "LOCKED: RUDE AWAKENING",
+    "...a locked level is named as on the map, and its button gets an action nobody listens to (" .. sets(1) .. ")")
+  check(sets(2) == "label=N. SANITY PEAK buttonAction=" .. J.LAUNCH_ACTION and #btn[3].data.sets == 0
+    and btn[2].button.RichText.now == "N. SANITY PEAK" and btn[3].button.RichText.now == "GAME NAME 2",
+    "...an open level on its own spot keeps its level; a spare button is left alone")
+  check(logged("dimension 1: 1-1 locked, 1-2 open"), "...one log line says what each button is")
+  -- pressing a locked level's button is logged, with what it needs (the line under the details tells the player)
+  J.is_open, said, logs = true, nil, {}
+  J.pressed(ap, btn[1].button)
+  check(logged("pressed Rude Awakening (1-1): locked in the seed (Requires: 17/20 Gem") and said == nil,
+    "...pressing a locked level is logged; nothing goes to the chat")
+  logs = {}
+  J.pressed(ap, btn[2].button)
+  J.is_open = false
+  J.pressed(ap, btn[1].button)
+  check(#logs == 0, "...pressing an open one is not, nor the same kind of button outside the Journal")
+  -- the seed's order: the two spots of dimension 1 hold other levels
+  clear()
+  local o_shuffle = Diag.AP.slot.shuffle
+  Diag.AP.slot.shuffle = { ["1-1"] = "3-2", ["1-2"] = "2-3B", ["3-2"] = "1-1", ["2-3B"] = "1-2" }
+  locked["2-3B"], logs = true, {}
+  J.list_filled(ap, widget)
+  check(sets(1) == "levelRowName=3-2 label=HOOK, LINE, AND SINKER {Tawna} buttonAction="
+    .. J.LAUNCH_ACTION and btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}",
+    "...a button stands for the level on its spot in this seed, named as the game does (" .. sets(1) .. ")")
+  check(sets(2) == "levelRowName=2-3B label=LOCKED: TRUCK STOPPED buttonAction=" .. J.DEAD_ACTION,
+    "...a locked one too (" .. sets(2) .. ")")
+  check(logged("dimension 1: 1-1 holds 3-2 open, 1-2 holds 2-3B locked"), "...the log says which spot holds what")
+  J.is_open = true
+  J.pressed(ap, btn[2].button)
+  check(logged("pressed Truck Stopped (2-3B)"), "...pressing it is about the level it stands for")
+  -- highlighting a button: the details of the level it stands for, with the map's gem outlines
+  do
+    local o_sm, o_state, o_delay, o_game = Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread
+    local o_find = U.find
+    Diag.save_manager = function() return { GetLevelCompletionData = function(_, row)
+      return { bHasWumpaLowPctGem = row == "3-2", bHasBZHiddenGem = false } end } end
+    Diag.AP.received.collect = { [check_id("3-2", "g4")] = true, [check_id("2-3B", "g4")] = true }
+    Diag.check_state = function(row, ck) return (row == "3-2" and ck[1] == "g1") and "done" or "todo" end
+    local Panel = require("level_panel")
+    local o_draw, drawn = Panel.draw_outline, {}
+    Panel.draw_outline = function(w, state) drawn[w.name] = state end
+    local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end,
+      SetRenderOpacity = function(self, v) self.opacity = v end } end
+    local forbidden = function() error("an animation was started") end
+    local function gem(name) -- (the filling: Overlay_Icon, of an N. Verted gem Icon)
+      return { name = name, SetValue = forbidden, Overlay_Icon = part("fill"), Icon = part("fill") }
+    end
+    local inv, shown, star = {}, {}, nil
+    -- the panel's other parts, and the text line the mod makes
+    inv.UI_SP_Journal_VHS, inv.UI_SP_Journal_Skin_Hint_002 = part("tape"), part("skin")
+    inv.UI_SP_Journal_TimeTrial_Hint2 = part("time")
+    inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic = part("relic")
+    inv.GetFullName = function() return "Panel /Test/Journal.Inv" end
+    local made, added = 0, {}
+    local hint = part("hint")
+    hint.Normal, hint.nverted = part("hint gem"), part("hint gem 2")
+    hint.IsValid = function() return true end
+    hint.GetFullName = function() return "Hint /Test/Hint_1" end
+    hint.SetRenderTranslation = function(self, v) self.at = v end
+    hint.HintText = { now = "{Wumpa} 300", GetText = function(self) return text(self.now) end,
+      SetTextAndRebuild = function(self, v) self.now = tostring(v) end, SetFontSizeOverride = function() end }
+    local slot = { SetHorizontalAlignment = function() end, SetVerticalAlignment = function() end }
+    -- the skin part sits in a box, in the panel's Overlay (its name is written in capitals in the boss panel)
+    local function panel_of(name)
+      local over = { IsValid = function() return true end, AddChildToOverlay = function(_, w) added[#added + 1] = w; return slot end,
+        GetFullName = function() return "Overlay /Test/Journal." .. name end }
+      local box = { IsValid = function() return true end, GetParent = function() return over end,
+        GetFullName = function() return "Box /Test/Journal.Box" end }
+      return function() return box end
+    end
+    inv.UI_SP_Journal_Skin_Hint_002.GetParent = panel_of("Inv.Overlay_Master")
+    local boss = { GetFullName = function() return "Panel /Test/Journal.Boss" end,
+      UI_SP_Journal_Skin_Hint_002 = { GetParent = panel_of("Boss.Overlay_MASTER") } }
+    local o_lib, o_line = Diag.ui_input_lib, require("level_panel").level_line
+    Diag.ui_input_lib = function() return { Create = function() made = made + 1; return hint end } end
+    require("level_panel").level_line = function(row) return "Checks: of " .. row end
+    J.lines, J.line_failed = {}, {}
+    star = part("star")
+    star.Star = part("gold")
+    widget.UI_SP_Level_Image = { setStar = forbidden, UI_SP_Star = star }
+    for _, g in ipairs(J.GEMS) do inv[g] = { Normal = gem(g), nverted = gem(g .. "_nv") } end
+    inv.GemCrate.GetClass = function() return "the gem hint class" end
+    local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv, UI_SP_Journal_Boss = boss,
+      GetFullName = function() return "Screen /Test/Journal.Journal_1" end, GetOwningPlayer = function() return {} end,
+      ["Update Level Inventory Widget"] = function(_, row) shown[#shown + 1] = row end }
+    local delayed = {}
+    ExecuteWithDelay = function(ms, f) delayed[#delayed + 1] = { ms, f } end
+    ExecuteInGameThread = function(f) f() end
+    U.find = function(path)
+      return ({ ["/Test/Journal.Journal_1"] = journal, 
+        ["/Test/Hint_1"] = made > 0 and hint or nil })[path or ""]
+    end
+    J.is_open = true
+    btn[1].button.RichText.now = "GAME NAME 0" -- (the game drew its own name again)
+    J.highlighted(ap, journal, 0)
+    check(shown[1] == "3-2" and btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}",
+      "...highlighted: the details of the level the button stands for, and its name is put back")
+    check(drawn.GemWumpaMin == "done" and drawn.GemCrate == "todo" and drawn.GemHidden_nv == "todo"
+      and inv.GemCrate.Normal.Overlay_Icon.vis == 4 and inv.GemWumpaMin.Normal.Overlay_Icon.vis == 1
+      and inv.GemHidden.nverted.Icon.vis == 1,
+      "...gems as on the map: the outline is the check, filled is what was received (not the save)")
+    check(made == 1 and added[1] == hint and hint.HintText.now == "Checks: of 3-2" and hint.Normal.vis == 1,
+      "...the map's line of text is made once and filled (" .. hint.HintText.now .. ")")
+    check(star.Star.vis == 1 and star.opacity == 1 and drawn.tape == "todo" and drawn.relic == "todo"
+      and inv.UI_SP_Journal_Skin_Hint_002.opacity == 1,
+      "...the star is the level clear check; the tape and the relic are outlined too")
+    drawn = {}
+    delayed[1][2]()
+    check(drawn.GemCrate == "todo" and #delayed == 2, "...drawn once more when the details' animation is over")
+    J.highlighted(ap, journal, 1)
+    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.Overlay_Icon.vis == 4
+      and inv.GemWumpaMin.Normal.Overlay_Icon.vis == 1, "...a locked level: purple, its received gems filled, as on the map")
+    check(hint.HintText.now:find("Requires: 17/20 <img id=", 1, true) == 1 and drawn.tape == "off" and made == 1,
+      "...and the line says what it needs, with the game's icons")
+    drawn = {}
+    delayed[2][2]()
+    check(next(drawn) == nil, "...an older delayed drawing does nothing once another level is highlighted")
+    J.is_open = false
+    delayed[#delayed][2]()
+    check(next(drawn) == nil, "...nor after the Journal was closed")
+    -- something arrives while it is open
+    do
+      local steps, had = {}, #shown
+      J.path, J.is_open, logs = "/Test/Journal.Journal_1", true, {}
+      journal.SetLevelListToWorld = function(_, i)
+        steps[#steps + 1] = "list " .. i
+        J.list_filled(ap, widget)
+        J.highlighted(ap, journal, 0)
+      end
+      journal.ActivateLevelListAndSelectCurrentLevel = function(_, i)
+        steps[#steps + 1] = "select " .. i
+        J.highlighted(ap, journal, i)
+      end
+      J.refresh(ap)
+      check(#steps == 0 and next(drawn) == nil and #logs == 0, "...open, nothing new: nothing is drawn again")
+      Diag.lock_message = function(_, level)
+        Diag.cur_lock_top, Diag.cur_lock_name = "Requires: 18/20 Final Boss Keys", "Locked: " .. Diag.key_to_name[level]
+      end
+      J.refresh(ap)
+      check(#steps == 0 and hint.HintText.now == "Requires: 18/20 Final Boss Keys" and drawn.GemCrate == "off",
+        "...a count went up: only the line and the outlines are drawn again")
+      locked["2-3B"] = nil
+      J.refresh(ap)
+      check(table.concat(steps, ", ") == "list 0, select 1" and J.highlighted_now == 1 and drawn.GemCrate == "todo"
+        and btn[2].button.RichText.now:find("TRUCK STOPPED", 1, true) and not btn[2].button.RichText.now:find("LOCKED"),
+        "...the level opens: the list is filled again, on the same button (" .. btn[2].button.RichText.now .. ")")
+      steps = {}
+      J.refresh(ap)
+      check(#steps == 0, "...once")
+      -- the number of checks left
+      local P = require("level_panel")
+      local o_left, left = P.checks_left, 9
+      P.checks_left = function(row) return row == "3-2" and left or nil end
+      J.refresh(ap)
+      check(btn[1].button.RichText.now == "HOOK, LINE, AND SINKER (9) {Tawna}" and #steps == 0,
+        "...the number of checks left stands after the name (" .. btn[1].button.RichText.now .. ")")
+      left = 8
+      J.refresh(ap)
+      check(btn[1].button.RichText_HL.now == "HOOK, LINE, AND SINKER (8) {Tawna}", "...and follows the checks")
+      left = 0
+      J.refresh(ap)
+      check(btn[1].button.RichText.now == "HOOK, LINE, AND SINKER {Tawna}", "...nothing left: no number")
+      P.checks_left = o_left
+      locked["2-3B"], J.is_open = true, false
+      J.refresh(ap)
+      check(#steps == 0, "...not while it is closed")
+      Diag.lock_message = function(_, level)
+        Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
+        Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+      end
+      while #shown > had do shown[#shown] = nil end
+      J.path, drawn = nil, {}
+    end
+    -- a level of a locked dimension: its picture and details do not tell which one it is
+    local o_dim, o_msg2 = Locks.node_dim_locked, Diag.lock_message
+    Locks.node_dim_locked = function(node) return node == "1-2" end
+    Diag.lock_message = function() Diag.cur_lock_top = "Requires: 0/2 Dimension Passes"; Diag.cur_lock_name = "Dimension Locked" end
+    clear()
+    J.list_filled(ap, widget)
+    check(sets(2) == "levelRowName=2-3B label=DIMENSION LOCKED buttonAction=" .. J.DEAD_ACTION .. " levelRowName=RandomLevel"
+      and logged("1-2 holds 2-3B hidden"), "...a locked dimension: the button gets the 'random level' picture (" .. sets(2) .. ")")
+    J.is_open = true
+    J.highlighted(ap, journal, 1)
+    check(#shown == 2 and drawn.GemCrate == "off", "...the details are not asked for (its parts are not shown)")
+    check(inv.GemCrate.Normal.Overlay_Icon.vis == 1, "...a received gem is not filled: that would tell which level it is")
+    for _, g in ipairs(J.GEMS) do inv[g].SetRenderOpacity = function(self, v) self.opacity = v end end
+    J.at[1].spot, J.at[1].row = "2-BOSS", "2-BOSS"
+    J.highlighted(ap, journal, 1)
+    check(shown[3] == "RandomLevel", "...but a hidden boss needs them: the game shows its boss panel")
+    check(inv.GemCrate.opacity == 0 and inv.GemHidden.opacity == 0, "...and it has no gems")
+    J.at[1].spot, J.at[1].row = "1-2", "2-3B"
+    J.highlighted(ap, journal, 1)
+    check(inv.GemCrate.opacity == 1 and inv.GemHidden.opacity == 1, "...the next level has them again")
+    shown[4] = nil
+    check(hint.HintText.now == "Requires: 0/2 Dimension Passes" and star.opacity == 0
+      and inv.UI_SP_Journal_Skin_Hint_002.opacity == 0 and inv.UI_SP_Journal_TimeTrial_Hint2.opacity == 0, "...its line says what it needs; no star, skin or time trial")
+    J.is_open = false
+    Locks.node_dim_locked, Diag.lock_message = o_dim, o_msg2
+    shown[3] = nil
+    J.highlighted(ap, journal, 6)
+    check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
+    local icon = '<img id="Gem"/>'
+    local long = "Checks: " .. (icon .. ", "):rep(6) .. "  Requires: N. Brio's Potion   Items: " .. ("4 " .. icon .. ", "):rep(7)
+    local font, aside = J.line_fit("Requires: 1/7 Dimension Passes")
+    check(font == 26 and aside == 0 and J.line_fit("") == 26, "...a short line: normal size, in the middle")
+    font, aside = J.line_fit(long)
+    check(font < 26 and aside > 0 and J.line_fit(("x"):rep(500)) == 14, "...a long one: smaller, and to the right of the list")
+    local fits = "Checks: " .. icon .. ", " .. icon .. ", " .. icon .. "   Requires: N. Brio's Potion   Items: 4 " .. icon
+      .. ", 3 " .. icon .. ", " .. icon .. ", " .. icon
+    font, aside = J.line_fit(fits)
+    check(font == 22 and aside > 0, "...the one that overlapped the sixth button (75 letters, seen in the game) too")
+    font, aside = J.line_fit(fits, 6)
+    check(font == 22 and aside > 0, "...also when the list is known to have six levels")
+    font, aside = J.line_fit(fits, 5)
+    check(font == 26 and aside < 0, "...five levels or fewer: full size, in the middle of the screen")
+    -- a boss: its own panel, its own line
+    made, added = 0, {}
+    hint.HintText.now = "{Wumpa} 300"
+    J.at[2] = { row = "10-BOSS", spot = "10-BOSS", show = "10-BOSS" }
+    J.is_open = true
+    J.highlighted(ap, journal, 2)
+    check(made == 1 and added[1] == hint and hint.HintText.now:find("Requires: 17/20", 1, true) == 1 and hint.at.X == 30 + J.LINE_MIDDLE,
+      "...a boss has its own panel and its own line (" .. hint.HintText.now .. ")")
+    J.at[2] = nil
+    -- the line cannot be made: everything else still works, and it is not tried again
+    J.lines, made = {}, 0
+    Diag.ui_input_lib = function() made = made + 1; return { Create = function() return nil end } end
+    J.is_open, drawn = true, {}
+    J.highlighted(ap, journal, 0)
+    J.highlighted(ap, journal, 0)
+    check(made == 1 and logged("the text line could not be made") and drawn.GemCrate ~= nil,
+      "...no line possible: logged once, the gems are drawn all the same")
+    check(next(J.line_failed) ~= nil and not J.line_failed[U.path_of(boss)],
+      "...only for this panel: the boss's line is still tried")
+    -- delayed drawing of the level before stops when another button is highlighted, also one the mod does not know
+    local turn = J.turn
+    J.highlighted(ap, journal, 99)
+    check(J.turn ~= turn, "...an unknown button is highlighted: the level before is not drawn again")
+    J.is_open, J.lines, J.line_failed = false, {}, {}
+    Diag.ui_input_lib, require("level_panel").level_line = o_lib, o_line
+    Panel.draw_outline, U.find = o_draw, o_find
+    Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_state, o_delay, o_game
+  end
+  -- the level cannot be written: the button still starts the game's level, so it keeps that level's name and lock
+  clear()
+  local real_set = btn[1].data.SetStringValue
+  btn[1].data.SetStringValue = function(self, k, v)
+    if tostring(k) == "levelRowName" then error("no") end
+    return real_set(self, k, v)
+  end
+  logs = {}
+  J.list_filled(ap, widget)
+  check(sets(1) == "label=LOCKED: RUDE AWAKENING buttonAction=" .. J.DEAD_ACTION and logged("LEVEL NOT SET"),
+    "...a level that could not be written: the button keeps the name and the lock of the one it starts")
+  btn[1].data.SetStringValue = real_set
+  Diag.AP.slot.shuffle, locked["2-3B"], J.is_open = o_shuffle, nil, false
+  clear()
+  -- a button in the middle is not in use: the places are not the spots any more, so nothing is touched
+  do
+    local o_disabled = btn[1].button.IsDisabled
+    local o_last = btn[3].button.IsDisabled
+    btn[1].button.IsDisabled, btn[3].button.IsDisabled = o_last, o_disabled
+    J.world, logs = "1", {}
+    J.list_filled(ap, widget)
+    check(sets(2) == "" and sets(3) == "" and logged("left alone"), "...a gap in the list: nothing is touched")
+    btn[1].button.IsDisabled, btn[3].button.IsDisabled = o_disabled, o_last
+    clear()
+  end
+  -- the buttons in use are not the dimension's levels: nothing is touched
+  J.world, logs = "2", {}
+  J.list_filled(ap, widget)
+  check(#btn[1].data.sets == 0 and logged("2 buttons in use, 5 levels known: left alone"),
+    "...not the number of levels the dimension has: not touched, logged")
+  J.world = "FB"
+  J.list_filled(ap, widget)
+  check(#btn[1].data.sets == 0 and next(J.rows) == nil, "...the flashback levels: not touched")
+  local listed, twice = {}, false
+  for _, rows in pairs(J.WORLD) do for _, r in ipairs(rows) do twice = twice or listed[r] ~= nil; listed[r] = true end end
+  local all = not twice
+  for _, key in pairs(require("generated_data").game_keys) do all = all and listed[key] == true end
+  check(all, "...every level is in exactly one dimension's list")
+
+  -- choosing a level is not playing it yet
+  local function event(row) return { get = function() return { _data = { _dataString = text(row) } } end } end
+  local tapes, o_tape, o_nsane, o_sm = {}, Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.save_manager
+  local nsane
+  Diag.prepare_level_tape = function(_, key) tapes[#tapes + 1] = key; return true end -- (a received tape was hidden)
+  Diag.prepare_level_nsane = function(_, key) nsane = key end
+  Diag.save_manager = function() return { SetHasVHSFlashbackCollectible = function(_, k, v)
+    tapes[#tapes + 1] = k .. "=" .. tostring(v) end } end
+  Diag.entered_level = "7-1"
+  J.on_launch(ap, event("3-2"))
+  check(Diag.entered_level == "7-1" and J.chosen == "3-2", "...choosing a level: not the level played yet (one can back out)")
+  J.level_loaded(ap, "LavaSPGameFlow /L059/Maps/L059_MASTER.L059_MASTER:PersistentLevel.LavaSPGameFlow_1")
+  check(Diag.entered_level == "7-1" and J.chosen == nil, "...another level loads (a restart): the level played stays")
+  J.on_launch(ap, event("5-3"))
+  Diag.journal_forget() -- (a level is started from the map: map_shuffle.lua, LevelSelect)
+  Diag.entered_level = "5-3B"
+  J.level_loaded(ap, "LavaSPGameFlow /L082/Maps/L082_MASTER.L082_MASTER:PersistentLevel.LavaSPGameFlow_1")
+  check(Diag.entered_level == "5-3B",
+    "...chosen, never started, then its twin (same map folder) is started from the map: the twin is the level played")
+  Diag.entered_level = "7-1"
+  J.on_launch(ap, event("3-2"))
+  tapes, nsane = {}, nil
+  J.backed_out(ap)
+  check(J.chosen == nil and table.concat(tapes, " ") == "3-2=true" and nsane == nil,
+    "...backing out: nothing is chosen any more, and its received tape is shown again")
+  tapes = {}
+  J.backed_out(ap)
+  check(#tapes == 0, "...opening the Journal without a choice before: nothing to put back")
+  J.on_launch(ap, event("3-2"))
+  J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_1")
+  check(Diag.entered_level == "3-2" and tapes[1] == "3-2" and nsane == "3-2",
+    "...the chosen level loads: now it is the level played (its tape and N. Sane Relic made ready as on the map)")
+  J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_2")
+  check(Diag.entered_level == "3-2", "...restarted: still that level")
+  do -- played again from the results screen: the finish used up the note of the N. Sane Relic, so it is made again
+    local R = require("level_results")
+    local o_start = R.nsane_start
+    R.nsane_start, nsane = { key = "3-2" }, nil
+    J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_3")
+    check(nsane == nil, "...restarted before the finish: the note of the N. Sane Relic stays")
+    R.nsane_start = nil
+    J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_4")
+    check(nsane == "3-2", "...played again after the finish: noted again, so the relic can be earned in this run")
+    R.nsane_start = o_start
+  end
+  logs = {}
+  J.level_loaded(ap, "LavaSPGameFlow /L096/Maps/L096_MASTER.L096_MASTER:PersistentLevel.LavaSPGameFlow_3")
+  check(Diag.entered_level == nil and logged("nothing goes to a wrong one"),
+    "...a level started in a way the mod does not know: no level is played, so nothing goes to a wrong one")
+  Diag.entered_level = "3-2"
+  J.level_loaded(ap, "LavaSPGameFlow /Game/Other/New.New:PersistentLevel.LavaSPGameFlow_4")
+  check(Diag.entered_level == nil, "...the same when the level's folder cannot be read from its name")
+  Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.save_manager = o_tape, o_nsane, o_sm
+  logs = {}
+  J.on_launch(ap, event("10-BOSS"))
+  check(logged("NOT BLOCKED although locked"), "...a locked level that gets through is logged")
+  J.chosen = nil
+
+  -- the hooks: set once; opening the Journal again (backing out of the Play choice) forgets the chosen level
+  local hooks, n = {}, 0
+  local o_reg, o_delay = RegisterHook, ExecuteWithDelay
+  RegisterHook = function(path, f) hooks[path:match("([^:]+)$")] = f; n = n + 1 end
+  ExecuteWithDelay = function(_, f) f() end
+  local w = { GetClass = function() return { GetFullName = function()
+    return "WidgetBlueprintGeneratedClass /UI/Screens/UI_SP_Journal_Screen.UI_SP_Journal_Screen_C" end } end }
+  J.hooked = false
+  J.opened(ap, w)
+  J.opened(ap, w)
+  check(n == 6 and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
+    "...hooks the Journal, its list and its buttons once")
+  J.world = "2"
+  clear()
+  local read_again = 0
+  hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget,
+      GetAllLevelProgression = function() read_again = read_again + 1 end } end },
+    { get = function() return text("1") end })
+  check(J.world == "1" and #btn[1].data.sets == 2 and read_again == 1,
+    "...a dimension's list is filled: written for that dimension, and the save is read again")
+  J.chosen = "3-2"
+  hooks["Activate"]()
+  check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
+  hooks["Deactivate"]()
+  check(not J.is_open, "...closed")
+  -- where it opens: the spot you stand on, not the dimension in the level's own key
+  do
+    local o_on, o_node, o_keys, o_list = Diag.on_map, Diag.current_node, Diag.node_keys, J.highlighted
+    local calls, standing = {}, "1-2"
+    Diag.on_map, Diag.current_node = function() return true end, function() return {} end
+    Diag.node_keys = function() return standing, "3-2" end
+    J.highlighted = function(_, _, i) J.highlighted_now = i end
+    local journal = { UI_SP_Journal_LevelList = widget, GetAllLevelProgression = function() end,
+      UI_SP_Journal_WorldLine = { selectWorld = function(_, i) calls[#calls + 1] = "dot " .. i end } }
+    local function param(v) return { get = function() return v end } end
+    journal.SetWorldSelectorToWorld = function(_, i) calls[#calls + 1] = "title " .. i end
+    journal.SetLevelListToWorld = function(_, i)
+      calls[#calls + 1] = "list " .. i
+      hooks["PopulateLevelList"](param(journal), param(text(tostring(i + 1))))
+      J.highlighted_now = 0
+    end
+    journal.ActivateLevelListAndSelectCurrentLevel = function(_, i) calls[#calls + 1] = "select " .. i; J.highlighted_now = i end
+    J.world, J.chosen = "3", nil
+    hooks["Activate"](param(journal), param(true))
+    check(table.concat(calls, ", ") == "title 0, list 0, dot 0, select 1" and J.world == "1" and journal.worldSelectedIndex == 0,
+      "...it opens at the dimension and the spot you stand on, its dot lit (" .. table.concat(calls, ", ") .. ")")
+    calls = {}
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0, "...already there: nothing to do")
+    J.world, J.chosen = "3", "3-2"
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0 and J.world == "3", "...back from the Play choice: it stays where it was")
+    standing = "FBNode_02"
+    hooks["Activate"](param(journal), param(true))
+    check(#calls == 0, "...a flashback tape's spot: the game's own choice")
+    Diag.on_map, Diag.entered_level = function() return false end, "3-2"
+    check(J.spot_now() == "5-1", "...in a level: the spot of the level being played")
+    Diag.on_map, Diag.current_node, Diag.node_keys, J.highlighted = o_on, o_node, o_keys, o_list
+    J.highlighted_now, J.is_open, J.chosen = nil, false, nil
+  end
+  -- no seed: nothing is locked, nothing is touched
+  Diag.AP = nil
+  btn[2].data.sets = {}
+  J.world = "1"
+  J.list_filled(ap, widget)
+  check(#btn[2].data.sets == 0 and J.level_open("10-BOSS"), "...no seed: nothing is locked")
+  RegisterHook, ExecuteWithDelay = o_reg, o_delay
+  J.rows, J.at, J.world = {}, {}, nil
+  Diag.AP, Diag.is_node_locked, Diag.lock_message, Diag.entered_level, Diag.ap_say = o_ap, o_locked, o_msg, o_entered,
+    o_say
 end
 
 check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
