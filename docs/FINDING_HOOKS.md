@@ -91,8 +91,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   from Lua.
 - **Outlines:** all of the game's outline pictures are one material (`UI_MC_Gradient_C6_C5_Container`) with a picture for
   its shape (texture parameter `Alpha`), ADDED to what is behind (nothing shows on white). Its colour is
-  multiplied with the picture's own, so a colourful picture only works with pure red, green or blue.
-  `UI_MC_Number_Depth_C10_C10_0` has the same parameters, but paints one even colour. Any picture can be a shape:
+  multiplied with the picture's own, so on a colourful picture only full colours come out even (a purple: a blue far
+  above full and a little red). Tried for the N. Sane Relic and looked worse: `UI_TFB_Blue` (the same one, but paints) and
+  `UI_MC_Number_Depth_C10_C10_0` (the back of the counters' digits). Any picture can be a shape:
   `Image:SetBrushFromMaterial(<an outline material>)`, then `GetDynamicMaterial():SetTextureParameterValue("Alpha", ...)`.
 - An image's colour: write `ColorAndOpacity.R/G/B`, then `SetOpacity(a)`, which hands the whole colour on.
 - Useful panel hooks: `DataUpdate`, `SetRichTextNames`, `PlayIntro`, `PlayIntroSubtitle`, `PlayOutro`.

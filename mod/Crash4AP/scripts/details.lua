@@ -69,8 +69,6 @@ Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_
   "UI_MC_GEM_VHS_256_Outline"
 Details.NSANE_LINE = 7.5 -- how far they are moved (the skull's picture is 256 wide, with a soft black edge)
 Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.12, 0, 300.0 } }
--- TEST (one round): how much red, on the locked levels of one dimension in the owner's seed.
-Details.nsane_try = { ["6-3"] = 0.3, ["7-3B"] = 0.12, ["2-1"] = 0.06 }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
@@ -129,7 +127,6 @@ function Details.nsane(w, row, open, preview)
     Diag.AP.log("[details] making the outline of the N. Sane relic") -- (should it ever crash)
     make_outline(w)
   end
-  Details.nsane_colors.off[1] = Details.nsane_try[row] or 0.12
   Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
   tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
   -- the game lets it bob up and down all the time; an empty tape or gem stands still, so this does too

@@ -619,7 +619,7 @@ next level shows it again. Works (owner).
 Hook, Line, and Sinker: received 18:41:54 and put into the save; started from Level Stats, hidden for the run at 18:42:17;
 back in the save on the map at 18:42:52. Nothing was sent by mistake.
 
-## Round 32 (polish, owner's idea): the N. Sane Relic with an outline (built, to be tested in the game)
+## Round 32 (polish, owner's idea): the N. Sane Relic with an outline (rounds 32 to 38: works)
 
 - The skull in Level Stats and on the preview showed only once the relic was in the save, without an outline (the game has
   no outline picture for it). In a seed where it is a check it now always shows: in its colours when received, else dark,
@@ -669,4 +669,5 @@ Owner: the preview is fine now; Rock Blocked (pink) looks best, can it be a bit 
 would make the line patchy again. Worked out from the screenshots: with the blue left far above full and only the red turned
 down, the pink becomes a purple and the line stays nearly even. The digits' material is gone again. Three strengths of red
 to compare (`Details.nsane_try`): Bears Repeating 0.3, Rock Blocked 0.12, A Real Grind 0.06.
-Built, to be tested in the game. Then: put the chosen one in `Details.nsane_colors`, remove `nsane_try`.
+
+Owner: Rock Blocked (0.12) is the best. It is now the purple of every locked level; the other two are gone.

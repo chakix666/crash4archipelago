@@ -131,8 +131,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish: the outline colours on the map, on a dark edge so they show on bright ground (owner's idea).
 - [x] Polish: no gems on the map's panel for bosses.
 - [x] Test in the game: an N. Sane Relic prepared for a level started from Level Stats.
-- [ ] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea; built, to be tested in the
-      game).
+- [x] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea).
 - [ ] Code review, merge, release.
 
 ## Release 1.1
