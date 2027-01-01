@@ -2360,6 +2360,76 @@ do
   test_objects["/Test/Map.MapLocation6-1"] = nil
 end
 
+-- The level preview (Play Level / N. Verted): the map's checks on its gems, tape, relic, stars and top line
+do
+  local V, U, Panel = require("preview"), require("util"), require("level_panel")
+  local o_ap, o_locked, o_state, o_line, o_draw = Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line,
+    Panel.draw_outline
+  local o_sm, o_find, o_reg, o_delay, o_game = Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
+  Diag.AP = { slot = {}, received = {} }
+  Diag.is_node_locked = function() return false end
+  local done = { g1 = true, clear = true, r1 = true, r2 = true }
+  Diag.check_state = function(_, ck) return done[ck[1]] and "done" or "todo" end
+  Panel.level_line = function(row) return "Checks: of " .. row end
+  local drawn = {}
+  Panel.draw_outline = function(w, state) drawn[w.name] = state end
+  Diag.save_manager = function() return { GetLevelCompletionData = function() return { bHasCratesGem = true } end } end
+  local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end,
+    SetRenderOpacity = function() end } end
+  local function gem(name) local g = part(name); g.Overlay_Icon, g.Icon = part("fill"), part("fill"); return g end
+  local function button(n)
+    local b = { IsValid = function() return true end, UI_SP_Level_Image = { UI_SP_Star = part("star") } }
+    b.UI_SP_Level_Image.UI_SP_Star.Star = part("gold")
+    for k = 1, 6 do b["Normal_00" .. k], b["Nverted_00" .. k] = gem(n .. "g" .. k), gem(n .. "n" .. k) end
+    return b
+  end
+  local buttons, row = { button(1), button(2) }, "3-1"
+  local function text(t) return { ToString = function() return t end } end
+  local line = { now = "SALTY WHARF, 1717", GetText = function(self) return text(self.now) end,
+    SetFontSizeOverride = function(self, v) self.font = v end, SetTextAndRebuild = function(self, v) self.now = tostring(v) end }
+  local screen = { LevelRowName = { ToString = function() return row end }, IslandNameDate = line,
+    UI_SP_Journal_VHS = part("tape"), UI_SP_Journal_TimeTrial_Hint2 = { UI_SP_Journal_Relic = part("relic") },
+    TfbUIListEx_62 = { GetItemCount = function() return 2 end,
+      GetUIListItemFromIndex = function(_, i) return buttons[i + 1] end },
+    GetFullName = function() return "Screen /Test/Entry_1" end,
+    GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass /UI/Entry.Entry_C" end } end }
+  local logs, hooks, delayed = {}, {}, {}
+  local ap = { log = function(s) logs[#logs + 1] = s end }
+  U.find = function(path) return path == "/Test/Entry_1" and screen or nil end
+  RegisterHook = function(path, f) hooks[path] = f end
+  ExecuteInGameThread = function(f) f() end
+  ExecuteWithDelay = function(ms, f) if ms == 200 then f() else delayed[#delayed + 1] = f end end
+  V.hooked = false
+  V.opened(ap, screen)
+  check(hooks["/UI/Entry.Entry_C:Activate"] and hooks["/UI/Entry.Entry_C:List Item Selected"]
+    and line.now == "Checks: of 3-1", "level preview: hooked, and the first one is drawn by hand")
+  check(drawn["1g1"] == "done" and drawn["1g4"] == "todo" and drawn["2n6"] == "todo" and drawn.tape == "todo"
+    and drawn.relic == "todo" and buttons[1].Normal_004.Overlay_Icon.vis == 4
+    and buttons[1].Normal_001.Overlay_Icon.vis == 1, "...its gems, tape and relic as on the map's panel")
+  check(buttons[1].UI_SP_Level_Image.UI_SP_Star.Star.vis == 4 and buttons[2].UI_SP_Level_Image.UI_SP_Star.Star.vis == 1,
+    "...the stars: the level clear, and the N. Verted clear")
+  line.now = "SALTY WHARF, 1717" -- (the game's intro wrote its own again)
+  delayed[1]()
+  check(line.now == "Checks: of 3-1", "...drawn again when the intro is over")
+  hooks["/UI/Entry.Entry_C:Deactivate"]()
+  line.now = "left alone"
+  delayed[2]()
+  check(line.now == "left alone", "...not after it was closed")
+  row = "FB-1"
+  hooks["/UI/Entry.Entry_C:Activate"]({ get = function() return screen end })
+  check(line.now == "left alone", "...a flashback level: left alone")
+  row, Diag.AP = "3-1", nil
+  hooks["/UI/Entry.Entry_C:Activate"]({ get = function() return screen end })
+  check(line.now == "left alone", "...no seed: left alone")
+  check(V.font("Checks: none") == 30 and V.font(("x"):rep(120)) == 24 and V.font(("x"):rep(400)) == 18,
+    "...a long line gets a smaller font")
+  check(#logs == 4 and logs[4] == "[preview] 3-1: 2 button(s), 24 gems", "...one log line per level (" .. tostring(logs[4]) .. ")")
+  V.hooked, V.logged = false, nil
+  Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line, Panel.draw_outline = o_ap, o_locked, o_state, o_line,
+    o_draw
+  Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_find, o_reg, o_delay, o_game
+end
+
 -- The Journal (the Level Stats screen, #20): the button of a level locked in the seed does nothing when pressed; a level
 -- started from it is the level being played, once it has loaded
 do

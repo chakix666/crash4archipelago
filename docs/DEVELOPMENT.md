@@ -53,6 +53,9 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
       kinds.lua           check kind numbers and save field names, built from generated_data.lua
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
+      details.lua         the checks on a level's gems, tape, relic and star (for the next two)
+      journal.lua         the Level Stats screen: the seed's order, locked levels, checks left
+      preview.lua         the level preview (Play Level / N. Verted): checks left
       map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
       level_results.lua   level end, gems, tapes, relics, N. Sane relic, level watch
       effects.lua         deaths, DeathLink, item effects, lives

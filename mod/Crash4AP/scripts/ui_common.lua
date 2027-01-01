@@ -98,6 +98,9 @@ function Diag.ui_watch_level_screen(AP)
     local name
     pcall(function() name = obj:GetClass():GetFName():ToString() end)
     if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then return pcall(Diag.journal_opened, AP, obj) end
+    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
+      return pcall(Diag.preview_opened, AP, obj)
+    end
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen

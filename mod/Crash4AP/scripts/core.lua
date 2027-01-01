@@ -30,6 +30,7 @@ require("ui_connectbox")
 require("ui_chat")
 require("debug_probes")
 require("journal") -- the Level Stats screen (#20)
+require("preview") -- the level preview (Play Level / N. Verted)
 -- Camera fix attempt: the camera controller picks a camera spot from the node's target level. While
 -- its ArrivedAtLocation/PlayerLeftLocation run, show it the node's REAL level, then put the shuffled
 -- one back a moment later (the panel and loader read the target after that).

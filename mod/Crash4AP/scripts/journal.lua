@@ -19,17 +19,15 @@
 -- (Journal.highlighted), and draws the gem outlines of the map's panel: red = to do, green = done, purple = not now.
 -- Under them goes the map's line of text: "Checks: ..." or "Requires: ...".
 --
--- NEVER START AN ANIMATION HERE. The game's own SetValue / setStar of a gem or the star play a short animation that
--- only shows or hides one picture. Called by the mod for every gem, several times a second, the game crashed after a
--- while (in PlayAnimation, "Pure virtual function being called"). So the mod shows or hides that picture itself, and
--- hides whole parts with their opacity. The one call that makes the game animate is the details of another level
--- (Journal.highlighted), made once per highlight and only when needed.
+-- The mod starts no animation here (details.lua says why), and hides whole parts with their opacity. The one call that
+-- makes the game animate is the details of another level (Journal.highlighted), made once per highlight, when needed.
 --
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
 local U = require("util")
 local Locks = require("locks")
+local Details = require("details")
 
 local Journal = {}
 Journal.hooked = false
@@ -190,62 +188,36 @@ end
 -- The gems of the details, in the order of the check kinds g1 to g6 / n1 to n6 (UI_SP_Journal_LevelInventory_002_C).
 Journal.GEMS = { "GemWumpaMin", "GemWumpaMid", "GemWumpaMax", "GemCrate", "GemDeaths", "GemHidden" }
 
--- Draw the gems of the details as on the map's panel: filled = the gem is in the save (its item was received), the
--- outline = its check. A locked level: all empty and purple. Returns how many gems were drawn.
+-- Draw the gems of the details (details.lua). Returns how many were drawn.
 function Journal.draw_gems(journal, row)
-  local Panel, Kinds = require("level_panel"), require("kinds")
-  local open, n, saved = Journal.level_open(row), 0, nil
-  pcall(function() saved = Diag.save_manager():GetLevelCompletionData(row) end)
+  local open, saved, n = Journal.level_open(row), Details.saved(row), 0
   for k, name in ipairs(Journal.GEMS) do
-    local pair = { { "Normal", "g", Kinds.save_gem_field[k] }, { "nverted", "n", Kinds.save_nv_gem_field[k] } }
-    for _, kind in ipairs(pair) do
-      local ok = pcall(function()
-        local w = journal.UI_SP_Journal_LevelInventory_002[name][kind[1]]
-        local have = false
-        if open then pcall(function() have = saved[kind[3]] == true end) end
-        Panel.fill_gem(w, kind[2] == "n", have)
-        Panel.draw_outline(w, open and Diag.check_state(row, Diag.check_kind[kind[2] .. k]) or "off")
-      end)
-      if ok then n = n + 1 end
+    local ok, hint = pcall(function() return journal.UI_SP_Journal_LevelInventory_002[name] end)
+    if ok and hint then
+      if Details.gem(hint.Normal, row, k, false, saved, open) then n = n + 1 end
+      if Details.gem(hint.nverted, row, k, true, saved, open) then n = n + 1 end
     end
   end
   return n
 end
 
--- The tape and the relic of the details: outlined like the gems (the relic: red while any of its tiers is a check to
--- do). Of a hidden level none of these parts is shown: they would be those of another level.
+-- The tape and the relic of the details. Of a hidden level none of these parts is shown: they would be those of another
+-- level.
 Journal.PARTS = { "UI_SP_Journal_TimeTrial_Hint2", "UI_SP_Journal_Nsane_1", "UI_SP_Journal_VHS",
   "UI_SP_Journal_Skin_Hint_002", "UI_SP_Journal_Gem_Colors" }
 function Journal.draw_others(journal, at)
-  local Panel = require("level_panel")
-  local inv = journal.UI_SP_Journal_LevelInventory_002
-  local open, hidden = Journal.level_open(at.row), at.show == Journal.HIDDEN
+  local inv, hidden = journal.UI_SP_Journal_LevelInventory_002, at.show == Journal.HIDDEN
   for _, name in ipairs(Journal.PARTS) do
     pcall(function() inv[name]:SetRenderOpacity(hidden and 0 or 1) end)
   end
-  if hidden then return end
-  local function state(...)
-    if not open then return "off" end
-    local all = "off"
-    for _, kind in ipairs({ ... }) do
-      local st = Diag.check_state(at.row, Diag.check_kind[kind])
-      if st == "todo" then return st elseif st == "done" then all = st end
-    end
-    return all
-  end
-  pcall(function() Panel.draw_outline(inv.UI_SP_Journal_VHS, state("tape"), 1) end)
-  pcall(function()
-    Panel.draw_outline(inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic, state("r1", "r2", "r3", "r4"), 1)
-  end)
+  if not hidden then Details.tape_and_relic(inv, at.row, (Journal.level_open(at.row))) end
 end
 
--- The star on the picture: gold = the level clear check is done (the game's own star follows the level that sits there
--- without the shuffle).
+-- The star on the picture: the level clear check (the game's own star follows the level that sits there without the
+-- shuffle).
 function Journal.draw_star(journal, at)
-  local done = Diag.check_state(at.row, Diag.check_kind.clear) == "done"
-  local star = journal.UI_SP_Journal_LevelList.UI_SP_Level_Image.UI_SP_Star
-  star.Star:SetVisibility(done and 4 or 1) -- (its gold part: shown / collapsed)
-  star:SetRenderOpacity(at.show == Journal.HIDDEN and 0 or 1)
+  Details.star(journal.UI_SP_Journal_LevelList.UI_SP_Level_Image,
+    Diag.check_state(at.row, Diag.check_kind.clear) == "done", at.show ~= Journal.HIDDEN)
 end
 
 -- THE LINE under the details: "Checks: ..." of an open level, "Requires: ..." of a locked one, as on the map's panel.

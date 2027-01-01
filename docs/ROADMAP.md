@@ -116,11 +116,10 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Level Stats names a locked level as the map does ("Dimension Locked", "Locked: ..."); a locked dimension also hides
       the pictures and details of its levels.
 - [x] Level Stats shows the gems with the map's outlines (red = check to do, green = done, purple = not now).
-- [ ] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not seen
-      while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too (built, to be
-      tested in the game).
+- [x] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not seen
+      while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
 - [ ] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
-      same: outlines, checks left, what is missing (owner's idea; after Level Stats is done).
+      same: outlines, checks left, what is missing (owner's idea; built, to be tested in the game).
 - [ ] Polish: a level's N. Verted version opens when its clear was sent by hand (`/send_location`), not only when it
       was beaten in the game.
 - [ ] Code review, merge, release.

@@ -476,9 +476,23 @@ the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Scree
   panel's widget tree is not found by a lookup.
 - In the 11th Dimension (six levels) a long line runs over the sixth button.
 
-## Round 23: the boss's line, and long lines beside the list (built, to be tested in the game)
+## Round 23: the boss's line, and long lines beside the list (works, owner: also from the pause menu)
 
 - The panel's Overlay is found by walking up (`GetParent`) from its skin part, which both panels have.
 - A short line stays in the middle under the details. A long one is smaller and sits further right, so it starts beside
   the buttons (`Journal.line_fit`; measured: one letter is about 0.78 x the font size in pixels at 1440p).
+
+Level Stats is done with this (rounds 1 to 23).
+
+## Round 24: the level preview (built, to be tested in the game)
+
+- It is `UI_SP_LevelEntry_Layout_002_C` (owner's screenshots: the same screen from the map and from Level Stats), with
+  the game widgets Level Stats has: gems (`Normal_001` to `006`, `Nverted_001` to `006` on each of its one or two
+  buttons), tape, relic, a star on each picture. `LevelRowName` holds the level.
+- `preview.lua`: gem, tape and relic outlines; star = the level clear (N. Verted button: the N. Verted clear).
+- The line above the name (`IslandNameDate`, "SALTY WHARF, 1717") becomes the map's "Checks: ..." line: the map's panel
+  does the same with its own, and with the shuffle that dimension is not where the level sits. So no new widget.
+- Drawn after `Activate` and `List Item Selected`, and again after 250, 700 and 1300 ms (the intro takes half a second).
+- The drawing shared with Level Stats is now in `details.lua`.
+- Log: `[preview] 3-1: 1 button(s), 12 gems`.
 
