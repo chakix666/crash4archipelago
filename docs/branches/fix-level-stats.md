@@ -300,3 +300,17 @@ says), and `playing Rude Awakening (1-1), started from the Journal`.
 `PopulateLevelList`'s argument; the trap is set after it and after `BuildList` (whichever is last is right). Only when
 the number of buttons in use is the dimension's number of levels. At a choice the log compares the level with the one
 the mod takes that button for: `chosen: <name> (<row>, its button is known as <row>)`.
+
+## Round 16 results (owner): works, on the map and in the pause menu
+
+- Every dimension (1 to 10): locked levels are listed, pressing one opens nothing and says what it needs. The order of
+  the lists is the game table's. Open levels (N. Sanity Peak, Hook, Line, and Sinker) open their Play choice.
+- N. Sanity Peak chosen, then played from the Journal: `playing N. Sanity Peak (1-2), started from the Journal`, and its
+  clear and 4 gems were sent for it. In its pause menu, locked levels were refused too.
+- Not tried in the game: choosing an OPEN level in the pause menu and backing out (an automatic test covers it).
+- `BuildList` always runs inside `PopulateLevelList`, so its hook (still on the dimension before) is not needed.
+- The comparison in `chosen: ... (its button is known as nil)` cannot be read; to be removed.
+
+Still to do: keep checks and the goal for levels not open in the seed (any route); the tape / N. Sane preparation for a
+level started from the Journal; the lists in the seed's order; polish (the message says `RelicT2` for a Gold Relic, and
+repeats at each press).
