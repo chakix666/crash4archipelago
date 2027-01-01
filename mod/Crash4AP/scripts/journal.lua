@@ -11,6 +11,7 @@
 --   * THE SEED'S ORDER: a dimension lists the levels that sit on its map spots in this seed, in the order of the spots.
 --   * LOCKED LEVELS are named as on the map ("Locked: <name>", "Dimension Locked"), and their button gets an action
 --     nobody listens to, so pressing it does nothing (the trap is set BEFORE the press, also as on the map).
+--   * A LOCKED DIMENSION also hides which levels it has: their picture and details are those of the "random level".
 -- A button does not draw a changed name by itself, so the name is also written on its two texts.
 --
 -- THE DETAILS beside the list (gems, relic, tape): when a level is highlighted the game looks it up by its number in
@@ -27,6 +28,9 @@ local Journal = {}
 Journal.hooked = false
 Journal.DEAD_ACTION = "Crash4AP.LevelLocked" -- an event no screen listens to
 Journal.LAUNCH_ACTION = "Nav.Journal.LaunchLevel"
+-- The game's own "random level" entry: its own picture, no tape, no skin, no relic. A level of a LOCKED DIMENSION is
+-- shown as this one, so nothing tells which level it is (the map hides it too).
+Journal.HIDDEN = "RandomLevel"
 Journal.is_open = false
 
 local BUTTON = "/UserInterfaceSPProduction/Menus/Widgets/Journal/" ..
@@ -79,7 +83,9 @@ Journal.WORLD = {
 }
 Journal.world = nil -- the dimension listed now ("1" to "10", "FB")
 Journal.rows = {} -- name of a button -> the level it stands for
-Journal.at = {} -- place in the list (from 0) -> { row = the level, text = the name the mod wrote, if any }
+-- place in the list (from 0) -> { row = the level, show = the level whose picture and details are shown, text = the
+-- name the mod wrote, if any }
+Journal.at = {}
 
 local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row]) or row end
 
@@ -109,7 +115,7 @@ local function show_name(button, text)
 end
 
 -- Make one button stand for the level on its spot (spot = the level the game put there). Returns that level, the name
--- written on the button (nil: the game's own name is right) and a note for the log.
+-- written on the button (nil: the game's own name is right), a note for the log and the level to show.
 local function write_button(button, data, spot)
   local function set(what, text) return pcall(function() data:SetStringValue(FName(what), text) end) end
   local row, notes = Locks.level_at(spot), {}
@@ -128,7 +134,13 @@ local function write_button(button, data, spot)
   if not set("buttonAction", open and Journal.LAUNCH_ACTION or Journal.DEAD_ACTION) then
     notes[#notes + 1] = "ACTION NOT SET"
   end
-  return row, text, (open and "open" or "locked") .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "")
+  -- a locked dimension: hide which level it is (only once its button surely starts nothing)
+  local show = row
+  if not open and #notes == 0 and Locks.node_dim_locked(Locks.node_of(row)) then
+    if set("levelRowName", Journal.HIDDEN) then show = Journal.HIDDEN else notes[#notes + 1] = "NOT HIDDEN" end
+  end
+  return row, text, (open and "open" or show ~= row and "hidden" or "locked") ..
+    (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or ""), show
 end
 
 -- The list was just filled by the game: write the seed's levels and locks on its buttons. A button's spot follows from
@@ -159,8 +171,8 @@ function Journal.list_filled(AP, widget)
   AP.log(head .. "writing " .. #used .. " buttons") -- (the last line of the log, should this ever crash)
   local shown = {}
   for at, u in ipairs(used) do
-    local row, text, note = write_button(u.button, u.data, spots[at])
-    Journal.at[u.i] = { row = row, text = text }
+    local row, text, note, show = write_button(u.button, u.data, spots[at])
+    Journal.at[u.i] = { row = row, show = show, text = text }
     local name = U.path_of(u.button)
     if name then Journal.rows[name] = row end
     shown[#shown + 1] = (row ~= spots[at] and (spots[at] .. " holds ") or "") .. row .. " " .. note
@@ -208,10 +220,10 @@ function Journal.highlighted(AP, journal, index)
       end
     end
   end)
-  AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.row) -- (last line, should it crash)
-  local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.row) end)
+  AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.show) -- (last line, should it crash)
+  local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.show) end)
   if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
-  if not at.row:find("BOSS", 1, true) then
+  if not at.show:find("BOSS", 1, true) then
     notes[#notes + 1] = Journal.draw_gems(journal, at.row) .. " gems drawn"
     -- the details' own animation may draw the gems again: once more when it is over (looked up by name, the crash rule)
     local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
@@ -233,10 +245,10 @@ function Journal.pressed(AP, button)
   if not (Journal.is_open and Diag.seed_mode()) then return end
   local row = Journal.rows[U.path_of(button) or ""]
   if not row then return end
-  local open, why = Journal.level_open(row)
+  local open, why, title = Journal.level_open(row)
   if open then return end
   AP.log("[journal] pressed " .. level_name(row) .. " (" .. row .. "): locked in the seed (" .. why .. ")")
-  if Diag.ap_say then pcall(Diag.ap_say, "Locked: " .. level_name(row) .. ". " .. why, "red") end
+  if Diag.ap_say then pcall(Diag.ap_say, title .. ". " .. why, "red") end
 end
 
 -- The Journal opened the Play / N. Verted choice for a level (its event names it). Not started yet: the player can

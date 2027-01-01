@@ -2486,6 +2486,23 @@ do
     J.is_open = false
     delayed[#delayed][2]()
     check(next(drawn) == nil, "...nor after the Journal was closed")
+    -- a level of a locked dimension: its picture and details do not tell which one it is
+    local o_dim, o_msg2 = Locks.node_dim_locked, Diag.lock_message
+    Locks.node_dim_locked = function(node) return node == "1-2" end
+    Diag.lock_message = function() Diag.cur_lock_top = "Requires: 0/2 Dimension Passes"; Diag.cur_lock_name = "Dimension Locked" end
+    clear()
+    J.list_filled(ap, widget)
+    check(sets(2) == "levelRowName=2-3B label=DIMENSION LOCKED buttonAction=" .. J.DEAD_ACTION .. " levelRowName=RandomLevel"
+      and logged("1-2 holds 2-3B hidden"), "...a locked dimension: the button gets the 'random level' picture (" .. sets(2) .. ")")
+    J.is_open = true
+    J.highlighted(ap, journal, 1)
+    check(shown[3] == "RandomLevel" and drawn.GemCrate == "off", "...and its details")
+    said = nil
+    J.pressed(ap, btn[2].button)
+    check(said == "Dimension Locked. Requires: 0/2 Dimension Passes", "...pressing it does not name the level either")
+    J.is_open = false
+    Locks.node_dim_locked, Diag.lock_message = o_dim, o_msg2
+    shown[3] = nil
     J.highlighted(ap, journal, 6)
     check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
     Panel.draw_outline, U.find = o_draw, o_find

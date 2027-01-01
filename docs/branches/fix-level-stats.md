@@ -411,3 +411,8 @@ Not done yet: what a locked level needs ("Requires: ..."), still only in the cha
 
 Still to do: what a locked level needs; outlines for the relic and the tape, and the clears (the map shows those as
 icons in its "Checks: ..." line).
+
+Added to round 20 (owner: hide the picture too): a level of a **locked dimension** is shown as the game's own "random
+level" (`RandomLevel` in `SP_GameLevels`: its own picture, no tape, skin or relics), written as the button's
+`levelRowName` after its dead action is set. The chat line of a press says "Dimension Locked", not the level's name. Log:
+`2-1 holds 6-3 hidden`. To look at: whether that picture shows (it is made for couch play).
