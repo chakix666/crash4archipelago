@@ -28,7 +28,21 @@ by starting The Past Unmasked from there with 17 of 20 Final Boss Keys.
   26 folders matched to levels; **the A and B levels share a folder** (2-3 and 2-3B both `L078`, 6-3 and 6-3B
   `L084`, 5-3 and 5-3B `L082`, 7-3 and 7-3B `L088`), so the folder alone does not name the level.
 
-## Plan
+- **The Level Stats screen is the game's Journal** (`UI_SP_Journal_Screen_C`, from the game's C++ header dump in
+  `Win64\CXXHeaderDump`). What it has that matters:
+  - `on launch level(FUIEvent)`: starts the chosen level; `launchLevelKey` / `tempLevelRowName` (FName: the level's
+    row, e.g. `3-2`) and `launchAsBizarro` (N. Verted) say which one. So the exact level, A or B, can be read.
+  - `levelProgressionData` (level -> `FLevelCompletionData`, with `bUnlocked`) filled by `GetAllLevelProgression()`
+    from the save; the level buttons (`UI_SP_Journal_LevelSelectButton_C`) have a `Disabled` look. The mod unlocks
+    every level in the save (a new save, `Core.newsave_to_map`), which is why every level can be started.
+  - `unlockAllLevels` (bool).
 
-To be agreed with the owner (see the conversation): fix the Level Stats screen itself, and keep checks for levels
-that are not open in the seed until they are.
+## Plan (proposed, to agree with the owner)
+
+1. Probe round (read only): hook `on launch level`, log the level key, N. Verted flag and the other names.
+2. The screen: a locked level does not start (try the map's trick: point `launchLevelKey` at a missing row, with a
+   message saying what it needs); an open level starts and the mod knows it is that level (`Diag.entered_level`).
+3. Safety net (any route): a check or the goal for a level that is not open in the seed is kept, not sent, until it
+   is open.
+4. Fallback if the hook does not fire: a level that loads a different map folder without coming from the map or the
+   Journal sends nothing from that run.
