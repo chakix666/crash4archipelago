@@ -69,13 +69,17 @@ Effects.kill_damage_types = {
 -- Only the object's NAME is kept, never the object (crash reports / 12-01: reading an object the game
 -- had deleted crashed inside UE4SS). Each use looks the name up (StaticFindObject: a direct lookup, not a search),
 -- which simply finds nothing once the object is gone.
+-- But the first lookup of each name costs ~0.2 s, a freeze. What the game hands out itself needs no name at all: `ask`
+-- is such a question (the controller, its state, the level's rules, the game state), put to the game on every use.
 Effects.level_cache = { gen = -1 }
 -- an object's path (its full name without the class in front), and the object for a path (nil when gone)
 -- (one way to look a game object up by name, util.lua's, so the slow-lookup timing and the kept-widget guards apply
 -- everywhere; these two names stay for the files that use them)
 Diag.obj_path = U.path_of
 Diag.by_path = U.find
-function Effects.cached(key, find)
+function Effects.cached(key, find, ask)
+  local given = ask and ask()
+  if valid(given) then return given end
   local c = Effects.level_cache
   local gen = Diag.ui_level_gen or 0
   if c.gen ~= gen then c = { gen = gen }; Effects.level_cache = c end
@@ -90,7 +94,7 @@ local GAMEPLAY_STATICS = "/Script/Engine.Default__GameplayStatics"
 -- The player's controller: the game hands it out (GameplayStatics GetPlayerController) given any object of the level,
 -- here the level's game flow (its path is kept when the game creates it, ui_common.lua). FindFirstOf would search the
 -- game's objects (~60 ms the first time in each level), so it is only the fallback.
-function Diag.find_player_controller()
+function Effects.ask_controller()
   local t0 = Diag.now_ms and Diag.now_ms()
   local flow = Diag.by_path(Diag.ui_flow_path)
   local t1 = Diag.now_ms and Diag.now_ms()
@@ -103,11 +107,22 @@ function Diag.find_player_controller()
       (t1 or 0) - (t0 or 0), (Diag.now_ms and t1) and Diag.now_ms() - t1 or -1), t0)
     return pc
   end
+end
+function Diag.find_player_controller()
+  local t0 = Diag.now_ms and Diag.now_ms()
+  local pc = Effects.ask_controller()
+  if pc then return pc end
   Effects.rules_note("PlayerController", "searched", t0)
   return FindFirstOf("LavaPlayerController")
 end
+-- The level's game state, from any object of the level.
+function Effects.ask_game_state(of)
+  local gs
+  pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(of) end)
+  return valid(gs) and gs or nil
+end
 function Effects.player_pawn()
-  local pc = Effects.cached("pc", Diag.find_player_controller)
+  local pc = Effects.cached("pc", Diag.find_player_controller, Effects.ask_controller)
   if not valid(pc) then return nil, nil end
   local pawn
   pcall(function() pawn = pc:K2_GetPawn() end)
@@ -160,9 +175,8 @@ end
 -- ~150 ms on the first extra of a level. nil = not found there.
 -- class: the rules class without its package (all are in /Script/Lava).
 function Effects.rules_from_state(pawn, class, prefer)
-  local gs, cls
-  pcall(function() gs = StaticFindObject(GAMEPLAY_STATICS):GetGameState(pawn) end)
-  if not valid(gs) then return nil end
+  local gs, cls = Effects.ask_game_state(pawn), nil
+  if not gs then return nil end
   pcall(function() cls = StaticFindObject("/Script/Lava." .. class) end)
   if not valid(cls) then return nil end
   local first, found
@@ -212,21 +226,31 @@ function Effects.level_rules(pawn, class, prefer, find_all)
   end
   return first
 end
-function Effects.lives_rules(pawn)
-  return Effects.cached("lives", function() return Effects.level_rules(pawn, "ObjectRules_PlayerLives",
-    "SPPlayerLives") end)
+function Effects.rules(pawn, key, class, prefer)
+  return Effects.cached(key, function() return Effects.level_rules(pawn, class, prefer) end, function()
+    local t0 = Diag.now_ms and Diag.now_ms()
+    local r = Effects.rules_from_state(pawn, class, prefer)
+    if r then Effects.rules_note(class, "from the level's rules list", t0) end
+    return r
+  end)
 end
+function Effects.lives_rules(pawn)
+  return Effects.rules(pawn, "lives", "ObjectRules_PlayerLives", "SPPlayerLives")
+end
+function Effects.wumpa_rules(pawn) return Effects.rules(pawn, "wumpa", "ObjectRules_Wumpa") end
 -- The player's state (Wumpa count) straight from the controller (APlayerController.PlayerState). FindFirstOf would
 -- search the game's objects (~60 ms on the first Wumpa Bundle of a level), so it is only the fallback.
 function Effects.player_state()
   return Effects.cached("ps", function()
+    Effects.rules_note("PlayerState", "not on the controller: searched")
+    return FindFirstOf("LavaPlayerState")
+  end, function()
     local t0 = Diag.now_ms and Diag.now_ms()
     local _, pc = Effects.player_pawn()
     local ps
     pcall(function() ps = pc.PlayerState end)
-    if valid(ps) then Effects.rules_note("PlayerState", "from the player's controller", t0); return ps end
-    Effects.rules_note("PlayerState", "not on the controller: searched", t0)
-    return FindFirstOf("LavaPlayerState")
+    if valid(ps) then Effects.rules_note("PlayerState", "from the player's controller", t0) end
+    return ps
   end)
 end
 -- Change the lives by n on the level's own rules and redraw the counter. Returns before, after (nil when the level
@@ -244,7 +268,7 @@ end
 -- LEVEL START WARM-UP: the first game calls of a level cost ~50 ms however the objects are found. Doing every lookup
 -- the effects need once at level start (with the mod's other level start work) means the first extra or trap of a level
 -- finds them ready instead of stalling play. Cached per level.
--- Then each kept NAME is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
+-- Then each kept NAME (only what the game did not hand out itself: normally none) is looked up once more, one every Effects.warm_name_ms: the FIRST lookup of a name costs
 -- ~170 ms (the second costs nothing), and an extra or trap paid it in play (Wumpa Drain Trap: 352 ms, Extra Life:
 -- 182 ms; the third item onwards under 25 ms). Paid here, it falls in the level's intro.
 Effects.warm_name_ms = 400
@@ -262,7 +286,7 @@ function Diag.warm_level_lookups(AP)
   if AP and AP.log then AP.log("[rules] level start: the player is " .. Effects.pawn_class(pawn)) end
   Effects.player_state()
   Effects.lives_rules(pawn)
-  Effects.cached("wumpa", function() return Effects.level_rules(pawn, "ObjectRules_Wumpa") end)
+  Effects.wumpa_rules(pawn)
   if AP and AP.log and t0 then
     AP.log(string.format("[rules] level start: lookups for the effects done in %.0f ms", Diag.now_ms() - t0))
   end
@@ -273,7 +297,7 @@ function Diag.warm_level_lookups(AP)
     local key = Effects.warm_names[i]
     if not key then
       if AP and AP.log then
-        AP.log("[rules] level start: names looked up once (" .. table.concat(times, ", ") .. ")")
+        AP.log("[rules] level start: names looked up once (" .. (#times > 0 and table.concat(times, ", ") or "none needed") .. ")")
         if #(AP.pending_effects or {}) > 0 then
           AP.log("[rules] level start: warm-up over, applying the items that came while loading")
         end
@@ -295,7 +319,7 @@ end
 function Effects.wumpa_redraw(pawn, pc)
   -- only the level's own rules are kept for the level; the plain search is a fallback for this one call (it can
   -- find a leftover copy, as with the lives rules)
-  local rules = Effects.cached("wumpa", function() return Effects.level_rules(pawn, "ObjectRules_Wumpa") end)
+  local rules = Effects.wumpa_rules(pawn)
   if not valid(rules) then
     rules = FindFirstOf("ObjectRules_Wumpa")
     if Diag.AP and Diag.AP.log then Diag.AP.log("[effect] Wumpa counter: the level's own rules not found, used a plain search") end
@@ -515,7 +539,8 @@ Effects.nitro = nil
 local TIMER_LIB = "/Script/Lava.Default__LavaUIFunctionLibrary"
 local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then pcall(fn, ui) end end
 local function crates_now()
-  local gs = Effects.cached("gamestate", function() return FindFirstOf("LavaGameState") end)
+  local gs = Effects.cached("gamestate", function() return FindFirstOf("LavaGameState") end,
+    function() return Effects.ask_game_state((Effects.player_pawn())) end)
   local scored, total
   pcall(function() scored = tonumber(gs:GetScoredCrateCount()) end)
   pcall(function() total = tonumber(gs:GetTotalCrateCount()) end)
@@ -534,8 +559,8 @@ end
 -- the time trial's frozen time so far (nil when unknown). The time trial rules are found once per countdown (retried
 -- at most every 5 s if missing), so no object search runs every second (the research version did and lagged).
 local function frozen_now(n)
-  -- (the rules' name is kept, not the object: looked up for each read; see Effects.cached)
-  local ta = Diag.by_path(n.ta_path)
+  -- (from the level's rules list, else by the name found before; see Effects.cached)
+  local ta = Effects.rules_from_state((Effects.player_pawn()), "ObjectRules_TimeAttack") or Diag.by_path(n.ta_path)
   if not ta then
     if n.ta_retry and n.ta_retry > 0 then n.ta_retry = n.ta_retry - 1; return nil end
     ta = Effects.level_rules((Effects.player_pawn()), "ObjectRules_TimeAttack")

@@ -723,7 +723,7 @@ rounds go into 1.0.3.
 2. [x] **The mod's logic:** one failing item does not stop the rest (CR-08), failed save writes logged and tried again (CR-10
    = R11), Enter on a locked spot without side effects (CR-15), "Items:" after connecting (CR-16), the preview stays up to
    date while open (R3), small ones (CR-18.1, CR-18.2, R4, R5, R6, R8).
-3. [ ] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
+3. [x] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
 4. [ ] **Two clients at once** (CR-03).
 5. [ ] **Vehicles and replays:** effects that never end (CR-06), the Nitro timer (CR-07), the N. Sane Relic on a replay
    (CR-11).
@@ -787,7 +787,7 @@ Owner's test, and what the log said:
 
 All four fixes tested by the owner: they work.
 
-## Review round 3: crash safety (built, to be tested in the game)
+## Review round 3: crash safety (works, owner)
 
 The rule: never keep a game object between uses, keep its name and look it up again. These places still kept one across a
 delay, where a quick restart or Quit to Map can delete it:
@@ -803,3 +803,22 @@ delay, where a quick restart or Quit to Map can delete it:
   same one.
 - **The save manager** (`map_shuffle.lua`, unlocking all levels of a new save): asked for at each step.
 - The log line of the name fix had a tag the log always leaves out; now `[name] ...`.
+
+Owner: all works, no crash. The log: each effect on and over, Grow cut off by two restarts and a Quit to Map, Off Beat's tape
+found by name and sent (`state 2 (at level start 0)`).
+
+### Stutter at each level start (owner's remark; built, to be tested in the game)
+
+"A lot of dropped frames" on entering levels and back on the map while entering and quitting quickly. From the log: each level
+start looked up about seven names, each a freeze of 0.1 to 0.2 s (1.3 to 1.8 s in all), more after every restart. Old: the
+logs of 18 December have the same, up to 1.3 s. Round 3 had added one (the level screen's name). Now:
+
+- **The player's controller, his state, the lives and Wumpa rules, the game state:** asked from the game on every use
+  (`Effects.cached`, its third parameter), no name needed: four lookups less. Also safer: nothing is remembered.
+- **The level screen:** one name instead of three (`U.host_of_screen`).
+- **The map's widget tree:** from the overlay (`GetOuter`), one lookup less at each map load.
+- **Names that are gone:** a miss costs 40 ms each time, and the message feed asked up to 16 times a second while a level
+  restarted. A slow miss is now not repeated for 5 s.
+- Developer log: 200 slow lookups instead of 40 (the 40 were used up before the part that stuttered).
+
+Proof in the log: `names looked up once (none needed)` and one slow lookup of the level screen per level.

@@ -26,9 +26,12 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
 - Two copies of one object are never `==`: compare `GetAddress()`.
 - **The first lookup of a new name is slow**: 140-210 ms for a widget the mod has just made on the map screen, about
   57 ms for a widget inside a game panel, 20-170 ms for a level's objects (more after a level restart, up to ~500 ms,
-  as the old copies pile up until the game clears them); later lookups of the same name are fast. The effects' names
-  are therefore looked up once during a level's intro (`Diag.warm_level_lookups`), not when an item arrives. So a widget the mod uses again is
-  kept together with the name of the screen part it lives in, its guard (`U.keep(widget, guard)`,
+  as the old copies pile up until the game clears them); later lookups of the same name are fast. So ask for as few names
+  as possible: **what the game hands out itself needs no name and costs nothing** (from the level's game flow:
+  `GetPlayerController`, then `.PlayerState`, `GetGameState`, its `ActiveObjectRules`; a widget's `GetOuter()` is its tree).
+  What is left is looked up once during a level's intro (`Diag.warm_level_lookups`), not when an item arrives.
+- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s.
+- A widget the mod uses again is kept together with the name of the screen part it lives in, its guard (`U.keep(widget, guard)`,
   `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten when the mod takes it off
   (`U.drop`) or the game flow changes (`U.drop_all`).
 - `FindAllOf` / `FindFirstOf` search every object: fine once per map, felt as a hitch on every UI change and in levels.

@@ -448,7 +448,43 @@ do
   test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil -- the game deleted the level screen
   ov.IsValid = function() read_dead = true; return false end
   check(h.overlay == nil and not read_dead, "...screen deleted: the overlay is nil and the old widget is never read")
-  test_objects["/Test/HUD.WidgetTree"] = nil
+  -- the tree comes from the overlay itself: no lookup of its name (each first one costs ~0.1 s)
+  local o_find, asked = StaticFindObject, {}
+  StaticFindObject = function(p) asked[#asked + 1] = p; return test_objects[p] end
+  ov = test_object("/Test/HUD.WidgetTree.Overlay_1", { IsValid = function() return true end, GetOuter = function() return tr end })
+  h = U.host(ov, tr, "map")
+  check(h.tree == tr and table.concat(asked, " ") == "/Test/HUD.WidgetTree.Overlay_1",
+    "...the widget tree: from the overlay, not by its own name")
+  ov.GetOuter = function() return ov end
+  check(h.tree == tr, "...an answer that is not the tree: by its name after all")
+  test_objects["/Test/HUD.WidgetTree"], test_objects["/Test/HUD.WidgetTree.Overlay_1"] = nil, nil
+  -- the level screen: one name for all
+  tr.RootWidget, ov.IsValid = ov, function() return true end
+  test_object("/Test/HUD", { IsValid = function() return true end, WidgetTree = tr })
+  h, asked = U.host_of_screen(test_objects["/Test/HUD"], "level", 8), {}
+  check(h.overlay == ov and h.tree == tr and h.overlay_path == "/Test/HUD" and h.gen == 8
+    and table.concat(asked, " ") == "/Test/HUD /Test/HUD", "level screen: its overlay and tree with the screen's name only")
+  test_objects["/Test/HUD"] = nil
+  check(h.overlay == nil and h.tree == nil, "...deleted: nil")
+  -- a slow miss is not asked for again at once
+  local o_clock, now = os.clock, 100
+  os.clock = function() return now end
+  StaticFindObject = function(p) asked[#asked + 1] = p; now = now + 0.04; return test_objects[p] end
+  asked = {}
+  check(U.find("/Test/Gone") == nil and U.find("/Test/Gone") == nil and #asked == 1, "a name not found: a slow miss is asked for once")
+  local back = test_object("/Test/Gone", { IsValid = function() return true end })
+  U.path_of(back)
+  check(U.find("/Test/Gone") == back, "...an object of that name was handed to the mod: found at once")
+  test_objects["/Test/Gone"] = nil
+  check(U.find("/Test/Gone") == nil, "...gone again")
+  test_objects["/Test/Gone"] = back
+  U.forget_gone()
+  check(U.find("/Test/Gone") == back, "...a new game flow: asked for again")
+  test_objects["/Test/Gone"] = nil
+  check(U.find("/Test/Gone") == nil, "...gone once more")
+  test_objects["/Test/Gone"], now = back, now + 6
+  check(U.find("/Test/Gone") == back, "...5 s later: asked for again")
+  test_objects["/Test/Gone"], os.clock, StaticFindObject = nil, o_clock, o_find
 end
 -- new save: every level unlocked in the save first, then the map asked for at once, not again while it loads
 do
@@ -1222,7 +1258,7 @@ do
   Diag.ui_level_gen = 4242
   Effects.level_cache = { gen = 4242, pc = nil }
   local o_cached = Effects.cached
-  Effects.cached = function(_, find) return find() end -- (no object paths in the test)
+  Effects.cached = function(_, find, ask) return ask and ask() or find() end -- (no object paths in the test)
   check(Effects.player_state() == ps and first_calls == 1, "player state: from the controller (only the controller found)")
   Effects.cached, FindFirstOf, Effects.level_cache, Diag.ui_level_gen = o_cached, o_first, o_cache, o_gen
   -- the player's controller comes from the game (GetPlayerController with the level's game flow), not a search
@@ -1256,6 +1292,19 @@ do
   FindAllOf = o_all
   test_objects["/Script/Engine.Default__GameplayStatics"] = nil
   test_objects["/Script/Lava.ObjectRules_PlayerLives"], test_objects["/Script/Lava.ObjectRules_Wumpa"] = nil, nil
+end
+
+-- what the game hands out itself is asked for on every use: no name is looked up, no object kept
+do
+  local o_cache, o_gen = Effects.level_cache, Diag.ui_level_gen
+  Diag.ui_level_gen, Effects.level_cache = 43, { gen = 43 }
+  local thing, searched = { IsValid = function() return true end }, 0
+  local function search() searched = searched + 1 end
+  check(Effects.cached("y", search, function() return thing end) == thing and searched == 0
+    and Effects.level_cache.y == nil, "handed out by the game: nothing searched, no name kept")
+  Effects.cached("y", search, function() return nil end)
+  check(searched == 1, "...the game has none: searched as before")
+  Effects.level_cache, Diag.ui_level_gen = o_cache, o_gen
 end
 
 -- objects are found once per level and remembered until the next game flow

@@ -97,13 +97,13 @@ local function log(msg)
   print("[Crash4AP] " .. msg .. "\n")
 end
 AP.log = log
--- (developer mode: report slow lookups by name, at most 40 lines per game start; while an item's effect runs
+-- (developer mode: report slow lookups by name, at most 200 lines per game start; while an item's effect runs
 --  (AP.timing_tag set), always, so the time an effect takes can be split up)
 do
   local reported = 0
   pcall(function()
     require("util").set_slow_find(function(path, ms, found)
-      if not AP.dev_log or (reported >= 40 and not AP.timing_tag) then return end
+      if not AP.dev_log or (reported >= 200 and not AP.timing_tag) then return end
       reported = reported + 1
       log(string.format("[time] slow lookup by name: %.0f ms (%s)%s %s", ms, found and "found" or "not found",
         AP.timing_tag and (" during " .. AP.timing_tag) or "", path))

@@ -66,6 +66,7 @@ end
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
+  require("util").forget_gone()
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
   -- its path: the effects ask the game for the player's controller with it (no search; effects.lua)
@@ -87,7 +88,7 @@ function Common.level_screen_ready(AP, hud, gen)
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
   local U = require("util")
   if not (root and U.valid(root)) then return end
-  Diag.ui_hud_host = U.host(root, tree, "level", gen) -- (names only: util.lua)
+  Diag.ui_hud_host = U.host_of_screen(hud, "level", gen) -- (its name only: util.lua)
   Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
   if AP then AP.log("[ui] new level screen #" .. gen .. ": drawing there") end
 end
