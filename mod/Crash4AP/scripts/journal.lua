@@ -148,14 +148,15 @@ function Journal.unlock_in_save(AP, why)
 end
 
 -- THE INTRO LEVELS' BUTTONS. The Journal always lists Rude Awakening and N. Sanity Peak, whatever the save says
--- (rounds 7 and 8). Dimension 1's list holds exactly those two, in that order. So when the Journal is about to
--- select in a freshly built list (ActivateLevelListAndSelectCurrentLevel), the list widget's own
--- DisableItemAtIndex greys out the button of a locked one. (Not the list's item objects: reading them while the
+-- (rounds 7 and 8). Dimension 1's list shows exactly those two, first and second. So a moment after the Journal opens
+-- (Activate) and after it fills dimension 1's list (PopulateLevelList), the list widget's own DisableItemAtIndex
+-- greys out the button of a locked one (round 12 did it when the list was selected, before Activate: too early). (Not the list's item objects: reading them while the
 -- game rebuilt the list crashed the game, rounds 9 and 11.) Each step is logged before it runs.
-function Journal.disable_intro(AP, j)
+function Journal.disable_intro(AP, j, why)
   local world
   pcall(function() world = j.worldSelectedIndex end)
   if world ~= 0 then return end -- (dimension 1 is index 0)
+  AP.log("[journal] dimension 1 (" .. tostring(why) .. ")")
   local locked = {}
   for i, key in ipairs(Journal.INTRO) do
     if not Journal.level_open(key) then locked[#locked + 1] = { i - 1, key } end
@@ -168,14 +169,25 @@ function Journal.disable_intro(AP, j)
   AP.log("[journal] dimension 1: counting its buttons")
   local n
   pcall(function() n = list:GetItemCount() end)
+  -- (round 12: 7, not 2: the list keeps spare buttons; the first two are dimension 1's levels)
   AP.log("[journal] dimension 1: " .. tostring(n) .. " buttons")
-  if n ~= #Journal.INTRO then return end -- (not the list we know: leave it alone)
+  if not n or n < #Journal.INTRO then return end
   for _, l in ipairs(locked) do
     AP.log("[journal] " .. l[2] .. ": disabling button " .. l[1])
     local ok, res = pcall(function() return list:DisableItemAtIndex(l[1]) end)
     AP.log("[journal] " .. l[2] .. " (an intro level, locked in the seed): button disabled: " .. tostring(ok) ..
       " (" .. tostring(res) .. ")")
   end
+end
+
+-- A moment later (the Journal looked up by name: the crash rule).
+Journal.DISABLE_MS = 200
+function Journal.disable_later(AP, path, why)
+  if not path then return end
+  ExecuteWithDelay(Journal.DISABLE_MS, function() ExecuteInGameThread(function()
+    local j = require("util").find(path)
+    if j then pcall(Journal.disable_intro, AP, j, why) end
+  end) end)
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook its launch step by the class's
@@ -198,17 +210,23 @@ function Journal.hook(AP, path)
     if j then pcall(Journal.on_launch, AP, j, ev) end
   end)
   AP.log("[journal] hook on the Journal's level start: " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  local oka = pcall(RegisterHook, path .. ":Activate", function() pcall(Journal.lock_in_save, AP) end)
+  local oka = pcall(RegisterHook, path .. ":Activate", function(self)
+    pcall(Journal.lock_in_save, AP)
+    local j
+    pcall(function() j = self:get() end)
+    if j then Journal.disable_later(AP, require("util").path_of(j), "it opened") end
+  end)
   local okd = pcall(RegisterHook, path .. ":Deactivate", function()
     pcall(Journal.complete_again, AP)
     pcall(Journal.unlock_in_save, AP, "closed " .. Journal.RESTORE_MS / 1000 .. " s ago")
   end)
-  local okp = pcall(RegisterHook, path .. ":ActivateLevelListAndSelectCurrentLevel", function(self)
-    local j
+  local okp = pcall(RegisterHook, path .. ":PopulateLevelList", function(self, world)
+    local w, j
+    pcall(function() w = world:get():ToString() end)
     pcall(function() j = self:get() end)
-    if j then pcall(Journal.disable_intro, AP, j) end
+    if w == "1" and j then Journal.disable_later(AP, require("util").path_of(j), "its list was filled") end
   end)
-  AP.log("[journal] hook ActivateLevelListAndSelectCurrentLevel: " .. tostring(okp))
+  AP.log("[journal] hook PopulateLevelList: " .. tostring(okp))
   -- PROBE: when the Journal reads the save's progress (before or after Activate?)
   local okg = pcall(RegisterHook, path .. ":GetAllLevelProgression", function()
     AP.log("[journal] step 'GetAllLevelProgression' (reads the save's progress)")

@@ -2445,9 +2445,9 @@ do
   J.disable_intro(ap, jd)
   check(#disabled == 0, "...other dimensions: nothing disabled")
   jd.worldSelectedIndex = 0
-  list.GetItemCount = function() return 3 end
+  list.GetItemCount = function() return 7 end
   J.disable_intro(ap, jd)
-  check(#disabled == 0, "...a list that is not the two intro levels: left alone")
+  check(#disabled == 1 and disabled[1] == 0, "...the list keeps spare buttons (7): still the first one")
   Diag.is_node_locked = o_locked3
   Diag.AP = nil
   ev, e = event("10-BOSS")

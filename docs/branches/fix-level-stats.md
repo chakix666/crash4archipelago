@@ -231,3 +231,14 @@ No item objects touched. On `ActivateLevelListAndSelectCurrentLevel` (the list i
 select in it), in dimension 1 (`worldSelectedIndex = 0`) with exactly 2 buttons, the list widget
 (`UI_SP_Journal_LevelList.levelList`, a `TfbUIListEx`) is asked `DisableItemAtIndex(0 or 1)` for a locked intro
 level. Each step logged before it runs.
+
+## Round 12 results (owner): no crash, not disabled
+
+`ActivateLevelListAndSelectCurrentLevel` runs when the Journal opens, BEFORE `Activate` (the save lock), and the list
+widget counted **7 buttons**, not 2 (spare buttons kept), so the "exactly 2" guard skipped it. Rude Awakening
+started.
+
+## Round 13: disable a moment after it opens, and after dimension 1's list is filled
+
+`Journal.disable_later`: 200 ms after `Activate` and after `PopulateLevelList("1")` (the Journal looked up by name),
+`DisableItemAtIndex(0 / 1)` for a locked intro level; the guard is now "at least 2 buttons".
