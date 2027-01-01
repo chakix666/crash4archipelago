@@ -135,8 +135,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Polish: no gems on the map's panel for bosses.
 - [x] Test in the game: an N. Sane Relic prepared for a level started from Level Stats.
 - [x] Polish: the N. Sane Relic with an outline in Level Stats and the preview (owner's idea).
-- [ ] Level Stats is called "Tracker" in the map's menu, the pause menu and the map's prompt (owner's idea; built, to be
-      tested in the game).
+- [x] Level Stats is called "Tracker" in the map's menu, the pause menu and the map's prompt (owner's idea).
 - [x] Tracker and preview: the line does not name the tape and the N. Sane Relic, which have a picture there (owner's
       idea).
 - [x] One spelling everywhere: "N. Sane Relic" (docs, option texts, log).
