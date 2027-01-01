@@ -724,7 +724,7 @@ rounds go into 1.0.3.
    = R11), Enter on a locked spot without side effects (CR-15), "Items:" after connecting (CR-16), the preview stays up to
    date while open (R3), small ones (CR-18.1, CR-18.2, R4, R5, R6, R8).
 3. [x] **Crash safety:** the five places that keep a game object across a delay (CR-05), the tape by name (CR-14).
-4. [ ] **Two clients at once** (CR-03).
+4. [x] **Two clients at once** (CR-03).
 5. [ ] **Vehicles and replays:** effects that never end (CR-06), the Nitro timer (CR-07), the N. Sane Relic on a replay
    (CR-11).
 6. [ ] **No game test:** "tapes only" (CR-12), `real_generate.py` (T-01), comments (D-01 to D-06), the GitHub checks twice
@@ -827,7 +827,7 @@ Owner: better. The log: 0.35 to 0.8 s per level start, before 1.3 s and more. Wh
 0.34 s) and the tape (0.13 to 0.34 s, added by round 3) at the 4 s. Both are now looked up once 0.3 s after the level's game
 flow is made, behind the loading screen. Also: after Quit to Map the feed asked for a line on the old level screen (0.2 s).
 
-## Review round 4: two clients at once (built, to be tested in the game)
+## Review round 4: two clients at once (works, owner)
 
 Two clients send every check twice, overwrite each other's status and take each other's messages. It happened with `/restart`
 or Connect in the ~12 s in which the launcher is still starting the client (the status said "Offline: ... type /restart").
@@ -839,3 +839,18 @@ or Connect in the ~12 s in which the launcher is still starting the client (the 
 - **The game** (`ui_status.lua`): a client it started counts as starting until it reports, 45 s at most. The status says
   "Starting..."; `/restart` answers "The client is still starting, one moment..."; Connect hands its details to the client that is
   starting.
+
+Owner: a second client opened from the launcher says so and closes; `/restart` works. "Starting..." was over before he was on
+the map; the log has it twice (game start, `/restart`). `/restart` while starting: only in the tests.
+
+## Review round 5: vehicles and replays (built, to be tested in the game)
+
+- **Shrink, Grow, Low Gravity ending on a vehicle (CR-06):** the player is the vehicle then, so the mod took it for another
+  level, undid nothing and forgot it: Crash stayed small (or slow to fall) for the rest of the level. Now it looks again every
+  second and undoes it once he is off. Log: `over, but Crash is riding: undone once he is off`.
+- **The Nitro Countdown on a vehicle (CR-07, owner: it waits):** it used to stop ("new screen in the same level?"). Now the
+  time stands still and the timer is hidden; off the vehicle it goes on. Crates broken while riding count, otherwise
+  fewer could be left than it needs. Log: `Crash is riding: it waits (n s left)`, `Crash is off it: it goes on (n s left)`.
+- **A level played again from the results screen (CR-11):** the N. Sane Relic is found by comparing the save before and after
+  the run; the "before" was noted on Enter on the map only, and used up by the first finish. Now noted again. Log: an
+  `[nsane]` line after the second finish too.

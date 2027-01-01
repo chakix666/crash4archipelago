@@ -350,6 +350,7 @@ function Effects.is_who(pawn, who) return who ~= nil and valid(pawn) and Effects
 -- One timed change of a kind ("size", "gravity") at a time. The first one notes Crash's normal values (base); a
 -- second one of the same kind replaces the first (from the same base) and starts the 10 s again; when the last one
 -- ends, the base comes back. A new level means a new Crash: nothing to undo then (the old one is gone).
+-- Over while Crash rides a vehicle (the player is the vehicle then): undone as soon as he is off it.
 -- read_base(pawn) returns the normal values; apply(pawn, base) and restore(pawn, base) get the player of that moment.
 Effects.timed = {}
 -- the name shown in the feed: the item name without " Trap"
@@ -368,16 +369,23 @@ function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
   AP.log("[effect] " .. label .. ": " .. (ok and ("on for " .. Effects.EFFECT_SECONDS .. " s") or ("failed " ..
     tostring(err))))
   if not ok then return false end
-  ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(function()
+  local visit, waited = Diag.ui_level_gen, false
+  local function over()
     local cur = Effects.timed[kind]
     if not cur or cur.gen ~= mine then return end -- a newer one of this kind took over
-    Effects.timed[kind] = nil
     local now = Effects.player_pawn()
+    if Diag.ui_level_gen == visit and valid(now) and not Effects.on_crash(now) then
+      if not waited then AP.log("[effect] " .. label .. ": over, but Crash is riding: undone once he is off") end
+      waited = true
+      return ExecuteWithDelay(1000, function() ExecuteInGameThread(over) end)
+    end
+    Effects.timed[kind] = nil
     if not Effects.is_who(now, cur.who) then return end -- another level: nothing to undo
     local ok2, err2 = pcall(restore, now, cur.base)
     AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
     if ok2 then Effects.effect_say(Effects.effect_label(label) .. " wore off") end
-  end) end)
+  end
+  ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(over) end)
   return true
 end
 local function movement(pawn)
@@ -523,6 +531,8 @@ end
 --     level is still running
 --   * a second countdown while one runs: the time goes back to 30 and it needs 10 more crates
 --   * the game paused: the time stands still
+--   * Crash on a vehicle: it waits (the time stands still, the timer is hidden) until he is off it. Crates broken
+--     meanwhile count: otherwise fewer could be left than it needs.
 --   * a TIME TRIAL: the HUD timer is the time trial's own clock, so the countdown is not shown on
 --     it; a feed line says the time and crates left every NITRO_TEXT_EVERY seconds instead (the clock is untouched).
 --     The clock picked up while a countdown runs: it moves to the feed at once (Diag.nitro_to_text, called from the
@@ -692,7 +702,10 @@ function Effects.nitro_tick(AP, id)
   local n = Effects.nitro
   if not n or n.id ~= id then return end
   local pawn = Effects.player_pawn()
-  if n.gen ~= Diag.ui_level_gen or Diag.feed_level_over or not Effects.is_who(pawn, n.who) then
+  local same_level = n.gen == Diag.ui_level_gen and not Diag.feed_level_over and valid(pawn)
+  local riding = same_level and not Effects.on_crash(pawn)
+  if same_level and n.riding and not riding then n.who = Effects.who(pawn) end -- (off it: whoever is Crash now)
+  if not same_level or not (riding or Effects.is_who(pawn, n.who)) then
     -- still in a level and not at the finish line: a new screen in the same level? Say so
     local odd = not Diag.feed_level_over and Effects.in_level and Effects.in_level()
     AP.log("[effect] Nitro Countdown Trap: " .. (odd and "stopped (new screen in the same level?)" or "the level ended or changed: stopped"))
@@ -700,6 +713,19 @@ function Effects.nitro_tick(AP, id)
     return nitro_end(n, false)
   end
   if (Diag.death_count or 0) ~= n.deaths then return Effects.nitro_died(AP) end -- (in case the death hook missed it)
+  if riding ~= (n.riding == true) then
+    n.riding = riding
+    AP.log("[effect] Nitro Countdown Trap: " .. (riding and "Crash is riding: it waits (" or "Crash is off it: it goes on (") ..
+      n.left .. " s left)")
+    Effects.effect_say(riding and "Nitro waits while you ride" or ("Nitro goes on: " .. n.left .. " seconds left"))
+    if not n.time_trial then
+      hud_timer(function(ui)
+        if riding then return ui:HudTimerHide(pawn) end
+        ui:HudTimerUpdateTime(pawn, n.left + 0.0)
+        ui:HudTimerShow(pawn, n.left + 0.0, Effects.NITRO.timer_format)
+      end)
+    end
+  end
   if not n.time_trial and Effects.in_time_trial() then Diag.nitro_to_text(AP) end -- (in case the hook missed it)
   if n.time_trial then
     local f = frozen_now(n)
@@ -726,13 +752,15 @@ function Effects.nitro_tick(AP, id)
       end
     end
   end
-  if not game_paused(pawn) then
+  if not riding and not game_paused(pawn) then
     n.left = n.left - 1
     -- last-seconds warning
     if n.left > 0 and n.left <= 3 then Effects.effect_say("Nitro! " .. n.left .. "...", "salmon")
     elseif n.time_trial and n.left > 0 and n.left % Effects.NITRO_TEXT_EVERY == 0 then nitro_text(n) end
   end
-  if not n.time_trial then hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end) end
+  if not n.time_trial and not riding then
+    hud_timer(function(ui) ui:HudTimerUpdateTime(pawn, math.max(0, n.left) + 0.0) end)
+  end
   if n.left <= 0 then
     AP.log("[effect] Nitro Countdown Trap: time is up (" .. (n.time_trial and (tostring(n.frozen) .. " of " ..
       n.freeze_need .. " s frozen") or (n.broken .. " of " .. n.need .. " crates")) .. "): boom")

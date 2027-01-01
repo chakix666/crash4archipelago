@@ -1506,6 +1506,22 @@ do
   for _, m in ipairs(mlogs) do if m:find("Shrink: done after 3 tries", 1, true) then done = true end end
   check(done and Effects.crash_wait == nil, "...logged with the number of tries")
   check(Effects.on_crash(crash) and Effects.on_crash(fake_pawn(5)), "...Crash, or a pawn whose class is unknown: not blocked")
+  -- the 10 s are over while he rides: undone once he is off, not forgotten (he stayed small for good)
+  later = { later[#later] }
+  pawn = mount
+  table.remove(later, 1)()
+  check(crash.scale.X < 1 and mount.scale.X == 1 and #later == 1 and Effects.timed.size ~= nil,
+    "...Shrink ends while he rides: not undone yet, looked at again")
+  table.remove(later, 1)()
+  pawn = crash
+  table.remove(later, 1)()
+  check(crash.scale.X == 1 and #later == 0 and Effects.timed.size == nil, "...undone once he is off")
+  Effects.run_effect(ap, "Shrink")
+  pawn, later = mount, { later[#later] }
+  table.remove(later, 1)()
+  Diag.ui_level_gen = Diag.ui_level_gen + 1
+  table.remove(later, 1)()
+  check(#later == 0 and Effects.timed.size == nil and mount.scale.X == 1, "...another level meanwhile: nothing to undo")
   Effects.timed = {}
   Effects.crash_wait, ap.pending_effects, ap.log = nil, {}, o_log
   Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state = o_now, o_gen, o_flush, o_save
@@ -1554,6 +1570,34 @@ do
   check(Effects.nitro.need == 20 and Effects.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
   check(Effects.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  -- Crash on a vehicle: the countdown waits, and goes on when he is off it
+  do
+    local function named(class, address)
+      return { IsValid = function() return true end, GetAddress = function() return address end,
+        GetClass = function() return { GetFName = function() return { ToString = function() return class end } end } end }
+    end
+    local shown, o_pawn = {}, pawn
+    test_object("/Script/Lava.Default__LavaUIFunctionLibrary", { IsValid = function() return true end,
+      HudTimerShow = function(_, _, t) shown[#shown + 1] = "show " .. t end,
+      HudTimerHide = function() shown[#shown + 1] = "hide" end, HudTimerUpdateTime = function() end })
+    scored, later = 5, {}
+    Effects.run_effect(ap, "Nitro Countdown Trap")
+    tick()
+    pawn = named("BP_CL13389_BallMount_C", 8)
+    tick(); tick(); tick()
+    check(Effects.nitro and Effects.nitro.left == 29 and kills == 0 and table.concat(shown, ", ") == "show 30.0, hide",
+      "Nitro while riding: the time stands still, the timer is hidden once (" .. table.concat(shown, ", ") .. ")")
+    scored = 9; tick()
+    check(Effects.nitro.broken == 4, "...crates broken meanwhile count")
+    pawn = named("BP_Crash_C", 9)
+    tick()
+    check(Effects.nitro and Effects.nitro.left == 28 and shown[#shown] == "show 29.0", "...off it: it goes on, shown again")
+    pawn = named("BP_Crash_C", 10)
+    tick()
+    check(Effects.nitro == nil and kills == 0, "...another Crash without a ride (a new screen): stopped, as before")
+    pawn, later = o_pawn, {}
+    test_objects["/Script/Lava.Default__LavaUIFunctionLibrary"] = nil
+  end
   -- a second one never asks for more crates than the level still has
   scored, total = 85, 100; later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
@@ -3368,7 +3412,7 @@ do
     "...chosen, never started, then its twin (same map folder) is started from the map: the twin is the level played")
   Diag.entered_level = "7-1"
   J.on_launch(ap, event("3-2"))
-  tapes = {}
+  tapes, nsane = {}, nil
   J.backed_out(ap)
   check(J.chosen == nil and table.concat(tapes, " ") == "3-2=true" and nsane == nil,
     "...backing out: nothing is chosen any more, and its received tape is shown again")
@@ -3381,6 +3425,17 @@ do
     "...the chosen level loads: now it is the level played (its tape and N. Sane Relic made ready as on the map)")
   J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_2")
   check(Diag.entered_level == "3-2", "...restarted: still that level")
+  do -- played again from the results screen: the finish used up the note of the N. Sane Relic, so it is made again
+    local R = require("level_results")
+    local o_start = R.nsane_start
+    R.nsane_start, nsane = { key = "3-2" }, nil
+    J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_3")
+    check(nsane == nil, "...restarted before the finish: the note of the N. Sane Relic stays")
+    R.nsane_start = nil
+    J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_4")
+    check(nsane == "3-2", "...played again after the finish: noted again, so the relic can be earned in this run")
+    R.nsane_start = o_start
+  end
   logs = {}
   J.level_loaded(ap, "LavaSPGameFlow /L096/Maps/L096_MASTER.L096_MASTER:PersistentLevel.LavaSPGameFlow_3")
   check(Diag.entered_level == nil and logged("nothing goes to a wrong one"),

@@ -554,7 +554,11 @@ function Journal.level_loaded(AP, flow_name)
     AP.log("[journal] " .. tostring(folder or flow_name) .. " was not started from the map or the Journal (last known: " .. known ..
       "): level not known, so nothing goes to a wrong one")
     Diag.entered_level = nil
+    return
   end
+  -- played again from the results screen (no Enter on the map): the finish used up the note of how the N. Sane Relic stood
+  local noted = require("level_results").nsane_start
+  if known and not (noted and noted.key == known) then pcall(Diag.prepare_level_nsane, AP, known) end
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook it by the class's own path (a

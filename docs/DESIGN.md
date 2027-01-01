@@ -54,7 +54,8 @@ How extras and traps behave:
 - **Lose a Life** never takes the last life.
 - Received on the map, they wait for your next level. A feed line says when one starts, ends or waits.
 - The ones that change Crash himself (Aku Aku, Invincibility, Lose Aku Aku, Shrink, Grow, Low Gravity, Nitro Countdown)
-  wait while you ride a vehicle: the game then treats the vehicle as the player.
+  wait while you ride a vehicle: the game then treats the vehicle as the player. One that runs when you get on is undone
+  once you are off; a Nitro Countdown stands still meanwhile.
 
 Item groups (for hints and `start_inventory`): Tokens, Gems, N. Verted Gems, All Gems, Relics, Sapphire / Gold /
 Platinum / Developer Relics, N. Sane Relics, Flashback Tapes, Progression, Extras, Traps.
