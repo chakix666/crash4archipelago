@@ -536,7 +536,7 @@ be taken for its twin (5-3 / 5-3B share a map folder). 4. The tape looks the sam
 9. The line in Level Stats in the middle when there is room. 10. Level Stats in the README and the game guide.
 Not done: 7, coloured dots (owner: not needed). Open: 6, the number of checks left on each button of Level Stats.
 
-## Round 27 (polish): the logic, 1 to 4 (built, to be tested in the game)
+## Round 27 (polish): the logic, 1 to 4 (works, owner, except the map spot that opens: round 28)
 
 - **1:** choosing a level in Level Stats hides its received tape for the run; an item arriving before the level loaded
   made `Sync.enforce` put it back. Round 26 made that likelier (every 2 s). Now `Diag.tape_hidden_for` names that level,
@@ -551,3 +551,15 @@ Not done: 7, coloured dots (owner: not needed). Open: 6, the number of checks le
 - **3:** a level started from the map forgets the one chosen in Level Stats.
 - **4:** the tape picture is filled when its item was received (`Details.tape_received`), not by the save.
 
+## Round 27 results (owner) and round 28: the open panel shows the level
+
+- Level Stats: two passes sent while it was open, the locks followed within 2 s. Map: "1/4" became 2/4 and 3/4 in place.
+- **The spot that opened kept its "Locked: Run It Bayou"** until the owner walked off and back. Log 17:38:50: the spot
+  was held on its level and asked to refill (`OnLocationHovered` ok), but no `DataUpdate` followed: the panel was up
+  already. (After a map cutscene the panel comes up anew, so there it works.)
+- **Round 28:** `Diag.refill_panel` calls the panel's own `SetRichTextNames` and `FillGemInfo` once, then draws ours.
+  Calling `DataUpdate` would not help: it reads the level from a UI blackboard. Log: `[panel] showing 5-3 on the open
+  panel`. Built, to be tested in the game.
+- **The tape:** hidden at the choice (17:39:58), the level started with the tape not collected (`state 0`), and it came
+  back on the map (17:40:42). The gem had arrived 4 s before the level was chosen, so "an item arrives on the preview"
+  itself is covered by the automatic test only.

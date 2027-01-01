@@ -398,7 +398,7 @@ end
 -- THE LOCK OF THE SPOT YOU STAND ON, looked at again every 2 s (core.lua's watcher). The arrival hook decides it once, so
 -- without this an item that arrives while you stand there would only count after walking off the spot and back.
 --   still locked: the "Requires: ..." line is written again when its numbers changed;
---   open now:     the spot gets its level, as a spot held after a map cutscene does, and the panel is filled again.
+--   open now:     the spot gets its level, as a spot held after a map cutscene does, and the panel shows it.
 -- Not while Level Stats is open over the map: the panel would be drawn behind it (done as soon as it is closed).
 function Diag.lock_refresh(AP)
   if not (Diag.lock_pending and Diag.seed_mode()) or Diag.leaving_map then return end
@@ -422,6 +422,7 @@ function Diag.lock_refresh(AP)
   Map.unlock_entry(AP, shown)
   pcall(function() node.bUnlocked = true end)
   Map.hold(AP, U.path_of(node), orig, shown, "opened")
+  Diag.refill_panel(AP, shown)
 end
 
 function Diag.hook_camera(AP)

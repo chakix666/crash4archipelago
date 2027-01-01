@@ -254,6 +254,30 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
 end
 
+-- SHOW ANOTHER LEVEL on a panel that is already up (the locked spot you stand on opened). The game does not fill it again
+-- by itself then, and its DataUpdate would read the old level once more (from a UI blackboard, which cannot be written
+-- from Lua). So: the panel's own two steps for the name and the gems, called ONCE each (the gem step starts the game's
+-- animations: never in a loop, docs/FINDING_HOOKS.md), then our drawing, again when those animations are over.
+function Diag.refill_panel(AP, key)
+  local live = Diag.live_panel()
+  if not live then return AP.log("[panel] no panel to show " .. key .. " on") end
+  AP.log("[panel] showing " .. key .. " on the open panel") -- (should this ever crash)
+  local ok, err = pcall(function()
+    live.LevelRowName = FName(key)
+    live:SetRichTextNames(FName(key))
+    live:FillGemInfo()
+  end)
+  if not ok then AP.log("[panel] the game's steps FAILED: " .. tostring(err)) end
+  Diag.overlay_key, Diag.overlay_done_key = key, nil
+  pcall(Diag.apply_level_overlay, AP, key, true)
+  local gen = Diag.node_gen
+  for _, ms in ipairs({ 250, 700 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      if Diag.overlay_key == key and Diag.node_gen == gen then pcall(Diag.apply_level_overlay, AP, key, true) end
+    end) end)
+  end
+end
+
 -- The items still missing for this level's checks: "N. Brio's Potion" when N. Verted is closed and has a check
 -- left here, "Triple Spin" when a Platinum / Developer relic is left here without it. nil = nothing missing.
 function Panel.level_requires(key)

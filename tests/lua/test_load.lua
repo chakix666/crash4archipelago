@@ -2380,6 +2380,14 @@ do
     local o_pending, o_ap, o_msg, o_write, o_showing = Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text,
       Diag.journal_showing
     local o_keys, o_saves, o_blank, o_top = Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top
+    local o_live, o_over, o_later, o_game = Diag.live_panel, Diag.apply_level_overlay, ExecuteWithDelay, ExecuteInGameThread
+    local calls, drawn, later = {}, {}, {}
+    local panel = { SetRichTextNames = function(_, k) calls[#calls + 1] = "name " .. tostring(k) end,
+      FillGemInfo = function() calls[#calls + 1] = "gems" end }
+    Diag.live_panel = function() return panel end
+    Diag.apply_level_overlay = function(_, k) drawn[#drawn + 1] = k end
+    ExecuteWithDelay = function(_, f) later[#later + 1] = f end
+    ExecuteInGameThread = function(f) f() end
     local still, text, wrote, unlocked, over = true, "Requires: 1/3 Dimension Passes", 0, nil, false
     Diag.AP = { slot = {} }
     Diag.node_keys = function() return "5-1", "3-2" end
@@ -2401,10 +2409,19 @@ do
     over = false
     Diag.lock_refresh(ap)
     check(Map.held and Map.held.orig == "5-1" and Map.held.new == "3-2" and unlocked == "3-2" and not Diag.lock_pending,
-      "...it opens: the spot gets its level at once, and the panel is filled again")
+      "...it opens: the spot gets its level at once")
+    check(table.concat(calls, ", ") == "name 3-2, gems" and tostring(panel.LevelRowName) == "3-2" and #drawn == 1,
+      "...the open panel shows it: the game's own steps for name and gems, once each, then our outlines and line")
+    later[1]()
+    check(#drawn == 2, "...drawn once more when the game's animation is over")
+    Diag.node_gen = (Diag.node_gen or 0) + 1
+    later[2]()
+    check(#drawn == 2, "...not when you have walked on")
     Map.held = nil
     Diag.lock_refresh(ap)
-    check(Map.held == nil, "...once")
+    check(Map.held == nil and #calls == 2, "...once")
+    Diag.live_panel, Diag.apply_level_overlay, ExecuteWithDelay, ExecuteInGameThread = o_live, o_over, o_later, o_game
+    Diag.overlay_key = nil
     Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text, Diag.journal_showing = o_pending, o_ap, o_msg,
       o_write, o_showing
     Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top = o_keys, o_saves, o_blank, o_top
