@@ -20,9 +20,9 @@
 -- Under them goes the map's line of text: "Checks: ..." or "Requires: ...".
 --
 -- NEVER START AN ANIMATION HERE. The game's own SetValue / setStar of a gem or the star play a short animation that
--- only shows or hides one picture. Called by the mod for every gem, several times a second, the game crashed after a while
--- (in PlayAnimation, "Pure virtual function being called"). So the mod shows or hides that picture itself, and hides
--- whole parts with their opacity. The one call that makes the game animate is the details of another level
+-- only shows or hides one picture. Called by the mod for every gem, several times a second, the game crashed after a
+-- while (in PlayAnimation, "Pure virtual function being called"). So the mod shows or hides that picture itself, and
+-- hides whole parts with their opacity. The one call that makes the game animate is the details of another level
 -- (Journal.highlighted), made once per highlight and only when needed.
 --
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
@@ -253,13 +253,30 @@ end
 -- the mod makes one more gem hint (UI_SP_Journal_Gem_Hint_002_C, a gem with a text under it) and hides its gem.
 -- Level details and boss details are two panels, each with its own line, made the first time it is needed.
 Journal.lines = {} -- name of a panel -> name of its line
-Journal.LINE_AT = { level = { X = 0, Y = 323 }, boss = { X = 30, Y = 333 } } -- from the middle of the panel
-Journal.LINE_FONT, Journal.LINE_FONT_MIN = 26, 17
-Journal.LINE_FITS = 76 -- letters (an icon counts as 2) that fit beside the edge of the screen in the normal size
--- The font size for a line: smaller for a long one, so it does not run off the screen.
-function Journal.line_font(text)
-  local plain = text:gsub("<img [^>]*>", "xx")
-  return math.max(Journal.LINE_FONT_MIN, math.min(Journal.LINE_FONT, Journal.LINE_FONT * Journal.LINE_FITS // math.max(1, #plain)))
+-- Where it goes, from the middle of the panel. A short line sits in the middle under the details; a long one moves to
+-- the right, beside the sixth button of a full list, which reaches down to it.
+Journal.LINE_AT = { level = { X = 0, Y = 323 }, boss = { X = 30, Y = 333 } }
+Journal.LINE_ASIDE = 71
+-- How long a line is: its letters (an icon counts as 2) x its font size. Measured in the game.
+Journal.LINE_SHORT, Journal.LINE_LONG = 1500, 1720
+Journal.LINE_FONT, Journal.LINE_FONT_MIN = 26, 14
+
+-- The font size of a line (smaller for a long one, so it fits beside the list), and how far to the right it goes.
+function Journal.line_fit(text)
+  local letters = math.max(1, #text:gsub("<img [^>]*>", "xx"))
+  local font = math.max(Journal.LINE_FONT_MIN, math.min(Journal.LINE_FONT, Journal.LINE_LONG // letters))
+  return font, letters * font > Journal.LINE_SHORT and Journal.LINE_ASIDE or 0
+end
+
+-- The Overlay that holds all of a details panel (only inside one of those a new widget is drawn): up from a part that
+-- both panels have.
+local function overlay_of(panel)
+  local w = panel.UI_SP_Journal_Skin_Hint_002
+  for _ = 1, 12 do
+    w = w:GetParent()
+    if not U.valid(w) then return nil end
+    if tostring(U.path_of(w)):lower():match("%.overlay_master$") then return w end
+  end
 end
 
 local function line_of(AP, journal, boss)
@@ -270,7 +287,7 @@ local function line_of(AP, journal, boss)
   AP.log("[journal] making the text line for the " .. (boss and "boss" or "level") .. " details") -- (should it crash)
   local w
   local ok, err = pcall(function()
-    local overlay = U.find(U.path_of(panel.WidgetTree) .. (boss and ".Overlay_MASTER" or ".Overlay_Master"))
+    local overlay = overlay_of(panel)
     if not overlay then error("no overlay found") end
     local class = journal.UI_SP_Journal_LevelInventory_002.GemCrate:GetClass()
     w = Diag.ui_input_lib():Create(journal, class, journal:GetOwningPlayer())
@@ -278,7 +295,6 @@ local function line_of(AP, journal, boss)
     w.Normal:SetVisibility(1) -- (its gems: collapsed)
     w.nverted:SetVisibility(1)
     w:SetVisibility(3) -- (shown, but never in the way of the mouse)
-    w:SetRenderTranslation(boss and Journal.LINE_AT.boss or Journal.LINE_AT.level)
     local slot = overlay:AddChildToOverlay(w)
     slot:SetHorizontalAlignment(2) -- (both in the middle)
     slot:SetVerticalAlignment(2)
@@ -294,12 +310,16 @@ local function line_of(AP, journal, boss)
 end
 
 function Journal.draw_line(AP, journal, at)
-  local w = line_of(AP, journal, at.show:find("BOSS", 1, true) ~= nil)
+  local boss = at.show:find("BOSS", 1, true) ~= nil
+  local w = line_of(AP, journal, boss)
   if not w then return end
   local open, _, _, needs = Journal.level_open(at.row)
   local text = open and (require("level_panel").level_line(at.row) or "") or needs
   if w.HintText:GetText():ToString() ~= text then
-    w.HintText:SetFontSizeOverride(Journal.line_font(text))
+    local font, aside = Journal.line_fit(text)
+    local place = boss and Journal.LINE_AT.boss or Journal.LINE_AT.level
+    w:SetRenderTranslation({ X = place.X + aside, Y = place.Y })
+    w.HintText:SetFontSizeOverride(font)
     w.HintText:SetTextAndRebuild(FText(text))
     if Journal.line_logged ~= at.row .. text then
       Journal.line_logged = at.row .. text

@@ -456,7 +456,7 @@ the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Scree
   12 gems three times (two of them delayed, so possibly in the middle of the game's own animation step), `setStar` three
   times, and asked for the details once more. Round 20 did most of this already.
 
-## Round 22: the mod starts no animations (built, to be tested in the game)
+## Round 22: the mod starts no animations
 
 - The exported widgets show that those animations only switch the `Visibility` of one picture (`Overlay_Icon` of a gem,
   `Star` of the star). The mod now switches that picture itself (`Panel.fill_gem`, `Journal.draw_star`). The same on the
@@ -467,4 +467,18 @@ the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Scree
   spot, nor in a locked dimension (except on a boss's spot).
 - A long line gets a smaller font (`Journal.line_font`).
 - If it crashes again: the next suspect is the details call itself (`Update Level Inventory Widget`).
+
+## Round 22 results (owner, two screenshots): no crash, two things to fix
+
+- **No crash** in 3.5 minutes of quick switching: 715 highlights (the crash of round 21 came after 66). Gems, star and
+  tape outline right.
+- No line for a boss: `the text line could not be made: ... no overlay found`. The name `Overlay_MASTER` under the boss
+  panel's widget tree is not found by a lookup.
+- In the 11th Dimension (six levels) a long line runs over the sixth button.
+
+## Round 23: the boss's line, and long lines beside the list (built, to be tested in the game)
+
+- The panel's Overlay is found by walking up (`GetParent`) from its skin part, which both panels have.
+- A short line stays in the middle under the details. A long one is smaller and sits further right, so it starts beside
+  the buttons (`Journal.line_fit`; measured: one letter is about 0.78 x the font size in pixels at 1440p).
 

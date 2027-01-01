@@ -2473,7 +2473,6 @@ do
     inv.UI_SP_Journal_TimeTrial_Hint2 = part("time")
     inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic = part("relic")
     inv.GetFullName = function() return "Panel /Test/Journal.Inv" end
-    inv.WidgetTree = { GetFullName = function() return "WidgetTree /Test/Journal.Inv.Tree" end }
     local made, added = 0, {}
     local hint = part("hint")
     hint.Normal, hint.nverted = part("hint gem"), part("hint gem 2")
@@ -2483,7 +2482,17 @@ do
     hint.HintText = { now = "{Wumpa} 300", GetText = function(self) return text(self.now) end,
       SetTextAndRebuild = function(self, v) self.now = tostring(v) end, SetFontSizeOverride = function() end }
     local slot = { SetHorizontalAlignment = function() end, SetVerticalAlignment = function() end }
-    local overlay = { AddChildToOverlay = function(_, w) added[#added + 1] = w; return slot end }
+    -- the skin part sits in a box, in the panel's Overlay (its name is written in capitals in the boss panel)
+    local function panel_of(name)
+      local over = { IsValid = function() return true end, AddChildToOverlay = function(_, w) added[#added + 1] = w; return slot end,
+        GetFullName = function() return "Overlay /Test/Journal." .. name end }
+      local box = { IsValid = function() return true end, GetParent = function() return over end,
+        GetFullName = function() return "Box /Test/Journal.Box" end }
+      return function() return box end
+    end
+    inv.UI_SP_Journal_Skin_Hint_002.GetParent = panel_of("Inv.Overlay_Master")
+    local boss = { GetFullName = function() return "Panel /Test/Journal.Boss" end,
+      UI_SP_Journal_Skin_Hint_002 = { GetParent = panel_of("Boss.Overlay_MASTER") } }
     local o_lib, o_line = Diag.ui_input_lib, require("level_panel").level_line
     Diag.ui_input_lib = function() return { Create = function() made = made + 1; return hint end } end
     require("level_panel").level_line = function(row) return "Checks: of " .. row end
@@ -2493,14 +2502,14 @@ do
     widget.UI_SP_Level_Image = { setStar = forbidden, UI_SP_Star = star }
     for _, g in ipairs(J.GEMS) do inv[g] = { Normal = gem(g), nverted = gem(g .. "_nv") } end
     inv.GemCrate.GetClass = function() return "the gem hint class" end
-    local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv,
+    local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv, UI_SP_Journal_Boss = boss,
       GetFullName = function() return "Screen /Test/Journal.Journal_1" end, GetOwningPlayer = function() return {} end,
       ["Update Level Inventory Widget"] = function(_, row) shown[#shown + 1] = row end }
     local delayed = {}
     ExecuteWithDelay = function(ms, f) delayed[#delayed + 1] = { ms, f } end
     ExecuteInGameThread = function(f) f() end
     U.find = function(path)
-      return ({ ["/Test/Journal.Journal_1"] = journal, ["/Test/Journal.Inv.Tree.Overlay_Master"] = overlay,
+      return ({ ["/Test/Journal.Journal_1"] = journal, 
         ["/Test/Hint_1"] = made > 0 and hint or nil })[path or ""]
     end
     J.is_open = true
@@ -2554,12 +2563,23 @@ do
     check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
     local icon = '<img id="Gem"/>'
     local long = "Checks: " .. (icon .. ", "):rep(6) .. "  Requires: N. Brio's Potion   Items: " .. ("4 " .. icon .. ", "):rep(7)
-    check(J.line_font("Requires: 1/7 Dimension Passes") == 26 and J.line_font("") == 26
-      and J.line_font(long) < 26 and J.line_font(("x"):rep(500)) == 17, "...a long line gets a smaller font ("
-      .. J.line_font(long) .. ")")
+    local font, aside = J.line_fit("Requires: 1/7 Dimension Passes")
+    check(font == 26 and aside == 0 and J.line_fit("") == 26, "...a short line: normal size, in the middle")
+    font, aside = J.line_fit(long)
+    check(font < 26 and aside > 0 and J.line_fit(("x"):rep(500)) == 14, "...a long one: smaller, and to the right of the list")
     local fits = "Checks: " .. icon .. ", " .. icon .. ", " .. icon .. "   Requires: N. Brio's Potion   Items: 4 " .. icon
       .. ", 3 " .. icon .. ", " .. icon .. ", " .. icon
-    check(J.line_font(fits) == 26, "...one that just fits keeps the normal size (seen in the game)")
+    font, aside = J.line_fit(fits)
+    check(font == 22 and aside > 0, "...the one that overlapped the sixth button (75 letters, seen in the game) too")
+    -- a boss: its own panel, its own line
+    made, added = 0, {}
+    hint.HintText.now = "{Wumpa} 300"
+    J.at[2] = { row = "10-BOSS", spot = "10-BOSS", show = "10-BOSS" }
+    J.is_open = true
+    J.highlighted(ap, journal, 2)
+    check(made == 1 and added[1] == hint and hint.HintText.now:find("Requires: 17/20", 1, true) == 1 and hint.at.X == 30,
+      "...a boss has its own panel and its own line (" .. hint.HintText.now .. ")")
+    J.at[2] = nil
     -- the line cannot be made: everything else still works, and it is not tried again
     J.lines, made = {}, 0
     Diag.ui_input_lib = function() made = made + 1; return { Create = function() return nil end } end
