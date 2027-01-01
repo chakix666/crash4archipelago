@@ -63,22 +63,14 @@ end
 --   Eight pictures in the shape of the skull lie behind it, each moved a little in another direction: what sticks out is
 --   an even line. (One larger skull behind it: the edge is thick in some places and missing in others.)
 --   Their material is the one of the game's outlines. It multiplies its colour with those of the picture, and adds up where
---   the eight lie on each other: a full red or green comes out even, but a purple does not (the skull is colourful).
+--   the eight lie on each other: only a full colour comes out even. So the purple is a full blue (far more than full: the
+--   lower half of the skull's picture has almost none) with a little red, which makes the difference to a pink.
 Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline." ..
   "UI_MC_GEM_VHS_256_Outline"
---   The material of the coloured back of the counters' digits paints one colour and takes only the shape from its picture.
-Details.PAINT = "/UserInterfaceArtProduction/Materials/Menu/MASTER/UI_MC_Number_Depth_C10_C10_0." ..
-  "UI_MC_Number_Depth_C10_C10_0"
 Details.NSANE_LINE = 7.5 -- how far they are moved (the skull's picture is 256 wide, with a soft black edge)
--- The line of a level that is not open yet: { its material, its colour }.
---   painted = the purple of the gems as it looks on the screen; pink = full red and blue, even like the red; none = no line
-Details.nsane_off = {
-  painted = { Details.PAINT, { 0.22, 0.034, 0.57 } },
-  pink = { Details.OUTLINE, { 3.0, 0, 300.0 } },
-  none = { Details.OUTLINE, { 0, 0, 0 } },
-}
--- TEST (one round): the three to compare, on the locked levels of one dimension in the owner's seed.
-Details.nsane_try = { ["6-3"] = "painted", ["7-3B"] = "pink", ["2-1"] = "none" }
+Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.12, 0, 300.0 } }
+-- TEST (one round): how much red, on the locked levels of one dimension in the owner's seed.
+Details.nsane_try = { ["6-3"] = 0.3, ["7-3B"] = 0.12, ["2-1"] = 0.06 }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
@@ -86,30 +78,15 @@ local function tint(image, v)
   image:SetOpacity(1)
 end
 local made = 0
--- Gives all the pictures behind the skull the same material, with the skull as its shape, so its colour is set in one place.
--- (Only when it is another one than they have.)
-local function use_material(w, path)
-  local shadow, overlay = w.Shadow, w.Icon:GetParent()
-  local now = shadow:GetDynamicMaterial()
-  if U.valid(now) and U.valid(now.Parent) and U.path_of(now.Parent) == path then return end
-  local material = StaticFindObject(path)
-  if not U.valid(material) then -- (only there once something of the game has used it)
-    pcall(function() LoadAsset(path) end)
-    material = StaticFindObject(path)
-  end
-  if not U.valid(material) then error("material not found: " .. path) end
-  shadow:SetBrushFromMaterial(material)
-  local shared = shadow:GetDynamicMaterial()
-  shared:SetTextureParameterValue(FName("Alpha"), w.Icon.Brush.ResourceObject)
-  for i = 0, overlay:GetChildrenCount() - 2 do -- (the last one is the skull itself)
-    overlay:GetChildAt(i):SetBrushFromMaterial(shared)
-  end
-  Diag.AP.log("[details] N. Sane relic: line with " .. path:match("[^.]+$"))
-end
 -- Once per widget: the skull's own shadow (behind it) becomes the first of the eight, seven new ones are added, and the
--- skull is put back on top of them.
+-- skull is put back on top of them. They share one material, so its colour is set in one place.
 local function make_outline(w)
+  local outline = StaticFindObject(Details.OUTLINE)
+  if not U.valid(outline) then error("no outline material") end
   local overlay, icon, shadow = w.Icon:GetParent(), w.Icon, w.Shadow
+  shadow:SetBrushFromMaterial(outline)
+  local material = shadow:GetDynamicMaterial()
+  material:SetTextureParameterValue(FName("Alpha"), icon.Brush.ResourceObject)
   tint(shadow, 1)
   local function add(image)
     local slot = overlay:AddChildToOverlay(image)
@@ -122,6 +99,7 @@ local function make_outline(w)
       made = made + 1
       image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), w.WidgetTree, FName("Crash4AP_Nsane_" .. made))
       if not U.valid(image) then error("no picture made") end
+      image:SetBrushFromMaterial(material)
       image.Brush.ImageSize.X, image.Brush.ImageSize.Y = 256, 256
       add(image)
     end
@@ -146,14 +124,13 @@ end
 function Details.nsane(w, row, open, preview)
   local check = Diag.check_state(row, Diag.check_kind.nsane)
   if check == "off" then return end -- (not a check in this seed: the game's own look)
-  if w.Icon:GetParent():GetChildrenCount() < 9 then -- (not made yet)
+  local shadow = w.Shadow
+  if not tostring(shadow.Brush.ResourceObject:GetFullName()):find("^Material") then -- (not made yet)
     Diag.AP.log("[details] making the outline of the N. Sane relic") -- (should it ever crash)
     make_outline(w)
   end
-  local off = Details.nsane_off[Details.nsane_try[row] or "painted"]
-  use_material(w, open and Details.OUTLINE or off[1])
-  Panel.draw_outline({ OutlineColor = w.Shadow }, open and check or "off", 1,
-    { todo = Details.colors.todo, done = Details.colors.done, off = off[2] })
+  Details.nsane_colors.off[1] = Details.nsane_try[row] or 0.12
+  Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
   tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
   -- the game lets it bob up and down all the time; an empty tape or gem stands still, so this does too
   if U.valid(w.Loop) and w:IsAnimationPlaying(w.Loop) then w:StopAnimation(w.Loop) end

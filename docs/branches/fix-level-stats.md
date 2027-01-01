@@ -664,4 +664,9 @@ Owner: terrible, for all three colours; go back to the look of round 34 and fix 
   (`Details.nsane_try`), on the locked levels of Mosquito Marsh in the owner's seed: Bears Repeating = the digits' material,
   now also moved 7.5 (at 4.5 the black border may have covered most of the line: a guess, there is no screenshot of it);
   Rock Blocked = full red and blue with the outlines' material (a bright pink, about as even as the red); A Real Grind = no line.
-Built, to be tested in the game. Then: keep the chosen one, remove `nsane_try` and the other two.
+
+Owner: the preview is fine now; Rock Blocked (pink) looks best, can it be a bit darker? **Round 38:** less of both colours
+would make the line patchy again. Worked out from the screenshots: with the blue left far above full and only the red turned
+down, the pink becomes a purple and the line stays nearly even. The digits' material is gone again. Three strengths of red
+to compare (`Details.nsane_try`): Bears Repeating 0.3, Rock Blocked 0.12, A Real Grind 0.06.
+Built, to be tested in the game. Then: put the chosen one in `Details.nsane_colors`, remove `nsane_try`.
