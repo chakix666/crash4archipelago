@@ -179,3 +179,8 @@ the map. Expected: the Journal no longer lists it.
 Rude Awakening is still listed with its save entry locked AND not completed (`marked not completed while it is
 open`), and it started (`L134`, after `completed again (the Journal closed)`). So the Journal lists it whatever its
 save entry says: probably the first level of the game is always listed. Back on the map 14 s later, normal.
+
+## Round 8 (test only): is only the first level always listed?
+
+`Journal.test_force = { ["1-2"] = true }`: N. Sanity Peak (open in the owner's seed) is also locked and marked not
+completed while the Journal is open. If it disappears, only Rude Awakening is always listed. To be removed after.

@@ -82,6 +82,9 @@ end
 Journal.relocked = {}
 Journal.uncompleted = {}
 Journal.INTRO = { "1-1", "1-2" }
+-- ROUND 8 TEST ONLY: treated as locked while the Journal is open, whatever the seed says (N. Sanity Peak: is only
+-- the game's first level always listed, or both intro levels?). Remove after the test.
+Journal.test_force = { ["1-2"] = true }
 Journal.RESTORE_MS = 4000
 -- The intro levels are marked completed again at once when the Journal closes.
 function Journal.complete_again(AP)
@@ -103,7 +106,7 @@ function Journal.lock_in_save(AP)
   local done = {}
   for _, lv in ipairs(D.levels) do
     local key = D.game_keys[lv.name]
-    if key and not Journal.relocked[key] and not Journal.level_open(key) then
+    if key and not Journal.relocked[key] and (Journal.test_force[key] or not Journal.level_open(key)) then
       local was
       pcall(function() was = sm:GetLevelCompletionData(key).bUnlocked end)
       if was then

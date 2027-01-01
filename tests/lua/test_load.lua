@@ -2396,6 +2396,8 @@ do
   local later2 = {}
   ExecuteWithDelay = function(_, f) later2[#later2 + 1] = f end
   J.relocked = {}
+  local o_force = J.test_force
+  J.test_force = {}
   J.lock_in_save(ap)
   check(flags["10-BOSS"] == false and flags["1-2"] == true and #sets == 1,
     "...Journal open: a level locked in the seed is locked in the save, the others are left alone (" ..
@@ -2429,6 +2431,7 @@ do
   Diag.is_node_locked = o_locked2
   Diag.save_manager, ExecuteWithDelay = o_sm, o_delay3
   J.relocked, J.uncompleted = {}, {}
+  J.test_force = o_force
   Diag.AP = nil
   ev, e = event("10-BOSS")
   J.on_launch(ap, {}, ev)
