@@ -103,11 +103,11 @@ local function open_label(row)
     (left > 0 and (" (" .. left .. ")") or "") .. (pic[2] and (" {" .. pic[2] .. "}") or "")
 end
 
--- Show a name on a button: its two texts (normal and highlighted). Only written when something else is there. Returns
--- whether anything was written, and whether both show the name now.
-local function show_name(button, text)
+-- Show a name on a button: its two texts (normal and highlighted; parts = their names, when not the list's own). Only
+-- written when something else is there. Returns whether anything was written, and whether both show the name now.
+local function show_name(button, text, parts)
   local wrote, good = false, true
-  for _, part in ipairs({ "RichText", "RichText_HL" }) do
+  for _, part in ipairs(parts or { "RichText", "RichText_HL" }) do
     local ok = pcall(function()
       local w = button[part]
       if w:GetText():ToString() ~= text then
@@ -202,7 +202,7 @@ end
 local function drawn_now(at)
   local open, _, _, needs = Journal.level_open(at.row)
   return Details.signature(at.row, open) .. " " ..
-    tostring(open and require("level_panel").level_line(at.row) or needs)
+    tostring(open and require("level_panel").level_line(at.row, true) or needs)
 end
 
 -- While Level Stats is open (core.lua's watcher, every 2 s): show what has arrived since it was drawn.
@@ -353,7 +353,7 @@ function Journal.draw_line(AP, journal, at)
   local w = line_of(AP, journal, boss)
   if not w then return end
   local open, _, _, needs = Journal.level_open(at.row)
-  local text = open and (require("level_panel").level_line(at.row) or "") or needs
+  local text = open and (require("level_panel").level_line(at.row, true) or "") or needs
   local font, aside = Journal.line_fit(text, #(Journal.WORLD[Journal.world or ""] or {}))
   if w.HintText:GetText():ToString() ~= text or Journal.line_aside[boss] ~= aside then
     Journal.line_aside[boss] = aside -- (the same text can need another place in another dimension)
@@ -608,6 +608,63 @@ function Journal.hook(AP, path)
   end)
 end
 
+-- THE MENUS' BUTTON. The game calls this screen "Level Stats"; with the seed on it, it is the "Tracker". The map's menu
+-- and the pause menu have the same kind of button: its text comes from its data, where "label string" names a text of the
+-- game and "label" is the text itself (used when there is no "label string").
+Journal.MENU_NAME = "TRACKER"
+Journal.MENUS = { -- the screen's class -> its list of buttons
+  UI_SP_Map_Menu_Screen_C = function(screen) return screen.UI_SP_CompactMenu.PauseList end,
+  UI_SP_Pause_Screen_C = function(screen) return screen.UI_SP_Pause_ButtonList.buttonList end,
+}
+function Journal.name_button(AP, screen, class)
+  if not Diag.seed_mode() then return end
+  local list = Journal.MENUS[class](screen)
+  for i = 0, (tonumber(list:GetItemCount()) or 0) - 1 do
+    local data, button = list:GetItemFromIndex(i), list:GetUIListItemFromIndex(i)
+    local action = U.valid(data) and data:GetStringValue(FName("buttonAction")):ToString() or ""
+    if action:match("%.Journal$") and U.valid(button) then
+      data:SetStringValue(FName("label string"), "")
+      data:SetStringValue(FName("label"), Journal.MENU_NAME)
+      if show_name(button, Journal.MENU_NAME, { "LabelBase", "LabelHL" }) then
+        AP.log("[menu] " .. class .. ": the Level Stats button says " .. Journal.MENU_NAME)
+      end
+    end
+  end
+end
+
+-- A menu was just made (ui_common.lua's new-widget notice), or opens again: its list is filled around that time, so the
+-- button is written a few times in the first moments (only when something else is there).
+function Journal.menu_opened(AP, obj, class)
+  local function soon(screen)
+    local path = U.path_of(screen)
+    for _, ms in ipairs({ 1, 16, 50, 150, 400 }) do
+      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+        local again = path and U.find(path)
+        if not again then return end
+        local ok, err = pcall(Journal.name_button, AP, again, class)
+        if not ok and Journal.menu_error ~= tostring(err) then
+          Journal.menu_error = tostring(err)
+          AP.log("[menu] " .. class .. " FAILED: " .. tostring(err))
+        end
+      end) end)
+    end
+  end
+  soon(obj)
+  Journal.menus_hooked = Journal.menus_hooked or {}
+  if Journal.menus_hooked[class] then return end
+  Journal.menus_hooked[class] = true -- (once per game session: the class stays loaded)
+  local path
+  pcall(function() path = obj:GetClass():GetFullName():match("^%S+%s+(.+)$") end)
+  if not path then return end
+  ExecuteWithDelay(200, function() ExecuteInGameThread(function()
+    local ok, err = pcall(RegisterHook, path .. ":Activate", function(self)
+      pcall(function() soon(self:get()) end)
+    end)
+    AP.log("[menu] hook " .. class .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
+  end) end)
+end
+
+Diag.journal_menus, Diag.journal_menu_opened = Journal.MENUS, Journal.menu_opened
 Diag.journal_opened = Journal.opened
 Diag.journal_level_loaded = Journal.level_loaded
 Diag.journal_refresh = Journal.refresh

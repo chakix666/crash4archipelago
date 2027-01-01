@@ -354,6 +354,18 @@ do
   Panel.level_requires = function() return "N. Brio's Potion" end
   state = { clear = "done" }
   check(Panel.level_line("3-2") == "Requires: N. Brio's Potion", "...nor while something is still needed there")
+  -- the screens with a picture of the tape and the N. Sane Relic do not name them in the line; the map does
+  Panel.level_requires = function() end
+  local o_icons = Diag.use_text_icons
+  Diag.use_text_icons = false
+  state = { clear = "todo", nsane = "todo", r1 = "todo", tape = "todo" }
+  local map, screen = Panel.level_line("1-2"), Panel.level_line("1-2", true)
+  check(map:find("N. Sane Relic", 1, true) and not screen:find("N. Sane", 1, true) and not screen:find("Tape", 1, true)
+    and screen == "Checks: Level Clear, Sapphire Relic", "...Tracker and preview: no tape and N. Sane Relic (" .. screen .. ")")
+  state = { nsane = "todo" }
+  check(Panel.level_line("1-2", true) == nil, "...only the N. Sane Relic left: nothing to say there, and not \"all done\"")
+  Diag.use_text_icons = o_icons
+  Panel.level_requires = function() return "N. Brio's Potion" end
   local o_ap = Diag.AP
   state = { clear = "done", g1 = "todo", r1 = "todo", n1 = "off" }
   Diag.AP = { server = { missing = {}, checked = {} } }
@@ -1548,14 +1560,14 @@ do
   Effects.level_cache, Effects.nitro = { gen = -1 }, nil
 end
 
--- N. Sane relics as a lock kind: the map counts and shows them
+-- N. Sane Relics as a lock kind: the map counts and shows them
 do
   local ap = Diag.AP
   local o_slot, o_rec = ap.slot, ap.received
   ap.slot = { locks = { ["2-1"] = { nsane = 2 } }, shuffle_masks = false, shuffle_characters = false,
     dimension_passes = 0 }
   ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
-  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane relic lock: 1 of 2 received = locked")
+  check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane Relic lock: 1 of 2 received = locked")
   Diag.lock_message("2-1", "2-1")
   check(Diag.cur_lock_top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
   ap.received.counts.nsane = 2
@@ -2492,7 +2504,7 @@ do
   Diag.is_node_locked = function() return false end
   local done = { g1 = true, clear = true, r1 = true, r2 = true }
   Diag.check_state = function(_, ck)
-    return done[ck[1]] and "done" or ck[1] == "nsane" and "off" or "todo" -- (N. Sane relics: not in this seed)
+    return done[ck[1]] and "done" or ck[1] == "nsane" and "off" or "todo" -- (N. Sane Relics: not in this seed)
   end
   Panel.level_line = function(row) return "Checks: of " .. row end
   local drawn = {}
@@ -2556,7 +2568,7 @@ do
   check(V.font("Checks: none") == 30 and V.font(("x"):rep(120)) == 24 and V.font(("x"):rep(400)) == 18,
     "...a long line gets a smaller font")
   check(#logs == 4 and logs[4] == "[preview] 3-1: 2 button(s), 24 gems", "...one log line per level (" .. tostring(logs[4]) .. ")")
-  -- the N. Sane relic, in a seed where it is a check
+  -- the N. Sane Relic, in a seed where it is a check
   do
     local Details, D = require("details"), require("generated_data")
     local o_find2, mid, outlined, pictures, colour = StaticFindObject, {}, {}, {}, nil
@@ -2612,7 +2624,7 @@ do
     local texture = skull.Icon.Brush.ResourceObject
     Diag.AP = { slot = {}, received = { collect = {} }, log = function() end }
     Details.nsane(skull, "3-1", true)
-    check(shown == nil and #outlined == 0, "N. Sane relic: not a check in this seed: the game's own look")
+    check(shown == nil and #outlined == 0, "N. Sane Relic: not a check in this seed: the game's own look")
     Diag.check_state = function() return "todo" end
     Details.nsane(skull, "3-1", true)
     check(shown == 4 and outlined[1] == "shadow todo" and mid.shape == texture and skull.Icon.ColorAndOpacity.R == 0
@@ -2665,6 +2677,51 @@ do
   Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line, Panel.draw_outline = o_ap, o_locked, o_state, o_line,
     o_draw
   Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_find, o_reg, o_delay, o_game
+end
+
+-- The menus' "Level Stats" button says "Tracker" in a seed
+do
+  local J, U = require("journal"), require("util")
+  local o_ap, o_find, o_reg, o_delay, o_game = Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
+  local function text(t) return { ToString = function() return t end } end
+  local function entry(action)
+    local data = { set = {}, IsValid = function() return true end }
+    data.GetStringValue = function(_, k) return text(tostring(k) == "buttonAction" and action or "") end
+    data.SetStringValue = function(self, k, v) self.set[tostring(k)] = v end
+    local button = { IsValid = function() return true end, writes = 0 }
+    for _, part in ipairs({ "LabelBase", "LabelHL" }) do
+      button[part] = { now = "GAME TEXT", GetText = function(self) return text(self.now) end,
+        SetTextAndRebuild = function(self, v) self.now = tostring(v); button.writes = button.writes + 1 end }
+    end
+    return { data = data, button = button }
+  end
+  local list = { entry("Nav.SPMenu.Close"), entry("Nav.SPMenu.Journal") }
+  local widget = { GetItemCount = function() return #list end, GetItemFromIndex = function(_, i) return list[i + 1].data end,
+    GetUIListItemFromIndex = function(_, i) return list[i + 1].button end }
+  local screen = { UI_SP_CompactMenu = { PauseList = widget }, UI_SP_Pause_ButtonList = { buttonList = widget },
+    GetFullName = function() return "Screen /Test/Menu_1" end,
+    GetClass = function() return { GetFullName = function() return "WidgetBlueprintGeneratedClass /UI/Menu.Menu_C" end } end }
+  local logs, hooks = {}, {}
+  local ap = { log = function(m) logs[#logs + 1] = m end }
+  U.find = function(path) return path == "/Test/Menu_1" and screen or nil end
+  RegisterHook = function(path, f) hooks[path] = f end
+  ExecuteWithDelay, ExecuteInGameThread = function(_, f) f() end, function(f) f() end
+  J.menus_hooked = nil
+  Diag.AP = nil
+  J.menu_opened(ap, screen, "UI_SP_Map_Menu_Screen_C")
+  check(list[2].button.writes == 0, "menu button: no seed: the game's own text")
+  Diag.AP = { slot = {}, received = {} }
+  hooks["/UI/Menu.Menu_C:Activate"]({ get = function() return screen end })
+  check(list[2].button.LabelBase.now == "TRACKER" and list[2].button.LabelHL.now == "TRACKER" and list[2].button.writes == 2
+    and list[2].data.set.label == "TRACKER" and list[2].data.set["label string"] == "",
+    "...in a seed Level Stats says Tracker, written once")
+  check(list[1].button.writes == 0 and next(list[1].data.set) == nil, "...the other buttons are left alone")
+  list[2] = entry("Nav.SPPause.Journal")
+  J.menu_opened(ap, screen, "UI_SP_Pause_Screen_C")
+  check(list[2].button.LabelBase.now == "TRACKER", "...the same in the pause menu")
+  for _, m in ipairs(logs) do check(not m:find("FAILED", 1, true), "...no error (" .. m .. ")") end
+  J.menus_hooked = nil
+  Diag.AP, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread = o_ap, o_find, o_reg, o_delay, o_game
 end
 
 -- The Journal (the Level Stats screen, #20): the button of a level locked in the seed does nothing when pressed; a level
@@ -3016,7 +3073,7 @@ do
   J.on_launch(ap, event("3-2"))
   J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_1")
   check(Diag.entered_level == "3-2" and tapes[1] == "3-2" and nsane == "3-2",
-    "...the chosen level loads: now it is the level played (its tape and N. Sane relic made ready as on the map)")
+    "...the chosen level loads: now it is the level played (its tape and N. Sane Relic made ready as on the map)")
   J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_2")
   check(Diag.entered_level == "3-2", "...restarted: still that level")
   logs = {}

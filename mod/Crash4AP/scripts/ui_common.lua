@@ -101,6 +101,7 @@ function Diag.ui_watch_level_screen(AP)
     if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
       return pcall(Diag.preview_opened, AP, obj)
     end
+    if Diag.journal_menus and Diag.journal_menus[name] then return pcall(Diag.journal_menu_opened, AP, obj, name) end
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen

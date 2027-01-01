@@ -19,7 +19,7 @@ function Preview.font(text)
   return math.max(Preview.FONT_MIN, math.min(Preview.FONT, Preview.FITS // letters))
 end
 
--- The intro fades the lower row in about 0.3 s after the screen opens. Until then the N. Sane relic is not shown: the mod
+-- The intro fades the lower row in about 0.3 s after the screen opens. Until then the N. Sane Relic is not shown: the mod
 -- makes it visible itself, and it came up before the rest of the row.
 Preview.ROW_MS = 290
 function Preview.waiting(screen)
@@ -61,7 +61,7 @@ function Preview.draw(AP, screen)
   notes[#notes + 1] = Details.tape_and_relic(screen, row, open, "UI_SP_Journal_Nsane",
     { screen = screen, wait = Preview.waiting(screen) })
   step("line", function()
-    local text = require("level_panel").level_line(row) or ""
+    local text = require("level_panel").level_line(row, true) or ""
     local w = screen.IslandNameDate
     if w:GetText():ToString() ~= text then
       w:SetFontSizeOverride(Preview.font(text))
@@ -81,7 +81,7 @@ function Preview.draw_soon(AP, screen)
   Preview.turn = Preview.turn + 1
   local path, turn = U.path_of(screen), Preview.turn
   pcall(Preview.draw, AP, screen)
-  -- (the early ones: the game fills its lower row a few frames later; 300 and 400: the N. Sane relic comes with the row)
+  -- (the early ones: the game fills its lower row a few frames later; 300 and 400: the N. Sane Relic comes with the row)
   for _, ms in ipairs({ 16, 33, 66, 120, 300, 400, 700, 1300 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if Preview.turn ~= turn then return end

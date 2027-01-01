@@ -145,8 +145,9 @@ end
 local function is_boss(key) return tostring(key):find("BOSS", 1, true) ~= nil end
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
 -- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
--- top line; Level Stats and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
-function Panel.level_line(key)
+-- top line; the Tracker and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
+-- pictures = the screen shows the level's tape and N. Sane Relic with their outlines: the line does not name them then.
+function Panel.level_line(key, pictures)
   local left = {}
   if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
@@ -154,8 +155,8 @@ function Panel.level_line(key)
   if not is_boss(key) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
     left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
   end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
+  if not pictures and Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
+  if not pictures and Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
   if Diag.level_has_relic(key) then
     for t = 1, 4 do
       if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
