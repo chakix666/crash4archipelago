@@ -2574,7 +2574,7 @@ do
     mid.SetTextureParameterValue = function(_, k, v) mid.shape = v end
     local o_construct, order = StaticConstructObject, { "shadow", "icon" }
     StaticFindObject = function(p)
-      return (p == Details.OUTLINE or p == "/Script/UMG.Image") and { IsValid = function() return true end } or nil
+      return (p == Details.PAINT or p == "/Script/UMG.Image") and { IsValid = function() return true end } or nil
     end
     StaticConstructObject = function(_, _, name)
       local new = image(tostring(name), "None")
@@ -2609,6 +2609,7 @@ do
       and skull.Icon.A == 1,
       "...a check, not received: its dark shape with an outline, also where the game hides it")
     check(skull.bobs == false, "...it stands still")
+    check(skull.Shadow.at.X == Details.NSANE_LINE, "...painted with the digits' material, which has one even colour")
     check(#order == 9 and order[1] == "shadow" and order[9] == "icon",
       "...the outline is eight pictures behind the skull (" .. #order .. " parts, last " .. order[#order] .. ")")
     for _, lv in ipairs(D.levels) do
@@ -2619,13 +2620,28 @@ do
     Details.nsane(skull, "3-1", true)
     check(skull.Icon.ColorAndOpacity.R == 1 and skull.Shadow.brushes == 1 and #order == 9,
       "...received: in its colours (the outline is made once)")
-    -- the preview's own animation that hides the skull is stopped, once
+    -- the preview's own animation that hides the skull is stopped, once; the skull waits for the rest of its row
     local playing, stopped = true, 0
-    local hiding = { { IsAnimationPlaying = function() return playing end,
-      StopAnimation = function() playing, stopped = false, stopped + 1 end }, { IsValid = function() return true end } }
-    Details.nsane(skull, "3-1", true, hiding)
-    Details.nsane(skull, "3-1", true, hiding)
-    check(stopped == 1, "...the preview's animation that hides it is stopped, once")
+    local entry = { NsaneOFF = { IsValid = function() return true end }, UI_SP_Journal_Nsane = skull,
+      IsAnimationPlaying = function(_, a) return a.time ~= nil or playing end,
+      StopAnimation = function() playing, stopped = false, stopped + 1 end,
+      GetAnimationCurrentTime = function(_, a) return a.time end }
+    Details.nsane(skull, "3-1", true, { screen = entry, wait = true })
+    check(stopped == 1 and shown == 2, "...the preview's animation that hides it is stopped; not seen yet, its place is kept")
+    Details.nsane(skull, "3-1", true, { screen = entry, wait = false })
+    check(stopped == 1 and shown == 4, "...seen once the row has faded in")
+    Details.hide_nsane(entry, "3-1")
+    check(shown == 2, "...and gone at once when the preview closes")
+    local o_now, now = Diag.now_ms, 5000
+    Diag.now_ms, V.opened_ms = function() return now end, 4900
+    check(V.waiting(entry), "...waits for the row: just opened")
+    now = 5300
+    check(not V.waiting(entry), "...opened a while ago: no")
+    entry.Intro = { time = 0.1 }
+    check(V.waiting(entry), "...the intro started late: yes")
+    entry.Intro.time = 0.35
+    check(not V.waiting(entry), "...the row has faded in: no")
+    Diag.now_ms, V.opened_ms = o_now, nil
     Details.nsane(skull, "3-1", false)
     check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 0, "...a locked level: dark and purple")
     StaticFindObject, StaticConstructObject = o_find2, o_construct

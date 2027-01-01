@@ -646,4 +646,15 @@ the skull bounces a little. **Round 35:**
   loaded: then `LoadAsset`, else the old one. Log: `[details] N. Sane relic: its outline paints`.
 - The skull's own endless up and down (`Loop`) is stopped: an empty tape stands still too. The preview is also drawn at
   16, 33, 66 and 120 ms, in case the game hides the skull a few frames after the first drawing (the row then jumps).
+
+Owner (screenshot): the lines look much worse, and on the preview the skull comes up before the rest. **Why:** the outlines'
+material (and so `UI_TFB_Blue`) multiplies its colour with the colours of the picture. The skull's picture is colourful
+with a black border: purple horns, an orange lower half. Painted, the border even covers the line. Pure red and green
+survive that, a mixed colour cannot. **Round 36:**
+- The eight shapes use `UI_MC_Number_Depth_C10_C10_0` (the back of the counters' digits): it paints, its colour does not go
+  through the picture, which only gives the shape. Same colours as the gems on the screen; moved 4.5 instead of 7.5, as the
+  black border now counts as shape. Log: `[details] N. Sane relic: its outline paints`.
+- The preview fades its lower row in 0.27 to 0.4 s after it opens (`Intro`), but the mod showed the skull at once. It is now
+  hidden with its place kept until 0.3 s, and hidden again when the preview closes.
+- If the purple still does not look right: no line at all on a locked level's skull (the owner's "then we skip it").
 Built, to be tested in the game.

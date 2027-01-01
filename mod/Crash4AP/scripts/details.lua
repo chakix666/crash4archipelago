@@ -60,17 +60,21 @@ end
 -- THE N. SANE RELIC (a skull). The game shows it only once it is in the save, and has no outline picture for it.
 -- Here, in a seed where it is a check, it always shows, in the style of the tape: in its colours when its item was
 -- received, else just its dark shape, with a thin outline.
---   Every outline of the game is one material with a picture for its shape ("Alpha"). Eight pictures with that material,
---   in the shape of the skull, lie behind it, each moved a little in another direction: what sticks out is an even line.
---   (One larger skull behind it did not do: its edge was thick in some places and missing in others.)
---   The outlines' own materials ADD their colour, so where the eight lie on each other a colour that is not full (the
---   purple) gets brighter. UI_TFB_Blue is the same material, but paints. Should it not be there, the adding one is used.
-Details.PAINT = "/UserInterfaceArtProduction/Materials/Menu/UI_TFB_Blue.UI_TFB_Blue"
+--   Eight pictures in the shape of the skull lie behind it, each moved a little in another direction: what sticks out is
+--   an even line. (One larger skull behind it: the edge is thick in some places and missing in others.)
+--   Their material is the one of the coloured back of the counters' digits: it paints one colour and takes only the shape
+--   from its picture ("Alpha"). The material of the game's outlines multiplies its colour with those of the picture, and
+--   adds up where the eight lie on each other: with the colourful skull a purple comes out pink and uneven. It is only
+--   used should the other one not be there.
+Details.PAINT = "/UserInterfaceArtProduction/Materials/Menu/MASTER/UI_MC_Number_Depth_C10_C10_0." ..
+  "UI_MC_Number_Depth_C10_C10_0"
 Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline." ..
   "UI_MC_GEM_VHS_256_Outline"
-Details.NSANE_LINE = 7.5 -- how far they are moved (the skull's picture is 256 wide, with a soft edge)
--- Painted, so as the gems' outlines look on these blue screens.
-Details.nsane_colors = { todo = { 1.0, 0.01, 0.05 }, done = { 0, 1.0, 0.05 }, off = { 0.22, 0.02, 0.42 } }
+-- How far they are moved (the skull's picture is 256 wide): painted / with the outlines' material, which does not show the
+-- picture's black border.
+Details.NSANE_LINE, Details.NSANE_LINE_ADDED = 4.5, 7.5
+-- Painted, so these are the gems' outlines as they look on these blue screens (the purple: 129, 52, 199).
+Details.nsane_colors = { todo = { 1.0, 0.01, 0.05 }, done = { 0, 1.0, 0.05 }, off = { 0.22, 0.034, 0.57 } }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
@@ -89,7 +93,8 @@ local function make_outline(w)
   local paints = U.valid(outline)
   if not paints then outline = StaticFindObject(Details.OUTLINE) end
   if not U.valid(outline) then error("no outline material") end
-  Diag.AP.log("[details] N. Sane relic: its outline " .. (paints and "paints" or "adds (UI_TFB_Blue not found)"))
+  Diag.AP.log("[details] N. Sane relic: its outline " .. (paints and "paints" or "adds (the digits' material was not found)"))
+  local line = paints and Details.NSANE_LINE or Details.NSANE_LINE_ADDED
   local overlay, icon, shadow = w.Icon:GetParent(), w.Icon, w.Shadow
   shadow:SetBrushFromMaterial(outline)
   local material = shadow:GetDynamicMaterial()
@@ -111,14 +116,24 @@ local function make_outline(w)
       add(image)
     end
     local angle = i * math.pi / 4
-    image:SetRenderTranslation({ X = Details.NSANE_LINE * math.cos(angle), Y = Details.NSANE_LINE * math.sin(angle) })
+    image:SetRenderTranslation({ X = line * math.cos(angle), Y = line * math.sin(angle) })
   end
   overlay:RemoveChild(icon)
   add(icon)
 end
--- hiding (may be nil): { screen, animation }, with which the preview hides the skull of a relic that is not in the save.
--- It runs for seconds and hides it again in every frame, so it is stopped (once: it does not play any more then).
-function Details.nsane(w, row, open, hiding)
+-- The part of the screen that holds the skull (the game hides it while the relic is not in the save), or nil.
+local function holder(w)
+  local box = w
+  for _ = 1, 6 do
+    box = box:GetParent()
+    if not U.valid(box) then return nil end
+    if tostring(U.path_of(box)):lower():match("nsane[^%.]*$") then return box end
+  end
+end
+-- preview (nil in Level Stats): { screen =, wait = }. The preview shows or hides the skull with an animation that runs for
+-- seconds and does it again in every frame, so it is stopped (once: it does not play any more then). wait = the preview's
+-- lower row has not faded in yet: the skull is not to be seen, but its place is kept, so the row does not jump later.
+function Details.nsane(w, row, open, preview)
   local check = Diag.check_state(row, Diag.check_kind.nsane)
   if check == "off" then return end -- (not a check in this seed: the game's own look)
   local shadow = w.Shadow
@@ -130,31 +145,35 @@ function Details.nsane(w, row, open, hiding)
   tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
   -- the game lets it bob up and down all the time; an empty tape or gem stands still, so this does too
   if U.valid(w.Loop) and w:IsAnimationPlaying(w.Loop) then w:StopAnimation(w.Loop) end
-  -- the part that holds it, which the game hides while the relic is not in the save
-  local box = w
-  for _ = 1, 6 do
-    box = box:GetParent()
-    if not U.valid(box) then return end
-    if tostring(U.path_of(box)):lower():match("nsane[^%.]*$") then
-      if hiding and U.valid(hiding[2]) and hiding[1]:IsAnimationPlaying(hiding[2]) then
-        hiding[1]:StopAnimation(hiding[2])
-      end
-      return box:SetVisibility(4)
+  local box = holder(w)
+  if not box then return end
+  if preview then
+    for _, name in ipairs({ "NsaneOFF", "NsaneON" }) do
+      local anim = preview.screen[name]
+      if U.valid(anim) and preview.screen:IsAnimationPlaying(anim) then preview.screen:StopAnimation(anim) end
     end
   end
+  box:SetVisibility(preview and preview.wait and 2 or 4) -- (hidden with its place kept / shown)
+end
+
+-- The preview closes: the skull goes at once, as the rest of the row does. (Only one that the mod shows.)
+function Details.hide_nsane(screen, row)
+  if Diag.check_state(row, Diag.check_kind.nsane) == "off" then return end
+  local box = holder(screen.UI_SP_Journal_Nsane)
+  if box then box:SetVisibility(2) end
 end
 
 -- The tape (filled = its item was received), the outlines of the tape and the relic (one for all its tiers), and the
--- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it, hiding = the name of the
--- owner's animation that hides it, if it has one. Returns an error, if any.
-function Details.tape_and_relic(owner, row, open, nsane, hiding)
+-- N. Sane relic. owner = the widget that holds them, nsane = the name of the last one in it, preview = see Details.nsane.
+-- Returns an error, if any.
+function Details.tape_and_relic(owner, row, open, nsane, preview)
   pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.received(row, "tape") and 4 or 1) end)
   pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
-  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open, hiding and { owner, owner[hiding] }) end)
+  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open, preview) end)
   return not ok and ("N. Sane relic FAILED: " .. tostring(err)) or nil
 end
 
