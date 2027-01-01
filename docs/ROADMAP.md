@@ -112,12 +112,17 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] A level started from there sends its checks for the right level.
 - [x] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
 - [x] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map.
-- [ ] The lists in Level Stats in the seed's order.
-- [ ] Level Stats shows a locked level as the map does ("Dimension Locked", "Locked: ...", "Requires: ..."). The chat
-      message is not seen while the menu is open, so it goes.
-- [ ] Level Stats shows the checks a level has left, as the map's panel does.
+- [x] The lists in Level Stats in the seed's order, with the details and the picture of the right level.
+- [x] Level Stats names a locked level as the map does ("Dimension Locked", "Locked: ..."); a locked dimension also hides
+      the pictures and details of its levels.
+- [x] Level Stats shows the gems with the map's outlines (red = check to do, green = done, purple = not now).
+- [ ] Level Stats shows the map's line: "Requires: ..." of a locked level (instead of the chat message, which is not seen
+      while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too (built, to be
+      tested in the game).
+- [ ] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
+      same: outlines, checks left, what is missing (owner's idea; after Level Stats is done).
 - [ ] Polish: a level's N. Verted version opens when its clear was sent by hand (`/send_location`), not only when it
-      was beaten in the game; "Gold Relic" instead of `RelicT2` in the message.
+      was beaten in the game.
 - [ ] Code review, merge, release.
 
 ## Release 1.1

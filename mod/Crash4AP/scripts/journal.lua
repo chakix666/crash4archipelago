@@ -17,6 +17,7 @@
 -- THE DETAILS beside the list (gems, relic, tape): when a level is highlighted the game looks it up by its number in
 -- its OWN list, which still has the game's order. So the mod asks the Journal to show the seed's level instead
 -- (Journal.highlighted), and draws the gem outlines of the map's panel: red = to do, green = done, purple = not now.
+-- Under them goes the map's line of text: "Checks: ..." or "Requires: ...".
 --
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
@@ -60,7 +61,8 @@ Journal.PICTURES = {
 }
 
 -- Is this level open in the seed right now (the map's own rules: its spot's dimension, the level's lock, masks,
--- characters, the final boss keys)? Returns true, or false, what it still needs and its name line, as on the map.
+-- characters, the final boss keys)? Returns true, or false, what it still needs (plain, for the log), its name line and
+-- its "Requires: ..." line with icons, both as on the map.
 function Journal.level_open(key)
   if not Diag.level_locked(key) then return true end
   local node = Locks.node_of(key)
@@ -69,8 +71,7 @@ function Journal.level_open(key)
   pcall(Diag.lock_message, node, key)
   local why, title = tostring(Diag.cur_lock_top or "Requires: an item"), tostring(Diag.cur_lock_name or "Locked")
   Diag.cur_lock_top, Diag.cur_lock_name = top, name
-  why = why:gsub('<img id="(%w+)"/>', "%1")
-  return false, why, title
+  return false, (why:gsub('<img id="(%w+)"/>', "%1")), title, why
 end
 
 -- The levels the game lists for each dimension, in its order (its own level table). These are also the map spots.
@@ -205,6 +206,108 @@ function Journal.draw_gems(journal, row)
   return n
 end
 
+-- The tape and the relic of the details: outlined like the gems (the relic: red while any of its tiers is a check to
+-- do). A hidden level has neither, and its time trial and skin texts (left over from the level shown before) go too.
+function Journal.draw_others(journal, at)
+  local Panel = require("level_panel")
+  local inv = journal.UI_SP_Journal_LevelInventory_002
+  local open, hidden = Journal.level_open(at.row), at.show == Journal.HIDDEN
+  for _, name in ipairs({ "UI_SP_Journal_TimeTrial_Hint2", "UI_SP_Journal_Skin_Hint_002" }) do
+    pcall(function() inv[name]:SetVisibility(hidden and 2 or 4) end) -- (hidden / shown)
+  end
+  if hidden then return end
+  local function state(...)
+    if not open then return "off" end
+    local all = "off"
+    for _, kind in ipairs({ ... }) do
+      local st = Diag.check_state(at.row, Diag.check_kind[kind])
+      if st == "todo" then return st elseif st == "done" then all = st end
+    end
+    return all
+  end
+  pcall(function() Panel.draw_outline(inv.UI_SP_Journal_VHS, state("tape"), 1) end)
+  pcall(function()
+    Panel.draw_outline(inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic, state("r1", "r2", "r3", "r4"), 1)
+  end)
+end
+
+-- The star on the picture: gold = the level clear check is done (the game's own star follows the level that sits there
+-- without the shuffle).
+function Journal.draw_star(journal, at)
+  local done = Diag.check_state(at.row, Diag.check_kind.clear) == "done"
+  journal.UI_SP_Journal_LevelList.UI_SP_Level_Image:setStar(at.show ~= Journal.HIDDEN, done)
+end
+
+-- THE LINE under the details: "Checks: ..." of an open level, "Requires: ..." of a locked one, as on the map's panel.
+-- It needs a text that can draw the game's icons. Such a text only comes whole inside one of the game's own widgets, so
+-- the mod makes one more gem hint (UI_SP_Journal_Gem_Hint_002_C, a gem with a text under it) and hides its gem.
+-- Level details and boss details are two panels, each with its own line, made the first time it is needed.
+Journal.lines = {} -- name of a panel -> name of its line
+Journal.LINE_AT = { level = { X = 0, Y = 323 }, boss = { X = 30, Y = 333 } } -- from the middle of the panel
+Journal.LINE_FONT = 26
+
+local function line_of(AP, journal, boss)
+  local panel = boss and journal.UI_SP_Journal_Boss or journal.UI_SP_Journal_LevelInventory_002
+  local id = U.path_of(panel)
+  local have = id and U.find(Journal.lines[id])
+  if have or not id or Journal.line_failed then return have end
+  AP.log("[journal] making the text line for the " .. (boss and "boss" or "level") .. " details") -- (should it crash)
+  local w
+  local ok, err = pcall(function()
+    local overlay = U.find(U.path_of(panel.WidgetTree) .. (boss and ".Overlay_MASTER" or ".Overlay_Master"))
+    if not overlay then error("no overlay found") end
+    local class = journal.UI_SP_Journal_LevelInventory_002.GemCrate:GetClass()
+    w = Diag.ui_input_lib():Create(journal, class, journal:GetOwningPlayer())
+    if not U.valid(w) then error("no widget made") end
+    w.Normal:SetVisibility(1) -- (its gems: collapsed)
+    w.nverted:SetVisibility(1)
+    w.HintText:SetFontSizeOverride(Journal.LINE_FONT)
+    w:SetVisibility(3) -- (shown, but never in the way of the mouse)
+    w:SetRenderTranslation(boss and Journal.LINE_AT.boss or Journal.LINE_AT.level)
+    local slot = overlay:AddChildToOverlay(w)
+    slot:SetHorizontalAlignment(2) -- (both in the middle)
+    slot:SetVerticalAlignment(2)
+  end)
+  if not ok then
+    Journal.line_failed = true -- (not tried again in this game session)
+    AP.log("[journal] the text line could not be made: " .. tostring(err))
+    return nil
+  end
+  Journal.lines[id] = U.keep(w, U.path_of(journal)) -- (by name, its screen as the guard: util.lua)
+  AP.log("[journal] text line made")
+  return w
+end
+
+function Journal.draw_line(AP, journal, at)
+  local w = line_of(AP, journal, at.show:find("BOSS", 1, true) ~= nil)
+  if not w then return end
+  local open, _, _, needs = Journal.level_open(at.row)
+  local text = open and (require("level_panel").level_line(at.row) or "") or needs
+  if w.HintText:GetText():ToString() ~= text then
+    w.HintText:SetTextAndRebuild(FText(text))
+    if Journal.line_logged ~= at.row .. text then
+      Journal.line_logged = at.row .. text
+      AP.log("[journal] line of " .. at.row .. ": " .. text)
+    end
+  end
+end
+
+-- Everything the mod draws for the highlighted level. Returns a note for the log.
+function Journal.draw(AP, journal, at)
+  local notes = {}
+  local function step(name, f)
+    local ok, err = pcall(f)
+    if not ok then notes[#notes + 1] = name .. " FAILED: " .. tostring(err) end
+  end
+  if not at.show:find("BOSS", 1, true) then
+    step("gems", function() notes[#notes + 1] = Journal.draw_gems(journal, at.row) .. " gems drawn" end)
+    step("tape and relic", function() Journal.draw_others(journal, at) end)
+  end
+  step("star", function() Journal.draw_star(journal, at) end)
+  step("line", function() Journal.draw_line(AP, journal, at) end)
+  return table.concat(notes, ", ")
+end
+
 -- A level was highlighted (its place in the list; the game has just shown its own idea of the details): show the
 -- details of the level the button stands for, with the gems as on the map.
 function Journal.highlighted(AP, journal, index)
@@ -223,32 +326,30 @@ function Journal.highlighted(AP, journal, index)
   AP.log("[journal] highlighted " .. index .. ": showing the details of " .. at.show) -- (last line, should it crash)
   local ok, err = pcall(function() journal["Update Level Inventory Widget"](journal, at.show) end)
   if not ok then notes[#notes + 1] = "details FAILED: " .. tostring(err) end
-  if not at.show:find("BOSS", 1, true) then
-    notes[#notes + 1] = Journal.draw_gems(journal, at.row) .. " gems drawn"
-    -- the details' own animation may draw the gems again: once more when it is over (looked up by name, the crash rule)
-    local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
-    Journal.turn = turn
-    for _, ms in ipairs({ 250, 700 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-        if not Journal.is_open or Journal.turn ~= turn then return end
-        local again = path and U.find(path)
-        if again then pcall(Journal.draw_gems, again, at.row) end
-      end) end)
-    end
+  notes[#notes + 1] = Journal.draw(AP, journal, at)
+  -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
+  local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
+  Journal.turn = turn
+  for _, ms in ipairs({ 250, 700 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      if not Journal.is_open or Journal.turn ~= turn then return end
+      local again = path and U.find(path)
+      if again then pcall(Journal.draw, AP, again, at) end
+    end) end)
   end
   AP.log(string.format("[journal] details of %s: %s (%.0f ms)", at.row, table.concat(notes, ", "),
     (os.clock() - t0) * 1000))
 end
 
--- A button was pressed: for a locked level, say what it needs (the trap already stopped the press).
+-- A button was pressed: for a locked level, only logged (the trap already stopped the press, and the line under the
+-- details says what it needs).
 function Journal.pressed(AP, button)
   if not (Journal.is_open and Diag.seed_mode()) then return end
   local row = Journal.rows[U.path_of(button) or ""]
   if not row then return end
-  local open, why, title = Journal.level_open(row)
+  local open, why = Journal.level_open(row)
   if open then return end
   AP.log("[journal] pressed " .. level_name(row) .. " (" .. row .. "): locked in the seed (" .. why .. ")")
-  if Diag.ap_say then pcall(Diag.ap_say, title .. ". " .. why, "red") end
 end
 
 -- The Journal opened the Play / N. Verted choice for a level (its event names it). Not started yet: the player can

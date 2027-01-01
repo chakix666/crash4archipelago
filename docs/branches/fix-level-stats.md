@@ -398,7 +398,7 @@ Not done yet: what a locked level needs ("Requires: ..."), still only in the cha
   seed's gems out of the save a second later (16:04:56 / 16:04:57).
 - Owner: the gems should have the map's outlines (red = check to do, green = done, purple = not now).
 
-## Round 20: names, details and gem outlines (built, to be tested in the game)
+## Round 20: names, details and gem outlines
 
 - The name is also written on the button's two texts (`RichText`, `RichText_HL`), and again when a level is highlighted
   if the game drew its own in the meantime (log: `name 0 again`).
@@ -416,3 +416,30 @@ Added to round 20 (owner: hide the picture too): a level of a **locked dimension
 level" (`RandomLevel` in `SP_GameLevels`: its own picture, no tape, skin or relics), written as the button's
 `levelRowName` after its dead action is set. The chat line of a press says "Dimension Locked", not the level's name. Log:
 `2-1 holds 6-3 hidden`. To look at: whether that picture shows (it is made for couch play).
+
+## Round 20 results (owner, four screenshots): works
+
+Names (with the character pictures), pictures, details, gem outlines, "LOCKED: ..." names (long ones fit), and a locked
+dimension with the "random level" picture. No errors; showing a level's details takes about 3 ms. Two leftovers:
+- the gold star on the picture belongs to the level that sits there without the shuffle (gold on Potion Commotion, not
+  beaten, on Rude Awakening's place);
+- a hidden level keeps the time trial and skin texts of the level shown before.
+
+## Round 21: the map's line, and the other checks (built, to be tested in the game)
+
+- **The line** under the details: "Checks: ...   Requires: ...   Items: ..." of an open level, "Requires: ..." of a locked
+  one, the same text as the map's top line (`Panel.level_line`, split off from `apply_level_overlay`). A text with the
+  game's icons only comes inside one of its own widgets, so the mod makes one more gem hint
+  (`WidgetBlueprintLibrary:Create`, class `UI_SP_Journal_Gem_Hint_002_C`), hides its gems and puts it into the panel's
+  `Overlay_Master` (the boss panel: `Overlay_MASTER`). First time the mod makes one of the game's own widgets. If it
+  fails: logged once, `[journal] the text line could not be made: ...`, the rest works on.
+- The chat message after pressing a locked level is gone (the owner does not see the chat there).
+- The star: gold = the level clear check is done (`UI_SP_Level_Image:setStar`).
+- Tape and relic: outlined like the gems (their `OutlineColor` uses the same kind of material); the relic is red while
+  any of its tiers is a check to do.
+- A hidden level shows no time trial text, skin or star.
+
+## Next, owner's idea (after Level Stats)
+
+The level preview, where you choose the normal level or N. Verted, both from the map and from Level Stats, should show
+the same: outlines, checks left, what is missing. Probably `UI_SP_Map_Menu_Screen` / `UI_SP_Map_Menu_Info_002`.

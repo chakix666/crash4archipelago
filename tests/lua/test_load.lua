@@ -2420,17 +2420,16 @@ do
     and btn[2].button.RichText.now == "GAME NAME 1" and btn[3].button.RichText.now == "GAME NAME 2",
     "...an open level on its own spot keeps the game's name; a spare button is left alone")
   check(logged("dimension 1: 1-1 locked, 1-2 open"), "...one log line says what each button is")
-  -- pressing a locked level's button says what it needs; an open one says nothing
-  J.is_open, said = true, nil
+  -- pressing a locked level's button is logged, with what it needs (the line under the details tells the player)
+  J.is_open, said, logs = true, nil, {}
   J.pressed(ap, btn[1].button)
-  check(said and said:find("Locked: Rude Awakening. Requires: 17/20", 1, true) == 1,
-    "...pressing a locked level says what it needs (" .. tostring(said) .. ")")
-  said = nil
+  check(logged("pressed Rude Awakening (1-1): locked in the seed (Requires: 17/20 Gem") and said == nil,
+    "...pressing a locked level is logged; nothing goes to the chat")
+  logs = {}
   J.pressed(ap, btn[2].button)
-  check(said == nil, "...pressing an open one says nothing")
   J.is_open = false
   J.pressed(ap, btn[1].button)
-  check(said == nil, "...nor does the same kind of button outside the Journal")
+  check(#logs == 0, "...pressing an open one is not, nor the same kind of button outside the Journal")
   -- the seed's order: the two spots of dimension 1 hold other levels
   clear()
   local o_shuffle = Diag.AP.slot.shuffle
@@ -2443,9 +2442,9 @@ do
   check(sets(2) == "levelRowName=2-3B label=LOCKED: TRUCK STOPPED buttonAction=" .. J.DEAD_ACTION,
     "...a locked one too (" .. sets(2) .. ")")
   check(logged("dimension 1: 1-1 holds 3-2 open, 1-2 holds 2-3B locked"), "...the log says which spot holds what")
-  said, J.is_open = nil, true
+  J.is_open = true
   J.pressed(ap, btn[2].button)
-  check(said and said:find("Locked: Truck Stopped.", 1, true) == 1, "...pressing it is about the level it stands for")
+  check(logged("pressed Truck Stopped (2-3B)"), "...pressing it is about the level it stands for")
   -- highlighting a button: the details of the level it stands for, with the map's gem outlines
   do
     local o_sm, o_state, o_delay, o_game = Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread
@@ -2457,15 +2456,41 @@ do
     local o_draw, drawn = Panel.draw_outline, {}
     Panel.draw_outline = function(w, state) drawn[w.name] = state end
     local function gem(name) return { name = name, SetValue = function(self, v) self.fill = v end } end
-    local inv, shown = {}, {}
+    local inv, shown, star = {}, {}, nil
+    -- the panel's other parts, and the text line the mod makes
+    local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end } end
+    inv.UI_SP_Journal_VHS, inv.UI_SP_Journal_Skin_Hint_002 = part("tape"), part("skin")
+    inv.UI_SP_Journal_TimeTrial_Hint2 = part("time")
+    inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic = part("relic")
+    inv.GetFullName = function() return "Panel /Test/Journal.Inv" end
+    inv.WidgetTree = { GetFullName = function() return "WidgetTree /Test/Journal.Inv.Tree" end }
+    local made, added = 0, {}
+    local hint = part("hint")
+    hint.Normal, hint.nverted = part("hint gem"), part("hint gem 2")
+    hint.IsValid = function() return true end
+    hint.GetFullName = function() return "Hint /Test/Hint_1" end
+    hint.SetRenderTranslation = function(self, v) self.at = v end
+    hint.HintText = { now = "{Wumpa} 300", GetText = function(self) return text(self.now) end,
+      SetTextAndRebuild = function(self, v) self.now = tostring(v) end, SetFontSizeOverride = function() end }
+    local slot = { SetHorizontalAlignment = function() end, SetVerticalAlignment = function() end }
+    local overlay = { AddChildToOverlay = function(_, w) added[#added + 1] = w; return slot end }
+    local o_lib, o_line = Diag.ui_input_lib, require("level_panel").level_line
+    Diag.ui_input_lib = function() return { Create = function() made = made + 1; return hint end } end
+    require("level_panel").level_line = function(row) return "Checks: of " .. row end
+    J.lines, J.line_failed = {}, nil
+    widget.UI_SP_Level_Image = { setStar = function(_, a, b) star = tostring(a) .. " " .. tostring(b) end }
     for _, g in ipairs(J.GEMS) do inv[g] = { Normal = gem(g), nverted = gem(g .. "_nv") } end
+    inv.GemCrate.GetClass = function() return "the gem hint class" end
     local journal = { UI_SP_Journal_LevelList = widget, UI_SP_Journal_LevelInventory_002 = inv,
-      GetFullName = function() return "Screen /Test/Journal.Journal_1" end,
+      GetFullName = function() return "Screen /Test/Journal.Journal_1" end, GetOwningPlayer = function() return {} end,
       ["Update Level Inventory Widget"] = function(_, row) shown[#shown + 1] = row end }
     local delayed = {}
     ExecuteWithDelay = function(ms, f) delayed[#delayed + 1] = { ms, f } end
     ExecuteInGameThread = function(f) f() end
-    U.find = function(path) return path == "/Test/Journal.Journal_1" and journal or nil end
+    U.find = function(path)
+      return ({ ["/Test/Journal.Journal_1"] = journal, ["/Test/Journal.Inv.Tree.Overlay_Master"] = overlay,
+        ["/Test/Hint_1"] = made > 0 and hint or nil })[path or ""]
+    end
     J.is_open = true
     btn[1].button.RichText.now = "GAME NAME 0" -- (the game drew its own name again)
     J.highlighted(ap, journal, 0)
@@ -2474,12 +2499,18 @@ do
     check(drawn.GemWumpaMin == "done" and drawn.GemCrate == "todo" and drawn.GemHidden_nv == "todo"
       and inv.GemCrate.Normal.fill == true and inv.GemWumpaMin.Normal.fill == false,
       "...gems as on the map: the outline is the check, filled is what the save has")
+    check(made == 1 and added[1] == hint and hint.HintText.now == "Checks: of 3-2" and hint.Normal.vis == 1,
+      "...the map's line of text is made once and filled (" .. hint.HintText.now .. ")")
+    check(star == "true false" and drawn.tape == "todo" and drawn.relic == "todo" and inv.UI_SP_Journal_Skin_Hint_002.vis == 4,
+      "...the star is the level clear check; the tape and the relic are outlined too")
     drawn = {}
     delayed[1][2]()
     check(drawn.GemCrate == "todo" and #delayed == 2, "...drawn once more when the details' animation is over")
     J.highlighted(ap, journal, 1)
     check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.fill == false,
       "...a locked level: all gems empty and purple, as on the map")
+    check(hint.HintText.now:find("Requires: 17/20 <img id=", 1, true) == 1 and drawn.tape == "off" and made == 1,
+      "...and the line says what it needs, with the game's icons")
     drawn = {}
     delayed[2][2]()
     check(next(drawn) == nil, "...an older delayed drawing does nothing once another level is highlighted")
@@ -2497,14 +2528,23 @@ do
     J.is_open = true
     J.highlighted(ap, journal, 1)
     check(shown[3] == "RandomLevel" and drawn.GemCrate == "off", "...and its details")
-    said = nil
-    J.pressed(ap, btn[2].button)
-    check(said == "Dimension Locked. Requires: 0/2 Dimension Passes", "...pressing it does not name the level either")
+    check(hint.HintText.now == "Requires: 0/2 Dimension Passes" and star == "false false" and inv.UI_SP_Journal_Skin_Hint_002.vis == 2
+      and inv.UI_SP_Journal_TimeTrial_Hint2.vis == 2, "...its line says what it needs; no star, skin or time trial")
     J.is_open = false
     Locks.node_dim_locked, Diag.lock_message = o_dim, o_msg2
     shown[3] = nil
     J.highlighted(ap, journal, 6)
     check(#shown == 2, "...a button the mod knows nothing about: the game's own details stay")
+    -- the line cannot be made: everything else still works, and it is not tried again
+    J.lines, made = {}, 0
+    Diag.ui_input_lib = function() made = made + 1; return { Create = function() return nil end } end
+    J.is_open, drawn = true, {}
+    J.highlighted(ap, journal, 0)
+    J.highlighted(ap, journal, 0)
+    check(made == 1 and logged("the text line could not be made") and drawn.GemCrate ~= nil,
+      "...no line possible: logged once, the gems are drawn all the same")
+    J.is_open, J.lines, J.line_failed = false, {}, nil
+    Diag.ui_input_lib, require("level_panel").level_line = o_lib, o_line
     Panel.draw_outline, U.find = o_draw, o_find
     Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_state, o_delay, o_game
   end

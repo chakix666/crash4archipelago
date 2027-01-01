@@ -142,12 +142,42 @@ function Diag.apply_top_text(AP)
 end
 
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
+-- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
+-- top line; Level Stats shows the same). nil = nothing left here.
+function Panel.level_line(key)
+  local left = {}
+  if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
+  end
+  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
+    left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
+  end
+  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
+  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
+  if Diag.level_has_relic(key) then
+    for t = 1, 4 do
+      if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
+        local ic = Diag.relic_tiers[t][1]
+        left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
+      end
+    end
+  end
+  local parts = {}
+  if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
+  local needs = Panel.level_requires(key)
+  if needs then parts[#parts + 1] = "Requires: " .. needs end
+  local items = Diag.show_items and Panel.items_summary(key) or nil
+  if items then parts[#parts + 1] = "Items: " .. items end
+  return #parts > 0 and table.concat(parts, "   ") or nil
+end
 -- The outline of one gem picture (UI_SP_Journal_Gem_C or its N. Verted twin; the map's panel and Level Stats use the
 -- same ones): red = check still to do, green = done, purple = not in logic / not a check in this seed.
-function Panel.draw_outline(w, state)
+-- (Level Stats' tape and relic pictures have the same kind of outline; scale: how much larger it is drawn.)
+function Panel.draw_outline(w, state, scale)
   local col = Panel.outline_colors[state] or Panel.outline_colors.todo
   local img = w.OutlineColor
-  pcall(function() img:SetRenderScale({ X = Panel.outline_scale, Y = Panel.outline_scale }) end)
+  scale = scale or Panel.outline_scale
+  pcall(function() img:SetRenderScale({ X = scale, Y = scale }) end)
   img:SetVisibility(0) -- the game hides the outline on collected gems; the check outline must always show
   local mid = img:GetDynamicMaterial() -- (asked for each time: the game keeps it; never kept by us)
   mid:SetScalarParameterValue(FName("UseGlobal"), 1)
@@ -202,30 +232,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
     end)
   end
   if all_state then c.sig = nil; return end -- outlines only; the next real level is drawn in full again
-  local left = {}
-  if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
-    left[#left + 1] = (Diag.use_text_icons and Diag.clear_icon) and ('<img id="' .. Diag.clear_icon .. '"/>') or "Level Clear"
-  end
-  if not tostring(key):find("BOSS", 1, true) and Diag.check_state(key, Diag.check_kind.nvclear) == "todo" then
-    left[#left + 1] = (Diag.use_text_icons and Diag.nv_clear_icon) and ('<img id="' .. Diag.nv_clear_icon .. '"/>') or "N. Verted Clear"
-  end
-  if Diag.level_has_tape(key) and Diag.check_state(key, Diag.check_kind.tape) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="VHS"/>' or "Flashback Tape" end
-  if Diag.level_has_relic(key) and Diag.check_state(key, Diag.check_kind.nsane) == "todo" then left[#left + 1] = Diag.use_text_icons and '<img id="Nsane"/>' or "N. Sane Relic" end
-  if Diag.level_has_relic(key) then
-    for t = 1, 4 do
-      if Diag.check_state(key, Diag.check_kind["r" .. t]) == "todo" then
-        local ic = Diag.relic_tiers[t][1]
-        left[#left + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or (Diag.relic_tiers[t][2] .. " Relic")
-      end
-    end
-  end
-  local parts = {}
-  if #left > 0 then parts[#parts + 1] = "Checks: " .. table.concat(left, ", ") end
-  local needs = Panel.level_requires(key)
-  if needs then parts[#parts + 1] = "Requires: " .. needs end
-  local items = Diag.show_items and Panel.items_summary(key) or nil
-  if items then parts[#parts + 1] = "Items: " .. items end
-  local text = #parts > 0 and table.concat(parts, "   ") or nil
+  local text = Panel.level_line(key)
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
