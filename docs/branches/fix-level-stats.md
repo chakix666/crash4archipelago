@@ -765,3 +765,22 @@ right one took a second; the status said "Connecting...", then "the server didn'
   be made is given up for its own panel only; a gap in the list leaves it alone.
 - **Which level is played:** a level whose folder cannot be read is not known (all ~150 level loads in our logs had one). A
   finish line that says "None" counts as without a name.
+
+Owner's test, and what the log said:
+
+- **A received gem of a locked level was drawn empty** (Tracker and map). It was in the save; locked levels were drawn empty
+  on purpose. Now filled = its item was received, locked or not. Only a level of a locked dimension stays empty: a filled
+  gem would tell which level it is.
+- **A gem that arrived during a level was not filled in the pause menu's Tracker:** the gems were read from the save, which
+  gets items on the map only. Now they are read from the received items (`Details.has_gem`), as the tape already was.
+  A limit: of an N. Verted gem only the picture inside the game's own filling can be reached, so one that arrives during
+  a level can stay empty until the map.
+- **The map's panel kept the old name** ("Hook, Line, and Sinker" on N. Sanity Peak; Enter was right). Old, not from this
+  round. N. Sanity Peak's own spot is 1-2, and the seed put it on 1-1. Leaving 1-2, the game goes to the name of that spot's
+  own level while the panel fades out (the mod puts the old one back, `Panel.keep_outro_title`). On arriving at 1-1 it is at
+  that level already, so it does not fill the panel again (no `DataUpdate` after the arrival in the log). Now the mod
+  notices that the old name is still there and calls the panel's own name step once (`Panel.fix_kept_title`; log
+  `[panel] still says ...: writing the name of ...`).
+- **A boss in a locked dimension** had the right text in the right place (so R1 is no bug), but a level's gems. Now none, as
+  on the map.
+- The preview followed what arrived (`[preview] 3-2 changed while open: drawn again`).

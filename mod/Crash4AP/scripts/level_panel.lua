@@ -227,7 +227,8 @@ function Panel.draw_back(w)
   base:SetOpacity(Panel.back_opacity)
 end
 -- no_gems: the locked spot holds a boss (its key is "Locked" then). A boss has no gems: the whole row is hidden.
-function Diag.apply_level_overlay(AP, key, force, all_state, no_gems)
+-- locked_row: the level on a locked spot, when its name is shown: its received gems are filled.
+function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row)
   -- Cheap path: only touch the 12 gem widgets of the live info panel, and only when something changed.
   local sig = tostring(key)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
@@ -258,7 +259,8 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems)
     end
     Diag.ov_cache = c
   end
-  local setv = 0
+  local Details, setv = require("details"), 0
+  local saved = locked_row and Details.saved(locked_row)
   no_gems = no_gems or is_boss(key)
   for i = 1, 12 do
     local w = c.gems[i] and U.find(c.gems[i])
@@ -267,10 +269,12 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems)
       elseif w then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
         w:SetVisibility(4)
-        -- locked node: empty every gem (the game sometimes keeps the fills of the level shown before, because a
-        -- locked node hands it an invalid level row).
+        -- locked node: fill every gem ourselves (the game sometimes keeps the fills of the level shown before, because
+        -- a locked node hands it an invalid level row).
         -- (an open node: the N. Verted gem's picture is given back to the game)
-        if all_state then pcall(Panel.fill_gem, w, i > 6, false)
+        if all_state then
+          pcall(Panel.fill_gem, w, i > 6,
+            locked_row ~= nil and Details.has_gem(locked_row, i > 6 and i - 6 or i, i > 6, saved))
         elseif i > 6 then pcall(Panel.fill_gem, w, true, true) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
@@ -495,8 +499,25 @@ function Panel.keep_outro_title(AP)
   local ln = live and live.levelName
   if ln and ln:IsValid() and ln:GetText():ToString() ~= t then
     ln:SetTextAndRebuild(FText(t))
+    Panel.kept = { title = t, key = Panel.outro_key }
     if Diag.timing_on then AP.log("[time] kept outro title '" .. t .. "'") end
   end
+end
+
+-- ARRIVED at an open level while the title above is still on screen. That happens when the level here is the one whose
+-- own spot was just left: the game went to its name during the fade-out (and we put the old one back), so for the game
+-- nothing changes now and it does not fill the panel again. So: the panel's own name step, once.
+-- last = the last look (then also when the panel does not say which level it is at).
+function Panel.fix_kept_title(AP, key, last)
+  local kept = Panel.kept
+  if not kept or kept.key == key then return end
+  local live = Diag.live_panel()
+  if not live or live.levelName:GetText():ToString() ~= kept.title then return end
+  local row = live.LevelRowName:ToString()
+  if row ~= key and not last then return end -- (the game is going to fill it)
+  Panel.kept = nil
+  AP.log("[panel] still says " .. kept.title .. " (the panel is at " .. row .. "): writing the name of " .. key)
+  live:SetRichTextNames(FName(key))
 end
 
 function Diag.hook_panel(AP)
@@ -524,6 +545,7 @@ function Diag.hook_panel(AP)
       local ln = live and live.levelName
       if ln and ln:IsValid() then
         Diag.outro_title = ln:GetText():ToString()
+        Panel.outro_key, Panel.kept = Diag.overlay_key, nil
         Panel.outro_t = Diag.now_ms()
         Panel.outro_gen = (Panel.outro_gen or 0) + 1
         local g = Panel.outro_gen

@@ -548,6 +548,43 @@ do
   check(all_seen(1), "...a locked boss: no gems")
   Diag.show_lock(quiet, "5-1", "3-2")
   check(all_seen(4), "...a locked level: shown again")
+  do
+    local Details, Locks = require("details"), require("locks")
+    local o_has, o_dim = Details.has_gem, Locks.node_dim_locked
+    Details.has_gem = function(row, _, nverted) return row == "3-2" and not nverted end
+    Diag.show_lock(quiet, "5-1", "3-2")
+    check(fills.normal == 4 and fills.nverted == 1, "...its received gems are filled, the others empty")
+    Locks.node_dim_locked = function() return true end
+    Diag.show_lock(quiet, "5-1", "3-2")
+    check(fills.normal == 1, "...in a locked dimension: all empty (nothing tells which level it is)")
+    Details.has_gem, Locks.node_dim_locked = o_has, o_dim
+  end
+  -- the level's name after a walk: the game does not write it when it was at that level already
+  do
+    local title, wrote, row = "HOOK, LINE, AND SINKER", nil, "1-2"
+    local function text(t) return { ToString = function() return t end } end
+    panel.levelName = { GetText = function() return text(title) end }
+    panel.LevelRowName = { ToString = function() return row end }
+    panel.SetRichTextNames = function(_, key) wrote = tostring(key); title = "N. SANITY PEAK" end
+    Panel.kept = nil
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == nil, "arriving: no old name was put back: the name is left to the game")
+    Panel.kept = { title = "HOOK, LINE, AND SINKER", key = "3-2" }
+    Panel.fix_kept_title(quiet, "3-2")
+    check(wrote == nil, "...back on the same spot: its name is right")
+    row = "5-1"
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == nil and Panel.kept, "...the panel is still at another level: the game is going to fill it")
+    row = "1-2"
+    Panel.fix_kept_title(quiet, "1-2")
+    check(wrote == "1-2", "...the panel is at this level already, but says the one before: the name is written")
+    wrote = nil
+    Panel.fix_kept_title(quiet, "1-2", true)
+    check(wrote == nil, "...once")
+    Panel.kept, row, title = { title = "HOOK, LINE, AND SINKER", key = "3-2" }, "5-1", "HOOK, LINE, AND SINKER"
+    Panel.fix_kept_title(quiet, "1-2", true)
+    check(wrote == "1-2", "...still wrong at the last look: written whatever level the panel is at")
+  end
   Diag.lock_message, Diag.lock_pending = o_lock, o_live2
   drawn = 12
   test_objects["/Map/Panel"] = nil
@@ -2541,13 +2578,21 @@ do
   Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.entered_level, Diag.save_manager = o_tape, o_nsane, o_level, o_sm
 end
 
+-- the number of a level's check (row = its save key, kind = "g1", "n6", "tape" ...)
+local function check_id(row, kind)
+  local D = require("generated_data")
+  for _, lv in ipairs(D.levels) do
+    if D.game_keys[lv.name] == row then return D.location_base + lv.index * 100 + Diag.check_kind[kind][2] end
+  end
+end
+
 -- The level preview (Play Level / N. Verted): the map's checks on its gems, tape, relic, stars and top line
 do
   local V, U, Panel = require("preview"), require("util"), require("level_panel")
   local o_ap, o_locked, o_state, o_line, o_draw = Diag.AP, Diag.is_node_locked, Diag.check_state, Panel.level_line,
     Panel.draw_outline
   local o_sm, o_find, o_reg, o_delay, o_game = Diag.save_manager, U.find, RegisterHook, ExecuteWithDelay, ExecuteInGameThread
-  Diag.AP = { slot = {}, received = {} }
+  Diag.AP = { slot = {}, received = { collect = { [check_id("3-1", "g4")] = true } } }
   Diag.is_node_locked = function() return false end
   local done = { g1 = true, clear = true, r1 = true, r2 = true }
   Diag.check_state = function(_, ck)
@@ -2556,7 +2601,7 @@ do
   Panel.level_line = function(row) return "Checks: of " .. row end
   local drawn = {}
   Panel.draw_outline = function(w, state) drawn[w.name] = state end
-  Diag.save_manager = function() return { GetLevelCompletionData = function() return { bHasCratesGem = true } end } end
+  Diag.save_manager = function() return { GetLevelCompletionData = function() return { bHasWumpaLowPctGem = true } end } end
   local function part(name) return { name = name, SetVisibility = function(self, v) self.vis = v end,
     SetRenderOpacity = function() end } end
   local function gem(name) local g = part(name); g.Overlay_Icon, g.Icon = part("fill"), part("fill"); return g end
@@ -2588,7 +2633,7 @@ do
     and line.now == "Checks: of 3-1", "level preview: hooked, and the first one is drawn by hand")
   check(drawn["1g1"] == "done" and drawn["1g4"] == "todo" and drawn["2n6"] == "todo" and drawn.tape == "todo"
     and drawn.relic == "todo" and buttons[1].Normal_004.Overlay_Icon.vis == 4
-    and buttons[1].Normal_001.Overlay_Icon.vis == 1, "...its gems, tape and relic as on the map's panel")
+    and buttons[1].Normal_001.Overlay_Icon.vis == 1, "...its gems, tape and relic as on the map's panel; filled is what was received, not what the save has")
   check(buttons[1].UI_SP_Level_Image.UI_SP_Star.Star.vis == 4 and buttons[2].UI_SP_Level_Image.UI_SP_Star.Star.vis == 1,
     "...the stars: the level clear, and the N. Verted clear")
   line.now = "SALTY WHARF, 1717" -- (the game's intro wrote its own again)
@@ -2612,6 +2657,10 @@ do
   asked = #logs
   V.refresh(ap)
   check(#logs == asked, "...once")
+  -- a gem item arrives
+  Diag.AP.received.collect[check_id("3-1", "n2")] = true
+  V.refresh(ap)
+  check(buttons[2].Nverted_002.Icon.vis == 4, "...a gem that arrives while it is open is filled")
   done.g4 = nil
   logs = { logs[1], logs[2], logs[3], logs[4] }
   hooks["/UI/Entry.Entry_C:Deactivate"]()
@@ -2730,7 +2779,13 @@ do
     check(not V.waiting(entry), "...the row has faded in: no")
     Diag.now_ms, V.opened_ms = o_now, nil
     Details.nsane(skull, "3-1", false)
-    check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 0, "...a locked level: dark and purple")
+    check(outlined[#outlined] == "shadow off" and skull.Icon.ColorAndOpacity.R == 1,
+      "...a locked level: purple, and still in its colours when it was received")
+    -- gems: a seed without them shows the save's
+    Diag.check_state = function() return "off" end
+    check(Details.has_gem("3-1", 1, false, { bHasWumpaLowPctGem = true }) and not Details.has_gem("3-1", 2, false, {})
+      and not Details.has_gem("3-1", 1, false, nil), "a gem that is no check in the seed: as in the save")
+    Diag.check_state = function() return "todo" end
     check(colour[3] > 100 and colour[1] > 0 and colour[1] < 1, "...its purple: a full blue with a little red")
     StaticFindObject, StaticConstructObject = o_find2, o_construct
   end
@@ -2902,7 +2957,8 @@ do
     local o_sm, o_state, o_delay, o_game = Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread
     local o_find = U.find
     Diag.save_manager = function() return { GetLevelCompletionData = function(_, row)
-      return { bHasCratesGem = row == "3-2", bHasBZHiddenGem = false } end } end
+      return { bHasWumpaLowPctGem = row == "3-2", bHasBZHiddenGem = false } end } end
+    Diag.AP.received.collect = { [check_id("3-2", "g4")] = true, [check_id("2-3B", "g4")] = true }
     Diag.check_state = function(row, ck) return (row == "3-2" and ck[1] == "g1") and "done" or "todo" end
     local Panel = require("level_panel")
     local o_draw, drawn = Panel.draw_outline, {}
@@ -2966,7 +3022,7 @@ do
     check(drawn.GemWumpaMin == "done" and drawn.GemCrate == "todo" and drawn.GemHidden_nv == "todo"
       and inv.GemCrate.Normal.Overlay_Icon.vis == 4 and inv.GemWumpaMin.Normal.Overlay_Icon.vis == 1
       and inv.GemHidden.nverted.Icon.vis == 1,
-      "...gems as on the map: the outline is the check, filled is what the save has")
+      "...gems as on the map: the outline is the check, filled is what was received (not the save)")
     check(made == 1 and added[1] == hint and hint.HintText.now == "Checks: of 3-2" and hint.Normal.vis == 1,
       "...the map's line of text is made once and filled (" .. hint.HintText.now .. ")")
     check(star.Star.vis == 1 and star.opacity == 1 and drawn.tape == "todo" and drawn.relic == "todo"
@@ -2976,8 +3032,8 @@ do
     delayed[1][2]()
     check(drawn.GemCrate == "todo" and #delayed == 2, "...drawn once more when the details' animation is over")
     J.highlighted(ap, journal, 1)
-    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.Overlay_Icon.vis == 1,
-      "...a locked level: all gems empty and purple, as on the map")
+    check(shown[2] == "2-3B" and drawn.GemCrate == "off" and inv.GemCrate.Normal.Overlay_Icon.vis == 4
+      and inv.GemWumpaMin.Normal.Overlay_Icon.vis == 1, "...a locked level: purple, its received gems filled, as on the map")
     check(hint.HintText.now:find("Requires: 17/20 <img id=", 1, true) == 1 and drawn.tape == "off" and made == 1,
       "...and the line says what it needs, with the game's icons")
     drawn = {}
@@ -3050,9 +3106,16 @@ do
     J.is_open = true
     J.highlighted(ap, journal, 1)
     check(#shown == 2 and drawn.GemCrate == "off", "...the details are not asked for (its parts are not shown)")
-    J.at[1].spot = "2-BOSS"
+    check(inv.GemCrate.Normal.Overlay_Icon.vis == 1, "...a received gem is not filled: that would tell which level it is")
+    for _, g in ipairs(J.GEMS) do inv[g].SetRenderOpacity = function(self, v) self.opacity = v end end
+    J.at[1].spot, J.at[1].row = "2-BOSS", "2-BOSS"
     J.highlighted(ap, journal, 1)
     check(shown[3] == "RandomLevel", "...but a hidden boss needs them: the game shows its boss panel")
+    check(inv.GemCrate.opacity == 0 and inv.GemHidden.opacity == 0, "...and it has no gems")
+    J.at[1].spot, J.at[1].row = "1-2", "2-3B"
+    J.highlighted(ap, journal, 1)
+    check(inv.GemCrate.opacity == 1 and inv.GemHidden.opacity == 1, "...the next level has them again")
+    shown[4] = nil
     check(hint.HintText.now == "Requires: 0/2 Dimension Passes" and star.opacity == 0
       and inv.UI_SP_Journal_Skin_Hint_002.opacity == 0 and inv.UI_SP_Journal_TimeTrial_Hint2.opacity == 0, "...its line says what it needs; no star, skin or time trial")
     J.is_open = false

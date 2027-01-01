@@ -277,6 +277,8 @@ end
 function Diag.show_lock(AP, orig, shown)
   Diag.cur_lock_msg = Diag.lock_message(orig, shown)
   Locks.boss_spot = tostring(shown or orig):find("BOSS", 1, true) ~= nil
+  Locks.locked_row = not Locks.node_dim_locked(orig) and shown or nil -- (a locked dimension does not tell its levels)
+  Locks.locked_filled = Locks.locked_row and require("details").filled(Locks.locked_row)
   Diag.overlay_key = nil
   Diag.lock_pending = true
   pcall(Diag.write_lock_text, AP)
@@ -299,7 +301,7 @@ function Diag.write_lock_text(AP)
     pcall(Diag.apply_top_text, AP)
     -- gem outlines: purple (not in logic) instead of the colours of the level shown before
     -- (none on a boss's spot: bosses have no gems, and they are never shuffled, so this gives nothing away)
-    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot)
+    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
   end)
 end
 

@@ -1,7 +1,7 @@
 -- LEVEL DETAILS: a level's gems, tape, relic and star, drawn with the checks as on the map's panel. Used by the two
 -- screens that show them with the same game widgets: Level Stats (journal.lua) and the level preview (preview.lua).
 --   outline: red = check still to do, green = done, dark purple = not available now / not in this seed
---   filled gem: the gem is in the save (its item was received)
+--   filled gem: its item was received (also of a locked level: what you have does not depend on the lock)
 --
 -- Nothing here starts an animation (the game's SetValue / SetRank / setStar do): started by the mod again and again,
 -- they crashed the game (docs/FINDING_HOOKS.md, "The game's animations"). Only pictures are shown or hidden.
@@ -17,21 +17,48 @@ local Details = {}
 -- is behind it, and these screens are blue).
 Details.colors = { todo = Panel.outline_colors.todo, done = Panel.outline_colors.done, off = { 0.22, 0.015, 0.25 } }
 
--- The level's record in the save (nil: not readable, then every gem is drawn empty).
+-- The level's record in the save (nil: not readable).
 function Details.saved(row)
   local saved
   pcall(function() saved = Diag.save_manager():GetLevelCompletionData(row) end)
   return saved
 end
 
+-- Was the item of one of the level's checks received? kind = the check's number (Diag.check_kinds, generated_data.lua)
+local function item_received(row, kind)
+  local AP, name = Diag.AP, Diag.key_to_name[row]
+  local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
+  local collect = AP and AP.received and AP.received.collect
+  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + kind] == true
+end
+
+-- Is a gem filled? Asked of the received items, not of the save: the save gets them on the map only, and during a level
+-- the game writes what you collect there. (A gem that is no check in this seed has no item: as in the save.)
+function Details.has_gem(row, k, nverted, saved)
+  local check = Diag.check_kind[(nverted and "n" or "g") .. k]
+  if Diag.check_state(row, check, true) ~= "off" then return item_received(row, check[2]) end
+  local ok, have = pcall(function()
+    return saved[(nverted and Kinds.save_nv_gem_field or Kinds.save_gem_field)[k]] == true
+  end)
+  return ok and have
+end
+
+-- The level's 12 gems as one text ("1" = filled), to notice when one arrives.
+function Details.filled(row)
+  local saved, out = Details.saved(row), {}
+  for k = 1, 6 do
+    out[#out + 1] = Details.has_gem(row, k, false, saved) and "1" or "0"
+    out[#out + 1] = Details.has_gem(row, k, true, saved) and "1" or "0"
+  end
+  return table.concat(out)
+end
+
 -- One gem. k = 1 to 6 (the order of the check kinds g1-g6 / n1-n6), nverted = its N. Verted twin, open = the level is
--- open in the seed (a locked one: empty and purple). Returns true when it was drawn.
-function Details.gem(w, row, k, nverted, saved, open)
+-- open in the seed (a locked one: purple), hidden = nobody is to know which level it is (empty too). Returns true when
+-- it was drawn.
+function Details.gem(w, row, k, nverted, saved, open, hidden)
   return (pcall(function()
-    local have = false
-    local field = (nverted and Kinds.save_nv_gem_field or Kinds.save_gem_field)[k]
-    if open then pcall(function() have = saved[field] == true end) end
-    Panel.fill_gem(w, nverted, have)
+    Panel.fill_gem(w, nverted, not hidden and Details.has_gem(row, k, nverted, saved))
     local state = open and Diag.check_state(row, Diag.check_kind[(nverted and "n" or "g") .. k]) or "off"
     Panel.draw_outline(w, state, nil, Details.colors)
   end))
@@ -50,12 +77,7 @@ end
 
 -- Was the level's tape / N. Sane Relic received as an item (kind = "tape" / "nsane")? Not read from the save: there it is
 -- hidden for the run while its check is still to do (level_results.lua).
-function Details.received(row, kind)
-  local AP, name = Diag.AP, Diag.key_to_name[row]
-  local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
-  local collect = AP and AP.received and AP.received.collect
-  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + D.kind[kind]] == true
-end
+function Details.received(row, kind) return item_received(row, D.kind[kind]) end
 
 -- THE N. SANE RELIC (a skull). The game shows it only once it is in the save, and has no outline picture for it.
 -- Here, in a seed where it is a check, it always shows, in the style of the tape: in its colours when its item was
@@ -128,7 +150,7 @@ function Details.nsane(w, row, open, preview)
     make_outline(w)
   end
   Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
-  tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
+  tint(w.Icon, Details.received(row, "nsane") and 1 or 0)
   -- the game lets it bob up and down all the time; an empty tape or gem stands still, so this does too
   if U.valid(w.Loop) and w:IsAnimationPlaying(w.Loop) then w:StopAnimation(w.Loop) end
   local box = holder(w)
@@ -153,7 +175,7 @@ end
 -- N. Sane Relic. owner = the widget that holds them, nsane = the name of the last one in it, preview = see Details.nsane.
 -- Returns an error, if any.
 function Details.tape_and_relic(owner, row, open, nsane, preview)
-  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.received(row, "tape") and 4 or 1) end)
+  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(Details.received(row, "tape") and 4 or 1) end)
   pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
@@ -165,13 +187,9 @@ end
 
 -- All that is drawn of a level, as one text: when it changes, the level has to be drawn again.
 function Details.signature(row, open)
-  local saved, out = Details.saved(row), { open and "open" or "locked", tostring(Details.received(row, "tape")),
-    tostring(Details.received(row, "nsane")) }
+  local out = { open and "open" or "locked", tostring(Details.received(row, "tape")),
+    tostring(Details.received(row, "nsane")), Details.filled(row) }
   for _, ck in ipairs(Diag.check_kinds) do out[#out + 1] = Diag.check_state(row, ck) end
-  for _, f in ipairs(Kinds.save_gem_flags) do
-    local ok, have = pcall(function() return saved[f[1]] == true end)
-    out[#out + 1] = ok and have and "1" or "0"
-  end
   return table.concat(out, " ")
 end
 

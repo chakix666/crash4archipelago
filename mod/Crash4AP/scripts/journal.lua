@@ -248,14 +248,24 @@ end
 -- The gems of the details, in the order of the check kinds g1 to g6 / n1 to n6 (UI_SP_Journal_LevelInventory_002_C).
 Journal.GEMS = { "GemWumpaMin", "GemWumpaMid", "GemWumpaMax", "GemCrate", "GemDeaths", "GemHidden" }
 
--- Draw the gems of the details (details.lua). Returns how many were drawn.
-function Journal.draw_gems(journal, row)
+-- Draw the gems of the details (details.lua). Returns how many were drawn. A boss has none: one in a locked dimension is
+-- shown with a level's details, so there they are made invisible (bosses are never shuffled: this gives nothing away).
+function Journal.draw_gems(journal, at)
+  local row, hidden = at.row, at.show == Journal.HIDDEN
+  local boss = row:find("BOSS", 1, true) ~= nil
+  if boss or Journal.gems_hidden then
+    Journal.gems_hidden = boss
+    for _, name in ipairs(Journal.GEMS) do
+      pcall(function() journal.UI_SP_Journal_LevelInventory_002[name]:SetRenderOpacity(boss and 0 or 1) end)
+    end
+  end
+  if boss then return 0 end
   local open, saved, n = Journal.level_open(row), Details.saved(row), 0
   for k, name in ipairs(Journal.GEMS) do
     local ok, hint = pcall(function() return journal.UI_SP_Journal_LevelInventory_002[name] end)
     if ok and hint then
-      if Details.gem(hint.Normal, row, k, false, saved, open) then n = n + 1 end
-      if Details.gem(hint.nverted, row, k, true, saved, open) then n = n + 1 end
+      if Details.gem(hint.Normal, row, k, false, saved, open, hidden) then n = n + 1 end
+      if Details.gem(hint.nverted, row, k, true, saved, open, hidden) then n = n + 1 end
     end
   end
   return n
@@ -381,7 +391,7 @@ function Journal.draw(AP, journal, at)
     if not ok then notes[#notes + 1] = name .. " FAILED: " .. tostring(err) end
   end
   if not at.show:find("BOSS", 1, true) then
-    step("gems", function() notes[#notes + 1] = Journal.draw_gems(journal, at.row) .. " gems drawn" end)
+    step("gems", function() notes[#notes + 1] = Journal.draw_gems(journal, at) .. " gems drawn" end)
     step("tape and relic", function() Journal.draw_others(journal, at) end)
   end
   step("star", function() Journal.draw_star(journal, at) end)

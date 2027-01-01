@@ -11,6 +11,7 @@ local Diag = require("diag")
 -- require("map_shuffle").)
 local Map = {}
 local U = require("util")
+local Locks, Panel = require("locks"), require("level_panel")
 local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 -- F3: shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
@@ -398,7 +399,7 @@ end
 
 -- THE LOCK OF THE SPOT YOU STAND ON, looked at again every 2 s (core.lua's watcher). The arrival hook decides it once, so
 -- without this an item that arrives while you stand there would only count after walking off the spot and back.
---   still locked: the "Requires: ..." line is written again when its numbers changed;
+--   still locked: the "Requires: ..." line and the gems are drawn again when they changed;
 --   open now:     the panel shows the level, and a line that says to step off and back on. Enter does not work before
 --                 that: the game notes the spot's level on a UI blackboard ("map-levelRowName") at the ARRIVAL and Enter
 --                 uses the note, which still says "Locked" and cannot be written from Lua.
@@ -413,7 +414,9 @@ function Diag.lock_refresh(AP)
   if Diag.is_node_locked(orig, shown) then
     local before = Diag.cur_lock_top
     Diag.cur_lock_msg = Diag.lock_message(orig, shown)
-    if Diag.cur_lock_top ~= before then
+    local filled = Locks.locked_row and require("details").filled(Locks.locked_row)
+    if Diag.cur_lock_top ~= before or filled ~= Locks.locked_filled then
+      Locks.locked_filled = filled
       AP.log("[lock] node " .. orig .. ": now " .. tostring(Diag.cur_lock_top))
       pcall(Diag.write_lock_text, AP)
     end
@@ -484,9 +487,11 @@ function Diag.hook_camera(AP)
           -- The panel hook (DataUpdate) applies it as soon as the game has filled the panel; these re-applies
           -- catch anything the game's own intro animation rewrites afterwards.
           local g2 = Diag.node_gen
-          for _, ms in ipairs({ 250, 700 }) do
+          for _, ms in ipairs({ 16, 250, 700 }) do
             ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-              if Diag.overlay_key == shown and Diag.node_gen == g2 then pcall(Diag.apply_level_overlay, AP, shown, true) end
+              if Diag.overlay_key ~= shown or Diag.node_gen ~= g2 then return end
+              pcall(Panel.fix_kept_title, AP, shown, ms == 700)
+              if ms > 16 then pcall(Diag.apply_level_overlay, AP, shown, true) end
             end) end)
           end
         end)
