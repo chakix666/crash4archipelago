@@ -394,6 +394,9 @@ function Journal.open_at_spot(AP, journal)
       return AP.log("[journal] could not go there: " ..
         (ok and ("still at dimension " .. tostring(Journal.world)) or tostring(err)))
     end
+    -- the row of dots under the name is a part of its own (it also takes the old dot's light away)
+    local dots, why = pcall(function() journal.UI_SP_Journal_WorldLine:selectWorld(index) end)
+    AP.log("[journal] dot of dimension " .. world .. ": " .. (dots and "ok" or tostring(why)))
   end
   local place = place_of(spot)
   if place and place ~= Journal.highlighted_now then

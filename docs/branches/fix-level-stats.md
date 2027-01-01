@@ -506,6 +506,10 @@ choice) the mod goes to the spot you stand on, or in a level to the spot of the 
 for the right button. The index counts from 0 (dimension 1 = 0).
 Log: `[journal] opened at dimension 3: going to 1 (spot 1-2)`, `[journal] highlighting spot 1-2 (button 1): ok`.
 
+Owner, later: the row of dots under the dimension's name still lit the game's own dimension (the fourth dot for
+N. Sanity Island) until you moved. The dots are their own widget (`UI_SP_Journal_WorldLine`): the mod now calls its
+`selectWorld(index)` too, once per opening. Log: `[journal] dot of dimension 1: ok` (built, to be tested in the game).
+
 ## Round 26 (polish): a clear sent by hand opens N. Verted and the time trials (built, to be tested in the game)
 
 - The preview of a level not beaten says "Beat the NORMAL level to unlock!" and "Beat Level to Unlock Time Trials"

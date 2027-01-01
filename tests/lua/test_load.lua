@@ -2760,7 +2760,8 @@ do
     Diag.on_map, Diag.current_node = function() return true end, function() return {} end
     Diag.node_keys = function() return standing, "3-2" end
     J.highlighted = function(_, _, i) J.highlighted_now = i end
-    local journal = { UI_SP_Journal_LevelList = widget, GetAllLevelProgression = function() end }
+    local journal = { UI_SP_Journal_LevelList = widget, GetAllLevelProgression = function() end,
+      UI_SP_Journal_WorldLine = { selectWorld = function(_, i) calls[#calls + 1] = "dot " .. i end } }
     local function param(v) return { get = function() return v end } end
     journal.SetWorldSelectorToWorld = function(_, i) calls[#calls + 1] = "title " .. i end
     journal.SetLevelListToWorld = function(_, i)
@@ -2771,8 +2772,8 @@ do
     journal.ActivateLevelListAndSelectCurrentLevel = function(_, i) calls[#calls + 1] = "select " .. i; J.highlighted_now = i end
     J.world, J.chosen = "3", nil
     hooks["Activate"](param(journal), param(true))
-    check(table.concat(calls, ", ") == "title 0, list 0, select 1" and J.world == "1" and journal.worldSelectedIndex == 0,
-      "...it opens at the dimension and the spot you stand on (" .. table.concat(calls, ", ") .. ")")
+    check(table.concat(calls, ", ") == "title 0, list 0, dot 0, select 1" and J.world == "1" and journal.worldSelectedIndex == 0,
+      "...it opens at the dimension and the spot you stand on, its dot lit (" .. table.concat(calls, ", ") .. ")")
     calls = {}
     hooks["Activate"](param(journal), param(true))
     check(#calls == 0, "...already there: nothing to do")
