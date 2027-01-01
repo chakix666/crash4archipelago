@@ -511,6 +511,7 @@ local function poll()
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
+    AP.slot = nil -- (and until they are read, the old seed's locks do not count)
     AP.inbox_text = nil -- ...and its inbox
     AP.server = nil -- the old seed's server list must not filter this seed's checks (pending until the new inbox)
     load_state()
@@ -533,6 +534,7 @@ local function poll()
   for line in text:gmatch("[^\r\n]+") do lines[#lines + 1] = line end
   local changed = false
   local applying_ms = 0 -- time spent applying new items (their effects run from here)
+  local new_items, deaths = {}, nil
   -- built in a new table and swapped in at the end: the game thread never sees a half-built list
   local owned = empty_owned()
   local server = { session = "0", checked = {}, missing = {}, scouts = {} }
@@ -546,27 +548,32 @@ local function poll()
     if sl then server.scouts[tonumber(sl)] = { own = so == "1", item = tonumber(si), flags = tonumber(sf) } end
     local idx, code = line:match("^ITEM (%d+) (%d+)$")
     if idx then own_item(owned, tonumber(code)) end
-    if idx and tonumber(idx) >= AP.applied then
-      local ta = os.clock()
-      apply_item(tonumber(code))
-      applying_ms = applying_ms + (os.clock() - ta) * 1000
-      AP.applied = tonumber(idx) + 1
-      changed = true
-    end
+    if idx and tonumber(idx) >= AP.applied then new_items[#new_items + 1] = { tonumber(idx), tonumber(code) } end
     -- DEATHS n: how many DeathLinks the client has received so far. However much n grew since the last read, Crash
     -- dies ONCE: deaths that arrive together are one event.
-    local n = line:match("^DEATHS (%d+)$")
-    if n and tonumber(n) > AP.deaths_applied then
-      AP.deaths_applied = tonumber(n)
-      changed = true
-      -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
-      -- later)
-      AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
-      Hooks.kill_player(AP)
-    end
+    deaths = tonumber(line:match("^DEATHS (%d+)$")) or deaths
   end
+  -- first everything the inbox says, then what it makes happen in the game: an effect that fails must not keep the
+  -- items (locks would stay shut) and the server's list (no check would go out) from counting
   AP.received = owned
   AP.server = server
+  for _, it in ipairs(new_items) do
+    local ta = os.clock()
+    AP.applied = it[1] + 1 -- (whatever comes of it: an item is never applied twice)
+    changed = true
+    local ok, err = pcall(apply_item, it[2])
+    if not ok then log("item " .. tostring(it[2]) .. " FAILED: " .. tostring(err)) end
+    applying_ms = applying_ms + (os.clock() - ta) * 1000
+  end
+  if deaths and deaths > AP.deaths_applied then
+    AP.deaths_applied = deaths
+    changed = true
+    -- (already on the game thread: poll runs in tick, queued with ExecuteInGameThread; called directly, not a frame
+    -- later)
+    AP.suppress_next_death()              -- don't echo a DeathLink back out (a few seconds' window)
+    local ok, err = pcall(Hooks.kill_player, AP)
+    if not ok then log("DeathLink FAILED: " .. tostring(err)) end
+  end
   local ts = os.clock()
   if changed then save_state() end
   local save_ms = (os.clock() - ts) * 1000

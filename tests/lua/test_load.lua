@@ -323,8 +323,9 @@ do
   local o_sig, o_enforce, o_hidden = Diag.sync.state_sig, Diag.sync.enforce, Diag.tape_hidden_for
   local sig, did = "0/0", {}
   Diag.sync.state_sig = function() return sig end
-  Diag.sync.enforce = function() did[#did + 1] = "save" end
-  local ap = { scan = function() did[#did + 1] = "scan" end }
+  local failing
+  Diag.sync.enforce = function() did[#did + 1] = "save"; return failing or {} end
+  local ap = { log = function() end, scan = function() did[#did + 1] = "scan" end }
   local function step(tick) did = {}; Diag.save_check(ap, tick, function() end); return table.concat(did, " ") end
   step(1)
   check(step(2) == "" and step(5) == "scan", "nothing new: the save is scanned every fifth step only")
@@ -335,6 +336,18 @@ do
   step(8)
   check(Diag.tape_hidden_for == "3-2", "...an item arrives on the level preview: the tape hidden for the run stays hidden")
   Diag.tape_hidden_for = o_hidden
+  -- a save write that fails is tried again in the next steps, but not for ever
+  sig, failing = "2/1", { "Booty Calls (gem bHasCratesGem: no)" }
+  check(step(11) == "scan save" and step(12) == "scan save", "a received item that could not be written is tried again")
+  failing = nil
+  check(step(13) == "scan save" and step(14) == "", "...until it works")
+  sig, failing = "3/1", { "Booty Calls (not read)" }
+  local tries = 0
+  for i = 1, 12 do if step(i * 5 + 1) ~= "" then tries = tries + 1 end end
+  check(tries == Diag.core.ENFORCE_TRIES + 1, "...one that never works is given up after a few tries (" .. tries .. ")")
+  sig, failing = "4/1", nil
+  Diag.sync.enforce = function() did[#did + 1] = "save"; return nil end
+  check(step(21) == "scan save" and step(22) == "scan save", "...not possible yet (the re-sync comes first): looked at again")
   Diag.sync.state_sig, Diag.sync.enforce = o_sig, o_enforce
 end
 
@@ -2498,6 +2511,36 @@ do
   test_objects["/Test/Map.MapLocation6-1"] = nil
 end
 
+-- Enter on a locked spot that the arrival missed: blocked, and nothing else happens (its tape stays in the save)
+do
+  local o_reg, o_keys, o_locked, o_blank, o_show = RegisterHook, Diag.node_keys, Diag.is_node_locked, Diag.blank_node,
+    Diag.show_lock
+  local o_tape, o_nsane, o_level, o_sm = Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.entered_level,
+    Diag.save_manager
+  local hook, did, locked = nil, {}, true
+  RegisterHook = function(_, f) hook = f end
+  Diag.node_keys = function() return "5-1", "3-2" end
+  Diag.is_node_locked = function() return locked end
+  Diag.blank_node = function() did[#did + 1] = "blank" end
+  Diag.show_lock = function() did[#did + 1] = "message" end
+  Diag.prepare_level_tape = function(_, key) did[#did + 1] = "tape " .. key end
+  Diag.prepare_level_nsane = function() end
+  Diag.save_manager = function() return nil end
+  Diag.entered_level = "7-1"
+  Diag.hook_map_events({ log = function() end })
+  local node = { TargetLevel = { RowName = { ToString = function() return "3-2" end } } }
+  local flow = { get = function() return { GetCurrentLocation = function() return node end } end }
+  hook(flow, nil)
+  check(table.concat(did, ", ") == "blank, message" and Diag.entered_level == "7-1",
+    "Enter on a locked spot: blocked, no tape hidden, not taken for the level played (" .. table.concat(did, ", ") .. ")")
+  locked, did = false, {}
+  hook(flow, nil)
+  check(did[1] == "tape 3-2" and Diag.entered_level == "3-2", "...an open one is got ready as before")
+  RegisterHook, Diag.node_keys, Diag.is_node_locked, Diag.blank_node, Diag.show_lock = o_reg, o_keys, o_locked, o_blank,
+    o_show
+  Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.entered_level, Diag.save_manager = o_tape, o_nsane, o_level, o_sm
+end
+
 -- The level preview (Play Level / N. Verted): the map's checks on its gems, tape, relic, stars and top line
 do
   local V, U, Panel = require("preview"), require("util"), require("level_panel")
@@ -2559,8 +2602,22 @@ do
   delayed[1]()
   check(line.now == "Checks: of 3-1", "...drawn again when the intro is over")
   check(screen.UI_SP_Journal_VHS.Icon.vis == 4, "...a received tape: filled, whatever the save says for this run")
+  -- a check is done while the preview is open: drawn again, once
+  local asked = #logs
+  V.refresh(ap)
+  check(#logs == asked, "...nothing new while it is open: not drawn again")
+  done.g4, line.now = true, "old"
+  V.refresh(ap)
+  check(drawn["1g4"] == "done" and line.now == "Checks: of 3-1", "...a check done while it is open: drawn again")
+  asked = #logs
+  V.refresh(ap)
+  check(#logs == asked, "...once")
+  done.g4 = nil
+  logs = { logs[1], logs[2], logs[3], logs[4] }
   hooks["/UI/Entry.Entry_C:Deactivate"]()
   line.now = "left alone"
+  V.refresh(ap)
+  check(line.now == "left alone", "...closed: not touched any more")
   delayed[2]()
   check(line.now == "left alone", "...not after it was closed")
   row = "FB-1"
@@ -2885,7 +2942,7 @@ do
     local o_lib, o_line = Diag.ui_input_lib, require("level_panel").level_line
     Diag.ui_input_lib = function() return { Create = function() made = made + 1; return hint end } end
     require("level_panel").level_line = function(row) return "Checks: of " .. row end
-    J.lines, J.line_failed = {}, nil
+    J.lines, J.line_failed = {}, {}
     star = part("star")
     star.Star = part("gold")
     widget.UI_SP_Level_Image = { setStar = forbidden, UI_SP_Star = star }
@@ -3034,7 +3091,13 @@ do
     J.highlighted(ap, journal, 0)
     check(made == 1 and logged("the text line could not be made") and drawn.GemCrate ~= nil,
       "...no line possible: logged once, the gems are drawn all the same")
-    J.is_open, J.lines, J.line_failed = false, {}, nil
+    check(next(J.line_failed) ~= nil and not J.line_failed[U.path_of(boss)],
+      "...only for this panel: the boss's line is still tried")
+    -- delayed drawing of the level before stops when another button is highlighted, also one the mod does not know
+    local turn = J.turn
+    J.highlighted(ap, journal, 99)
+    check(J.turn ~= turn, "...an unknown button is highlighted: the level before is not drawn again")
+    J.is_open, J.lines, J.line_failed = false, {}, {}
     Diag.ui_input_lib, require("level_panel").level_line = o_lib, o_line
     Panel.draw_outline, U.find = o_draw, o_find
     Diag.save_manager, Diag.check_state, ExecuteWithDelay, ExecuteInGameThread = o_sm, o_state, o_delay, o_game
@@ -3053,6 +3116,17 @@ do
   btn[1].data.SetStringValue = real_set
   Diag.AP.slot.shuffle, locked["2-3B"], J.is_open = o_shuffle, nil, false
   clear()
+  -- a button in the middle is not in use: the places are not the spots any more, so nothing is touched
+  do
+    local o_disabled = btn[1].button.IsDisabled
+    local o_last = btn[3].button.IsDisabled
+    btn[1].button.IsDisabled, btn[3].button.IsDisabled = o_last, o_disabled
+    J.world, logs = "1", {}
+    J.list_filled(ap, widget)
+    check(sets(2) == "" and sets(3) == "" and logged("left alone"), "...a gap in the list: nothing is touched")
+    btn[1].button.IsDisabled, btn[3].button.IsDisabled = o_disabled, o_last
+    clear()
+  end
   -- the buttons in use are not the dimension's levels: nothing is touched
   J.world, logs = "2", {}
   J.list_filled(ap, widget)
@@ -3105,6 +3179,9 @@ do
   J.level_loaded(ap, "LavaSPGameFlow /L096/Maps/L096_MASTER.L096_MASTER:PersistentLevel.LavaSPGameFlow_3")
   check(Diag.entered_level == nil and logged("nothing goes to a wrong one"),
     "...a level started in a way the mod does not know: no level is played, so nothing goes to a wrong one")
+  Diag.entered_level = "3-2"
+  J.level_loaded(ap, "LavaSPGameFlow /Game/Other/New.New:PersistentLevel.LavaSPGameFlow_4")
+  check(Diag.entered_level == nil, "...the same when the level's folder cannot be read from its name")
   Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.save_manager = o_tape, o_nsane, o_sm
   logs = {}
   J.on_launch(ap, event("10-BOSS"))

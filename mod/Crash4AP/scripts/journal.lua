@@ -169,8 +169,12 @@ function Journal.list_filled(AP, widget)
   end
   local head = "[journal] dimension " .. tostring(Journal.world) .. ": "
   Journal.rows, Journal.at, Journal.highlighted_now = {}, {}, nil
+  Journal.turn = (Journal.turn or 0) + 1 -- (delayed drawing for the list before: not any more)
   if not spots or #used ~= #spots then
     return AP.log(head .. #used .. " buttons in use, " .. (spots and #spots or "no") .. " levels known: left alone")
+  end
+  for at, u in ipairs(used) do -- (the spare ones are at the end; otherwise a button's place would not be its spot)
+    if u.i ~= at - 1 then return AP.log(head .. "button " .. at - 1 .. " is not in use, a later one is: left alone") end
   end
   AP.log(head .. "writing " .. #used .. " buttons") -- (the last line of the log, should this ever crash)
   local shown = {}
@@ -283,6 +287,7 @@ end
 -- the mod makes one more gem hint (UI_SP_Journal_Gem_Hint_002_C, a gem with a text under it) and hides its gem.
 -- Level details and boss details are two panels, each with its own line, made the first time it is needed.
 Journal.lines = {} -- name of a panel -> name of its line
+Journal.line_failed = {} -- name of a panel -> true: its line could not be made
 Journal.line_aside = {} -- is it the boss panel's (true / false) -> how far to the side it was put
 -- Where it goes, from the middle of the panel. A short line sits in the middle under the details; a long one moves to
 -- the right, beside the sixth button of a full list, which reaches down to it.
@@ -322,7 +327,7 @@ local function line_of(AP, journal, boss)
   local panel = boss and journal.UI_SP_Journal_Boss or journal.UI_SP_Journal_LevelInventory_002
   local id = U.path_of(panel)
   local have = id and U.find(Journal.lines[id])
-  if have or not id or Journal.line_failed then return have end
+  if have or not id or Journal.line_failed[id] then return have end
   AP.log("[journal] making the text line for the " .. (boss and "boss" or "level") .. " details") -- (should it crash)
   local w
   local ok, err = pcall(function()
@@ -339,7 +344,7 @@ local function line_of(AP, journal, boss)
     slot:SetVerticalAlignment(2)
   end)
   if not ok then
-    Journal.line_failed = true -- (not tried again in this game session)
+    Journal.line_failed[id] = true -- (not tried again for this panel; the other one has its own line)
     AP.log("[journal] the text line could not be made: " .. tostring(err))
     return nil
   end
@@ -388,6 +393,8 @@ end
 -- details of the level the button stands for, with the gems as on the map.
 function Journal.highlighted(AP, journal, index)
   Journal.highlighted_now = index
+  local turn = (Journal.turn or 0) + 1 -- (delayed drawing for the level before: not any more)
+  Journal.turn = turn
   local at = Diag.seed_mode() and Journal.at[index]
   if not at then return end
   local t0, notes = os.clock(), {}
@@ -410,8 +417,7 @@ function Journal.highlighted(AP, journal, index)
   notes[#notes + 1] = Journal.draw(AP, journal, at)
   Journal.drawn = drawn_now(at)
   -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
-  local path, turn = U.path_of(journal), (Journal.turn or 0) + 1
-  Journal.turn = turn
+  local path = U.path_of(journal)
   for _, ms in ipairs({ 250, 700 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if not Journal.is_open or Journal.turn ~= turn then return end
@@ -534,8 +540,8 @@ function Journal.level_loaded(AP, flow_name)
   end
   if row then AP.log("[journal] " .. tostring(folder) .. " loaded, not the chosen " .. row) end
   local known = Diag.entered_level
-  if known and folder and Journal.FOLDER[known] and Journal.FOLDER[known] ~= folder then
-    AP.log("[journal] " .. folder .. " was not started from the map or the Journal (last known: " .. known ..
+  if known and Journal.FOLDER[known] and Journal.FOLDER[known] ~= folder then
+    AP.log("[journal] " .. tostring(folder or flow_name) .. " was not started from the map or the Journal (last known: " .. known ..
       "): level not known, so nothing goes to a wrong one")
     Diag.entered_level = nil
   end

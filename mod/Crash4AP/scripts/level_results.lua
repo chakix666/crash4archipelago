@@ -462,7 +462,7 @@ function Diag.poll_level_end(AP)
   pcall(function() key = a.CurrentLevel:ToString() end)
   -- CurrentLevel came back EMPTY in the test, so fall back to the level the player entered from the map
   -- (remembered when Enter was pressed on a node: that is the level actually loaded, also with the shuffle on).
-  if (not key or key == "") and Diag.entered_level then key = Diag.entered_level end
+  if (not key or key == "" or key == "None") and Diag.entered_level then key = Diag.entered_level end
   local name = key and Diag.key_to_name[key]
   local bz = false
   pcall(function()

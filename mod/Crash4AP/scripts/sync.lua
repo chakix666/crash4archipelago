@@ -153,37 +153,49 @@ end
 -- Level clears the server has (e.g. sent by hand with /send_location) are put in too: the game opens a level's time
 -- trials and N. Verted version only once the save says it was beaten. A clear is never taken out here: one just made
 -- in the game may not be sent yet.
+-- Returns nil = not possible now (the re-sync comes first, or no save), else a list of what could not be read or written
+-- (empty = the save is right).
 function Sync.enforce(AP)
-  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return end
+  if not AP.server or (AP.sync_pending and AP.sync_pending()) then return nil end
   local sm = Diag.save_manager()
-  if not (sm and sm:IsValid()) then return end
+  if not (sm and sm:IsValid()) then return nil end
   local want = Sync.wanted(AP)
   local cache, removed, added, clears = {}, {}, {}, {}
+  local failed, unread = {}, {}
+  local function not_read(level)
+    if not unread[level.name] then unread[level.name] = true; failed[#failed + 1] = level.name .. " (not read)" end
+  end
+  local function put(level, label, f, ...)
+    local ok, err = pcall(f, sm, ...)
+    if not ok then failed[#failed + 1] = level.name .. " (" .. label .. ": " .. tostring(err) .. ")" end
+    return ok
+  end
   for id, should in pairs(want) do
     local e = by_id[id]
     if e and e.key and item_backed(e.kind) and e.kind < K.relic_base then -- relic tiers: not written yet
       local r = level_data(sm, cache, e.key)
       if r then
         local label, have = read(r, e.kind)
-        if label and have ~= should and not (should and held_back(e)) and pcall(write, sm, e, should) then
+        if label and have ~= should and not (should and held_back(e)) and put(e.level, label, write, e, should) then
           local t = should and added or removed
           t[#t + 1] = e.level.name .. " (" .. label .. ")"
         end
-      end
+      else not_read(e.level) end
     elseif e and e.key and should and not item_backed(e.kind) then
       local r = level_data(sm, cache, e.key)
       if r then
         local label, have = read(r, e.kind)
-        if label and not have and pcall(write, sm, e, true) then
+        if label and not have and put(e.level, label, write, e, true) then
           clears[#clears + 1] = e.level.name .. " (" .. label .. ")"
         end
-      end
+      else not_read(e.level) end
     end
   end
   for key, t in pairs(relic_targets(want)) do
     local r = level_data(sm, cache, key)
     local have = r and tonumber(r.TimeTrialRelic) or nil
-    if have and have ~= t.value and pcall(write_relic, sm, key, t.value) then
+    if not have then not_read(t.level) end
+    if have and have ~= t.value and put(t.level, "time trial", write_relic, key, t.value) then
       local list = t.value > have and added or removed
       list[#list + 1] = t.level.name .. " (time trial: " .. relic_label(have) .. " -> " .. relic_label(t.value) .. ")"
     end
@@ -194,6 +206,8 @@ function Sync.enforce(AP)
     table.sort(clears)
     AP.log("[sync] beaten on the server, put into the save: " .. table.concat(clears, ", "))
   end
+  table.sort(failed)
+  return failed
 end
 
 -- Called every 2 s on the game thread (core.lua's watcher).

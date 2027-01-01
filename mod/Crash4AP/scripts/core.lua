@@ -347,6 +347,7 @@ end
 -- was done, then the save is made to show what was RECEIVED and the clears the server has (Sync.enforce; after the scan,
 -- because it takes things out). Every 10 s, and at once when something can have changed: back from a level, new items or
 -- new clears (a few ms together).
+Core.ENFORCE_TRIES, Core.enforce_tries = 5, 0
 function Diag.save_check(AP, tick, lap)
   local sig = Diag.sync and Diag.sync.state_sig(AP)
   local changed = sig ~= nil and sig ~= Core.enforced_sig
@@ -357,9 +358,16 @@ function Diag.save_check(AP, tick, lap)
   if sig and (Core.after_level or changed) then
     -- (back from a level: its hidden tape may be shown again, unless the next one is chosen already)
     if Core.after_level and not Diag.journal_choosing() then Diag.tape_hidden_for = nil end
-    pcall(Diag.sync.enforce, AP)
-    Core.enforced_sig = sig
-    Core.after_level = false
+    local ok, failed = pcall(Diag.sync.enforce, AP)
+    if not ok then failed = { "error: " .. tostring(failed) } end
+    if failed and #failed > 0 and Core.enforce_tries < Core.ENFORCE_TRIES then
+      -- (tried again in the next step, 2 s; not for ever, so the save is not read in every step from then on)
+      Core.enforce_tries = Core.enforce_tries + 1
+      AP.log("[sync] could not be put into the save, try " .. Core.enforce_tries .. " of " .. Core.ENFORCE_TRIES ..
+        ": " .. table.concat(failed, ", "))
+    elseif failed then
+      Core.enforced_sig, Core.after_level, Core.enforce_tries = sig, false, 0
+    end -- (nil: the re-sync comes first; the next step looks again)
   end
   lap("save items")
 end
@@ -648,6 +656,7 @@ function Diag.install(AP)
       -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
       if on_map then pcall(Diag.lock_refresh, AP) end
       pcall(Diag.journal_refresh, AP)
+      pcall(Diag.preview_refresh, AP)
       lap("locks")
       if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
       if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end

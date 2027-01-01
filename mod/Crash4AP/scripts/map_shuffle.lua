@@ -935,8 +935,15 @@ function Diag.hook_map_events(AP)
       AP.log("[map] LevelSelect pressed at " .. key .. " node.bUnlocked=" ..
         try(function() return cur.bUnlocked end) .. " " .. saved)
       -- ARCHIPELAGO LOCK, last line of defence: if this node is locked, blank its row right now (before the
-      -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes).
+      -- game reads it), so Enter does nothing even if the arrival hook missed this node (entry cutscenes). First of
+      -- all: the steps below get the level ready (its tape is hidden...), and this one does not start.
       local orig, shown = Diag.node_keys(cur)
+      if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
+        Diag.blank_node(cur, key)
+        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
+        Diag.show_lock(AP, orig, shown)
+        return
+      end
       -- The level that actually LOADS is the shuffled one (shown), not the row the node holds at this moment
       -- (with the shuffle the row rests on the node's own level outside the arrival window). Using the row made
       -- checks go to the node's level instead of the level played (bug found).
@@ -954,12 +961,6 @@ function Diag.hook_map_events(AP)
         if Diag.skip_map_cinematic_soon then pcall(Diag.skip_map_cinematic_soon, AP) end
         pcall(Diag.prepare_level_tape, AP, Diag.entered_level)
         pcall(Diag.prepare_level_nsane, AP, Diag.entered_level)
-      end
-      if key ~= "Locked" and orig and orig:match("^%d+%-") and Diag.is_node_locked(orig, shown) then
-        Diag.blank_node(cur, key)
-        AP.log("[enter] Enter on locked node " .. orig .. " (" .. tostring(shown) .. "): row blanked")
-        Diag.show_lock(AP, orig, shown)
-        return
       end
       if key ~= "Locked" then Map.leaving_map_start(AP) end
     end)

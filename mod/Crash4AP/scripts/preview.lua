@@ -30,11 +30,23 @@ function Preview.waiting(screen)
   return ok and before == true
 end
 
-function Preview.draw(AP, screen)
-  if not Diag.seed_mode() then return end
+local function row_of(screen)
   local row
   pcall(function() row = screen.LevelRowName:ToString() end)
-  if not (row and Diag.key_to_name and Diag.key_to_name[row]) then return end -- (a flashback level: left alone)
+  return row and Diag.key_to_name and Diag.key_to_name[row] and row or nil -- (nil: a flashback level, left alone)
+end
+
+-- All that is drawn, as one text: when it changes, the preview has to be drawn again.
+local function drawn_now(row)
+  return row .. " " .. Details.signature(row, not Diag.level_locked(row)) .. " " ..
+    tostring(require("level_panel").level_line(row, true))
+end
+
+function Preview.draw(AP, screen)
+  if not Diag.seed_mode() then return end
+  local row = row_of(screen)
+  if not row then return end
+  Preview.drawn = drawn_now(row)
   local notes = {}
   local function step(name, f)
     local ok, err = pcall(f)
@@ -80,6 +92,7 @@ end
 function Preview.draw_soon(AP, screen)
   Preview.turn = Preview.turn + 1
   local path, turn = U.path_of(screen), Preview.turn
+  Preview.path = path -- (open from now on: Preview.refresh)
   pcall(Preview.draw, AP, screen)
   -- (the early ones: the game fills its lower row a few frames later; 300 and 400: the N. Sane Relic comes with the row)
   for _, ms in ipairs({ 16, 33, 66, 120, 300, 400, 700, 1300 }) do
@@ -89,6 +102,16 @@ function Preview.draw_soon(AP, screen)
       if again then pcall(Preview.draw, AP, again) end
     end) end)
   end
+end
+
+-- While the preview is open (core.lua's watcher, every 2 s): show what has arrived since it was drawn.
+function Preview.refresh(AP)
+  if not (Preview.path and Diag.seed_mode()) then return end
+  local screen = U.find(Preview.path)
+  local row = screen and row_of(screen)
+  if not row or Preview.waiting(screen) or drawn_now(row) == Preview.drawn then return end
+  AP.log("[preview] " .. row .. " changed while open: drawn again")
+  Preview.draw(AP, screen)
 end
 
 -- A preview was just made (ui_common.lua's new-widget notice): the first time, hook it by the class's own path.
@@ -123,7 +146,7 @@ function Preview.hook(AP, path)
   end)
   hook("List Item Selected", redraw) -- (normal <-> N. Verted: the game fills the lower part again)
   hook("Deactivate", function(self)
-    Preview.turn = Preview.turn + 1
+    Preview.turn, Preview.path = Preview.turn + 1, nil
     pcall(function()
       local screen = self:get()
       if Diag.seed_mode() then Details.hide_nsane(screen, screen.LevelRowName:ToString()) end
@@ -131,5 +154,5 @@ function Preview.hook(AP, path)
   end)
 end
 
-Diag.preview_opened = Preview.opened
+Diag.preview_opened, Diag.preview_refresh = Preview.opened, Preview.refresh
 return Preview

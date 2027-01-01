@@ -462,6 +462,17 @@ do
   require("diag").tape_hidden_for = nil
   Sync.enforce(fake)
   check(tape_writes == 1, "...it comes back after the run")
+  -- a write the game refuses, or a level that cannot be read, is reported
+  check(#Sync.enforce(fake) == 0, "the save could be brought up to date: nothing reported")
+  sm.SetHasVHSFlashbackCollectible = function() error("refused") end
+  local failed = Sync.enforce(fake)
+  check(#failed == 1 and failed[1]:find("Booty Calls (flashback tape", 1, true), "a write that fails is reported: "
+    .. tostring(failed[1]))
+  sm.GetLevelCompletionData = function() return nil end
+  failed = Sync.enforce(fake)
+  check(#failed > 0 and failed[1]:find("not read", 1, true), "...and a level that cannot be read: " .. tostring(failed[1]))
+  require("diag").save_manager = function() return nil end
+  check(Sync.enforce(fake) == nil, "...no save yet: not possible now")
   require("diag").save_manager = o_sm
 end
 
@@ -489,6 +500,37 @@ do
     and st:find("EFFECT 4940200", 1, true),
     "...a received Extra Life is on the list in the same step, so the saved state already holds it")
   ExecuteInGameThread = o_exec
+  write(root .. "active.txt", "seed_1\n")
+end
+
+-- an item whose effect fails does not stop the items after it, the server's list or a DeathLink; a new seed whose
+-- settings cannot be read does not keep the old seed's
+do
+  local dir7 = root .. "seed_7/"
+  make_dir(dir7)
+  write(dir7 .. "slot_data.lua", "return { death_link = true }\n")
+  write(dir7 .. "inbox.txt", "SEED s7 1\nSESSION 3\nMISSING 4941100\nITEM 0 4940302\nITEM 1 4940200\nITEM 2 4940070\nDEATHS 1\n")
+  write(root .. "active.txt", "seed_7\n")
+  local hooks = package.loaded["hooks"]
+  local o_apply, o_kill, tried, lines, o_print = hooks.apply_effect, hooks.kill_player, {}, {}, print
+  hooks.apply_effect = function(item, AP) tried[#tried + 1] = item.name; if #tried == 1 then error("boom") end end
+  hooks.kill_player = function() error("no Crash") end
+  print = function(m) lines[#lines + 1] = m end
+  local A = new_main()
+  loop()
+  loop()
+  print = o_print
+  local text = table.concat(lines, "\n")
+  check(#tried == 2 and A.applied == 3 and A.received.progpass == 1 and A.server.session == "3",
+    "an item whose effect fails: the others still count, and it is not applied twice")
+  check(select(2, text:gsub("item 4940302 FAILED", "")) == 1 and text:find("DeathLink FAILED", 1, true),
+    "...logged once, with the item")
+  hooks.apply_effect, hooks.kill_player = o_apply, o_kill
+  make_dir(root .. "seed_8/")
+  write(root .. "seed_8/slot_data.lua", "return {{{\n")
+  write(root .. "active.txt", "seed_8\n")
+  loop()
+  check(A.slot == nil, "a new seed whose settings cannot be read: the old seed's are not used for it")
   write(root .. "active.txt", "seed_1\n")
 end
 

@@ -233,6 +233,8 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems)
   for i = 1, #Diag.check_kinds do sig = sig .. (Diag.check_state(key, Diag.check_kinds[i]) or "?"):sub(1, 1) end
   sig = sig .. (Diag.nverted_needs_unlock and Diag.nverted_needs_unlock() and "L" or "")
   sig = sig .. (Diag.triple_spin_needed and Diag.triple_spin_needed() and "T" or "")
+  -- (the line too: what is behind the checks can arrive after the panel was drawn)
+  if not all_state then sig = sig .. " " .. tostring(Panel.level_line(key)) end
   -- (the panel and its 12 gem widgets are kept by name in Diag.ov_cache, looked up for each draw)
   -- The panel the game is SHOWING is the one its DataUpdate last handed us (Diag.panel_path). Levels of other
   -- characters (e.g. Dingodile's Thar He Blows!) use a different panel than Crash's; drawing on the "Crash" one left

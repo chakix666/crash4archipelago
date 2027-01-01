@@ -717,7 +717,7 @@ of 60).
 waits while Crash is on a vehicle; deaths made while not connected count as one; a second client closes itself; all six
 rounds go into 1.0.3.
 
-1. [ ] **The client:** no password in logs and zips (CR-01), DeathLink off again (CR-02), no freeze when changing the server
+1. [x] **The client:** no password in logs and zips (CR-01), DeathLink off again (CR-02), no freeze when changing the server
    (CR-04), failed writes tried again (CR-09 = R2, CR-17, CR-18.3), offline deaths as one (CR-13), tests on Archipelago's
    own client (T-02).
 2. [ ] **The mod's logic:** one failing item does not stop the rest (CR-08), failed save writes logged and tried again (CR-10
@@ -734,7 +734,7 @@ rounds go into 1.0.3.
 `start_inventory_from_pool`. **Not done:** R7 (never seen, a second try could hook twice). R1 looks wrong: for a hidden boss
 the mod asks the game for the normal details panel, so the line belongs there; to be looked at once in the game.
 
-## Review round 1: the client (built, to be tested in the game)
+## Review round 1: the client (works, owner)
 
 - **Password:** a slot link (`archipelago://slot:password@host`) pasted into F1 or `/connect` is split at once
   (`split_login`), so Archipelago's own log line has no login either; the mod's log and feed leave it out; and the zip
@@ -746,3 +746,22 @@ the mod asks the game for the normal details panel, so the line belongs there; t
   written forgets all the same what the last connection had sent. A connect request that cannot be read is kept.
 - **Deaths** made while not connected go out as one.
 - New: `worlds/crash4/test/test_client.py` runs the client on Archipelago's real `CommonClient` (also on GitHub).
+
+Owner: all works. Checked: no `testpass` in either zip or the game's log; from a server that never answers back to the
+right one took a second; the status said "Connecting...", then "the server didn't answer in time".
+
+## Review round 2: the mod's logic (built, to be tested in the game)
+
+- **The inbox** is read whole first (`AP.received`, `AP.server`), then the new items and the DeathLink run, each on its own:
+  one that fails is logged (`item ... FAILED`) and the rest still counts. A new seed also forgets the old one's settings.
+- **The save** (`Sync.enforce`) says what could not be read or written; `Diag.save_check` tries again in the next steps, 5
+  times (`[sync] could not be put into the save, try 1 of 5: ...`). Not possible yet (the re-sync comes first) is looked at
+  again without counting.
+- **Enter on a locked spot** the arrival missed: the lock is looked at before anything else, so no tape is hidden and the
+  level is not taken for the one played.
+- **The map's panel** is drawn again when its line changes (the items behind the checks can arrive after the panel).
+- **The preview** is looked at every 2 s while open, like the Tracker (`[preview] ... changed while open: drawn again`).
+- **The Tracker:** delayed drawing stops when another button is highlighted or the list is filled again; a line that could not
+  be made is given up for its own panel only; a gap in the list leaves it alone.
+- **Which level is played:** a level whose folder cannot be read is not known (all ~150 level loads in our logs had one). A
+  finish line that says "None" counts as without a name.
