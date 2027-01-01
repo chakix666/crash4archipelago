@@ -628,13 +628,12 @@ function Diag.install(AP)
         Core.scan_on_map_return = false
         pcall(AP.scan)
         lap("save scan")
-        -- gems / relics / tapes in the save follow RECEIVED items (after the scan has sent any new checks).
-        -- Only when something can have changed: back from a level, or new items received (it costs ~25 ms).
-        local nrec = 0
-        for _ in pairs((AP.received and AP.received.collect) or {}) do nrec = nrec + 1 end
-        if Diag.sync and Diag.sync.enforce and (Core.after_level or nrec ~= Core.enforced_count) then
+        -- gems / relics / tapes in the save follow RECEIVED items, clears the server (after the scan has sent any new
+        -- checks). Only when something can have changed: back from a level, new items or new clears (it costs ~25 ms).
+        local sig = Diag.sync and Diag.sync.state_sig and Diag.sync.state_sig(AP)
+        if sig and (Core.after_level or sig ~= Core.enforced_sig) then
           pcall(Diag.sync.enforce, AP)
-          Core.enforced_count = nrec
+          Core.enforced_sig = sig
           Core.after_level = false
         end
         lap("save items")

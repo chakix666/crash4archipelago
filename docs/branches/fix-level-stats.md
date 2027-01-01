@@ -496,7 +496,7 @@ Level Stats is done with this (rounds 1 to 23).
 - The drawing shared with Level Stats is now in `details.lua`.
 - Log: `[preview] 3-1: 1 button(s), 12 gems`.
 
-## Round 25: Level Stats opens where the level is in the seed (built, to be tested in the game)
+## Round 25: Level Stats opens where the level is in the seed (works, owner)
 
 Owner: it opens at the dimension a level belongs to in the game, not where the seed put it. The game takes the
 dimension from the level's own key (`Get Current World Index` splits "3-1"), which it reads from a UI blackboard, and
@@ -505,4 +505,17 @@ choice) the mod goes to the spot you stand on, or in a level to the spot of the 
 `worldSelectedIndex`, `SetWorldSelectorToWorld`, `SetLevelListToWorld`, then `ActivateLevelListAndSelectCurrentLevel`
 for the right button. The index counts from 0 (dimension 1 = 0).
 Log: `[journal] opened at dimension 3: going to 1 (spot 1-2)`, `[journal] highlighting spot 1-2 (button 1): ok`.
+
+## Round 26 (polish): a clear sent by hand opens N. Verted and the time trials (built, to be tested in the game)
+
+- The preview of a level not beaten says "Beat the NORMAL level to unlock!" and "Beat Level to Unlock Time Trials"
+  (owner's screenshot): both are the game's own rule on the save's beaten flag (`bCompleted`).
+- The mod wrote the server's clears into the save only at the re-sync after connecting. `Sync.enforce` (on the map, when
+  something changed) now puts them in too, clears and N. Verted clears. It never takes one out. Log: `[sync] beaten on the
+  server, put into the save: Booty Calls (clear)`.
+- Rude Awakening and N. Sanity Peak always count as beaten in the save (the game needs it to open the map), so their
+  N. Verted and time trials are open from the start. Left as it is.
+- **Found on the way:** the re-sync also wrote "beaten" for the final boss when only the server said so (sent by hand,
+  or another player's `!collect`), and the save scan sends the goal for a beaten final boss. Now only a clear this game
+  sent itself counts for the final boss.
 

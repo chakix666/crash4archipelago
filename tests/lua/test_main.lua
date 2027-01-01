@@ -421,6 +421,40 @@ do
   FindFirstOf = o_find
 end
 
+-- level clears the server has (sent by hand) go into the save at once: the game opens a level's time trials and its
+-- N. Verted version only for a level the save calls beaten
+do
+  local Sync = require("sync")
+  local D = require("generated_data")
+  local function id(name, kind)
+    for _, lv in ipairs(D.levels) do if lv.name == name then return D.location_base + lv.index * 100 + kind end end
+  end
+  local save, writes = { ["3-3"] = { bCompleted = true } }, {}
+  local sm = { IsValid = function() return true end,
+    GetLevelCompletionData = function(_, key) save[key] = save[key] or {}; return save[key] end,
+    SetLevelComplete = function(_, key, v) writes[#writes + 1] = key .. "=" .. tostring(v); save[key].bCompleted = v end,
+    SetBizarroLevelComplete = function(_, key, v) writes[#writes + 1] = key .. " nv=" .. tostring(v) end }
+  local o_sm = require("diag").save_manager
+  require("diag").save_manager = function() return sm end
+  local logs = {}
+  local booty, jetty, boss = id("Booty Calls", D.kind.clear), id("Jetboard Jetty", D.kind.clear), id(D.final_level, D.kind.clear)
+  local fake = { slot = {}, received = { collect = {} }, sent = {}, held = {},
+    server = { session = 5, checked = {}, missing = { [booty] = true, [jetty] = true, [boss] = true } },
+    sync_pending = function() return false end, log = function(m) logs[#logs + 1] = m end }
+  local before = Sync.state_sig(fake)
+  Sync.enforce(fake)
+  check(#writes == 0, "a clear the server does not have is left alone (one just made may not be sent yet)")
+  fake.server.checked, fake.server.missing = { [booty] = true, [boss] = true }, { [jetty] = true }
+  check(Sync.state_sig(fake) ~= before, "a clear sent by hand: the save is checked again")
+  Sync.enforce(fake)
+  check(table.concat(writes, ", ") == "3-1=true" and logs[#logs]:find("beaten on the server, put into the save: Booty Calls", 1, true),
+    "...and the level is beaten in the save at once (" .. table.concat(writes, ", ") .. ")")
+  check(not Sync.wanted(fake)[boss], "...but not the final boss: that would send the goal without beating it")
+  fake.sent[boss] = true
+  check(Sync.wanted(fake)[boss] == true, "...unless this game sent it itself")
+  require("diag").save_manager = o_sm
+end
+
 -- the 2 s loop only hands its work to the game thread (so lua_state.txt is never saved twice at once), and a received
 -- extra is on the effects list before the state file is saved
 do

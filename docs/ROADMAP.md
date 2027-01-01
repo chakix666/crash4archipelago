@@ -120,9 +120,10 @@ The first version was built in phases, straight on `main` and one feature branch
       while the menu is open), "Checks: ..." of an open one; tape, relic and star show their checks too.
 - [x] The level preview (where you choose the normal level or N. Verted, from the map and from Level Stats) shows the
       same: outlines, checks left, what is missing (owner's idea).
-- [ ] Level Stats opens at the spot you stand on in the seed (built, to be tested in the game).
-- [ ] Polish: a level's N. Verted version opens when its clear was sent by hand (`/send_location`), not only when it
-      was beaten in the game.
+- [x] Level Stats opens at the spot you stand on in the seed.
+- [ ] Polish: a level's N. Verted version and time trials open when its clear was sent by hand (`/send_location`), not
+      only when it was beaten in the game; a clear of the final boss that only the server has never sends the goal
+      (built, to be tested in the game).
 - [ ] Code review, merge, release.
 
 ## Release 1.1
