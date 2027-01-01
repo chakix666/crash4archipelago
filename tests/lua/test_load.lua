@@ -2367,14 +2367,12 @@ do
   local said = false
   for _, m in ipairs(logs) do if m:find("on launch level: launchLevelKey=3-2", 1, true) then said = true end end
   check(said, "...and logs the chosen level")
-  check(hooks["/Game/UI/Journal/UI_SP_Journal_LevelSelectButton.UI_SP_Journal_LevelSelectButton_C:OnActivated"] ~= nil,
-    "...and hooks the level buttons too")
   local n = 0
   for _ in pairs(hooks) do n = n + 1 end
   J.opened(ap, w)
   local n2 = 0
   for _ in pairs(hooks) do n2 = n2 + 1 end
-  check(n == 3 and n2 == 3, "...hooked once only")
+  check(n == 2 and n2 == 2, "...hooked once only")
   check(tostring(j.launchLevelKey:ToString()) == "3-2", "...nothing in the Journal is changed")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
 end

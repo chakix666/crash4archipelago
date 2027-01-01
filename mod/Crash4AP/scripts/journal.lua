@@ -2,9 +2,9 @@
 -- start any of them. Issue #20: levels locked in the seed could be started there, and the mod then took the level to
 -- be the last one entered from the map.
 --
--- PROBE (read only): when the Journal opens, its "on launch level" and "PopulateLevelList" and its level buttons'
--- "OnActivated" are hooked, and what they see is logged (the Journal's values, the levels listed per dimension, what
--- a pressed button knows). Nothing is changed.
+-- PROBE (read only): when the Journal opens, its "on launch level" and "PopulateLevelList" are hooked, and what they
+-- see is logged: the Journal's values, the launch event, the UI blackboards' "journal-levelRowName", and what each
+-- listed level's item data holds. Nothing is changed.
 -- The crash rule: the Journal is never kept; each hook reads the object it is given, at once.
 local Diag = require("diag")
 
@@ -82,6 +82,73 @@ function Journal.dump(obj)
   return table.concat(out, "; ")
 end
 
+-- PROBE: the launch event (FUIEvent: _key, _data with _dataString / _dataInt / _dataObject).
+function Journal.event_text(ev)
+  local e
+  pcall(function() e = ev:get() end)
+  if e == nil then e = ev end
+  local parts = {}
+  pcall(function() parts[#parts + 1] = "key=" .. text_of(e._key) end)
+  pcall(function() parts[#parts + 1] = "string=" .. text_of(e._data._dataString) end)
+  pcall(function() parts[#parts + 1] = "int=" .. tostring(e._data._dataInt) end)
+  pcall(function() parts[#parts + 1] = "object=" .. text_of(e._data._dataObject) end)
+  return table.concat(parts, ", ")
+end
+
+-- PROBE: the value every UI blackboard holds under the Journal's key "journal-levelRowName".
+function Journal.blackboard_row()
+  local out = {}
+  for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
+    pcall(function()
+      if not b:IsValid() then return end
+      local data = {}
+      local ok, res = pcall(function() return b:GetData(FName("journal-levelRowName"), data) end)
+      local d = data
+      pcall(function() d = data.outData or data end)
+      local str, int
+      pcall(function() str = text_of(d._dataString) end)
+      pcall(function() int = d._dataInt end)
+      out[#out + 1] = (b:GetFName():ToString()) .. ": found=" .. tostring(ok and res) .. " string=" .. tostring(str) ..
+        " int=" .. tostring(int)
+    end)
+  end
+  return #out > 0 and table.concat(out, " | ") or "no blackboards"
+end
+
+-- PROBE: what each listed level's item data holds (its text and number maps, and a few likely keys).
+local GUESS = { "levelRowName", "LevelRowName", "rowName", "RowName", "journal-levelRowName", "level", "Level",
+  "levelName", "LevelKey" }
+function Journal.items_text(arr)
+  local out = {}
+  pcall(function()
+    arr:ForEach(function(i, el)
+      local d
+      pcall(function() d = el:get() end)
+      if d == nil then d = el end
+      local parts = {}
+      pcall(function()
+        d.StringData:ForEach(function(k, v) parts[#parts + 1] = text_of(k) .. "=" .. text_of(v) end)
+      end)
+      pcall(function()
+        d.IntData:ForEach(function(k, v)
+          local n
+          pcall(function() n = v:get() end)
+          parts[#parts + 1] = text_of(k) .. "=" .. tostring(n or v)
+        end)
+      end)
+      for _, g in ipairs(GUESS) do
+        local v
+        pcall(function() v = d:GetStringValue(FName(g)):ToString() end)
+        if v and v ~= "" then parts[#parts + 1] = g .. "(get)=" .. v end
+      end
+      local dis
+      pcall(function() dis = d.bDisabled end)
+      out[#out + 1] = "#" .. tostring(i) .. " disabled=" .. tostring(dis) .. " {" .. table.concat(parts, ", ") .. "}"
+    end)
+  end)
+  return #out > 0 and table.concat(out, " ") or "none read"
+end
+
 -- What the Journal says about the level it is about to start.
 function Journal.describe(j)
   local parts = {
@@ -110,27 +177,17 @@ function Journal.opened(AP, obj)
 end
 
 function Journal.hook(AP, path)
-  local okl, errl = pcall(RegisterHook, path .. ":on launch level", function(self)
+  local okl, errl = pcall(RegisterHook, path .. ":on launch level", function(self, ev)
     local j
     pcall(function() j = self:get() end)
     if not j then return end
+    AP.log("[journal] the launch event: " .. Journal.event_text(ev))
+    AP.log("[journal] blackboards' journal-levelRowName: " .. Journal.blackboard_row())
+    AP.log("[journal] the listed levels' data: " .. Journal.items_text(read(j, "currentLevelData")))
     AP.log("[journal] on launch level: " .. Journal.describe(j) .. " (the mod's level from the map: " ..
       tostring(Diag.entered_level) .. ")")
     AP.log("[journal] the Journal's values: " .. Journal.dump(j))
   end)
-  -- a level button pressed: what the button knows (its label, its item data)
-  local btn = path:gsub("UI_SP_Journal_Screen%.UI_SP_Journal_Screen_C$",
-    "UI_SP_Journal_LevelSelectButton.UI_SP_Journal_LevelSelectButton_C")
-  local okb, errb = pcall(RegisterHook, btn .. ":OnActivated", function(self)
-    local b
-    pcall(function() b = self:get() end)
-    if not b then return end
-    local data
-    pcall(function() data = b["item data"] end)
-    AP.log("[journal] level button pressed: " .. Journal.dump(b))
-    if data then AP.log("[journal] its item data (" .. text_of(data) .. "): " .. Journal.dump(data)) end
-  end)
-  AP.log("[journal] hook on the level button (" .. btn .. "): " .. (okb and "ok" or ("FAILED " .. tostring(errb))))
   local okp, errp = pcall(RegisterHook, path .. ":PopulateLevelList", function(self, world)
     local j, w
     pcall(function() j = self:get() end)
@@ -139,6 +196,7 @@ function Journal.hook(AP, path)
     local items, cnt = names_of(read(j, "currentLevelNames"))
     AP.log("[journal] PopulateLevelList " .. tostring(w) .. ": " .. tostring(cnt) .. " names: " ..
       table.concat(items, ", "))
+    AP.log("[journal] PopulateLevelList " .. tostring(w) .. " items: " .. Journal.items_text(read(j, "currentLevelData")))
   end)
   AP.log("[journal] hooks: on launch level " .. (okl and "ok" or ("FAILED " .. tostring(errl))) ..
     ", PopulateLevelList " .. (okp and "ok" or ("FAILED " .. tostring(errp))))

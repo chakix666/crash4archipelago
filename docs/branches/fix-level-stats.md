@@ -78,3 +78,20 @@ by starting The Past Unmasked from there with 17 of 20 Final Boss Keys.
 A wider look: at `on launch level` every simple value of the Journal (`Journal.dump`: names, numbers, yes/no, text,
 list sizes and their first entries); `currentLevelNames` read two ways with its size; a hook on the level buttons'
 `OnActivated` logging the button's values and its `item data`'s values.
+
+## Round 2 results (owner)
+
+- The level-button hook failed (`UI_SP_Journal_LevelSelectButton_C:OnActivated`, the class path guessed from the
+  Journal's: not that folder, or not loaded). Dropped.
+- `currentLevelNames` is empty (`#0`), but `currentLevelData` holds one `TfbListItemData` per listed level (2 in
+  dimension 1). `validWorldList = 1..10, FB`.
+- `level row name key = journal-levelRowName`: the Journal puts the chosen level's row on a UI blackboard under that
+  key (`fillCurrentLevelToBlackboard`). A blackboard entry has `_dataString` (TfbUI.hpp: `FUIBlackboardData`).
+- `TfbListItemData` (TfbUI.hpp) holds maps `StringData`, `IntData`, ... and `bDisabled`, read with
+  `GetStringValue(name)` etc.; the launch event (`FUIEvent`) has `_key` and `_data._dataString`.
+
+## Round 3 (probe, read only): to test
+
+At `on launch level`: the launch event's key and data, every UI blackboard's `journal-levelRowName`, and each listed
+level's item data (its text and number maps, likely keys, `bDisabled`); the same item data at each
+`PopulateLevelList`.
