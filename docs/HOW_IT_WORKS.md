@@ -39,7 +39,15 @@ Collect enough **Progressive Final Boss Keys** (4 of 8 by default) and beat the 
 - **The level panel** (stand on a level on the map):
   - the top line lists the **checks** still to do in that level, then the **items** behind them;
   - the **gem outlines** are coloured: red = still to do, green = done, purple = not a check in this seed;
-  - a locked level says **`Locked:`** and what it still needs, e.g. `Requires: 4/12` gems.
+  - a locked level says **`Locked:`** and what it still needs, e.g. `Requires: 4/12` gems;
+  - a finished level says **`All checks done`**.
+- **Level Stats** (in the map's menu and the pause menu) lists your whole seed:
+  - each dimension shows the levels that are on its spots **in your seed**, and it opens where you stand;
+  - the same colours and lines as on the map: red = still to do, green = done, dark purple = not available now;
+  - you can start any **open** level from here. A locked one cannot be started, and a locked dimension does not tell
+    you which levels it has.
+- **The level preview** (the screen with "Play Level") shows the same checks. N. Verted and the time trials of a level
+  open once it is cleared, also when its clear was sent for you (e.g. with `/send_location`).
 - **The tracker** (top right of the map) shows the passes, keys and other key items you have; missing ones are faded.
 - **The feed** (bottom left) shows what you send and receive, hints and chat.
 - **The status line** shows whether you are connected; **F1** connects, **F2** chats, **F3** makes a bug report.

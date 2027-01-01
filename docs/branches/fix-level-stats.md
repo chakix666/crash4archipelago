@@ -573,5 +573,24 @@ Not done: 7, coloured dots (owner: not needed). Open: 6, the number of checks le
 - **Round 29:** two of the game's own steps, one after the other with 1.5 s between, and after each the blackboard is
   read: `PathToLocation(the spot you are on)`, then the spot's `Depart()` and `Arrive()`. When neither works, the panel
   says "Now open! Step off and back on to play it". Log: `[lock] Enter would start Locked, not ...: trying ...`, then
-  `[lock] Enter starts ... now (after N steps)`. To be tested in the game; the step that is not needed goes out after.
+  `[lock] Enter starts ... now (after N steps)`.
 - The tape (second try): hidden at the choice, `state 0` at the level start, back on the map. Good.
+
+## Round 29 results (owner): Enter cannot be helped, a message instead
+
+Crash Landed opened in place (17:54:59). `PathToLocation`: nothing happened. `Depart` + `Arrive`: the arrival ran again
+and the camera went to the level's real spot, but Enter still did nothing. Both steps are out again. The panel shows the
+level with "Now open! Step off and back on to play it" from the start (`Diag.step_off_key`, until the player walks on).
+Level Stats does start the level at once. (`[lock]` lines are not in the player log, so the note's value was not seen.)
+
+## Round 30 (polish): 5, 8, 9 and 10 (built, to be tested in the game)
+
+- **5:** "All checks done" on the map, in Level Stats and on the preview, once every check the seed has there is done
+  (`Panel.all_done`, gems included). Before, the line was empty.
+- **8:** Level Stats and the preview have their own outline colours (`Details.colors`). The outline is added to the
+  background: measured on the owner's screenshots, "to do" was (251, 104, 154), "not now" (227, 160, 251). Now pure red,
+  pure green and a dark purple. The map keeps its colours.
+- **9:** in a dimension with five levels or fewer the line sits in the middle of the screen, with room for a bigger
+  font; The 11th Dimension (six) keeps it beside the list.
+- **10:** Level Stats in the README, `HOW_IT_WORKS.md` and the game guide.
+- **6** (the number of checks left on each button): not decided, moved to the ideas for 1.1 in the roadmap.

@@ -63,7 +63,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   levels too. Did not work: `bUnlocked = false` or `bActive = false` on the spot, the save's `bUnlocked`,
   `SetPlayerControlsEnabled(false)`, cancelling `LevelSelect` from a hook.
 - **The shuffle:** writing `node.TargetLevel.RowName` changes the level shown and loaded, but only if written before
-  you arrive. Spots rest on their real levels; on `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its
+  you arrive (at the arrival the game notes the level on a UI blackboard, key `map-levelRowName`; the panel and Enter use
+  that note). Did not renew the note while you stand there: `OnLocationHovered`, `PathToLocation` to the same spot, the
+  spot's `Depart()` + `Arrive()` (moves the camera). Spots rest on their real levels; on `BP_L111_CameraInfluencer_C:ArrivedAtLocation` the spot gets its
   shuffled level and about 600 ms later its real one back, so the panel and the loader see the shuffled level and the
   camera the real one. **A map cutscene** (`Arrive...`, `Forward_...`, class `OLMap_CinematicController_C`) makes the
   game read the spot when the cutscene ends, after that window: so when one ends, the spot you stand on holds its

@@ -338,6 +338,25 @@ do
   Diag.sync.state_sig, Diag.sync.enforce = o_sig, o_enforce
 end
 
+-- the line of a level: "All checks done" only when every check of the seed there is done, gems included
+do
+  local Panel = require("level_panel")
+  local o_state, o_req, o_items = Diag.check_state, Panel.level_requires, Panel.items_summary
+  local state = {}
+  Diag.check_state = function(_, ck) return state[ck[1]] or "off" end
+  Panel.level_requires, Panel.items_summary = function() end, function() end
+  state = { clear = "done", g1 = "done", g2 = "done" }
+  check(Panel.level_line("3-2") == "All checks done", "a level with every check done says so")
+  state.g2 = "todo"
+  check(Panel.level_line("3-2") == nil, "...not while a gem is left (the line does not name gems, the outlines show them)")
+  state = {}
+  check(Panel.level_line("3-2") == nil, "...nor for a level without any check")
+  Panel.level_requires = function() return "N. Brio's Potion" end
+  state = { clear = "done" }
+  check(Panel.level_line("3-2") == "Requires: N. Brio's Potion", "...nor while something is still needed there")
+  Diag.check_state, Panel.level_requires, Panel.items_summary = o_state, o_req, o_items
+end
+
 -- ---------------------------------------------------------------- shared UI helpers (ui_common.lua)
 local w, k = Diag.ui_linear("FFFFFF"), Diag.ui_linear("000000")
 local m = Diag.ui_linear("EE00EE")
@@ -2412,31 +2431,9 @@ do
       "...it opens: the spot gets its level at once")
     check(table.concat(calls, ", ") == "name 3-2, gems" and tostring(panel.LevelRowName) == "3-2" and #drawn == 1,
       "...the open panel shows it: the game's own steps for name and gems, once each, then our outlines and line")
+    check(Diag.step_off_key == "3-2", "...and it says to step off and back on (Enter only works after an arrival)")
     later[1]()
     check(#drawn == 2, "...drawn once more when the game's animation is over")
-    -- Enter uses what the game wrote down at the arrival: its own steps are tried until that is right
-    local o_all, o_steps, o_top, panel_later = FindAllOf, Map.enter_steps, Diag.top_text, later
-    local board, tried, path = "Locked", {}, "/Test/Map.MapLocation6-1"
-    FindAllOf = function() return { { IsValid = function() return true end, GetData = function(_, _, data)
-      data.outData = { _dataString = { ToString = function() return board end } }; return true end } } end
-    Map.enter_steps = { { "one", function() tried[#tried + 1] = "one" end },
-      { "two", function() tried[#tried + 1] = "two"; board = "3-2" end } }
-    later = {}
-    Diag.on_map = function() return true end
-    Map.refresh_enter(ap, path, "3-2")
-    later[#later]()
-    later[#later]()
-    check(table.concat(tried, " ") == "one two" and logs[#logs]:find("Enter starts 3-2 now (after 2 steps)", 1, true),
-      "...Enter: the game's own steps, one by one, until it would start the level")
-    board, tried = "Locked", {}
-    Map.enter_steps = { { "one", function() error("no") end } }
-    Map.refresh_enter(ap, path, "3-2")
-    later[#later]()
-    check(Diag.top_text and Diag.top_text:find("Step off and back", 1, true), "...none helps: the panel says what to do")
-    Map.refresh_enter(ap, "/Test/Map.MapLocation7-1", "3-2")
-    check(#tried == 0, "...walked on: nothing is tried")
-    Diag.on_map = function() return false end
-    FindAllOf, Map.enter_steps, Diag.top_text, later = o_all, o_steps, o_top, panel_later
     Diag.node_gen = (Diag.node_gen or 0) + 1
     later[2]()
     check(#drawn == 2, "...not when you have walked on")
@@ -2444,7 +2441,8 @@ do
     Diag.lock_refresh(ap)
     check(Map.held == nil and #calls == 2, "...once")
     Diag.live_panel, Diag.apply_level_overlay, ExecuteWithDelay, ExecuteInGameThread = o_live, o_over, o_later, o_game
-    Diag.overlay_key = nil
+    Map.forget_panel_text()
+    check(Diag.step_off_key == nil, "...not any more once the player is somewhere else")
     Diag.lock_pending, Diag.AP, Diag.lock_message, Diag.write_lock_text, Diag.journal_showing = o_pending, o_ap, o_msg,
       o_write, o_showing
     Diag.node_keys, Diag.save_manager, Diag.blanked_now, Diag.cur_lock_top = o_keys, o_saves, o_blank, o_top
@@ -2782,13 +2780,17 @@ do
       .. ", 3 " .. icon .. ", " .. icon .. ", " .. icon
     font, aside = J.line_fit(fits)
     check(font == 22 and aside > 0, "...the one that overlapped the sixth button (75 letters, seen in the game) too")
+    font, aside = J.line_fit(fits, 6)
+    check(font == 22 and aside > 0, "...also when the list is known to have six levels")
+    font, aside = J.line_fit(fits, 5)
+    check(font == 26 and aside < 0, "...five levels or fewer: full size, in the middle of the screen")
     -- a boss: its own panel, its own line
     made, added = 0, {}
     hint.HintText.now = "{Wumpa} 300"
     J.at[2] = { row = "10-BOSS", spot = "10-BOSS", show = "10-BOSS" }
     J.is_open = true
     J.highlighted(ap, journal, 2)
-    check(made == 1 and added[1] == hint and hint.HintText.now:find("Requires: 17/20", 1, true) == 1 and hint.at.X == 30,
+    check(made == 1 and added[1] == hint and hint.HintText.now:find("Requires: 17/20", 1, true) == 1 and hint.at.X == 30 + J.LINE_MIDDLE,
       "...a boss has its own panel and its own line (" .. hint.HintText.now .. ")")
     J.at[2] = nil
     -- the line cannot be made: everything else still works, and it is not tried again

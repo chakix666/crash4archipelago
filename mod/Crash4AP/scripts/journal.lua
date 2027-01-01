@@ -273,17 +273,26 @@ end
 -- the mod makes one more gem hint (UI_SP_Journal_Gem_Hint_002_C, a gem with a text under it) and hides its gem.
 -- Level details and boss details are two panels, each with its own line, made the first time it is needed.
 Journal.lines = {} -- name of a panel -> name of its line
+Journal.line_aside = {} -- is it the boss panel's (true / false) -> how far to the side it was put
 -- Where it goes, from the middle of the panel. A short line sits in the middle under the details; a long one moves to
 -- the right, beside the sixth button of a full list, which reaches down to it.
 Journal.LINE_AT = { level = { X = 0, Y = 323 }, boss = { X = 30, Y = 333 } }
 Journal.LINE_ASIDE = 71
+-- With five levels or fewer the space under the list is free: then the line sits in the middle of the SCREEN (this much
+-- to the left) and can be longer.
+Journal.LINE_ROOM, Journal.LINE_MIDDLE, Journal.LINE_LONG_MIDDLE = 5, -361, 2900
 -- How long a line is: its letters (an icon counts as 2) x its font size. Measured in the game.
 Journal.LINE_SHORT, Journal.LINE_LONG = 1500, 1720
 Journal.LINE_FONT, Journal.LINE_FONT_MIN = 26, 14
 
--- The font size of a line (smaller for a long one, so it fits beside the list), and how far to the right it goes.
-function Journal.line_fit(text)
+-- The font size of a line (smaller for a long one, so it fits), and how far to the right (or left) it goes.
+-- levels = how many the list has.
+function Journal.line_fit(text, levels)
   local letters = math.max(1, #text:gsub("<img [^>]*>", "xx"))
+  if levels and levels <= Journal.LINE_ROOM then
+    return math.max(Journal.LINE_FONT_MIN, math.min(Journal.LINE_FONT, Journal.LINE_LONG_MIDDLE // letters)),
+      Journal.LINE_MIDDLE
+  end
   local font = math.max(Journal.LINE_FONT_MIN, math.min(Journal.LINE_FONT, Journal.LINE_LONG // letters))
   return font, letters * font > Journal.LINE_SHORT and Journal.LINE_ASIDE or 0
 end
@@ -335,8 +344,9 @@ function Journal.draw_line(AP, journal, at)
   if not w then return end
   local open, _, _, needs = Journal.level_open(at.row)
   local text = open and (require("level_panel").level_line(at.row) or "") or needs
-  if w.HintText:GetText():ToString() ~= text then
-    local font, aside = Journal.line_fit(text)
+  local font, aside = Journal.line_fit(text, #(Journal.WORLD[Journal.world or ""] or {}))
+  if w.HintText:GetText():ToString() ~= text or Journal.line_aside[boss] ~= aside then
+    Journal.line_aside[boss] = aside -- (the same text can need another place in another dimension)
     local place = boss and Journal.LINE_AT.boss or Journal.LINE_AT.level
     w:SetRenderTranslation({ X = place.X + aside, Y = place.Y })
     w.HintText:SetFontSizeOverride(font)

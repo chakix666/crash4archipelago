@@ -1,6 +1,6 @@
 -- LEVEL DETAILS: a level's gems, tape, relic and star, drawn with the checks as on the map's panel. Used by the two
 -- screens that show them with the same game widgets: Level Stats (journal.lua) and the level preview (preview.lua).
---   outline: red = check still to do, green = done, purple = not available now / not in this seed
+--   outline: red = check still to do, green = done, dark purple = not available now / not in this seed
 --   filled gem: the gem is in the save (its item was received)
 --
 -- Nothing here starts an animation (the game's SetValue / SetRank / setStar do): started by the mod again and again,
@@ -12,6 +12,10 @@ local U = require("util")
 local Kinds = require("kinds")
 local Panel = require("level_panel")
 local Details = {}
+
+-- The outline colours of these two screens. The outline is ADDED to what is behind it, and these screens are blue: with
+-- the map's colours red came out pink and purple nearly white. So: pure red and green, and a dark purple for "not now".
+Details.colors = { todo = { 3.0, 0, 0 }, done = { 0, 1.0, 0 }, off = { 0.22, 0.015, 0.25 } }
 
 -- The level's record in the save (nil: not readable, then every gem is drawn empty).
 function Details.saved(row)
@@ -28,7 +32,8 @@ function Details.gem(w, row, k, nverted, saved, open)
     local field = (nverted and Kinds.save_nv_gem_field or Kinds.save_gem_field)[k]
     if open then pcall(function() have = saved[field] == true end) end
     Panel.fill_gem(w, nverted, have)
-    Panel.draw_outline(w, open and Diag.check_state(row, Diag.check_kind[(nverted and "n" or "g") .. k]) or "off")
+    local state = open and Diag.check_state(row, Diag.check_kind[(nverted and "n" or "g") .. k]) or "off"
+    Panel.draw_outline(w, state, nil, Details.colors)
   end))
 end
 
@@ -56,10 +61,10 @@ end
 -- owner = the widget that holds both.
 function Details.tape_and_relic(owner, row, open)
   pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(open and Details.tape_received(row) and 4 or 1) end)
-  pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1) end)
+  pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
   pcall(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
-      Details.state(row, open, "r1", "r2", "r3", "r4"), 1)
+      Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
 end
 

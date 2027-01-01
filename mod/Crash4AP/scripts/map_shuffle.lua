@@ -196,6 +196,7 @@ function Map.forget_panel_text()
   Diag.lock_title, Diag.title_last, Diag.top_text, Diag.top_last, Diag.top_empty = nil, nil, nil, nil, false
   Diag.overlay_key, Diag.overlay_done_key = nil, nil
   Diag.node_gen = (Diag.node_gen or 0) + 1 -- (stops the delayed re-writes of the old text)
+  Diag.step_off_key = nil
 end
 function Diag.forget_map_objects()
   if Diag.lock_pending and Diag.AP then
@@ -395,54 +396,12 @@ function Map.unlock_entry(AP, show)
   AP.log("[cam] unlock save entry " .. show .. " ok=" .. tostring(ok) .. " " .. tostring(err))
 end
 
--- THE LEVEL ENTER STARTS is not read from the spot when you press it: the game writes the spot's level on a UI
--- blackboard ("map-levelRowName") when you arrive, and Enter uses that. It cannot be written from Lua
--- (docs/FINDING_HOOKS.md), only read.
-function Map.enter_key()
-  local key
-  for _, b in ipairs(FindAllOf("TfbUIBlackboard") or {}) do
-    pcall(function()
-      if key or not b:IsValid() then return end
-      local data = {}
-      if b:GetData(FName("map-levelRowName"), data) then
-        local text = (data.outData or data)._dataString
-        text = type(text) == "string" and text or text:ToString()
-        if text ~= "" then key = text end
-      end
-    end)
-  end
-  return key
-end
-
--- The spot you stand on just got another level (it opened): let the game read it again, with its own steps, one after
--- the other until Enter would start that level. When none helps, the panel says to walk off the spot and back.
-Map.enter_steps = {
-  { "PathToLocation", function(node) Diag.map_flow():PathToLocation(node) end }, -- (walk to where you are)
-  { "Depart and Arrive", function(node) node:Depart(); node:Arrive() end },
-}
-function Map.refresh_enter(AP, path, shown, i)
-  i = i or 1
-  if Diag.leaving_map or not Diag.on_map() then return end
-  local node = Diag.current_node()
-  if not node or U.path_of(node) ~= path then return end -- (walked on: the next arrival does it)
-  local key = Map.enter_key()
-  if key == shown then return AP.log("[lock] Enter starts " .. shown .. " now (after " .. (i - 1) .. " steps)") end
-  local step = Map.enter_steps[i]
-  if not step then
-    AP.log("[lock] Enter would still start " .. tostring(key) .. ": the panel says to walk off and back")
-    Diag.top_text = "Now open! Step off and back on to play it"
-    return pcall(Diag.apply_top_text, AP)
-  end
-  AP.log("[lock] Enter would start " .. tostring(key) .. ", not " .. shown .. ": trying " .. step[1]) -- (should it crash)
-  local ok, err = pcall(step[2], node)
-  if not ok then AP.log("[lock] " .. step[1] .. " FAILED: " .. tostring(err)) end
-  ExecuteWithDelay(1500, function() ExecuteInGameThread(function() Map.refresh_enter(AP, path, shown, i + 1) end) end)
-end
-
 -- THE LOCK OF THE SPOT YOU STAND ON, looked at again every 2 s (core.lua's watcher). The arrival hook decides it once, so
 -- without this an item that arrives while you stand there would only count after walking off the spot and back.
 --   still locked: the "Requires: ..." line is written again when its numbers changed;
---   open now:     the spot gets its level, as a spot held after a map cutscene does, and the panel shows it.
+--   open now:     the panel shows the level, and a line that says to step off and back on. Enter does not work before
+--                 that: the game notes the spot's level on a UI blackboard ("map-levelRowName") at the ARRIVAL and Enter
+--                 uses the note, which still says "Locked" and cannot be written from Lua.
 -- Not while Level Stats is open over the map: the panel would be drawn behind it (done as soon as it is closed).
 function Diag.lock_refresh(AP)
   if not (Diag.lock_pending and Diag.seed_mode()) or Diag.leaving_map then return end
@@ -465,9 +424,8 @@ function Diag.lock_refresh(AP)
   Map.restore_blanked(AP)
   Map.unlock_entry(AP, shown)
   pcall(function() node.bUnlocked = true end)
-  Map.hold(AP, U.path_of(node), orig, shown, "opened")
+  Map.hold(AP, U.path_of(node), orig, shown, "opened") -- (should the game read the spot again, it finds this level)
   Diag.refill_panel(AP, shown)
-  Map.refresh_enter(AP, U.path_of(node), shown)
 end
 
 function Diag.hook_camera(AP)
@@ -477,7 +435,7 @@ function Diag.hook_camera(AP)
   for _, fn in ipairs({ "ArrivedAtLocation", "PlayerLeftLocation" }) do
     local body = function(self, loc)
       if Map.cam_bypass then return end
-      if fn == "PlayerLeftLocation" then Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
+      if fn == "PlayerLeftLocation" then Diag.step_off_key = nil; Diag.overlay_key = nil; Diag.overlay_done_key = nil; Diag.lock_pending = false; Diag.cur_lock_top = nil; Diag.cur_lock_name = nil; Diag.node_gen = (Diag.node_gen or 0) + 1; pcall(Diag.clear_top, AP) end
       if fn == "PlayerLeftLocation" and Map.held then
         local h = Map.held
         Map.held = nil

@@ -40,5 +40,7 @@ happen straight away in your level (or in your next level, if you are on the map
 ## What does the game show?
 
 On the map, standing on a level shows the checks still to do there and what is behind them, with the gem outlines
-coloured (red = to do, green = done, purple = not a check in this seed). More in
+coloured (red = to do, green = done, purple = not a check in this seed). The game's **Level Stats** screen shows the
+same for your whole seed: every dimension with the levels it has in your seed, what is left in each, and what a locked
+one still needs. You can start any open level from there. More in
 [How it works](https://github.com/chakix666/crash4archipelago/blob/main/docs/HOW_IT_WORKS.md).

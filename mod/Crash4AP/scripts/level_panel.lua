@@ -143,7 +143,7 @@ end
 
 -- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
 -- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
--- top line; Level Stats shows the same). nil = nothing left here.
+-- top line; Level Stats and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
 function Panel.level_line(key)
   local left = {}
   if Diag.check_state(key, Diag.check_kind.clear) == "todo" then
@@ -168,7 +168,19 @@ function Panel.level_line(key)
   if needs then parts[#parts + 1] = "Requires: " .. needs end
   local items = Diag.show_items and Panel.items_summary(key) or nil
   if items then parts[#parts + 1] = "Items: " .. items end
-  return #parts > 0 and table.concat(parts, "   ") or nil
+  if #parts > 0 then return table.concat(parts, "   ") end
+  return Panel.all_done(key) and "All checks done" or nil
+end
+-- Every check this level has in the seed is done (and it has any). The gems count too: they are not in the line, which
+-- names only what the outlines do not show.
+function Panel.all_done(key)
+  local any = false
+  for _, ck in ipairs(Diag.check_kinds) do
+    local state = Diag.check_state(key, ck, true)
+    if state == "todo" then return false end
+    any = any or state == "done"
+  end
+  return any
 end
 -- Show a gem picture filled or empty. The game's own SetValue(on) does the same with a short animation, but started by
 -- the mod that often, those crashed the game (Level Stats, "Pure virtual function being called"); so the mod only
@@ -180,8 +192,10 @@ end
 -- The outline of one gem picture (UI_SP_Journal_Gem_C or its N. Verted twin; the map's panel and Level Stats use the
 -- same ones): red = check still to do, green = done, purple = not in logic / not a check in this seed.
 -- (Level Stats' tape and relic pictures have the same kind of outline; scale: how much larger it is drawn.)
-function Panel.draw_outline(w, state, scale)
-  local col = Panel.outline_colors[state] or Panel.outline_colors.todo
+-- colors: another set than the map's.
+function Panel.draw_outline(w, state, scale, colors)
+  colors = colors or Panel.outline_colors
+  local col = colors[state] or colors.todo
   local img = w.OutlineColor
   scale = scale or Panel.outline_scale
   pcall(function() img:SetRenderScale({ X = scale, Y = scale }) end)
@@ -241,7 +255,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state)
     end)
   end
   if all_state then c.sig = nil; return end -- outlines only; the next real level is drawn in full again
-  local text = Panel.level_line(key)
+  local text = Diag.step_off_key == key and Panel.STEP_OFF or Panel.level_line(key)
   Diag.overlay_done_key = key
   Diag.lock_pending = false
   Diag.top_text = text
@@ -258,7 +272,9 @@ end
 -- by itself then, and its DataUpdate would read the old level once more (from a UI blackboard, which cannot be written
 -- from Lua). So: the panel's own two steps for the name and the gems, called ONCE each (the gem step starts the game's
 -- animations: never in a loop, docs/FINDING_HOOKS.md), then our drawing, again when those animations are over.
+Panel.STEP_OFF = "Now open! Step off and back on to play it" -- (why: map_shuffle.lua, Diag.lock_refresh)
 function Diag.refill_panel(AP, key)
+  Diag.step_off_key = key -- (until the player walks on)
   local live = Diag.live_panel()
   if not live then return AP.log("[panel] no panel to show " .. key .. " on") end
   AP.log("[panel] showing " .. key .. " on the open panel") -- (should this ever crash)
