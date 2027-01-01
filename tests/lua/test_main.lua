@@ -127,6 +127,38 @@ AP.dir = real_dir
 AP.flush_held()
 check(count(read(dir .. "outbox.txt"), "LOC 4941101") == 1 and AP.sent[4941101], "...and written on the next try")
 
+-- A level still locked in the seed (#20: started some other way than from the map): its checks are kept, not sent,
+-- and go out by themselves once it is open.
+local o_missing = AP.server.missing
+AP.server.missing = { [4945300] = true, [4941000] = true, [4941101] = true, [4941103] = true }
+local open_levels, said = { ["1-1"] = true }, {}
+AP.level_locked = function(key) return not open_levels[key] end
+AP.say_locked = function(name) said[#said + 1] = name end
+AP.goal_sent = false
+local goals = count(read(dir .. "outbox.txt"), "GOAL")
+AP.check_clear("The Past Unmasked", false)
+AP.check_clear("The Past Unmasked", false, true) -- (the save scan finds it too)
+AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 0 and AP.held[4945300] and not AP.sent[4945300],
+  "a locked level's check is kept, not sent")
+check(count(read(dir .. "outbox.txt"), "GOAL") == goals and not AP.goal_sent,
+  "...the final boss beaten without enough keys: no GOAL")
+check(#said == 1 and said[1] == "The Past Unmasked", "...the player is told once")
+check(read(dir .. "lua_state.txt"):find("HELD 4945300") ~= nil, "...it is kept over a game restart")
+AP.check_gem("Rude Awakening", "80% Fruit", false)
+check(count(read(dir .. "outbox.txt"), "LOC 4941103") == 1, "...an open level's check goes out as usual")
+AP.flush_held(); AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 0 and not AP.goal_sent, "...still locked: still kept")
+open_levels["10-BOSS"] = true
+AP.flush_held(); AP.goal(true); AP.goal(true)
+check(count(read(dir .. "outbox.txt"), "LOC 4945300") == 1 and not AP.held[4945300] and
+  count(read(dir .. "outbox.txt"), "GOAL") == goals + 1, "...the last key arrives: the check and GOAL go out, once")
+AP.level_locked = function() error("locks not ready") end
+AP.sent[4941103] = nil
+AP.check_gem("Rude Awakening", "80% Fruit", false)
+check(count(read(dir .. "outbox.txt"), "LOC 4941103") == 2, "...the lock rules cannot answer: sent as before, never lost")
+AP.level_locked, AP.say_locked, AP.server.missing = nil, nil, o_missing
+
 -- a write that FAILS after the file opened (full disk) is not taken as done
 do
   local real_open = io.open

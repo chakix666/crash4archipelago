@@ -328,3 +328,23 @@ repeats at each press).
 
 Order: the safety net and the tape / N. Sane preparation; the list (seed's order and locked text, both change what a
 button shows); the checks left; polish.
+
+## Round 17: the safety net, and the tape / N. Sane preparation (built, to be tested in the game)
+
+- **Checks of a locked level are kept, not sent** (`main.lua`, `send_location`). The level follows from the check's
+  number; whether it is locked comes from the map's own rules (`Diag.level_locked` in `locks.lua`). A kept check waits
+  with the other held ones (saved as `HELD` in `lua_state.txt`), is tried again every 2 s, and goes out by itself when
+  the level opens. Log: `[locked] <level> is still locked in the seed: its checks are kept until it opens`.
+- **The goal too:** the final boss beaten without enough Final Boss Keys sends no `GOAL`. The save scan asks again every
+  10 s, so it goes out once the keys are there.
+- If the lock rules cannot answer (an error), the check is sent as before: a check is never lost to the safety net.
+- **Tape:** hidden when the level is CHOSEN (it must be done before the level loads), shown again when the player backs
+  out. **N. Sane Relic:** prepared when the level has LOADED, because choosing a level in the pause menu must not
+  overwrite what was remembered for the level being played.
+- **Unknown way into a level:** when the map folder that loads is not the one of the level last entered, the mod forgets
+  that level, so its checks cannot go to a wrong one. Compared with the logs at hand: no difference in any of the
+  owner's (about 100 level starts), 14 in the reporter's log of #20, all levels started from Level Stats.
+- Removed: the `BuildList` hook and the "its button is known as" comparison.
+
+How to test the safety net (every normal way in is closed now): developer mode, F7 (locks off), enter a locked level, F7
+again (locks on) inside it, then finish it. F7 off later lets the kept checks out.

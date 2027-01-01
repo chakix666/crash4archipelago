@@ -368,6 +368,7 @@ function Diag.prepare_level_tape(AP, key)
     local ok = pcall(function() sm:SetHasVHSFlashbackCollectible(key, false) end)
     AP.log("[tape] " .. name .. ": received tape hidden for this run, so picking it up counts (" ..
       (ok and "done" or "FAILED") .. "; it comes back on the map)")
+    return ok -- (true: a tape was hidden)
   end
 end
 -- N. SANELY PERFECT RELIC (all gems except the hidden one in one run, without dying). The game keeps it as one flag

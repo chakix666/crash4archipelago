@@ -2356,7 +2356,10 @@ do
   Diag.lock_message = function() Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys' end
   local said
   Diag.ap_say = function(t) said = t end
-  check(J.node_of("3-2") == "5-1" and J.node_of("10-BOSS") == "10-BOSS", "journal: finds the spot a level sits on")
+  check(Locks.node_of("3-2") == "5-1" and Locks.node_of("10-BOSS") == "10-BOSS",
+    "journal: finds the spot a level sits on")
+  check(Diag.level_locked("10-BOSS") and not Diag.level_locked("3-2") and not Diag.level_locked(nil),
+    "...and whether it is locked in the seed")
   Diag.cur_lock_top = "the map's own line"
   local open, why = J.level_open("10-BOSS")
   check(not open and why == "Requires: 17/20 Gem Final Boss Keys" and Diag.cur_lock_top == "the map's own line",
@@ -2387,11 +2390,11 @@ do
     GetUIListItemFromIndex = function(_, i) return btn[i + 1].button end,
     GetItemFromIndex = function(_, i) return btn[i + 1].data end } }
   J.trapped, J.world = {}, "1"
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.DEAD_ACTION,
     "...a locked level's button gets an action nobody listens to (" .. table.concat(btn[1].data.sets, " ") .. ")")
   check(#btn[2].data.sets == 0 and #btn[3].data.sets == 0, "...an open level's button and a spare one are left alone")
-  check(logged("dimension 1 (test): 1-1 locked (action set), 1-2 open"), "...one log line says what each button is")
+  check(logged("dimension 1: 1-1 locked (action set), 1-2 open"), "...one log line says what each button is")
   -- pressing a locked level's button says what it needs; an open one says nothing
   J.is_open, said = true, nil
   J.pressed(ap, btn[1].button)
@@ -2405,20 +2408,20 @@ do
   check(said == nil, "...nor does the same kind of button outside the Journal")
   -- the level is opened: its button gets the launch action back, once
   locked["1-1"], btn[1].data.sets = nil, {}
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(table.concat(btn[1].data.sets, " ") == "buttonAction=" .. J.LAUNCH_ACTION and next(J.trapped) == nil,
     "...a button that now stands for an open level gets its launch action back")
   btn[1].data.sets = {}
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(#btn[1].data.sets == 0, "...and is then left alone")
   locked["1-1"] = true
   -- the buttons in use are not the dimension's levels: nothing is touched
   J.world, logs = "2", {}
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(#btn[1].data.sets == 0 and logged("2 buttons in use, 5 levels known: left alone"),
     "...not the number of levels the dimension has: not touched, logged")
   J.world = "FB"
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(#btn[1].data.sets == 0 and next(J.rows) == nil, "...the flashback levels: not touched")
   local listed, twice = {}, false
   for _, rows in pairs(J.WORLD) do for _, r in ipairs(rows) do twice = twice or listed[r] ~= nil; listed[r] = true end end
@@ -2428,16 +2431,38 @@ do
 
   -- choosing a level is not playing it yet
   local function event(row) return { get = function() return { _data = { _dataString = text(row) } } end } end
+  local tapes, o_tape, o_nsane, o_sm = {}, Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.save_manager
+  local nsane
+  Diag.prepare_level_tape = function(_, key) tapes[#tapes + 1] = key; return true end -- (a received tape was hidden)
+  Diag.prepare_level_nsane = function(_, key) nsane = key end
+  Diag.save_manager = function() return { SetHasVHSFlashbackCollectible = function(_, k, v)
+    tapes[#tapes + 1] = k .. "=" .. tostring(v) end } end
   Diag.entered_level = "7-1"
-  J.on_launch(ap, {}, event("3-2"))
+  J.on_launch(ap, event("3-2"))
   check(Diag.entered_level == "7-1" and J.chosen == "3-2", "...choosing a level: not the level played yet (one can back out)")
   J.level_loaded(ap, "LavaSPGameFlow /L059/Maps/L059_MASTER.L059_MASTER:PersistentLevel.LavaSPGameFlow_1")
   check(Diag.entered_level == "7-1" and J.chosen == nil, "...another level loads (a restart): the level played stays")
-  J.on_launch(ap, {}, event("3-2"))
+  J.on_launch(ap, event("3-2"))
+  tapes = {}
+  J.backed_out(ap)
+  check(J.chosen == nil and table.concat(tapes, " ") == "3-2=true" and nsane == nil,
+    "...backing out: nothing is chosen any more, and its received tape is shown again")
+  tapes = {}
+  J.backed_out(ap)
+  check(#tapes == 0, "...opening the Journal without a choice before: nothing to put back")
+  J.on_launch(ap, event("3-2"))
   J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_1")
-  check(Diag.entered_level == "3-2", "...the chosen level loads: now it is the level played")
+  check(Diag.entered_level == "3-2" and tapes[1] == "3-2" and nsane == "3-2",
+    "...the chosen level loads: now it is the level played (its tape and N. Sane relic made ready as on the map)")
+  J.level_loaded(ap, "LavaSPGameFlow /L074/Maps/L074_MASTER.L074_MASTER:PersistentLevel.LavaSPGameFlow_2")
+  check(Diag.entered_level == "3-2", "...restarted: still that level")
   logs = {}
-  J.on_launch(ap, {}, event("10-BOSS"))
+  J.level_loaded(ap, "LavaSPGameFlow /L096/Maps/L096_MASTER.L096_MASTER:PersistentLevel.LavaSPGameFlow_3")
+  check(Diag.entered_level == nil and logged("nothing goes to a wrong one"),
+    "...a level started in a way the mod does not know: no level is played, so nothing goes to a wrong one")
+  Diag.prepare_level_tape, Diag.prepare_level_nsane, Diag.save_manager = o_tape, o_nsane, o_sm
+  logs = {}
+  J.on_launch(ap, event("10-BOSS"))
   check(logged("NOT BLOCKED although locked"), "...a locked level that gets through is logged")
   J.chosen = nil
 
@@ -2451,15 +2476,12 @@ do
   J.hooked = false
   J.opened(ap, w)
   J.opened(ap, w)
-  check(n == 6 and hooks["BuildList"] and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
+  check(n == 5 and hooks["PopulateLevelList"] and hooks["on launch level"] and hooks["Send Activated Signal"],
     "...hooks the Journal, its list and its buttons once")
   J.world, J.trapped, btn[1].data.sets, btn[2].data.sets = "2", {}, {}, {}
-  hooks["BuildList"]({ get = function() return widget end }) -- (still the dimension before)
-  local before = #btn[1].data.sets
   hooks["PopulateLevelList"]({ get = function() return { UI_SP_Journal_LevelList = widget } end },
     { get = function() return text("1") end })
-  check(before == 0 and J.world == "1" and #btn[1].data.sets == 1, "...the list filled before the dimension is known: "
-    .. "set right a moment later")
+  check(J.world == "1" and #btn[1].data.sets == 1, "...a dimension's list is filled: the trap is set for that dimension")
   J.chosen = "3-2"
   hooks["Activate"]()
   check(J.chosen == nil and J.is_open, "...opened again after backing out: no level is chosen any more")
@@ -2469,7 +2491,7 @@ do
   Diag.AP = nil
   btn[2].data.sets = {}
   J.world = "1"
-  J.list_filled(ap, widget, "test")
+  J.list_filled(ap, widget)
   check(#btn[2].data.sets == 0 and J.level_open("10-BOSS"), "...no seed: nothing is locked")
   RegisterHook, ExecuteWithDelay = o_reg, o_delay
   J.trapped, J.rows, J.world = {}, {}, nil

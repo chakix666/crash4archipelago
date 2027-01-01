@@ -344,6 +344,11 @@ end
 
 function Diag.install(AP)
   Diag.AP = AP
+  -- a check of a level still locked in the seed is kept until it opens (main.lua), and the player is told once
+  AP.level_locked = Diag.level_locked
+  AP.say_locked = function(name)
+    Diag.ap_say(name .. " is still locked: its checks are sent once it opens", "yellow")
+  end
   pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
   pcall(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
   pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)

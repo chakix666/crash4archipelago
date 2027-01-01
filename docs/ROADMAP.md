@@ -110,8 +110,10 @@ The first version was built in phases, straight on `main` and one feature branch
 ### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md)) - current
 - [x] A level locked in the seed cannot be started from Level Stats (the map's menu and the pause menu) (#20).
 - [x] A level started from there sends its checks for the right level.
-- [ ] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
-- [ ] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map.
+- [ ] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in
+      (built, to be tested in the game).
+- [ ] A received tape or N. Sane Relic is prepared for a level started from Level Stats too, as on the map (built, to
+      be tested in the game).
 - [ ] The lists in Level Stats in the seed's order.
 - [ ] Level Stats shows a locked level as the map does ("Dimension Locked", "Locked: ...", "Requires: ..."). The chat
       message is not seen while the menu is open, so it goes.

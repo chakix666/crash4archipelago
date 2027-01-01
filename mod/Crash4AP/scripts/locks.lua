@@ -145,6 +145,21 @@ function Diag.is_node_locked(node_key, shown_level)
   if shown_level == Locks.final_boss_key and #Locks.final_boss_missing() > 0 then return true end
   return false
 end
+-- The map spot that holds a level in this seed (the shuffle: spot -> level); bosses and levels not shuffled sit on
+-- their own spot.
+function Locks.node_of(key)
+  local sh = Diag.seed_mode() and Diag.AP.slot.shuffle
+  if type(sh) == "table" then
+    for node, lv in pairs(sh) do
+      if lv == key then return node end
+    end
+  end
+  return key
+end
+-- Is this level (its save key, e.g. "3-2") still locked in the seed, by the map's own rules? Without a seed: never.
+function Diag.level_locked(key)
+  return key ~= nil and Diag.seed_mode() and Diag.is_node_locked(Locks.node_of(key), key) == true
+end
 Diag.dim_names = D.dimensions -- from data.py through generated_data.lua (no hand-made copy to get out of step)
 -- Text for the level-name line of a locked node: says what is missing.
 local GD = require("generated_data")

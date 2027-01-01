@@ -5,7 +5,7 @@
 -- HOW A PRESS WORKS: each button (UI_SP_Journal_LevelSelectButton_C) has a data object with named texts. Two matter:
 -- "levelRowName" (the level, e.g. "3-2") and "buttonAction" (the event a press sends, "Nav.Journal.LaunchLevel", which
 -- makes the Journal open the Play / N. Verted choice). The list has 7 buttons that are filled again for each dimension
--- (BuildList); the ones a dimension does not need are disabled.
+-- (PopulateLevelList); the ones a dimension does not need are disabled.
 --
 -- LOCKED LEVELS, the same idea as on the map (the trap is set BEFORE the press): each time the list is filled, the
 -- button of a level that is locked in the seed gets a buttonAction nobody listens to, so pressing it does nothing. Its
@@ -15,6 +15,7 @@
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
 local U = require("util")
+local Locks = require("locks")
 
 local Journal = {}
 Journal.hooked = false
@@ -23,9 +24,8 @@ Journal.LAUNCH_ACTION = "Nav.Journal.LaunchLevel"
 Journal.trapped = {} -- name of a button's data object -> true while it has the dead action
 Journal.is_open = false
 
-local WIDGETS = "/UserInterfaceSPProduction/Menus/Widgets/Journal/"
-local BUTTON = WIDGETS .. "UI_SP_Journal_LevelSelectButton.UI_SP_Journal_LevelSelectButton_C"
-local LIST = WIDGETS .. "UI_SP_Journal_LevelList.UI_SP_Journal_LevelList_C"
+local BUTTON = "/UserInterfaceSPProduction/Menus/Widgets/Journal/" ..
+  "UI_SP_Journal_LevelSelectButton.UI_SP_Journal_LevelSelectButton_C"
 
 -- The map folder each level loads (the game's own level table). A and B levels share one.
 Journal.FOLDER = {
@@ -41,24 +41,11 @@ Journal.FOLDER = {
   ["10-1"] = "L049", ["10-2"] = "L036", ["10-3"] = "L091", ["10-3B"] = "L091", ["10-BOSS"] = "L096",
 }
 
--- The map spot that holds a level in this seed (the shuffle: spot -> level); bosses and levels not shuffled sit on
--- their own spot.
-function Journal.node_of(key)
-  local sh = Diag.seed_mode() and Diag.AP.slot.shuffle
-  if type(sh) == "table" then
-    for node, lv in pairs(sh) do
-      if lv == key then return node end
-    end
-  end
-  return key
-end
-
 -- Is this level open in the seed right now (the map's own rules: its spot's dimension, the level's lock, masks,
 -- characters, the final boss keys)? Returns true, or false and what it still needs.
 function Journal.level_open(key)
-  if not Diag.seed_mode() then return true end
-  local node = Journal.node_of(key)
-  if not Diag.is_node_locked(node, key) then return true end
+  if not Diag.level_locked(key) then return true end
+  local node = Locks.node_of(key)
   -- (Diag.lock_message writes the map panel's lock lines: they are put back, the map panel is not touched)
   local top, name = Diag.cur_lock_top, Diag.cur_lock_name
   pcall(Diag.lock_message, node, key)
@@ -84,7 +71,7 @@ local function level_name(row) return (Diag.key_to_name and Diag.key_to_name[row
 -- The list was just filled: set the trap on the buttons of locked levels, and take it off a button that now stands for
 -- an open one. A button's level follows from its place in the list (asking the button itself does not work). When the
 -- number of buttons in use is not the dimension's number of levels, nothing is touched.
-function Journal.list_filled(AP, widget, why)
+function Journal.list_filled(AP, widget)
   if not Diag.seed_mode() then return end
   local levels = Journal.WORLD[Journal.world or ""]
   local list, n
@@ -101,7 +88,7 @@ function Journal.list_filled(AP, widget, why)
       if spare ~= true then used[#used + 1] = { i = i, button = button, data = data } end
     end
   end
-  local head = "[journal] dimension " .. tostring(Journal.world) .. " (" .. tostring(why) .. "): "
+  local head = "[journal] dimension " .. tostring(Journal.world) .. ": "
   Journal.rows = {}
   if not levels or #used ~= #levels then
     return AP.log(head .. #used .. " buttons in use, " .. (levels and #levels or "no") .. " levels known: left alone")
@@ -139,8 +126,10 @@ function Journal.pressed(AP, button)
 end
 
 -- The Journal opened the Play / N. Verted choice for a level (its event names it). Not started yet: the player can
--- still back out. So the level is only remembered here (Journal.chosen), see Journal.level_loaded.
-function Journal.on_launch(AP, j, ev)
+-- still back out. So the level is only remembered here (Journal.chosen), see Journal.level_loaded. What must be ready
+-- before the level loads is done now: a tape the save shows only because its item was received is hidden for the run
+-- (as on the map, level_results.lua), and shown again when the player backs out.
+function Journal.on_launch(AP, ev)
   local e, row
   pcall(function() e = ev:get() end)
   if e == nil then e = ev end
@@ -148,28 +137,47 @@ function Journal.on_launch(AP, j, ev)
   if not row or not (Diag.key_to_name and Diag.key_to_name[row]) then return end
   local open, why = Journal.level_open(row)
   Journal.chosen = row
-  -- (the button it was chosen with, and the level the mod takes that button for: they must be the same)
-  local took = "?"
-  pcall(function()
-    took = tostring(Journal.rows[U.path_of(j.UI_SP_Journal_LevelList.levelList:GetSelectedListItem())])
-  end)
-  AP.log("[journal] chosen: " .. level_name(row) .. " (" .. row .. ", its button is known as " .. took .. ")" ..
+  AP.log("[journal] chosen: " .. level_name(row) .. " (" .. row .. ")" ..
     (open and "" or (": NOT BLOCKED although locked in the seed (" .. why .. ")")))
+  local ok, hid = pcall(Diag.prepare_level_tape, AP, row)
+  Journal.tape_hidden = ok and hid == true and row or nil
 end
 
--- A level has loaded (core.lua, its game flow's full name): if it is the one chosen in the Journal, it is the level
--- being played now, so its checks go to the right level.
+-- The Journal is open again: the player backed out of the Play choice, so nothing is chosen any more.
+function Journal.backed_out(AP)
+  local row, tape = Journal.chosen, Journal.tape_hidden
+  Journal.chosen, Journal.tape_hidden = nil, nil
+  if not row then return end
+  local note = ""
+  if tape then
+    local sm = Diag.save_manager()
+    local ok = sm and pcall(function() sm:SetHasVHSFlashbackCollectible(tape, true) end)
+    note = ok and "; its received tape is shown again" or "; its received tape comes back on the map"
+  end
+  AP.log("[journal] backed out of " .. level_name(row) .. " (" .. row .. ")" .. note)
+end
+
+-- A level has loaded (core.lua, its game flow's full name). Which one is being played?
+--   * the one chosen in the Journal, when its map folder is the one that loaded;
+--   * else the one known so far (entered from the map, or a restart), when that folder fits;
+--   * else not known (another way into a level): then no level, so nothing can be sent for a wrong one.
 function Journal.level_loaded(AP, flow_name)
   local row = Journal.chosen
-  Journal.chosen = nil
-  if not row then return end
+  Journal.chosen, Journal.tape_hidden = nil, nil
   local folder = tostring(flow_name):match("/(L%d+)/")
-  if folder == nil or folder ~= Journal.FOLDER[row] then
-    AP.log("[journal] " .. tostring(folder) .. " loaded, not the chosen " .. row .. ": ignored")
+  if row and folder == Journal.FOLDER[row] then
+    Diag.entered_level = row
+    AP.log("[journal] playing " .. level_name(row) .. " (" .. row .. "), started from the Journal")
+    pcall(Diag.prepare_level_nsane, AP, row)
     return
   end
-  Diag.entered_level = row
-  AP.log("[journal] playing " .. level_name(row) .. " (" .. row .. "), started from the Journal")
+  if row then AP.log("[journal] " .. tostring(folder) .. " loaded, not the chosen " .. row) end
+  local known = Diag.entered_level
+  if known and folder and Journal.FOLDER[known] and Journal.FOLDER[known] ~= folder then
+    AP.log("[journal] " .. folder .. " was not started from the map or the Journal (last known: " .. known ..
+      "): level not known, so nothing goes to a wrong one")
+    Diag.entered_level = nil
+  end
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook it by the class's own path (a
@@ -190,31 +198,20 @@ function Journal.hook(AP, path)
     local ok, err = pcall(RegisterHook, what, fn)
     AP.log("[journal] hook " .. tostring(what:match("([^:]+)$")) .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
   end
-  -- (opened again after backing out of the Play choice: nothing is chosen any more)
-  hook(path .. ":Activate", function() Journal.is_open, Journal.chosen = true, nil end)
-  hook(path .. ":Deactivate", function() Journal.is_open = false end)
-  hook(path .. ":on launch level", function(self, ev)
-    local j
-    pcall(function() j = self:get() end)
-    pcall(Journal.on_launch, AP, j, ev)
+  hook(path .. ":Activate", function()
+    Journal.is_open = true
+    pcall(Journal.backed_out, AP)
   end)
-  -- The dimension is only known after PopulateLevelList, and the list may be filled inside it (then the first look
-  -- below still has the dimension before) or later. So both are used: the last one of the two is always right.
-  local function look(w, why)
-    if not w then return end
-    local ok, err = pcall(Journal.list_filled, AP, w, why)
-    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
-  end
+  hook(path .. ":Deactivate", function() Journal.is_open = false end)
+  hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
+  -- (the list has been filled by the time this runs)
   hook(path .. ":PopulateLevelList", function(self, world)
     local w
     pcall(function() Journal.world = world:get():ToString() end)
     pcall(function() w = self:get().UI_SP_Journal_LevelList end)
-    look(w, "populated")
-  end)
-  hook(LIST .. ":BuildList", function(self)
-    local w
-    pcall(function() w = self:get() end)
-    look(w, "list filled")
+    if not w then return end
+    local ok, err = pcall(Journal.list_filled, AP, w)
+    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
   end)
   hook(BUTTON .. ":Send Activated Signal", function(self)
     local b

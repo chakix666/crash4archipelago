@@ -200,7 +200,8 @@ local function location_id(level_index, kind)
 end
 
 local level_by_name = {}
-for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv end
+local level_by_index = {}
+for _, lv in ipairs(D.levels) do level_by_name[lv.name] = lv; level_by_index[lv.index] = lv end
 
 -- While the save has not been re-synced for this connection, nothing is sent: the save may still hold
 -- progress from before (another seed, or no seed at all), and that must not count as checks.
@@ -212,10 +213,31 @@ function AP.sync_pending()
   return AP.server.session ~= AP.synced_session
 end
 
+-- The level (data.py name) a check belongs to, when that level is still locked in the seed; else nil.
+-- (AP.level_locked comes from locks.lua, set in core.lua: the same rules as the map.)
+local function locked_level(id)
+  if not AP.level_locked then return nil end
+  local lv = level_by_index[math.floor((id - D.location_base) / 100)]
+  local key = lv and D.game_keys[lv.name]
+  if not key then return nil end
+  local ok, locked = pcall(AP.level_locked, key)
+  return ok and locked and lv.name or nil
+end
+-- Say once per level (and game session) why nothing is sent.
+local function say_locked(name, what)
+  AP.locked_said = AP.locked_said or {}
+  if AP.locked_said[name] then return end
+  AP.locked_said[name] = true
+  log("[locked] " .. name .. " is still locked in the seed: " .. what .. " kept until it opens")
+  if AP.say_locked then pcall(AP.say_locked, name) end
+end
+
 -- Write one check to the outbox. A check is HELD instead of lost:
 --   * made while the save re-sync is still waiting (connected while already in a level): written once the re-sync
 --     is done (see AP.flush_held)
 --   * when writing the outbox failed: it is only marked "sent" once written, and retried every 2 s
+--   * made in a level that is still LOCKED in the seed (a way in the mod does not block, #20): sent by itself once the
+--     level is open there. The server cannot take a check back, and one sent early can break the order of the seed.
 -- Held checks are kept in lua_state.txt (HELD lines), so they also survive a game restart.
 -- from_save = true: the check was found by reading the SAVE (the save scan). Such a check is never held during the
 -- pending re-sync: the save may still hold another seed's or normal play's progress, which the re-sync is about to
@@ -231,6 +253,12 @@ local function send_location(id, from_save)
   end
   if AP.sync_pending() then
     if not AP.held[id] then AP.held[id] = true; save_state(); log("check " .. id .. " held until the save re-sync is done") end
+    return
+  end
+  local locked = locked_level(id)
+  if locked then
+    if not AP.held[id] then AP.held[id] = true; save_state(); log("check " .. id .. " held: " .. locked .. " is locked") end
+    say_locked(locked, "its checks are")
     return
   end
   if not append_line(AP.dir .. "outbox.txt", "LOC " .. id) then
@@ -306,6 +334,12 @@ function AP.goal(from_save)
       AP.goal_wait_logged = session
       log("[goal] ignored: save re-sync pending (the save may still hold another seed's progress)")
     end
+    return
+  end
+  -- beaten without the Final Boss Keys it needs: not yet. (The save scan asks again every 10 s, and the save keeps the
+  -- clear as long as its check is held, so GOAL goes out by itself once the keys are there.)
+  if locked_level(D.location_base + level_by_name[D.final_level].index * 100) then
+    say_locked(D.final_level, "the goal is")
     return
   end
   if append_line(AP.dir .. "outbox.txt", "GOAL") then
