@@ -559,7 +559,19 @@ Not done: 7, coloured dots (owner: not needed). Open: 6, the number of checks le
   already. (After a map cutscene the panel comes up anew, so there it works.)
 - **Round 28:** `Diag.refill_panel` calls the panel's own `SetRichTextNames` and `FillGemInfo` once, then draws ours.
   Calling `DataUpdate` would not help: it reads the level from a UI blackboard. Log: `[panel] showing 5-3 on the open
-  panel`. Built, to be tested in the game.
+  panel`.
 - **The tape:** hidden at the choice (17:39:58), the level started with the tape not collected (`state 0`), and it came
   back on the map (17:40:42). The gem had arrived 4 s before the level was chosen, so "an item arrives on the preview"
   itself is covered by the automatic test only.
+
+## Round 28 results (owner) and round 29 (experiment): Enter on the spot that opened
+
+- The panel changes in place now (Off-Balance, 17:46:08). **Enter did nothing until the owner moved.**
+- Why: Enter does not read the spot. At the arrival the game writes the spot's level on a UI blackboard
+  (`map-levelRowName`; the Map screen's `get level row name from blackboard`), and that still said "Locked". The mod can
+  read a blackboard, not write one. The same explains round 27: `OnLocationHovered` does not write it either.
+- **Round 29:** two of the game's own steps, one after the other with 1.5 s between, and after each the blackboard is
+  read: `PathToLocation(the spot you are on)`, then the spot's `Depart()` and `Arrive()`. When neither works, the panel
+  says "Now open! Step off and back on to play it". Log: `[lock] Enter would start Locked, not ...: trying ...`, then
+  `[lock] Enter starts ... now (after N steps)`. To be tested in the game; the step that is not needed goes out after.
+- The tape (second try): hidden at the choice, `state 0` at the level start, back on the map. Good.

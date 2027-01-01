@@ -2414,6 +2414,29 @@ do
       "...the open panel shows it: the game's own steps for name and gems, once each, then our outlines and line")
     later[1]()
     check(#drawn == 2, "...drawn once more when the game's animation is over")
+    -- Enter uses what the game wrote down at the arrival: its own steps are tried until that is right
+    local o_all, o_steps, o_top, panel_later = FindAllOf, Map.enter_steps, Diag.top_text, later
+    local board, tried, path = "Locked", {}, "/Test/Map.MapLocation6-1"
+    FindAllOf = function() return { { IsValid = function() return true end, GetData = function(_, _, data)
+      data.outData = { _dataString = { ToString = function() return board end } }; return true end } } end
+    Map.enter_steps = { { "one", function() tried[#tried + 1] = "one" end },
+      { "two", function() tried[#tried + 1] = "two"; board = "3-2" end } }
+    later = {}
+    Diag.on_map = function() return true end
+    Map.refresh_enter(ap, path, "3-2")
+    later[#later]()
+    later[#later]()
+    check(table.concat(tried, " ") == "one two" and logs[#logs]:find("Enter starts 3-2 now (after 2 steps)", 1, true),
+      "...Enter: the game's own steps, one by one, until it would start the level")
+    board, tried = "Locked", {}
+    Map.enter_steps = { { "one", function() error("no") end } }
+    Map.refresh_enter(ap, path, "3-2")
+    later[#later]()
+    check(Diag.top_text and Diag.top_text:find("Step off and back", 1, true), "...none helps: the panel says what to do")
+    Map.refresh_enter(ap, "/Test/Map.MapLocation7-1", "3-2")
+    check(#tried == 0, "...walked on: nothing is tried")
+    Diag.on_map = function() return false end
+    FindAllOf, Map.enter_steps, Diag.top_text, later = o_all, o_steps, o_top, panel_later
     Diag.node_gen = (Diag.node_gen or 0) + 1
     later[2]()
     check(#drawn == 2, "...not when you have walked on")
