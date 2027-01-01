@@ -2595,7 +2595,9 @@ do
     local scale = { IsValid = function() return true end, GetParent = function() return box end,
       GetFullName = function() return "ScaleBox /Test/Entry_1.WidgetTree_0.ScaleBox_0" end }
     local skull = { Icon = image("icon", "Texture2D /Test/Skull"), Shadow = image("shadow", "Texture2D /Test/Skull"),
-      GetParent = function() return scale end }
+      GetParent = function() return scale end, Loop = { IsValid = function() return true end }, bobs = true,
+      IsAnimationPlaying = function(self) return self.bobs end,
+      StopAnimation = function(self, which) self.bobs = which ~= self.Loop end }
     skull.Icon.GetParent = function() return overlay end
     local texture = skull.Icon.Brush.ResourceObject
     Diag.AP = { slot = {}, received = { collect = {} }, log = function() end }
@@ -2606,6 +2608,7 @@ do
     check(shown == 4 and outlined[1] == "shadow todo" and mid.shape == texture and skull.Icon.ColorAndOpacity.R == 0
       and skull.Icon.A == 1,
       "...a check, not received: its dark shape with an outline, also where the game hides it")
+    check(skull.bobs == false, "...it stands still")
     check(#order == 9 and order[1] == "shadow" and order[9] == "icon",
       "...the outline is eight pictures behind the skull (" .. #order .. " parts, last " .. order[#order] .. ")")
     for _, lv in ipairs(D.levels) do

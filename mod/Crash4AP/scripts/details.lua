@@ -63,11 +63,14 @@ end
 --   Every outline of the game is one material with a picture for its shape ("Alpha"). Eight pictures with that material,
 --   in the shape of the skull, lie behind it, each moved a little in another direction: what sticks out is an even line.
 --   (One larger skull behind it did not do: its edge was thick in some places and missing in others.)
+--   The outlines' own materials ADD their colour, so where the eight lie on each other a colour that is not full (the
+--   purple) gets brighter. UI_TFB_Blue is the same material, but paints. Should it not be there, the adding one is used.
+Details.PAINT = "/UserInterfaceArtProduction/Materials/Menu/UI_TFB_Blue.UI_TFB_Blue"
 Details.OUTLINE = "/UserInterfaceArtProduction/Materials/Menu/GEM/VHS/UI_MC_GEM_VHS_256_Outline." ..
   "UI_MC_GEM_VHS_256_Outline"
 Details.NSANE_LINE = 7.5 -- how far they are moved (the skull's picture is 256 wide, with a soft edge)
--- The eight lie partly on each other and their colours add up: red and green are full anyway, the purple is made of less.
-Details.nsane_colors = { todo = Details.colors.todo, done = Details.colors.done, off = { 0.05, 0.003, 0.055 } }
+-- Painted, so as the gems' outlines look on these blue screens.
+Details.nsane_colors = { todo = { 1.0, 0.01, 0.05 }, done = { 0, 1.0, 0.05 }, off = { 0.22, 0.02, 0.42 } }
 -- An image's own colour: written into its own struct, SetOpacity hands the whole colour on to the screen.
 local function tint(image, v)
   local c = image.ColorAndOpacity
@@ -78,8 +81,15 @@ local made = 0
 -- Once per widget: the skull's own shadow (behind it) becomes the first of the eight, seven new ones are added, and the
 -- skull is put back on top of them. They share one material, so its colour is set in one place.
 local function make_outline(w)
-  local outline = StaticFindObject(Details.OUTLINE)
+  local outline = StaticFindObject(Details.PAINT)
+  if not U.valid(outline) then -- (only there once something of the game has used it)
+    pcall(function() LoadAsset(Details.PAINT) end)
+    outline = StaticFindObject(Details.PAINT)
+  end
+  local paints = U.valid(outline)
+  if not paints then outline = StaticFindObject(Details.OUTLINE) end
   if not U.valid(outline) then error("no outline material") end
+  Diag.AP.log("[details] N. Sane relic: its outline " .. (paints and "paints" or "adds (UI_TFB_Blue not found)"))
   local overlay, icon, shadow = w.Icon:GetParent(), w.Icon, w.Shadow
   shadow:SetBrushFromMaterial(outline)
   local material = shadow:GetDynamicMaterial()
@@ -118,6 +128,8 @@ function Details.nsane(w, row, open, hiding)
   end
   Panel.draw_outline({ OutlineColor = shadow }, open and check or "off", 1, Details.nsane_colors)
   tint(w.Icon, open and Details.received(row, "nsane") and 1 or 0)
+  -- the game lets it bob up and down all the time; an empty tape or gem stands still, so this does too
+  if U.valid(w.Loop) and w:IsAnimationPlaying(w.Loop) then w:StopAnimation(w.Loop) end
   -- the part that holds it, which the game hides while the relic is not in the save
   local box = w
   for _ = 1, 6 do

@@ -637,4 +637,13 @@ Owner (three screenshots): looks great, but the line could be thicker, the purpl
 and the skull appears with a weird animation on the preview. **Round 34:** the eight are moved 7.5 instead of 4.3, and the
 purple is twice as strong. The preview hides the skull of a relic that is not in the save with an animation (`NsaneOFF`,
 about 5 s long) that hides it again in every frame, while the mod showed it at 0, 250, 700 and 1300 ms: it is stopped now
-(`StopAnimation`, only while it plays). Built, to be tested in the game.
+(`StopAnimation`, only while it plays).
+
+Owner: much better, the red one looks great; the purple still looks off (it fades from pink at the skull to nothing), and
+the skull bounces a little. **Round 35:**
+- The outlines' materials add their colour, so eight layers of a colour that is not full get brighter where they overlap.
+  `UI_TFB_Blue` is the same material but paints (`BLEND_Translucent`): with it all three colours are even. It may not be
+  loaded: then `LoadAsset`, else the old one. Log: `[details] N. Sane relic: its outline paints`.
+- The skull's own endless up and down (`Loop`) is stopped: an empty tape stands still too. The preview is also drawn at
+  16, 33, 66 and 120 ms, in case the game hides the skull a few frames after the first drawing (the row then jumps).
+Built, to be tested in the game.

@@ -69,7 +69,8 @@ function Preview.draw_soon(AP, screen)
   Preview.turn = Preview.turn + 1
   local path, turn = U.path_of(screen), Preview.turn
   pcall(Preview.draw, AP, screen)
-  for _, ms in ipairs({ 250, 700, 1300 }) do
+  -- (the early ones: the game fills its lower row a few frames later, which would hide the N. Sane relic for a moment)
+  for _, ms in ipairs({ 16, 33, 66, 120, 250, 700, 1300 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if Preview.turn ~= turn then return end
       local again = path and U.find(path)
