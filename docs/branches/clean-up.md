@@ -12,7 +12,7 @@ It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-,
 - [x] T-04: the 3,527-line `tests/lua/test_load.lua` split by feature, each part in its own Lua.
 - [x] S-05: a stand-in for an object the game deleted, which fails the test when the mod asks it anything.
 - [x] T-05: luacheck, a linter for Lua (unused and shadowed names), also in the GitHub checks.
-- [ ] T-03: the Lua tests run on Windows too (in the GitHub checks; shows at the next pull request).
+- [x] T-03: the Lua tests run on Windows too, in the GitHub checks.
 
 **Seeing problems**
 - [x] S-01 / R10: an error inside a whole step of the mod is logged (once per kind), not swallowed.
@@ -113,7 +113,12 @@ checks. Round 2: the client. Round 3: the mod. Round 4: the structure, so that 1
 | ST-10 | Split `client.py` | Waits for "Client inside the game": that may replace it |
 | - | Comments and documents that no longer fit | Round 1 |
 | - | A test for the 5 s limit of a restarted level's old tape | Round 1 |
-| - | The Lua tests on Windows | Shows at the pull request (T-03) |
+| - | The Lua tests on Windows | Run since the pull request (T-03), see below |
+
+Found by the first run on Windows (both in the tests, not in the mod):
+- A file with backslashes in its name, written by a test run by hand and committed by accident in round 3: Windows could not
+  check the project out. Gone; the tests use a temporary folder from the start, and a house rule looks at every file name.
+- `test_main.lua` put a Windows path into Lua code, where `\U` has a meaning of its own.
 
 Found while fixing:
 - The lists of shared names at the top of the mod's files did not fit any more. They were written again, and a house rule
