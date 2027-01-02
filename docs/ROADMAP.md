@@ -100,8 +100,7 @@ The first version was built in phases, straight on `main` and one feature branch
       used Node.js 20, which GitHub is retiring).
 - [x] Polish: a description and topics in the GitHub page's About box (set by the owner).
 - [x] Polish: forms for new GitHub issues (a bug report asking for the F3 zip, an idea form).
-- [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
-      (the in-game client moved to Branch 8).
+- [x] Release 1.1 sorted by type with the owner: New Checks, New Items, Locks and Goals.
 
 ### The release
 - [x] Tag `v1.0.0` on `main` and publish the GitHub release. (No release candidate, owner: the clean-install test
@@ -178,10 +177,10 @@ Released only if a bug breaks the game before 1.1 is ready. No new features: wha
 
 ## Release 1.1
 
-Every branch below goes into `1.1` ("Where a branch goes", above). After Branch 5: decide whether its checks are released
-on their own first.
+Every branch below goes into `1.1` ("Where a branch goes", above). They are listed in the order they are built.
+After New Checks: decide whether those are released on their own first.
 
-### First: Testing Tools
+### Testing Tools
 Tools for developer mode that make testing in the game faster; players never see them. The scope is brainstormed when the
 branch starts.
 - [ ] **A test seed** with every kind of level close to the start, and a list of what is where.
@@ -191,7 +190,20 @@ branch starts.
 - [ ] **Jump to the finish line, or to a part of a level** (research: can the mod move Crash?).
 - [ ] The last test of every branch is still played the normal way: a shortcut can hide a bug.
 
-### Branch 5: New Checks
+### Client inside the game
+The mod talks to the Archipelago server itself, without the separate client program.
+- [ ] **First a small test, before anything else:** can the game load
+      [lua-apclientpp](https://github.com/black-sliver/lua-apclientpp) (the Lua version of the C++ client library
+      `apclientpp`) inside UE4SS, connect to a local server and to archipelago.gg (a secure connection: it brings no
+      certificates), and stay stable? It must be the right build for UE4SS's own Lua 5.4; a wrong one is likely to crash.
+      The Archipelago mods for Spyro Reignited Trilogy (also UE4SS 3.0.1) and Palworld work this way. If it does not
+      work here, the branch stops.
+- [ ] Then everything the Python client does: reconnecting, items, checks, scouting, DeathLink, chat and commands, the
+      feed, the status, bug reports. The Python client stays until the new one has done all of it in real games.
+- Gains: nothing extra to start, items and checks at once, no Archipelago needed to join a game, one program less on other
+  systems.
+
+### New Checks
 New things in the game that send a check when you do them.
 - [ ] **Skin unlocks** as checks (option, off by default). Read them from the save and never hook
       `SetRewardUnLocked` (it crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`) gives each skin's
@@ -202,7 +214,7 @@ New things in the game that send a check when you do them.
 - [ ] **The save re-sync:** a level it could not read or fix after five tries keeps its save-based checks back until
       it is fixed, with a feed line (today the re-sync carries on; see DESIGN.md).
 
-### Branch 6: New Items
+### New Items
 New things you can receive from the multiworld.
 - [ ] **Skins as items:** a skin is only usable once you receive it.
 - [ ] **Progressive power-ups** that make your character easier or give new skills (design and research first):
@@ -226,7 +238,7 @@ New things you can receive from the multiworld.
       unlock things again.
 - [ ] **Token counts on the items panel:** gems, N. Verted gems, each relic tier, tapes, N. Sane Relics.
 
-### Branch 7: Locks and Goals
+### Locks and Goals
 What opens a level, and what wins the game.
 - [ ] **Skins and colour gems** as lock conditions.
 - [ ] **Lock ideas:** a second lock per level (e.g. for its N. Verted or relic checks, like Crash Team Racing's
@@ -242,16 +254,22 @@ What opens a level, and what wins the game.
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
       hundreds of seeds before and after.
 
-## Release 2.0
+### N.Hanced
+Seeds for the mod [Crash Bandicoot 4 N.Hanced](https://www.nexusmods.com/crashbandicoot4itsabouttime/mods/194) by
+Rayrobi, which reworks the levels. May also wait for a release after 1.1. Not compatible today: a seed asks for checks
+that this mod does not have.
+- [ ] **First: play with both installed** and make a bug report. Do they run together, and which levels, gems and keys
+      does the game have then?
+- [ ] **An option "played with N.Hanced"** with its own data, as far as its page tells: no N. Verted, two gems per
+      level (crates, hidden), other relic times and a Master Relic, tapes in Time Trials, Rush Hour as two levels
+      (Traffic Jammed and Railing It).
+- [ ] Our own numbers for it: difficulty, masks and characters per level, locks, the Tracker.
+- [ ] Ask its author. We link to the mod and never ship its files.
 
-### Branch 8: Client inside the game
+## Ideas for later
+
 - [ ] **Mask pictures on the "Requires:" line.** The game's icon table for its text cannot be changed from Lua.
       Options: picture widgets next to the line, or a patch with extra icons (breaks on game updates).
-- [ ] **A real Archipelago client inside the game:** a UE4SS C++ mod using the C++ client library `apclientpp`.
-      Gains: no Python or Archipelago install for players, items and checks at once (no file bridge), hooks on native
-      game functions, proper typing in the game, a richer UI. Costs: a Windows C++ build, a rewrite of the client,
-      a crash takes the game down, breaks more easily on UE4SS or game updates. The bridge files stay as the boundary,
-      so it can replace the Python client.
 
 ## Looking into it
 
