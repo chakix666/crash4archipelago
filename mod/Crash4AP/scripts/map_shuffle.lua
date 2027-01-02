@@ -118,7 +118,7 @@ function Map.startup_hold(AP, list)
     AP.log(string.format("[hold] start-up hold over after %d ms: %s", waited, placed()
       and ("the player was placed on node " .. Map.arrive_key) or "not placed yet, gave up waiting"))
     if not Diag.auto_shuffle then return end
-    pcall(Map.rest_all, list)
+    U.guard(Map.rest_all, list)
     AP.log("[shuffle] start-up hold over, nodes resting on real levels")
     U.guard(Map.nudge_camera, AP, list)
   end

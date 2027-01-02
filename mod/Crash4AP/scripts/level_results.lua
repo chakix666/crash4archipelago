@@ -26,7 +26,7 @@ function Diag.level_later(AP, ms, what, fn)
       AP.log("[results] skipped " .. what .. ": a new level started before it ran")
       return
     end
-    pcall(fn)
+    U.guard(fn)
   end) end)
 end
 

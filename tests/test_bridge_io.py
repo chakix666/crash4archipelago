@@ -1,6 +1,6 @@
 """Run with: python -I tests/test_bridge_io.py   (no Archipelago needed: bridge_io.py has no Archipelago imports)
 
-The client's file-bridge logic, including the cases from the 2026-11-28 code reviews:
+The client's file-bridge logic, including:
 DeathLink replay on reconnect, the DeathLink count after a client restart, half-written outbox lines, and server
 seed names used as folder names."""
 import importlib.util

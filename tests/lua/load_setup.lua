@@ -69,7 +69,7 @@ do
   end
   check(#left == 0 and Items.current_rows and Status.client_command and Feed.add and Probes.sync_gems
     and Diag.items_tick and Diag.status_tick and Diag.feed_install and Diag.load_debug_state,
-    "item 12 round 3: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+    "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- the effects, the level results and the shared UI helpers keep their own names
 do
@@ -79,7 +79,7 @@ do
   end
   check(#left == 0 and Effects.lives_rules and Results.level_nsane and Common.level_screen_ready
     and Diag.apply_effect and Diag.level_results and Diag.ui_boxes_forget,
-    "item 12 round 4: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+    "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- the locks and the level panel keep their own names
 do
@@ -89,7 +89,7 @@ do
   end
   check(#left == 0 and Locks.final_boss_missing and Locks.dim_rank and Panel.items_summary
     and Panel.level_has_nverted_todo and Diag.is_node_locked and Diag.lock_message and Diag.apply_level_overlay,
-    "item 12 round 5: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+    "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- the map shuffle and the core file keep their own names; hooks.lua's shared ones stay on Diag
 do
@@ -100,7 +100,7 @@ do
   end
   check(#left == 0 and Map.load_all_islands and Map.check_return and Core.cinematic_ended and Core.newsave_to_map
     and Diag.install and Diag.level_gen and Diag.on_map and Diag.map_ready and Diag.apply_effect,
-    "item 12 round 6: own names in their files (" .. table.concat(left, " ") .. "), the shared ones on Diag")
+    "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- the finished research code is gone and stays gone
 do

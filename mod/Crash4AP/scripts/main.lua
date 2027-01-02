@@ -231,7 +231,7 @@ local function say_locked(name, what)
   if AP.locked_said[name] then return end
   AP.locked_said[name] = true
   log("[locked] " .. name .. " is still locked in the seed: " .. what .. " kept until it opens")
-  if AP.say_locked then pcall(AP.say_locked, name) end
+  if AP.say_locked then require("util").guard(AP.say_locked, name) end
 end
 
 -- Write one check to the outbox. A check is HELD instead of lost:

@@ -180,7 +180,7 @@ do
   local fresh = test_object("/Test/Thing.Thing_2", { IsValid = function() return true end })
   check(Effects.cached("x", function() found = found + 1; return fresh end) == fresh and found == 3,
     "...an object that is no longer valid is searched again")
-  check(type(Effects.level_cache.x) == "string", "...only its name is kept, never the object (crash reports 2026-12-01)")
+  check(type(Effects.level_cache.x) == "string", "...only its name is kept, never the object (the crash rule)")
   test_objects["/Test/Thing.Thing_2"] = nil -- the game deleted it: the name finds nothing
   check(Effects.cached("x", function() found = found + 1; return nil end) == nil and found == 4,
     "...a deleted object is simply not found (nothing of it is read)")

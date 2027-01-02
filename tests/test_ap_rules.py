@@ -1,7 +1,7 @@
 """Run with: python -I tests/test_ap_rules.py   (no Archipelago needed, uses ap_stubs.py)
 
 Archipelago's own checks on a world (its test/general folder), copied here so we catch their failures BEFORE a real
-Archipelago run does. Each check names the Archipelago test it copies. Background: in Branch 2 (2026-12-10) the real
+Archipelago run does. Each check names the Archipelago test it copies. Background: once the real
 "Item State Collect No Change" test caught that spare tokens changed the logic, which our stand-in tests had missed,
 because the stand-in counted every item. ap_stubs.py now counts like Archipelago (only progression items).
 

@@ -119,7 +119,7 @@ function Hooks.register(AP)
   AP.scan = scan
 
   -- F8 = scan right now (handy for testing).
-  pcall(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
+  U.guard(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() U.guard(scan) end) end)
 
 end
 

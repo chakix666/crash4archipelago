@@ -22,6 +22,11 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
   runs the world's own Archipelago-style tests in `worlds/crash4/test/`).
 - Run `ruff check` before committing Python (rules in `ruff.toml`: real mistakes and 120-character lines), `luacheck mod`
   before committing Lua (rules in `.luacheckrc`).
+- Follow the "House rules" in `docs/DEVELOPMENT.md` (`tests/test_house_rules.py` checks part of them). Quality comes
+  first, size is only a sign: split where two things meet, never only to get under a number. Ask the owner before adding
+  to `ALLOWED`. A new feature gets its own file when it is its own thing.
+- A pull request's text ends with the list in `.github/pull_request_template.md`, each line answered (`gh api` does not
+  add it by itself). The code review goes through the same list.
 - In the mod, run a whole step under `U.guard` (`util.lua`), not `pcall`: it logs the error. `pcall` is for what may fail
   in normal play (reading a game object that may be going).
 - Never edit `mod/Crash4AP/scripts/generated_data.lua` by hand: change `worlds/crash4/data.py`, run

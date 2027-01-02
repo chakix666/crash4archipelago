@@ -1,0 +1,125 @@
+"""Run with: python -I tests/test_house_rules.py   (no Archipelago needed)
+
+The project's own rules about the code, as far as a computer can check them. What they are and why: docs/DEVELOPMENT.md,
+"House rules". A size limit is a question, not a verdict: "is this still one thing?". If it is, and splitting it would
+make it harder to read, it goes into ALLOWED with the reason.
+"""
+import ast
+import glob
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from checks import check, done  # noqa: E402  (records failures, lists them at the end)
+
+FILE_LINES, FUNCTION_LINES = 1000, 100
+CLOSE = 0.9  # from this part of a limit on, a note says so (it does not fail)
+
+# What may be longer: "file" or "file: function" -> (lines it may have, why). Not more lines without a new decision.
+ALLOWED = {
+    "worlds/crash4/client.py": (1039, "older than this rule; split before the next feature goes into it"),
+    "mod/Crash4AP/scripts/map_shuffle.lua": (1007, "older than this rule; split before the next feature goes into it"),
+}
+ALLOWED["mod/Crash4AP/debug_panel.py: run_window"] = (
+    194, "one window, laid out from top to bottom; every part shares the same widgets, and only developers see it")
+GENERATED = ("mod/Crash4AP/scripts/generated_data.lua",)  # (written by a tool, nobody reads it from top to bottom)
+
+CODE = ("mod/Crash4AP/*.py", "mod/Crash4AP/scripts/*.lua", "worlds/crash4/**/*.py", "tools/*.py", "tests/*.py",
+        "tests/lua/*.lua")
+TEXT = CODE + ("*.md", "docs/**/*.md", "worlds/crash4/docs/*.md", ".github/**/*.md", ".github/**/*.yml")
+
+CHAT_LINK = re.compile(r"claude\.ai/(chat|code|share)/\w*[0-9a-f]{6}", re.I)
+MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
+STORY = re.compile(rf"\b20\d\d-\d\d-\d\d\b|\b\d{{1,2}} {MONTH}\b|\bCR-\d+\b|\b[ST]-\d\d\b|\b[Rr]ound \d")
+# a whole step of the mod run with pcall, its answer not looked at: an error in it would be lost
+HIDDEN = re.compile(r"(?:^|\bthen|\bdo|\belse|[;)])\s*pcall\((?:[A-Z]\w*\.[\w.]+|[a-z_]\w*\))")
+
+
+def files(patterns):
+    found = {os.path.relpath(p, ROOT).replace(os.sep, "/")
+             for pattern in patterns for p in glob.glob(os.path.join(ROOT, pattern), recursive=True)}
+    return sorted(f for f in found if f not in GENERATED and "__pycache__" not in f)
+
+
+def read(name):
+    with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def lua_functions(text):
+    """(name, lines) of every function at the left edge of a Lua file, up to its "end"."""
+    start = None
+    for number, line in enumerate(text.splitlines()):
+        head = re.match(r"(?:local )?function ([\w.:]+)|([\w.]+) = function\(", line)
+        if head and not re.search(r"\bend\s*(--.*)?$", line):
+            start = (head.group(1) or head.group(2), number)
+        elif start and re.match(r"end\b", line):
+            yield start[0], number - start[1] + 1
+            start = None
+
+
+def python_functions(text):
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield node.name, node.end_lineno - node.lineno + 1
+
+
+def too_long(sizes, allowed):
+    """sizes: [(name, lines, limit)]. Returns (too long, close to the limit, entries of `allowed` not needed)."""
+    bad = [f"{name}: {lines} lines" for name, lines, limit in sizes if lines > allowed.get(name, (limit,))[0]]
+    close = [f"{name}: {lines} of {limit}" for name, lines, limit in sizes if limit * CLOSE < lines <= limit]
+    needed = {name for name, lines, limit in sizes if lines > limit}
+    return bad, close, sorted(set(allowed) - needed)
+
+
+def lines_with(pattern, names):
+    return [f"{name}:{number}: {line.strip()[:90]}" for name in names
+            for number, line in enumerate(read(name).splitlines(), 1) if pattern.search(line)]
+
+
+def none(found, msg):
+    check(not found, msg)
+    for line in found:
+        print("       ", line)
+
+
+# ---- the checks themselves catch what they are for
+sample = "local function a()\n  if x then\n  end\nend\nfunction B.c(x) return x end\nD.e = function()\n  f()\nend\n"
+check(list(lua_functions(sample)) == [("a", 4), ("D.e", 3)], "the length of Lua functions is counted")
+check(too_long([("f", 11, 10), ("g", 12, 10), ("h", 10, 10), ("i", 5, 10)], {"g": (12, ""), "i": (20, "")})
+      == (["f: 11 lines"], ["h: 10 of 10"], ["i"]), "...too long, allowed, close to it, and an exception not needed")
+check(all(HIDDEN.search(s) for s in
+          ("  pcall(Diag.draw, AP)", "if x then pcall(AP.scan) end", "f(function() pcall(scan) end)"))
+      and not any(HIDDEN.search(s) for s in
+                  ("local ok = pcall(Diag.draw)", "pcall(function() x:y() end)", "U.guard(Diag.draw)")),
+      "...a step whose error would be lost")
+check(all(STORY.search(s) for s in ("seen on 3 Dec", "(2026-12-01)", "CR-18", "S-04", "in round 3"))
+      and not any(STORY.search(s) for s in ("RelicT1-3", "level 3-1", "the 10 may differ", "every 2 s")),
+      "...the story of a change")
+check(CHAT_LINK.search("https://claude.ai/code/" + "session_01abcdef99")
+      and not CHAT_LINK.search("claude.ai/code/session_..."),
+      "...a link to a chat")
+
+# ---- the project
+code = files(CODE)
+sizes = [(name, len(read(name).splitlines()), FILE_LINES) for name in code]
+for name in code:
+    functions = lua_functions if name.endswith(".lua") else python_functions
+    sizes += [(f"{name}: {function}", lines, FUNCTION_LINES) for function, lines in functions(read(name))]
+bad, close, unneeded = too_long(sizes, ALLOWED)
+none(bad, f"no file over {FILE_LINES} lines, no function over {FUNCTION_LINES} ({len(sizes)} looked at)")
+none(unneeded, "every exception in ALLOWED is still needed")
+for line in close:
+    print("note: close to the limit:", line)
+none(lines_with(HIDDEN, [n for n in code if n.startswith("mod/") and n.endswith(".lua")]),
+     "the mod runs its steps with U.guard, which logs errors")
+none(lines_with(STORY, [n for n in code if n != "tests/test_house_rules.py"]),
+     "no dates, review numbers or rounds in the code (they go into the branch file)")
+none(lines_with(CHAT_LINK, files(TEXT)), "no link to a chat anywhere")
+roadmap = read("docs/ROADMAP.md")
+none([b for b in files(("docs/branches/*.md",)) if os.path.basename(b) not in roadmap],
+     "the roadmap links to every branch's file")
+
+done()

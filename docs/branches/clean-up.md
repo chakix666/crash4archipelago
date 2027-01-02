@@ -26,6 +26,11 @@ It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-,
 - [x] CR-19: no `tasklist` started every 2 seconds.
 - [x] CR-18.4: writing a file the game holds open no longer makes the client wait.
 
+**Keeping it that way** (the owner's question: how do we make sure it does not happen again?)
+- [x] `tests/test_house_rules.py`: sizes, hidden errors, the story of a change in comments, chat links, the roadmap's links.
+- [x] "House rules" in `DEVELOPMENT.md`, with where the line is between length and quality.
+- [x] A list on every pull request for what a computer cannot judge.
+
 Left out: S-06 (switches that are always on: they are useful for testing) and `start_inventory_from_pool` (a new
 feature, 1.1).
 
@@ -44,6 +49,10 @@ feature, 1.1).
   run, also when only the scripts were copied.
 - A mod older than 1.0.4 cannot tell its version, so the client tells the player in that case; in every other case the
   mod does.
+
+- The new test found seven more places that hid errors, one of them around reading a level's results
+  (`Diag.level_later`), and a 194-line function (`debug_panel.py`, `run_window`). That one stays: one window laid out from
+  top to bottom.
 
 ## Rounds
 

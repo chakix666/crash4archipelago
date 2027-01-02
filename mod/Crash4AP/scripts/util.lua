@@ -88,7 +88,7 @@ local function raw_find(path)
   pcall(function() o = StaticFindObject(path) end)
   local ok = valid(o)
   local ms = (os.clock() - t0) * 1000
-  if ms >= 20 and M.slow_find then pcall(M.slow_find, path, ms, ok) end
+  if ms >= 20 and M.slow_find then guard(M.slow_find, path, ms, ok) end
   if ok then gone[path] = nil; return o end
   if ms >= GONE_SLOW_MS then gone[path] = os.clock() + GONE_S end
   return nil

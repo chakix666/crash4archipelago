@@ -1,6 +1,6 @@
 """Run with: python -I tests/test_client_bridge.py   (no Archipelago needed: tiny stand-ins for its client modules)
 
-The real client.py, driven through whole scenarios from the 2026-11-28 code reviews: a reconnect must not re-send old
+The real client.py, driven through whole scenarios: a reconnect must not re-send old
 deaths, a client restart must keep counting DeathLinks, checks are sent once and never lost."""
 import asyncio
 import importlib

@@ -84,7 +84,7 @@ tools/
 tests/                    the tests (below); tests/lua/ holds the Lua ones
 docs/                     the documents above, plus GAME_DATA.md, HOW_IT_WORKS.md (for players),
                           release_notes.md and branches/ (each branch's full story)
-.github/workflows/        the GitHub checks (tests.yml)
+.github/                  the GitHub checks (workflows/tests.yml), the pull request list, the issue forms
 LICENSE                   MIT
 ```
 
@@ -137,6 +137,7 @@ python -I tests/test_package.py         the release files: what each holds, and 
 ruff check                              the linter (ruff.toml): real mistakes and lines over 120 characters
 luacheck mod                            the linter for Lua (.luacheckrc): unused and shadowed names (Debian / Ubuntu:
                                         apt install lua-check)
+python -I tests/test_house_rules.py     the house rules (below)
 python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load tests
 ```
 
@@ -154,6 +155,43 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 
 GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
 tick or a red cross on the commit): on Linux and on Windows with Lua 5.4, the linters, and against real Archipelago 0.6.7 and 0.6.8.
+
+## House rules
+
+`tests/test_house_rules.py` checks what a computer can check; the rest is for the code review (the list in
+`.github/pull_request_template.md`).
+
+**Quality comes first, size is only a sign.** What we want is code that can be changed without fear: you find the place
+quickly, read one part without knowing all the others, and a test says when it breaks. Length does not decide that, but
+code that lost it is nearly always long, and length is the part a computer can count. So a limit asks a question: *is
+this still one thing?*
+
+- **Yes, and it reads well from top to bottom** (a window being laid out, a table of data): leave it, and put it in
+  `ALLOWED` in the test with the reason.
+- **No, it does two things, or you need "and" to say what it does:** split it where the two meet. Each part gets a name
+  that says what it does.
+- **Never split only to get under the number.** `part1` / `part2`, or a part that needs ten values handed to it, is worse
+  than one long function.
+
+The checked rules:
+
+| Rule | Why |
+|---|---|
+| A file has at most 1,000 lines, a function 100 | beyond that it is usually more than one thing |
+| The mod runs a whole step with `U.guard`, not `pcall` | an error must be seen in the log |
+| No dates, review numbers or rounds in the code | a comment says what the code does now; the story is in the branch file |
+| No link to a chat anywhere | the repository is public |
+| The roadmap links to every file in `docs/branches/` | nothing gets lost |
+
+For the tests:
+
+- **One file for one part of the project**, and no test needs another one to have run before it.
+- **A test checks what the code does, not how it is written.** If tidying breaks a test although nothing changed for the
+  player, the test was too close to the code.
+- **A bug gets a test that fails without the fix.** That matters more than how many tests there are. We do not aim for a
+  number or a percentage.
+- **Some repetition is fine in a test** when it lets you read the test on its own; in the code it is not: the third copy
+  becomes one function.
 
 ## Developer mode
 
