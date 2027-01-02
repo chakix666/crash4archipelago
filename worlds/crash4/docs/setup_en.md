@@ -43,6 +43,8 @@ replaces your UE4SS files and `UE4SS-settings.ini`; your other mods stay.
 2. Unzip the new `Crash4AP_game_files_v<version>.zip` into the same folder and let it replace the old files.
 3. Double-click the new `crash4.apworld`.
 
+Do both, 2 and 3: when only one of them is new, the game tells you that the versions differ.
+
 Your seed and your connection details stay. The [release page](https://github.com/chakix666/crash4archipelago/releases)
 says whether a seed you have already started can carry on.
 

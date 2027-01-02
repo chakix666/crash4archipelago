@@ -70,6 +70,10 @@ feature, 1.1).
 ## Open questions from the test (not from this branch)
 
 - Hit the Road: the log counted five deaths in the run, and the game still gave "Deaths 3 or Fewer" (its end-of-level
-  object and its results screen agree; the save says 1 death, before and after). The check had been sent before, so nothing
-  wrong was sent. To find out: does the game not count deaths in the vehicle part, or does it use the best run in the save?
-- The first lookup of the end-of-level object took 282 ms, 4 s after the finish, on the results screen.
+  object and its results screen agree; the check had been sent before). Checked against every older log: the game often
+  counts fewer deaths than the log (Stay Frosty 12 in the log, 5 in the save; Shipping Error 18 and 13; Bears Repeating 4
+  and 0), so most likely it does not count every death (on a ride?). It is not the received item: No Dillo
+  Dallying with the gem received and 6 deaths said no. Not ruled out: that it uses the best run in the save. The test would
+  be a level finished before with 3 deaths or fewer, finished again with 4 or more on foot.
+- The first lookup of the end-of-level object took 282 ms, 4 s after the finish, on the results screen. Left as it is
+  (owner).

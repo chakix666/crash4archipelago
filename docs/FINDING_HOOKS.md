@@ -32,7 +32,8 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   `GetPlayerController`, then `.PlayerState`, `GetGameState`, its `ActiveObjectRules`; a widget's `GetOuter()` is its
   tree). What is left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
   first needed.
-- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s.
+- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s. Seen
+  as high as 319 ms (the tape of the try before a restart), so names of a level that is gone are forgotten at once.
 - A widget the mod uses again is kept together with the name of the screen part it lives in, its guard
   (`U.keep(widget, guard)`, `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten
   when the mod takes it off (`U.drop`) or the game flow changes (`U.drop_all`).

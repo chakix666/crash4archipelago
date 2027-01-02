@@ -51,7 +51,8 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
     core.lua              the game-side core: set-up (install) and the 2 s watcher loop; loads:
       diag.lua            the shared table (Diag.<name>): only names several files use; each file keeps its own
                           names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
-      util.lua            small helpers; game objects by name (find, named) and kept widgets with a guard (keep)
+      util.lua            small helpers; game objects by name (find, named), kept widgets with a guard (keep),
+                          running a step so that its errors are logged (guard)
       kinds.lua           check kind numbers and save field names, built from generated_data.lua
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
