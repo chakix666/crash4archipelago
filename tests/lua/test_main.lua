@@ -1,6 +1,6 @@
 -- Run by tests/test_mod_main.py with texlua: the real main.lua with stand-ins for the UE4SS functions.
 -- arg[1] = scripts folder, arg[2] = a temporary bridge folder (ends with a path separator).
-local scripts, root = arg[1], arg[2]
+local scripts, root = arg[1], arg[2]:gsub("\\", "/") -- (Windows takes / in a path too, and it needs no care inside Lua text)
 package.path = scripts .. "/?.lua;" .. package.path
 local loop
 LoopAsync = function(ms, fn) loop = fn end
@@ -23,7 +23,11 @@ local function read(path) local f = io.open(path); if not f then return "" end; 
 local function count(text, pat) local n = 0; for _ in text:gmatch(pat) do n = n + 1 end; return n end
 -- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
 local function make_dir(path)
-  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+  if package.config:sub(1, 1) == "\\" then
+    os.execute('mkdir "' .. path:gsub("/$", ""):gsub("/", "\\") .. '"')
+  else
+    os.execute('mkdir -p "' .. path .. '"')
+  end
 end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end

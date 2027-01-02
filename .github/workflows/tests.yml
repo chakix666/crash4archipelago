@@ -37,11 +37,13 @@ jobs:
           C4_REQUIRE_LUA: "1"
         run: |
           set -e
+          failed=""  # (the rest still runs: one look shows everything that is wrong)
           for t in tests/test_*.py; do
             echo "::group::$t"
-            python -I "$t"
+            python -I "$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 
       # No test may leave a file behind in the project (a test once wrote a file named
       # ".\Crash4AP\mod_info.txt", which Windows cannot check out, like the old "nul" file)
@@ -72,11 +74,13 @@ jobs:
           set -e
           export PATH="$PATH:/c/msys64/ucrt64/bin"
           lua -v
+          failed=""  # (the rest still runs: one look shows everything that is wrong)
           for t in tests/test_*.py; do
             echo "::group::$t"
-            python -I "$t"
+            python -I "$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 
       - name: The tests left no files behind
         shell: bash
