@@ -11,13 +11,30 @@ Legend: `[x]` done, `[ ]` to do.
 1. **Brainstorm** the scope with the owner (what is in, what is out) and write it into the branch file.
 2. **Build and test** one piece at a time. Anything in `mod/` is tested in the game by the owner, one risky change per
    round, with a log line that proves it worked.
+   - **Before** each round in the game: `python tools/compare_visit.py` shows what the mod does differently from the
+     branch it goes into.
+     Every difference must be one the round was meant to make.
+   - **After** it: `python tools/read_log.py` on the game's log shows every error and the slowest steps.
 3. **Polish**: anything that came up on the way.
 4. **Update the documents**: check every one (README, HOW_IT_WORKS, the game page, the setup guide, DESIGN, DEVELOPMENT,
    FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap) against what the branch changed.
 5. **Code review** of the whole branch.
 6. **Fix** what the review finds.
 7. **Update the documents again** with what the fixes changed.
-8. **Merge** into `main` (a pull request, the GitHub checks green).
+8. **Merge** into `1.0.4` or `1.1` (below; a pull request, the GitHub checks green).
+
+### Where a branch goes
+
+- **`main`** is what players have. It only changes at a release.
+- **`1.0.4`** collects fixes: bugs, speed, tidying. Nothing new for the player.
+- **`1.1`** starts from `1.0.4` and collects the new features.
+
+1. A fix goes into `1.0.4` first, then `1.0.4` is merged into `1.1`. Never the other way round: that would bring the new
+   features into the fixes.
+2. A bug that is only in a new feature is fixed in `1.1`.
+3. Whichever is ready first is released and goes into `main`. `1.0.4` is not released for its own sake, only when a bug
+   breaks the game. If `1.1` comes first, it has every fix in it already and `1.0.4` is not needed any more.
+4. After a release of `1.0.4`, the next fixes go into `1.0.5`, made from `main`.
 
 ## Before the branches
 
@@ -83,8 +100,7 @@ The first version was built in phases, straight on `main` and one feature branch
       used Node.js 20, which GitHub is retiring).
 - [x] Polish: a description and topics in the GitHub page's About box (set by the owner).
 - [x] Polish: forms for new GitHub issues (a bug report asking for the F3 zip, an idea form).
-- [x] Release 1.1 sorted by type with the owner: Branch 5 New Checks, Branch 6 New Items, Branch 7 Locks and Goals
-      (the in-game client moved to Branch 8).
+- [x] Release 1.1 sorted by type with the owner: New Checks, New Items, Locks and Goals.
 
 ### The release
 - [x] Tag `v1.0.0` on `main` and publish the GitHub release. (No release candidate, owner: the clean-install test
@@ -110,7 +126,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
 - [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
-### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md)) - current
+### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md))
 - [x] A level locked in the seed cannot be started from Level Stats (the map's menu and the pause menu) (#20).
 - [x] A level started from there sends its checks for the right level.
 - [x] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
@@ -146,16 +162,56 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] From the tests of those: less stutter when a level starts, received gems shown on locked levels, the right name on
       the map after a walk, no gems for a boss of a locked dimension in the Tracker.
 - [x] **After the code review: every document checked again** (owner's reminder).
-- [ ] Version 1.0.3, release notes, merge, release, the reply on #20.
+- [x] Version 1.0.3, release notes, merge, release (v1.0.3, 1 Jan), the reply on #20.
+
+### Patch 1.0.4: clean-up ([`clean-up.md`](branches/clean-up.md)) - current
+Released only if a bug breaks the game before 1.1 is ready. No new features: what the code reviews of the patches before left for later.
+- [x] The Lua tests split by feature, a test for the crash rule, a linter for Lua.
+- [x] Errors inside the mod are written to the log; the mod and the client compare their versions.
+- [x] Dead code and copies out, the longest functions in named parts.
+- [x] House rules with a test, a limit on searches of the whole game, and two tools: what does the mod do differently
+      (`compare_visit.py`), what went wrong or was slow in the game (`read_log.py`).
+- [x] Found with them: up to 0.3 s freeze at the finish line for every restart of a level.
+- [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
+- [x] The code review, rounds 1 to 3: a save that fails is tried again (no item twice), the backup cannot be lost, "wrong
+      password" is said, no chat line lost, no old deaths sent again.
+- [x] The code review, round 4: `effects.lua` and `map_shuffle.lua` split, one entry per extra and trap, the last copies
+      out.
+- [x] Three in-game tests, polish, documents, code review.
+- [ ] The GitHub checks, merge into `1.0.4`, start `1.1` from it.
 
 ## Release 1.1
 
-### Clean-up after 1.0.3 (no new features; the points are in [`fix-level-stats.md`](branches/fix-level-stats.md))
-- [ ] The code review's points on structure and tests: errors that are swallowed without a log line, the largest files
-      and tests in smaller parts, the Lua tests on Windows too, a linter for Lua, the mod's version in bug reports.
+Every branch below goes into `1.1` ("Where a branch goes", above). They are listed in the order they are built.
+After New Checks: decide whether those are released on their own first.
 
-### Branch 5: New Checks
+### Testing Tools
+Tools for developer mode that make testing in the game faster; players never see them. The scope is brainstormed when the
+branch starts.
+- [ ] **A test seed** with every kind of level close to the start, and a list of what is where.
+- [ ] **Ready-made situations** with one button (one gem short, an item that arrives while you stand on a spot...), in the
+      debug panel.
+- [ ] **Start any level directly.**
+- [ ] **Jump to the finish line, or to a part of a level** (research: can the mod move Crash?).
+- [ ] The last test of every branch is still played the normal way: a shortcut can hide a bug.
+
+### Client inside the game
+The mod talks to the Archipelago server itself, without the separate client program.
+- [ ] **First a small test, before anything else:** can the game load
+      [lua-apclientpp](https://github.com/black-sliver/lua-apclientpp) (the Lua version of the C++ client library
+      `apclientpp`) inside UE4SS, connect to a local server and to archipelago.gg (a secure connection: it brings no
+      certificates), and stay stable? It must be the right build for UE4SS's own Lua 5.4; a wrong one is likely to crash.
+      The Archipelago mods for Spyro Reignited Trilogy (also UE4SS 3.0.1) and Palworld work this way. If it does not
+      work here, the branch stops.
+- [ ] Then everything the Python client does: reconnecting, items, checks, scouting, DeathLink, chat and commands, the
+      feed, the status, bug reports. The Python client stays until the new one has done all of it in real games.
+- Gains: nothing extra to start, items and checks at once, no Archipelago needed to join a game, one program less on other
+  systems.
+
+### New Checks
 New things in the game that send a check when you do them.
+- [ ] **First step: one comparison in `sync.lua`** (code review ST-8): `Sync.tick` and `Sync.enforce` both compare the save
+      with what Archipelago wants. New checks would have to be added to both. It writes the save: its own round in the game.
 - [ ] **Skin unlocks** as checks (option, off by default). Read them from the save and never hook
       `SetRewardUnLocked` (it crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`) gives each skin's
       name, character, the level that unlocks it and its portrait.
@@ -165,7 +221,7 @@ New things in the game that send a check when you do them.
 - [ ] **The save re-sync:** a level it could not read or fix after five tries keeps its save-based checks back until
       it is fixed, with a feed line (today the re-sync carries on; see DESIGN.md).
 
-### Branch 6: New Items
+### New Items
 New things you can receive from the multiworld.
 - [ ] **Skins as items:** a skin is only usable once you receive it.
 - [ ] **Progressive power-ups** that make your character easier or give new skills (design and research first):
@@ -189,7 +245,7 @@ New things you can receive from the multiworld.
       unlock things again.
 - [ ] **Token counts on the items panel:** gems, N. Verted gems, each relic tier, tapes, N. Sane Relics.
 
-### Branch 7: Locks and Goals
+### Locks and Goals
 What opens a level, and what wins the game.
 - [ ] **Skins and colour gems** as lock conditions.
 - [ ] **Lock ideas:** a second lock per level (e.g. for its N. Verted or relic checks, like Crash Team Racing's
@@ -200,21 +256,33 @@ What opens a level, and what wins the game.
 - [ ] **The game's own Triple Spin unlock:** beating the final boss still turns it on (the mod takes it away again at
       the next level without the item). Fine while the final boss is the goal; look again for other goals.
 - [ ] **Shuffle the bosses** between the boss spots.
-- [ ] **A rare seed that cannot be filled:** about 1 default seed in 700. Only N. Sanity Island's 18 checks are open
+- [ ] **Seeds that cannot be filled:** measured in the review of the clean-up (solo seeds, Archipelago 0.6.8): preset
+      Easy 22 of 1,000, only the relics set to Sapphire 10 of 600, defaults 7 of 1,800, preset Hard 0 of 150. Only N. Sanity Island's 18 checks are open
       at the start, and almost every item is progression; making the first pass an early item made it worse. Idea:
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
-      hundreds of seeds before and after.
+      hundreds of seeds before and after, per preset and with one player. (Keeping only some copies as progression was
+      tried once and dropped, `items.py`: find out why first. Not tried yet: placing the passes and keys first.)
 
-## Release 2.0
+### N.Hanced
+Seeds for the mod [Crash Bandicoot 4 N.Hanced](https://www.nexusmods.com/crashbandicoot4itsabouttime/mods/194) by
+Rayrobi, which reworks the levels. May also wait for a release after 1.1. Not compatible today: a seed asks for checks
+that this mod does not have.
+- [ ] **First: play with both installed** and make a bug report. Do they run together, and which levels, gems and keys
+      does the game have then?
+- [ ] **An option "played with N.Hanced"** with its own data, as far as its page tells: no N. Verted, two gems per
+      level (crates, hidden), other relic times and a Master Relic, tapes in Time Trials, Rush Hour as two levels
+      (Traffic Jammed and Railing It).
+- [ ] Our own numbers for it: difficulty, masks and characters per level, locks, the Tracker.
+- [ ] Ask its author. We link to the mod and never ship its files.
 
-### Branch 8: Client inside the game
+## Ideas for later
+
 - [ ] **Mask pictures on the "Requires:" line.** The game's icon table for its text cannot be changed from Lua.
       Options: picture widgets next to the line, or a patch with extra icons (breaks on game updates).
-- [ ] **A real Archipelago client inside the game:** a UE4SS C++ mod using the C++ client library `apclientpp`.
-      Gains: no Python or Archipelago install for players, items and checks at once (no file bridge), hooks on native
-      game functions, proper typing in the game, a richer UI. Costs: a Windows C++ build, a rewrite of the client,
-      a crash takes the game down, breaks more easily on UE4SS or game updates. The bridge files stay as the boundary,
-      so it can replace the Python client.
+
+## Looking into it
+
+- **Steam Deck and Linux** (#22): not supported and not tested; no promise and no version.
 
 ## Dropped
 

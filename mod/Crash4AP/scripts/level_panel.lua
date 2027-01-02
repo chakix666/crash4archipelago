@@ -2,13 +2,13 @@
 -- its hooks and the timing helpers. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Panel; only the names other files use stay on the
--- shared Diag table: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top, Diag.hook_panel,
--- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.title_last, Diag.tmark.
--- Tests reach the rest through require("level_panel").)
+-- (This file's own names live in its own table, Panel; tests reach them through require("level_panel"). On the shared
+-- table, for other files: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top,
+-- Diag.hook_panel, Diag.live_panel, Diag.lock_title, Diag.now_ms, Diag.outro_title, Diag.ov_cache,
+-- Diag.overlay_done_key, Diag.overlay_key, Diag.panel_hooked, Diag.panel_path, Diag.refill_panel, Diag.show_items,
+-- Diag.step_off_key, Diag.tmark, Diag.top_empty, Diag.top_text.)
 local Panel = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 
 
 -- The game ADDS an outline's colour to what is behind it: pure colours stay themselves the longest, and on the map, where
@@ -20,11 +20,6 @@ Panel.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside t
 -- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
 -- We write our text (with <img id=".."/> icons) into WorldName and hide the plain scramble text.
 Diag.top_text = nil
--- MASK ICON PICTURES (exported from the game, checked by eye): texture file -> mask. Confirmed by the user.
-Panel.mask_textures = {
-  ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
-  ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004",
-}
 -- (Reading DataTable rows from Lua is not possible here, and calling DataTableFunctionLibrary:GetDataTableRowNames
 --  CRASHES the game. Do not call it.)
 Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
@@ -34,9 +29,9 @@ Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } --
 -- by default (searching every widget cost 35-95 ms at each return to the map); live_panel(true) may search, once per
 -- map load, for the 2 s loop's redraw after coming back when the game has not handed one over yet.
 Diag.panel_path = nil
--- (polish of the polish: the FIRST lookup of the panel's name cost ~60 ms at each map visit. The panel and its gems
+-- (the FIRST lookup of the panel's name cost ~60 ms at each map visit. The panel and its gems
 -- are kept with a guard, util.lua: a screen part of the SAME map screen that the feed or the tracker already looks up
--- all the time, so checking it is cheap. No such part yet: plain names, as before.)
+-- all the time, so checking it is cheap. No such part yet: plain names.)
 function Panel.guard(path)
   for _, h in ipairs({ Diag.feed_host, Diag.items_host }) do
     local g = type(h) == "table" and rawget(h, "overlay_path")
@@ -70,7 +65,7 @@ end
 
 -- Leaving a node: hide our top line and forget our text at once (called straight from the "player left" hook).
 function Diag.clear_top(AP)
-  Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil; Diag.title_last = nil; Diag.top_empty = false
+  Diag.top_text, Diag.lock_title, Diag.top_empty = nil, nil, false
   local live = Diag.live_panel()
   if not live then return end
   pcall(function()
@@ -104,7 +99,7 @@ function Diag.apply_top_text(AP)
   if not text then
     -- nothing left to do on an open level: keep the top line empty. Without this, coming back to the map on such a
     -- level showed the game's placeholder "Island Name" (Stage Dive).
-    if Diag.top_empty then pcall(Panel.hide_top, AP) end
+    if Diag.top_empty then U.guard(Panel.hide_top, AP) end
     return
   end
   local live = Diag.live_panel()
@@ -115,8 +110,6 @@ function Diag.apply_top_text(AP)
       if ln and ln:IsValid() and ln:GetText():ToString() ~= Diag.lock_title then
         ln:SetTextAndRebuild(FText(Diag.lock_title))
         if Diag.timing_on then AP.log("[time] we wrote title '" .. Diag.lock_title .. "' " .. Panel.since_arrive()) end
-        Diag.title_last = Diag.lock_title
-        Panel.title_widget = ln:GetFullName()
         if Diag.title_logged ~= Diag.lock_title then Diag.title_logged = Diag.lock_title; AP.log("[title] " .. Diag.lock_title) end
       end
     end)
@@ -134,8 +127,6 @@ function Diag.apply_top_text(AP)
         wn:SetTextAndRebuild(FText(text))
         if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " ..
           Panel.since_arrive()) end
-        Diag.top_last = text
-        Panel.top_widget = wn:GetFullName()
         if Diag.top_logged ~= text then Diag.top_logged = text; AP.log("[top] " .. text) end
       end
     end
@@ -143,7 +134,6 @@ function Diag.apply_top_text(AP)
 end
 
 local function is_boss(key) return tostring(key):find("BOSS", 1, true) ~= nil end
--- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
 -- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
 -- top line; the Tracker and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
 -- pictures = the screen shows the level's tape and N. Sane Relic with their outlines: the line does not name them then.
@@ -226,6 +216,7 @@ function Panel.draw_back(w)
   base:SetRenderScale({ X = Panel.back_scale, Y = Panel.back_scale })
   base:SetOpacity(Panel.back_opacity)
 end
+-- all_state: every gem outline gets that state's colour and nothing else is drawn (a locked spot: "off").
 -- no_gems: the locked spot holds a boss (its key is "Locked" then). A boss has no gems: the whole row is hidden.
 -- locked_row: the level on a locked spot, when its name is shown: its received gems are filled.
 function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row)
@@ -264,7 +255,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row
   no_gems = no_gems or is_boss(key)
   for i = 1, 12 do
     local w = c.gems[i] and U.find(c.gems[i])
-    pcall(function()
+    U.guard(function()
       if w and no_gems then w:SetVisibility(1) -- (collapsed; the next level with gems shows them again)
       elseif w then
         local state = all_state or Diag.check_state(key, Diag.check_kinds[i + 2])
@@ -273,12 +264,12 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row
         -- a locked node hands it an invalid level row).
         -- (an open node: the N. Verted gem's picture is given back to the game)
         if all_state then
-          pcall(Panel.fill_gem, w, i > 6,
+          U.guard(Panel.fill_gem, w, i > 6,
             locked_row ~= nil and Details.has_gem(locked_row, i > 6 and i - 6 or i, i > 6, saved))
-        elseif i > 6 then pcall(Panel.fill_gem, w, true, true) end
+        elseif i > 6 then U.guard(Panel.fill_gem, w, true, true) end
         -- The gem fill is left to the game (real save, later synced from received multiworld gems).
         -- Only the OUTLINE shows the location check.
-        pcall(Panel.draw_back, w)
+        U.guard(Panel.draw_back, w)
         Panel.draw_outline(w, state)
         setv = setv + 1
       end
@@ -291,8 +282,7 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row
   Diag.top_text = text
   Diag.top_empty = (text == nil) -- an open level with nothing left: the top line stays empty
   Diag.lock_title = nil -- unlocked level: the game draws the real name
-  Diag.top_last = nil -- force a rewrite
-  pcall(Diag.apply_top_text, AP)
+  U.guard(Diag.apply_top_text, AP)
   c.text = text
   c.sig = sig
   AP.log("[overlay] " .. tostring(key) .. ": gem widgets=" .. setv .. " left=" .. tostring(text))
@@ -315,12 +305,12 @@ function Diag.refill_panel(AP, key)
   end)
   if not ok then AP.log("[panel] the game's steps FAILED: " .. tostring(err)) end
   Diag.overlay_key, Diag.overlay_done_key = key, nil
-  pcall(Diag.apply_level_overlay, AP, key, true)
+  U.guard(Diag.apply_level_overlay, AP, key, true)
   local gen = Diag.node_gen
   for _, ms in ipairs({ 250, 700 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-      if Diag.overlay_key == key and Diag.node_gen == gen then pcall(Diag.apply_level_overlay, AP, key, true) end
-    end) end)
+    U.later(ms, function()
+      if Diag.overlay_key == key and Diag.node_gen == gen then U.guard(Diag.apply_level_overlay, AP, key, true) end
+    end)
   end
 end
 
@@ -391,12 +381,10 @@ function Panel.items_summary(key)
   local AP = Diag.AP
   local scouts = AP and AP.server and AP.server.scouts
   if not scouts or not next(scouts) then return nil end
-  local name = Diag.key_to_name[key]
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if not idx then return nil end
+  if not Diag.location_id(key, 0) then return nil end
   local counts, others = {}, 0
   for _, ck in ipairs(Diag.check_kinds) do
-    local sc = scouts[D.location_base + idx * 100 + ck[2]]
+    local sc = scouts[Diag.location_id(key, ck[2])]
     if sc and Diag.check_state(key, ck) == "todo" then
       if sc.own then
         local g = item_group(D.items[sc.item])
@@ -428,21 +416,14 @@ end
 -- LevelRowName on the panel is the level key it shows ("1-2", or our blank "Locked" row), so this also covers the
 -- first node when the map loads (no "arrived" event happens then).
 function Panel.on_panel_update(AP, self)
-  if Panel.outro_active() then pcall(Panel.keep_outro_title, AP); return end -- fading out: nothing else to do
+  if Panel.outro_active() then U.guard(Panel.keep_outro_title, AP); return end -- fading out: nothing else to do
   local key
   pcall(function() key = self.LevelRowName:ToString() end)
   if not key then return end
   if key == "Locked" or Diag.lock_pending then
     if Diag.lock_pending then
-      pcall(Diag.write_lock_text, AP)
-      -- The game writes its own level name a frame or two AFTER this event (seen after entry cutscenes, where
-      -- the panel is refilled seconds after arriving): check again quickly. Writes only if the text is wrong.
-      local gen = Diag.node_gen
-      for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
-        ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-          if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
-        end) end)
-      end
+      U.guard(Diag.write_lock_text, AP)
+      Diag.rewrite_lock_text(AP)
     end
     return
   end
@@ -455,7 +436,7 @@ function Panel.on_panel_update(AP, self)
       if Diag.timing_on then AP.log("[time] panel: node " .. orig .. " locked, lock text " .. Panel.since_arrive()) end
       -- arrival missed (not blanked yet, not a shuffled node): blank it now so Enter cannot load it
       if not Diag.blanked_now and not Diag.entry_for(node) and key ~= "Locked" then
-        pcall(Diag.blank_node, node, orig)
+        U.guard(Diag.blank_node, node, orig)
         AP.log("[enter] node " .. orig .. " was not blanked on arrival: blanked from the panel hook")
       end
       Diag.show_lock(AP, orig, shown)
@@ -467,10 +448,10 @@ function Panel.on_panel_update(AP, self)
   -- (A locked node already returned above. Only without a known node fall back to the level key: with the shuffle
   --  the level key is NOT the node, e.g. level "5-3" shown on node 2-1 must not be judged by Mosquito Marsh's pass.)
   if not node and Diag.is_node_locked(key, key) then return end
-  if Diag.overlay_done_key == key then pcall(Diag.apply_level_overlay, AP, key, true); return end
+  if Diag.overlay_done_key == key then U.guard(Diag.apply_level_overlay, AP, key, true); return end
   Diag.overlay_key = key
   AP.log("[panel] DataUpdate for " .. key .. (Diag.arrive_clock and (" +" .. math.floor((os.clock() - Diag.arrive_clock) * 1000) .. "ms after arrival") or " (no arrival event: map load)"))
-  pcall(Diag.apply_level_overlay, AP, key, true)
+  U.guard(Diag.apply_level_overlay, AP, key, true)
 end
 
 
@@ -532,11 +513,11 @@ function Diag.hook_panel(AP)
     local t = Diag.now_ms()
     local panel
     pcall(function() panel = self:get() end)
-    if panel then Diag.panel_path = keep_panel(panel); pcall(Panel.on_panel_update, AP, panel) end
+    if panel then Diag.panel_path = keep_panel(panel); U.guard(Panel.on_panel_update, AP, panel) end
     if Diag.timing_on then AP.log(string.format("[time] our DataUpdate work took %.1f ms", Diag.now_ms() - t)) end
   end)
   local ok2 = pcall(RegisterHook, base .. "PlayOutro", function(self)
-    pcall(function()
+    U.guard(function()
       local live = Diag.live_panel()
       local wn = live and live.WorldName
       if wn and wn:IsValid() then wn:SetVisibility(1) end
@@ -550,18 +531,17 @@ function Diag.hook_panel(AP)
         Panel.outro_gen = (Panel.outro_gen or 0) + 1
         local g = Panel.outro_gen
         for _, ms in ipairs({ 0, 8, 16, 33, 50, 75, 100, 150, 250, 400, 600 }) do
-          ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-            if Panel.outro_gen == g then pcall(Panel.keep_outro_title, AP) end
-          end) end)
+          U.later(ms, function()
+            if Panel.outro_gen == g then U.guard(Panel.keep_outro_title, AP) end
+          end)
         end
       end
     end)
   end)
   -- Right after the game writes its own world/level names, or starts its intro, put our top line back on top.
   local function reassert(self)
-    if Panel.outro_active() then pcall(Panel.keep_outro_title, AP); return end
-    Diag.top_last = nil; Diag.title_last = nil
-    pcall(Diag.apply_top_text, AP)
+    if Panel.outro_active() then U.guard(Panel.keep_outro_title, AP); return end
+    U.guard(Diag.apply_top_text, AP)
   end
   -- (ScrambleToNewTextIfDifferent is NOT hooked: it takes FText params, which spams errors and is slow)
   local res = {}
@@ -572,7 +552,7 @@ function Diag.hook_panel(AP)
     Diag.panel_hooked = true
     -- The panel of the first node may already be on screen (no "arrived" event when the map loads): fill it now.
     local live = Diag.live_panel()
-    if live then pcall(Panel.on_panel_update, AP, live) end
+    if live then U.guard(Panel.on_panel_update, AP, live) end
   end
   AP.log("[hooks] panel hooks DataUpdate=" .. tostring(ok1) .. " PlayOutro=" .. tostring(ok2) .. " " .. table.concat(res, " "))
 end

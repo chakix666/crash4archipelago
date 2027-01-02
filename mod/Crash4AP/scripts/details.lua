@@ -26,10 +26,9 @@ end
 
 -- Was the item of one of the level's checks received? kind = the check's number (Diag.check_kinds, generated_data.lua)
 local function item_received(row, kind)
-  local AP, name = Diag.AP, Diag.key_to_name[row]
-  local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
+  local AP, id = Diag.AP, Diag.location_id(row, kind)
   local collect = AP and AP.received and AP.received.collect
-  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + kind] == true
+  return id ~= nil and collect ~= nil and collect[id] == true
 end
 
 -- Is a gem filled? Asked of the received items, not of the save: the save gets them on the map only, and during a level
@@ -175,13 +174,13 @@ end
 -- N. Sane Relic. owner = the widget that holds them, nsane = the name of the last one in it, preview = see Details.nsane.
 -- Returns an error, if any.
 function Details.tape_and_relic(owner, row, open, nsane, preview)
-  pcall(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(Details.received(row, "tape") and 4 or 1) end)
-  pcall(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
-  pcall(function()
+  U.guard(function() owner.UI_SP_Journal_VHS.Icon:SetVisibility(Details.received(row, "tape") and 4 or 1) end)
+  U.guard(function() Panel.draw_outline(owner.UI_SP_Journal_VHS, Details.state(row, open, "tape"), 1, Details.colors) end)
+  U.guard(function()
     Panel.draw_outline(owner.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic,
       Details.state(row, open, "r1", "r2", "r3", "r4"), 1, Details.colors)
   end)
-  local ok, err = pcall(function() Details.nsane(owner[nsane], row, open, preview) end)
+  local ok, err = U.guard(function() Details.nsane(owner[nsane], row, open, preview) end)
   return not ok and ("N. Sane Relic FAILED: " .. tostring(err)) or nil
 end
 

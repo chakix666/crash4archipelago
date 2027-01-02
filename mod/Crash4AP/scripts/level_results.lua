@@ -3,14 +3,15 @@
 -- game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Results; only the names other files use stay on the
--- shared Diag table: Diag.eol_called, Diag.eol_fresh, Diag.eol_hooks, Diag.level_later, Diag.level_results,
--- Diag.poll_level_end, Diag.prepare_level_nsane, Diag.prepare_level_tape, Diag.relic_hooks, Diag.tt_completed,
--- Diag.tapes, Diag.tt_reported, Diag.watch_level_poll, Diag.watch_level_start. Tests reach the rest through
--- require("level_results").)
+-- (This file's own names live in its own table, Results; tests reach them through require("level_results"). On the
+-- shared table, for other files: Diag.eol_called, Diag.eol_fresh, Diag.eol_hooks, Diag.eol_rules,
+-- Diag.feed_level_over, Diag.level_end_reported, Diag.level_watch, Diag.poll_level_end, Diag.prepare_level_nsane,
+-- Diag.prepare_level_tape, Diag.relic_hooks, Diag.tape_hidden_for, Diag.tapes, Diag.tt_active, Diag.tt_completed,
+-- Diag.tt_reported, Diag.tt_rules, Diag.watch_level_poll, Diag.watch_level_start.)
 local Results = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local Effects = require("effects")
+local valid = U.valid
 
 
 -- LEVEL GENERATION: Diag.level_gen goes up by one each time a level is entered
@@ -19,15 +20,15 @@ local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_
 -- runs, it stops instead of reading the new level's data under the old level's name. Going back to the map does
 -- not count as a new level, so results read on the map still work.
 Diag.level_gen = Diag.level_gen or 0
-function Diag.level_later(AP, ms, what, fn)
+function Results.level_later(AP, ms, what, fn)
   local gen = Diag.level_gen
-  ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+  U.later(ms, function()
     if Diag.level_gen ~= gen then
       AP.log("[results] skipped " .. what .. ": a new level started before it ran")
       return
     end
-    pcall(fn)
-  end) end)
+    U.guard(fn)
+  end)
 end
 
 -- The level being finished: the level-end actor's own level key, else the level entered from the map.
@@ -122,7 +123,7 @@ function Results.tt_finish(AP, attempt, run)
   if run ~= Diag.tt_attempt then return end -- a new attempt started: this finish is old
   if Results.time_trial_result(AP, "finish") then return end
   if attempt < Results.tt_tries then
-    Diag.level_later(AP, Results.tt_retry_ms, "the Time Trial time",
+    Results.level_later(AP, Results.tt_retry_ms, "the Time Trial time",
       function() Results.tt_finish(AP, attempt + 1, run) end)
   else
     AP.log("[relic] time trial finished, but no usable time could be read after " .. attempt .. " tries (" ..
@@ -141,13 +142,13 @@ function Diag.relic_hooks(AP)
     Diag.tt_reported = false
     Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
-    if Diag.nitro_to_text then pcall(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
+    if Diag.nitro_to_text then U.guard(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
     pcall(function() Diag.tt_rules = U.path_of(self:get()) end) -- the finished run's rules object, by NAME
     local run = Diag.tt_attempt
-    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.tt_finish, AP, 1, run) end) end)
+    U.later(200, Results.tt_finish, AP, 1, run)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
@@ -238,11 +239,23 @@ function Results.read_result_gems()
     #Results.result_gems) .. (#blank > 0 and ("; not worked out: " .. table.concat(blank, ", ")) or "")
   return found == #Results.result_gems and out or nil
 end
+-- The level's end-of-level object: the one the game's own end-of-level code ran on (Diag.eol_rules, its name). The list
+-- of the level's rules hands it out at once. Looking it up by its name takes 0.2-0.4 s, a freeze on the results screen.
+function Results.end_rules()
+  if not Diag.eol_rules then return nil end
+  local pawn, pc = Effects.player_pawn()
+  local t0 = Diag.now_ms()
+  local ru = Effects.rules_from_state(pc or pawn, "ObjectRules_SPEndOfLevel")
+  local same = ru and U.path_of(ru) == Diag.eol_rules
+  Effects.rules_note("ObjectRules_SPEndOfLevel", same and "from the level's rules list"
+    or ru and "another one is in the level's rules list" or "not in the level's rules list", t0)
+  return same and ru or nil
+end
 -- The same six answers from the level's end-of-level object (nil if it is gone or any answer cannot be read).
--- Not after a completed Time Trial: the game hands out no gems in a Time Trial run.
-function Results.read_rule_gems()
+-- Not after a completed Time Trial: the game hands out no gems in a Time Trial run. Returns them and the object.
+function Results.read_rule_gems(ru)
   if not Diag.eol_fresh or Diag.tt_completed then return nil end
-  local ru = Diag.eol_rules and U.find(Diag.eol_rules)
+  ru = ru or (Diag.eol_rules and U.find(Diag.eol_rules)) -- (slow, but these gems would not be sent without it)
   if not ru then return nil end
   local out = {}
   for _, g in ipairs(Results.rule_getters) do
@@ -250,7 +263,7 @@ function Results.read_rule_gems()
     if not ok or type(v) ~= "boolean" then return nil end
     out[g[2]] = v
   end
-  return out
+  return out, ru
 end
 -- END-OF-LEVEL HOOKS: the level-start reset of the results cannot be written (UpdateData fails), so
 -- instead the mod watches the game's own end-of-level code. When one of these runs in a level, that level's results
@@ -280,9 +293,9 @@ function Diag.eol_hooks(AP)
   end
   AP.log("[results] end-of-level hooks: " .. table.concat(res, " "))
 end
-function Results.compare_rule_gems(AP, gems)
-  local ru = Diag.eol_rules and U.find(Diag.eol_rules)
-  if not ru then AP.log("[results] compare: no end-of-level object seen in this level"); return end
+-- (only when the object cost nothing to get: this line is for bug reports, no check depends on it)
+function Results.compare_rule_gems(AP, gems, ru)
+  if not ru then AP.log("[results] compare: no end-of-level object at hand"); return end
   local parts, same = {}, true
   for _, g in ipairs(Results.rule_getters) do
     local v = "?"
@@ -303,17 +316,21 @@ function Results.fallback_test_on(AP)
   if f then f:close() end
   return f ~= nil
 end
-function Diag.level_results(AP, name, bz, attempt)
+function Results.level_results(AP, name, bz, attempt)
   if not (AP.slot and name) then return end
-  local gems, screen -- screen: the results screen's answers when readable (also in the test, to compare)
-  screen = Results.read_result_gems()
+  local t0 = Diag.now_ms()
+  local gems -- screen: the results screen's answers when readable (also in the test, to compare)
+  local screen = Results.read_result_gems()
+  local t1 = Diag.now_ms()
+  local ok, ru = U.guard(Results.end_rules)
+  if not ok then ru = nil end
   if Results.fallback_test_on(AP) then
     Results.bb_why = "test switch: " .. Results.FALLBACK_TEST_FILE .. " is there, results screen not used"
   else
     gems = screen
   end
   if not gems then
-    gems = Results.read_rule_gems()
+    gems, ru = Results.read_rule_gems(ru)
     if gems then
       AP.log("[results] " .. name .. ": results screen not readable (" .. tostring(Results.bb_why) ..
         "); gems read from the end-of-level object")
@@ -321,34 +338,36 @@ function Diag.level_results(AP, name, bz, attempt)
   end
   if not gems then
     if attempt < 5 then
-      Diag.level_later(AP, 2000, "the results of " .. name,
-        function() Diag.level_results(AP, name, bz, attempt + 1) end)
+      Results.level_later(AP, 2000, "the results of " .. name,
+        function() Results.level_results(AP, name, bz, attempt + 1) end)
     else
       AP.log("[results] " .. name .. ": no gem results found on the results screen (" .. tostring(Results.bb_why) ..
         ") or the end-of-level object" .. (Diag.tt_completed and " (a Time Trial run: no gems)" or ""))
     end
     return
   end
-  -- The results are only trusted once they are THIS level's: either the level-start reset worked, or the game's
-  -- end-of-level code ran in this level (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
-  if not Diag.results_reset_ok and not Diag.eol_fresh then
+  -- The results are only trusted once they are THIS level's: the game's end-of-level code ran in this level
+  -- (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
+  if not Diag.eol_fresh then
     if attempt < 5 then
-      Diag.level_later(AP, 2000, "the results of " .. name,
-        function() Diag.level_results(AP, name, bz, attempt + 1) end)
+      Results.level_later(AP, 2000, "the results of " .. name,
+        function() Results.level_results(AP, name, bz, attempt + 1) end)
       return
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
-  pcall(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
+  U.guard(Results.compare_rule_gems, AP, screen, ru) -- (the results screen's answers: "?" when it was not readable)
   if (Results.boards or 0) > 1 then
     AP.log("[results] note: " .. Results.boards .. " results blackboards found; the last one was read")
   end
+  AP.log(string.format("[time] reading the results took %.0f ms (finding the results screen %.0f ms)",
+    Diag.now_ms() - t0, t1 - t0))
   local got = {}
   for _, g in ipairs(Results.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
   end
   AP.log("[results] " .. name .. (bz and " (N. Verted)" or "") .. " gems this run: " .. (#got > 0 and table.concat(got, ", ") or "none"))
-  pcall(Results.level_nsane, AP, name, bz, gems, 1)
+  U.guard(Results.level_nsane, AP, name, bz, gems, 1)
 end
 -- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
 -- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
@@ -358,9 +377,8 @@ end
 function Diag.prepare_level_tape(AP, key)
   if not (AP.slot and AP.server and key) then return end
   local name = Diag.key_to_name[key]
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if not idx then return end
-  local id = D.location_base + idx * 100 + D.kind.tape
+  local id = Diag.location_id(key, D.kind.tape)
+  if not id then return end
   if not AP.server.missing[id] or (AP.sent and AP.sent[id]) then return end -- no tape check to do here
   local sm = Diag.save_manager()
   if not (sm and sm:IsValid()) then return end
@@ -378,10 +396,6 @@ end
 -- per level in the save (bHasNSaneSkull) and switches it on at the finish. Like the tape: on Enter, a relic shown only
 -- because its ITEM was received is hidden for the run (when its check is still to do); the flag at the start is
 -- remembered; after the finish, flag on now but not at the start = earned in this run.
-function Results.nsane_location(name)
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  return idx and (D.location_base + idx * 100 + D.kind.nsane)
-end
 function Diag.prepare_level_nsane(AP, key)
   Results.nsane_start = nil
   if not key then return end
@@ -395,7 +409,7 @@ function Diag.prepare_level_nsane(AP, key)
     has = r.bHasNSaneSkull == true
     deaths = tonumber(r.DeathCount)
   end)
-  local id = Results.nsane_location(name)
+  local id = Diag.location_id(key, D.kind.nsane)
   local todo = AP.slot and AP.server and id and AP.server.missing[id] and not (AP.sent and AP.sent[id])
   if has and todo then
     local ok = pcall(function() sm:SetHasNSaneSkull(key, false) end)
@@ -419,7 +433,7 @@ function Results.level_nsane(AP, name, bz, gems, attempt)
   end)
   local earned = now and not st.had
   if not earned and attempt < 3 then
-    Diag.level_later(AP, 3000, "the N. Sane Relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
+    Results.level_later(AP, 3000, "the N. Sane Relic of " .. name, function() Results.level_nsane(AP, name, bz, gems,
       attempt + 1) end)
     return
   end
@@ -484,8 +498,8 @@ function Diag.poll_level_end(AP)
   -- (Time-trial relics: only from the game's "Time Trial completed" hook, never from the level end: picking up the
   -- clock and dying cancels the Time Trial, and the normal run would then look like one.)
   if name then
-    pcall(Results.level_tape, AP, name)
-    Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)
+    U.guard(Results.level_tape, AP, name)
+    Results.level_later(AP, 3000, "the results of " .. name, function() Results.level_results(AP, name, bz, 1) end)
   end
 end
 

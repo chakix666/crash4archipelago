@@ -62,7 +62,8 @@ def build_game_zip(out: str, ver: str) -> None:
                 build_apworld.add(z, name, f.read())
         with open(os.path.join(ROOT, "LICENSE"), "rb") as f:  # (MIT: the license goes with every copy)
             build_apworld.add(z, "Mods/Crash4AP/LICENSE.txt", f.read())
-        # which release this is, for bug reports (the mod has no version of its own)
+        # which release this is, for a person who looks into the folder (the mod itself has it in
+        # generated_data.lua)
         build_apworld.add(z, "Mods/Crash4AP/VERSION.txt",
                           f"Crash4AP {ver} ({build_apworld.build_name()})\n".encode())
 

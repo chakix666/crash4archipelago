@@ -1,6 +1,6 @@
 """The client's side of the file bridge, as plain functions with no Archipelago imports (so tests can run them).
 
-Three things here:
+Four things here:
 
 1. bridge_folder_name: the seed folder name. The seed name comes from the server, so it is cleaned before it
    becomes part of a file path (only letters, digits, "_" and "-"), and is_inside checks the result stays in the
@@ -9,9 +9,8 @@ Three things here:
 2. ClientState: what the client must remember between runs, kept in <seed folder>/client_state.txt:
      OUTBOX_DONE <bytes>   how much of outbox.txt has been fully handled
      DEATHS <n>            how many DeathLinks were received (the game applies DEATHS <n> when n grows)
-   Before this, both lived only in memory: a reconnect re-read outbox.txt from the start and re-sent EVERY old
-   death to the other players, and a client restart started the DeathLink count at 0 again, so the game ignored
-   new DeathLinks until the count caught up with what it had already applied.
+   Without OUTBOX_DONE a reconnect would send EVERY old death to the other players again; without DEATHS a restarted
+   client would count from 0, and the game would ignore new DeathLinks until the count caught up.
 
 3. read_outbox: reads outbox.txt (written by the game, which only appends). Only COMPLETE lines (ending in a
    newline) are used: a line the game is still writing is left for the next read, so a half-written "LOC 49412"
@@ -20,9 +19,12 @@ Three things here:
        already has), and re-reading them all means a check is never lost if a send failed.
      - DEATH lines: only the ones after OUTBOX_DONE. A death must go out at most once.
      - GOAL: whether any complete GOAL line exists.
+
+4. HandedOver: a file the game writes for the client to take (connect.txt, chat.txt).
 """
 import os
 import re
+import time
 from typing import NamedTuple, Optional, Set
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9_-]")
@@ -53,17 +55,19 @@ class ClientState:
 
     @classmethod
     def load(cls, folder: str) -> "ClientState":
-        """The saved state of a seed folder. A folder without one (made by an older client) starts with:
+        """The saved state of a seed folder. Without one (made by an older client, or it cannot be read) it starts with:
         outbox_done = everything already in outbox.txt (those deaths were sent back then: never again), and
         deaths = what the game says it applied (DEATHS in its lua_state.txt), so new DeathLinks count from there."""
         state = cls()
         path = os.path.join(folder, cls.FILE)
         if os.path.exists(path):
             values = _read_pairs(path)
-            state.outbox_done = values.get("OUTBOX_DONE", 0)
+            state.outbox_done = values.get("OUTBOX_DONE", -1)
             state.deaths = values.get("DEATHS", 0)
             state.start_shown = values.get("START_SHOWN", 0) == 1
         else:
+            state.outbox_done = -1
+        if state.outbox_done < 0:  # no such file, or it is damaged or cannot be read now: no death is sent twice
             state.outbox_done = complete_length(_read_bytes(os.path.join(folder, "outbox.txt")))
         # never count below what the game already applied (also covers a lost or older client_state.txt)
         game = _read_pairs(os.path.join(folder, "lua_state.txt")).get("DEATHS", 0)
@@ -80,6 +84,44 @@ class OutboxRead(NamedTuple):
     goal: bool            # a complete GOAL line exists
     new_deaths: int       # DEATH lines after the handled part
     end: int              # where the complete lines end (the new OUTBOX_DONE)
+
+
+class HandedOver:
+    """A file the game writes for the client to take, once. It is renamed first (the game can write a new one at once),
+    then read and deleted. One that cannot be read now (a virus scanner has it open) is kept for the next round, for at
+    most keep_s seconds. newest_wins: a new one replaces one still waiting (a connect request); else the one still
+    waiting comes first (chat)."""
+    def __init__(self, path: str, keep_s: float, newest_wins: bool = False) -> None:
+        self.path, self.taking = path, path + ".taking"
+        self.keep_s, self.newest_wins = keep_s, newest_wins
+        self.done: Optional[str] = None  # text that was handed out already, but its file could not be deleted
+
+    def take(self) -> Optional[str]:
+        """The text, or None: nothing there, or not now."""
+        waiting = os.path.exists(self.taking)
+        fresh = False
+        if self.newest_wins or not waiting or self.done is not None:
+            try:
+                os.replace(self.path, self.taking)
+                self.done, fresh = None, True
+            except OSError:  # no new file, or the game still has it open: next time
+                if not waiting:
+                    return None
+        try:
+            if not fresh and time.time() - os.path.getmtime(self.taking) > self.keep_s:
+                os.remove(self.taking)
+                return None
+            with open(self.taking, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            return None
+        handed_out = self.done == text
+        try:
+            os.remove(self.taking)
+            self.done = None
+        except OSError:
+            self.done = text
+        return None if handed_out else text
 
 
 def complete_length(data: bytes) -> int:

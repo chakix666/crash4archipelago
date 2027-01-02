@@ -8,12 +8,34 @@
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
 -- More in docs/FINDING_HOOKS.md ("Drawing on screen").
 local Diag = require("diag")
--- (This file's own names live in its own table, Common; only the names other files use stay on the
--- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
--- Diag.ui_game_flow_created, Diag.ui_hud_host, Diag.ui_in_level, Diag.ui_level_forget, Diag.ui_level_gen,
--- Diag.ui_level_host, Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching. Tests reach the rest through
--- require("ui_common").)
+-- (This file's own names live in its own table, Common; tests reach them through require("ui_common"). On the shared
+-- table, for other files: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
+-- Diag.ui_game_flow_created, Diag.ui_hud_host, Diag.ui_in_level, Diag.ui_level_gen, Diag.ui_level_host,
+-- Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching.)
 local Common = {}
+local U = require("util")
+
+-- A new widget of the mod (`outer`: the widget tree of the screen it goes into), nil when the game cannot make it.
+-- `part` names it, e.g. Crash4AP_Feed_12: two widgets with one name would be the same object.
+local made = 0
+function Common.new_widget(class_path, outer, part)
+  local cls = StaticFindObject(class_path)
+  if not U.valid(cls) then return nil end
+  made = made + 1
+  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_" .. part .. "_" .. made))
+  return ok and U.valid(w) and w or nil
+end
+
+-- One of the map screen's overlays by the end of its name; returns it and the screen, nil when it is not there.
+function Common.map_overlay(name)
+  local screen = FindFirstOf("UI_SP_Map_Screen_C")
+  if not U.valid(screen) then return nil end
+  local of_screen, last = U.path_of(screen) or "", "." .. name
+  for _, o in ipairs(FindAllOf("Overlay") or {}) do
+    local path = U.path_of(o)
+    if path and path:find(of_screen, 1, true) and path:sub(-#last) == last then return o, screen end
+  end
+end
 
 -- Archipelago's colours (worlds/crash4/feed.py COLOURS), as hex, plus our own (grey for missing items and hints,
 -- amber for "in progress" / "needs you").
@@ -51,7 +73,7 @@ Diag.ui_in_level = false       -- the last game flow was a level (LavaSPGameFlow
 
 -- Forget everything on the old level screen. Only the mod's own notes are changed (no game calls), so this is safe
 -- inside the game's "new object" notifications; an open box is let go a moment later (Diag.ui_boxes_forget).
-function Diag.ui_level_forget()
+function Common.ui_level_forget()
   Diag.status_level = nil
   Diag.ui_hud_host = nil
   if Diag.feed_host and Diag.feed_host.kind == "level" then
@@ -61,31 +83,36 @@ function Diag.ui_level_forget()
   end
 end
 
+-- A level started again makes new tapes: the ones of the try before are gone, and looking for something that is gone is
+-- the slowest lookup there is (up to 0.3 s each, at the finish line). One made in the last seconds is the new level's own.
+function Common.forget_old_tapes()
+  for path, tape in pairs(Diag.tapes) do
+    if Diag.now_ms() - (tape.made or 0) > 5000 then Diag.tapes[path] = nil end
+  end
+end
 -- Called by core.lua the moment the game makes a new game flow.
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
-  require("util").forget_gone()
+  U.forget_gone()
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
   -- its path: the effects ask the game for the player's controller with it (no search; effects.lua)
-  Diag.ui_flow_path = nil
-  pcall(function() Diag.ui_flow_path = obj:GetFullName():match("^%S+%s+(.+)$") end)
+  Diag.ui_flow_path = U.path_of(obj)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
   -- no level any more (map / menu): forget the old level's finish line and its tapes
-  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} end
+  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} else Common.forget_old_tapes() end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
-  Diag.ui_level_forget()
+  Common.ui_level_forget()
 end
 
 function Common.level_screen_ready(AP, hud, gen)
   if gen ~= Diag.ui_level_gen or not Diag.ui_in_level or (Diag.on_map and Diag.on_map()) then return end
   if (Diag.cbox and Diag.cbox.where == "level") or (Diag.chat and Diag.chat.where == "level") then
-    pcall(Diag.ui_boxes_forget) -- a box on the old level screen: let it go (input back to the game)
+    U.guard(Diag.ui_boxes_forget) -- a box on the old level screen: let it go (input back to the game)
   end
   local root, tree
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
-  local U = require("util")
   if not (root and U.valid(root)) then return end
   Diag.ui_hud_host = U.host_of_screen(hud, "level", gen) -- (its name only: util.lua)
   Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
@@ -97,22 +124,29 @@ function Diag.ui_watch_level_screen(AP)
   local ok = pcall(NotifyOnNewObject, "/Script/UMG.UserWidget", function(obj)
     local name
     pcall(function() name = obj:GetClass():GetFName():ToString() end)
-    if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then return pcall(Diag.journal_opened, AP, obj) end
-    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
-      return pcall(Diag.preview_opened, AP, obj)
+    if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then
+      U.guard(Diag.journal_opened, AP, obj)
+      return
     end
-    if Diag.journal_names and Diag.journal_names[name] then return pcall(Diag.journal_names[name], AP, obj, name) end
+    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
+      U.guard(Diag.preview_opened, AP, obj)
+      return
+    end
+    if Diag.journal_names and Diag.journal_names[name] then
+      U.guard(Diag.journal_names[name], AP, obj, name)
+      return
+    end
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
-    Diag.ui_level_forget()
-    local path = require("util").path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
-    ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+    Common.ui_level_forget()
+    local path = U.path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
+    U.later(1000, function()
       if gen ~= Diag.ui_level_gen then return end
-      local hud = require("util").find(path)
-      if hud then pcall(Common.level_screen_ready, AP, hud, gen)
+      local hud = U.find(path)
+      if hud then U.guard(Common.level_screen_ready, AP, hud, gen)
       else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
-    end) end)
+    end)
   end)
   Diag.ui_watching = ok
   AP.log("[ui] watching for new level screens: " .. tostring(ok))
@@ -120,7 +154,6 @@ end
 
 -- The level screen (the HUD's root Overlay): the one the game just made, else the feed's, else looked for once.
 function Diag.ui_level_host(AP)
-  local U = require("util")
   if Diag.feed_level_over then return nil end -- a finished level's screen is on its way out: never draw there
   if Diag.ui_hud_host and Diag.ui_hud_host.gen == Diag.ui_level_gen then return Diag.ui_hud_host end
   local host = Diag.feed_host

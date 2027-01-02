@@ -23,6 +23,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   a direct lookup by name). The game deletes a level's objects when you leave it; reading a kept one crashed inside
   UE4SS (`UE4SS+87a0d4` in the crash report). Asking a deleted object `IsValid()` can itself crash, while a lookup by
   name simply returns nothing.
+  **One exception:** the shuffle list in `map_shuffle.lua` keeps the map's 43 spots while the map is open, because 43
+  first lookups by name would take seconds. It is dropped, without asking the spots anything, the moment a level or a menu
+  starts (`Diag.forget_map_objects`). `tests/test_searches.py` deletes the map in the scripted visit and checks this.
 - Two copies of one object are never `==`: compare `GetAddress()`. To know later whether the player is still the same
   one, keep his address and name as a text (`Effects.who`): a new object can get a deleted one's address.
 - **The first lookup of a new name is slow**: 140-210 ms for a widget the mod has just made on the map screen, about
@@ -30,9 +33,11 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   as the old copies pile up until the game clears them); later lookups of the same name are fast. So ask for as few
   names as possible: **what the game hands out itself needs no name and costs nothing** (from the level's game flow:
   `GetPlayerController`, then `.PlayerState`, `GetGameState`, its `ActiveObjectRules`; a widget's `GetOuter()` is its
-  tree). What is left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
+  tree). The level's end-of-level object is in that list too (0 ms; by its name 0.2-0.4 s on the results screen). What is
+  left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
   first needed.
-- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s.
+- **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s. Seen
+  as high as 319 ms (the tape of the try before a restart), so names of a level that is gone are forgotten at once.
 - A widget the mod uses again is kept together with the name of the screen part it lives in, its guard
   (`U.keep(widget, guard)`, `U.named(t, guard)`): it is handed out only while the guard is still found, and forgotten
   when the mod takes it off (`U.drop`) or the game flow changes (`U.drop_all`).
@@ -79,8 +84,8 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   calling it crashes), the engine's `OpenLevel` / `LoadStreamLevel` (crash).
 - **The map can open late ("slow start"):** after some levels and on a loaded save, the game opens the map's spots and
   paths seconds after the map object exists. If the mod opens them first, the game finds them already open and draws
-  no routes. The mod waits until the game has opened most spots itself (`Diag.open_when_game_ready`), and holds the
-  shuffled levels until the game has placed the player.
+  no routes. The mod waits until the game has opened most spots itself (`open_when_game_ready` in
+  `map_setup.lua`), and holds the shuffled levels until the game has placed the player.
 - **The camera:** after a map load the mod tells the camera which spot you stand on; it must search all spots (bosses
   are not shuffled). The paths' "unlocked" event moves the camera.
 - `PreArrive(false)` reveals the island of a spot being arrived at; `SetLevelUnocked(level, true)` (sic) marks a level

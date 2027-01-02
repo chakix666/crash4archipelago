@@ -335,7 +335,7 @@ class Crash4World(World):
             if all(not LEVEL_CHARACTER_REQUIREMENTS.get(KEY_TO_LEVEL[k].name)
                    or rnd.random() < B_LEVEL_ON_START_CHANCE for k in on_start):
                 break
-        self.node_to_level: Dict[str, str] = dict(zip(movable, levels))
+        self.node_to_level: Dict[str, str] = dict(zip(movable, levels, strict=True))
         for b in bosses:
             self.node_to_level[b] = b
         self.level_to_node: Dict[str, str] = {v: k for k, v in self.node_to_level.items()}

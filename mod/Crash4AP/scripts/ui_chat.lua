@@ -17,9 +17,8 @@
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
--- (The chat box's own names live in this file's table, Chat; only what other files use stays on
--- the shared Diag table: Diag.chat (the open box), Diag.typing, Diag.chat_install, Diag.chat_key, Diag.chat_tick,
--- Diag.chat_write. Tests reach the rest through require("ui_chat").)
+-- (This file's own names live in its own table, Chat; tests reach them through require("ui_chat"). On the shared
+-- table, for other files: Diag.chat, Diag.chat_install, Diag.chat_key, Diag.chat_tick, Diag.chat_write.)
 local Chat = {}
 
 Chat.on = true
@@ -33,16 +32,6 @@ Chat.hint = "Chat, !hint <item> or /help. Enter to send, Esc to close"
 -- (/report: a bug report zip; F3 does the same)
 Chat.help = "Commands: !hint <item>, !help (server) / /report <what happened> (or F3), /show, /hide, " ..
   "/restart (client)"
-
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_Chat_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
 
 -- One line for chat.txt (pure, tested): line breaks taken out, spaces at the ends trimmed; nil when empty.
 function Chat.line(text)
@@ -211,7 +200,7 @@ function Diag.chat_tick(AP)
   local c = Diag.chat
   if not c then return end
   -- the screen changed under the box: forget it, never touch it (Diag.ui_boxes_forget)
-  if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
+  if (Diag.on_map() and "map" or "level") ~= c.where then U.guard(Diag.ui_boxes_forget); return end
   if not valid(c.widget) then Chat.close(AP, "box gone") end
 end
 
@@ -219,17 +208,16 @@ function Diag.chat_install(AP)
   if not Chat.on or Chat.installed then return end
   Chat.installed = true
   local ok = pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
-    local okc, err = pcall(function()
+    U.guard(function()
       if Diag.cbox then return end -- one box at a time
       if Diag.chat then Chat.close(AP, "F2") else Chat.open(AP) end
     end)
-    if not okc then AP.log("[chat] error: " .. tostring(err)) end
   end) end)
   AP.log("[chat] chat box: F2 on the map " .. (ok and "ready" or "could NOT be bound"))
   -- F3 (a key that works for every player): a bug report, as if "/report" were typed in
   -- the chat box. The client makes the zip and answers in the feed. Nothing while the player types in a box.
   local okr = pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function()
-    pcall(Chat.report_key, AP)
+    U.guard(Chat.report_key, AP)
   end) end)
   AP.log("[report] bug report key: F3 " .. (okr and "ready" or "could NOT be bound"))
 end

@@ -16,6 +16,7 @@ one, is left out; logins in addresses and the password itself are taken out of e
 for by hand when needed).
 
 <bridge_root>/mod_info.txt (written by the mod at start-up) says where the mod and the game's log are:
+    VERSION <the mod's version>
     MOD_DIR <the mod's scripts folder>
     UE4SS_LOG <the game's UE4SS.log>
 """

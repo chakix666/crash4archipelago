@@ -4,9 +4,9 @@
 -- notes. core.lua loads this file.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Probes; only the names other files use stay on the
--- shared Diag table: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan, Diag.reset_arrival_cutscenes.
--- Tests reach the rest through require("debug_probes").)
+-- (This file's own names live in its own table, Probes; tests reach them through require("debug_probes"). On the
+-- shared table, for other files: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan,
+-- Diag.reset_arrival_cutscenes.)
 local Probes = {}
 local U = require("util")
 local try, text_of, node_name = U.try, U.text_of, U.node_name
@@ -86,7 +86,7 @@ function Diag.load_debug_state(AP)
   -- Redraw the level panel right away if the player is standing on a level.
   if Diag.overlay_key then
     local k = Diag.overlay_key
-    ExecuteInGameThread(function() pcall(Diag.apply_level_overlay, AP, k) end)
+    ExecuteInGameThread(function() U.guard(Diag.apply_level_overlay, AP, k) end)
   end
 end
 -- SAVE SYNC TEST (debug panel button): make the save hold exactly N gem flags, so the game's own screens
@@ -98,7 +98,7 @@ function Probes.sync_gems(AP, n)
   local sm = Diag.save_manager()
   if not sm then AP.log("[sync] no LavaSaveManager"); return end
   AP.suppress_checks = true
-  if AP.scan then pcall(AP.scan) end
+  if AP.scan then U.guard(AP.scan) end
   local before = AP.counts and AP.counts.gems or -1
   local slots = {}
   for _, bz in ipairs({ false, true }) do
@@ -116,10 +116,10 @@ function Probes.sync_gems(AP, n)
     if ok then okc = okc + 1 else failc = failc + 1 end
   end
   AP.log("[sync] set " .. #slots .. " gem flags (first " .. n .. " true): ok=" .. okc .. " failed=" .. failc)
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
-    if AP.scan then pcall(AP.scan) end
+  U.later(1000, function()
+    if AP.scan then U.guard(AP.scan) end
     AP.log("[sync] gems before=" .. tostring(before) .. " after=" .. tostring(AP.counts and AP.counts.gems))
-  end) end)
+  end)
 end
 
 

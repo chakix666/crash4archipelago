@@ -1,10 +1,11 @@
-# GitHub checks: GitHub runs these on its own computers for every pull request and every push to main, and shows a
-# green tick or a red cross on the commit. Nothing here can test the game itself; game tests stay by hand (docs/ROADMAP.md).
+# GitHub checks: GitHub runs these on its own computers for every pull request and every push to main and to the
+# release branches (1.0.4, 1.1 ...), and shows a green tick or a red cross on the commit. Nothing here can test the
+# game itself; game tests stay by hand (docs/ROADMAP.md).
 name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "1.*"]
   pull_request:
 
 # (the checks only read the project)
@@ -36,11 +37,13 @@ jobs:
           C4_REQUIRE_LUA: "1"
         run: |
           set -e
+          failed=""  # (the rest still runs: one look shows everything that is wrong)
           for t in tests/test_*.py; do
             echo "::group::$t"
-            python -I "$t"
+            python -I "$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 
       # No test may leave a file behind in the project (a test once wrote a file named
       # ".\Crash4AP\mod_info.txt", which Windows cannot check out, like the old "nul" file)
@@ -48,7 +51,7 @@ jobs:
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
   # 1b. The same tests on Windows: the client and the bridge only ever run there (file replacing while the game
-  #     holds a file, "\" paths, LOCALAPPDATA). Lua is not installed here, so the Lua tests say "skipped".
+  #     holds a file, "\" paths, LOCALAPPDATA), and so does the mod (os.rename does not replace a file there).
   tests-windows:
     runs-on: windows-latest
     steps:
@@ -58,21 +61,33 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Lua 5.4 from MSYS2, which GitHub's Windows computers have (a normal Windows lua.exe and luac.exe)
+      - name: Install Lua 5.4
+        shell: bash
+        run: /c/msys64/usr/bin/pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-lua
+
       - name: Run every tests/test_*.py
         shell: bash
+        env:
+          C4_REQUIRE_LUA: "1"
         run: |
           set -e
+          export PATH="$PATH:/c/msys64/ucrt64/bin"
+          lua -v
+          failed=""  # (the rest still runs: one look shows everything that is wrong)
           for t in tests/test_*.py; do
             echo "::group::$t"
-            python -I "$t"
+            python -I "$t" || failed="$failed $t"
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
 
       - name: The tests left no files behind
         shell: bash
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
-  # 2. Ruff, a linter: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml)
+  # 2. Linters. Ruff for Python: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml).
+  #    luacheck for the mod's Lua: unused and shadowed names (rules in .luacheckrc).
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -84,6 +99,10 @@ jobs:
         run: pip install "ruff==0.16.9"
       - name: Ruff
         run: ruff check
+      - name: Install luacheck
+        run: sudo apt-get update && sudo apt-get install -y lua-check
+      - name: luacheck
+        run: luacheck mod
 
   # 3. Against real Archipelago: its own test suite and real Generate.py runs. Two versions: 0.6.7, the oldest the
   #    apworld says it supports (archipelago.json "minimum_ap_version"), and 0.6.8, the latest release (2026-10-04).

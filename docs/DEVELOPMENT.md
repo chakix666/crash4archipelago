@@ -35,6 +35,7 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
   status.py               the connection status for the game (status.txt), closing with the game
   last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  game_process.py         is the game running? (a client the game started closes with it)
   one_client.py           only one client at a time (client.lock)
   chat.py                 chat from the game (chat.txt)
   report.py               bug reports (/report, F3): the zip
@@ -50,16 +51,20 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
     core.lua              the game-side core: set-up (install) and the 2 s watcher loop; loads:
       diag.lua            the shared table (Diag.<name>): only names several files use; each file keeps its own
                           names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
-      util.lua            small helpers; game objects by name (find, named) and kept widgets with a guard (keep)
+      util.lua            small helpers; game objects by name (find, named), kept widgets with a guard (keep),
+                          running a step so that its errors are logged (guard), now or later (later)
       kinds.lua           check kind numbers and save field names, built from generated_data.lua
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
       details.lua         the checks on a level's gems, tape, relic and star (for the next two)
       journal.lua         the Tracker (the game's Level Stats): its menu button, the seed's order, locked levels, checks
       preview.lua         the level preview (Play Level / N. Verted): the same checks
-      map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
+      map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, what runs when the map loads
+      map_setup.lua       getting the map ready: levels unlocked, paths open, islands loaded, slow starts
       level_results.lua   level end, gems, tapes, relics, N. Sane Relics, level watch
-      effects.lua         deaths, DeathLink, item effects, lives
+      effects.lua         deaths, DeathLink, the waiting list of received extras and traps, lives
+      item_effects.lua    what each extra and trap does: one entry each (a new one goes here)
+      nitro.lua           the Nitro Countdown Trap
       ui_feed.lua         the in-game message feed (reads feed.txt; bottom left on the map and in levels)
       ui_items.lua        the collected-items panel on the map (passes as pictures, Progression row)
       ui_common.lua       shared UI helpers (colours, drawing places)
@@ -74,8 +79,10 @@ examples/                 the example player YAML shipped in the release
 tools/
   build_apworld.py        builds dist/crash4.apworld
   package_release.py      builds the release files (see "Making a release")
-  gen_lua_data.py         writes generated_data.lua from data.py
-  lua_check.py            the mod's Lua: syntax, undefined names, the load test
+  gen_lua_data.py         writes generated_data.lua from data.py and the version
+  lua_check.py            the mod's Lua: syntax, undefined names, the load tests (tests/lua/load_*.lua)
+  compare_visit.py        what does the mod do differently from an older version? (a scripted visit)
+  read_log.py             errors and slow steps of a game session
   check_apworld.py        checks a built apworld's manifest against a real Archipelago
   real_generate.py        generates real seeds with a real Archipelago
   multiworld_check.py     compares versions of the world over many real multiworlds
@@ -83,7 +90,7 @@ tools/
 tests/                    the tests (below); tests/lua/ holds the Lua ones
 docs/                     the documents above, plus GAME_DATA.md, HOW_IT_WORKS.md (for players),
                           release_notes.md and branches/ (each branch's full story)
-.github/workflows/        the GitHub checks (tests.yml)
+.github/                  the GitHub checks (workflows/tests.yml), the pull request list, the issue forms
 LICENSE                   MIT
 ```
 
@@ -121,19 +128,44 @@ python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, ou
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
-python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting, a
-                                        second client
+python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
+                                        (the stand-ins for Archipelago are in tests/client_stubs.py)
+python -I tests/test_client_trouble.py  the real client.py when something goes wrong: the connection breaks, a second
+                                        client, files the game holds
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
-python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
+python -I tests/test_mod_lua.py         the mod under texlua with stand-ins for UE4SS: tests/lua/load_*.lua, one file per
+                                        part of the mod (the stand-ins are in tests/lua/standins.lua)
 python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
+python -I tests/test_game_process.py    how the client sees that the game was closed
 python -I tests/test_last_connect.py    remembered connection details and connect requests
 python -I tests/test_tracker_tables.py  the Tracker's own tables against data.py and docs/GAME_DATA.md
 python -I tests/test_chat.py            chat lines from the game
 python -I tests/test_report.py          bug reports: what goes into the zip, and what never does
 python -I tests/test_package.py         the release files: what each holds, and nothing else
 ruff check                              the linter (ruff.toml): real mistakes and lines over 120 characters
-python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load test
+luacheck mod                            the linter for Lua (.luacheckrc): unused and shadowed names (Debian / Ubuntu:
+                                        apt install lua-check)
+python -I tests/test_searches.py        performance: how often the mod searches the whole game, in the scripted visit
+python -I tests/test_read_log.py        the log reader
+python -I tests/test_house_rules.py     the house rules (below)
+python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load tests
 ```
+
+An error inside a step of the mod is caught so the other steps go on, and written to the log as `[error] file:line: what`
+(`U.guard` in `util.lua`). A plain `pcall` is for what may fail in normal play, such as reading a game object that is
+going away.
+
+Two tools go with every round in the game:
+
+- **Before it, `python tools/compare_visit.py [version]`.** `version` is the branch yours goes into, `1.0.4` or
+  `1.1`. The mod plays a fixed story twice on stand-ins for the game, once as it was in `version` (`main` when you
+  give none) and once as it is now, and the tool shows every step that is not the same: log lines, game functions
+  called, values written. The story (`tests/lua/visit.lua`): the map opens, walking over open and locked spots,
+  items that open them, Enter, a level, a quick restart, back to the map, a new save. The tool does not know what is
+  right: you read the differences, and each must be one you meant to make. It only sees what is in the story: the
+  Tracker, the finish line and the effects are not, they have their own tests.
+- **After it, `python tools/read_log.py [log or bug report zip]`.** Shows every error, and the steps that took longest,
+  those felt in play first.
 
 The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
 but they are stand-ins. So when the apworld changes, also test against a real Archipelago (a copy of its source):
@@ -143,8 +175,49 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 - `python tools/real_generate.py <archipelago folder> [seeds]`: `Generate.py` on every option set and preset;
 - `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
 
-GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
-tick or a red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
+GitHub runs the tests by itself on every pull request and every push to `main`, `1.0.4` and `1.1`
+(`.github/workflows/tests.yml`; a green tick or a red cross on the commit): on Linux and on Windows with Lua 5.4,
+the linters, and against real Archipelago 0.6.7 and 0.6.8.
+
+## House rules
+
+`tests/test_house_rules.py` checks what a computer can check; the rest is for the code review (the list in
+`.github/pull_request_template.md`).
+
+**Quality comes first, size is only a sign.** What we want is code that can be changed without fear: you find the place
+quickly, read one part without knowing all the others, and a test says when it breaks. Length does not decide that, but
+code that lost it is nearly always long, and length is the part a computer can count. So a limit asks a question: *is
+this still one thing?*
+
+- **Yes, and it reads well from top to bottom** (a window being laid out, a table of data): leave it, and put it in
+  `ALLOWED` in the test with the reason.
+- **No, it does two things, or you need "and" to say what it does:** split it where the two meet. Each part gets a name
+  that says what it does.
+- **Never split only to get under the number.** `part1` / `part2`, or a part that needs ten values handed to it, is worse
+  than one long function.
+
+The checked rules:
+
+| Rule | Why |
+|---|---|
+| A file has at most 1,000 lines, a function 100 | beyond that it is usually more than one thing |
+| A function takes at most 30 decisions (if, loop, and, or) | each one is another way through it to keep in your head |
+| No search of the whole game while playing or standing on the map (`tests/test_searches.py`) | one takes 35-95 ms: a stutter |
+| The mod runs a whole step with `U.guard`, not `pcall`, and a later one with `U.later` | an error must be seen in the log |
+| A name several files of the mod share is listed at the top of the file it belongs to | you see what a change can break |
+| No dates, review numbers or rounds in the code | a comment says what the code does now; the story is in the branch file |
+| No link to a chat anywhere | the repository is public |
+| The roadmap links to every file in `docs/branches/` | nothing gets lost |
+
+For the tests:
+
+- **One file for one part of the project**, and no test needs another one to have run before it.
+- **A test checks what the code does, not how it is written.** If tidying breaks a test although nothing changed for the
+  player, the test was too close to the code.
+- **A bug gets a test that fails without the fix.** That matters more than how many tests there are. We do not aim for a
+  number or a percentage.
+- **Some repetition is fine in a test** when it lets you read the test on its own; in the code it is not: the third copy
+  becomes one function.
 
 ## Developer mode
 
@@ -163,7 +236,8 @@ F1 (connect), F2 (chat) and F3 (bug report) always work. The log says which mode
 
 ## Making a release
 
-1. Set the new version in `worlds/crash4/archipelago.json` (`world_version`).
+1. Set the new version in `worlds/crash4/archipelago.json` (`world_version`), then run `python tools/gen_lua_data.py`:
+   the mod and the client both know their version and tell the player when they are from different releases.
 2. Update `docs/release_notes.md`: its first line must name that version (the build stops otherwise), and it is the
    text of the GitHub release page.
 3. Run every test, then `python tools/package_release.py`. It builds `dist/release/`:

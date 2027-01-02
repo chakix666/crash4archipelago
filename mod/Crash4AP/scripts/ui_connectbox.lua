@@ -25,9 +25,11 @@
 -- Enter does NOT start a level: the box keeps its text and gives up keyboard focus.
 local Diag = require("diag")
 local U = require("util")
--- (The connect box's own names live in this file's table, Box; only what other files use stays on
--- the shared Diag table: Diag.cbox (the open box), Diag.cbox_install, Diag.cbox_auto_open, and the shared helpers
--- defined here (Diag.ui_input_lib, Diag.ui_text_box). Tests reach the rest through require("ui_connectbox").)
+local SafeFile = require("safefile")
+local Common = require("ui_common")
+-- (This file's own names live in its own table, Box; tests reach them through require("ui_connectbox"). On the shared
+-- table, for other files: Diag.cbox, Diag.cbox_auto_open, Diag.cbox_install, Diag.typing, Diag.ui_input_lib,
+-- Diag.ui_text_box.)
 local Box = {}
 local valid = U.valid
 
@@ -43,16 +45,6 @@ Box.text_size = 22
 Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button,
                            --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at, ticks }
 Box.click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
-
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_ConnectBox_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
 
 local function input_lib()
   return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -92,18 +84,9 @@ function Box.request(server, slot, password)
   return "SERVER " .. one_line(server) .. "\nSLOT " .. slot .. "\nPASSWORD " .. one_line(password) .. "\n"
 end
 
-local function read_lines(path)
-  local f = io.open(path, "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return lines
-end
-
 -- The last details that worked (last_connect.txt), or empty fields.
 function Box.saved(AP)
-  return Box.parse(read_lines(AP.root .. "last_connect.txt"))
+  return Box.parse(SafeFile.read_lines(AP.root .. "last_connect.txt"))
 end
 
 -- Should the form open by itself? (pure, tested) Once per game session, for a new player: on the map with the items
@@ -131,20 +114,16 @@ end
 -- Written whole, then renamed into place, so the client never reads half a file.
 -- (safefile.lua: every write and the close checked; no backup kept, the file holds the password)
 function Box.write_request(AP, text)
-  return (require("safefile").write_whole(AP.root .. "connect.txt", text, false))
+  return (SafeFile.write_whole(AP.root .. "connect.txt", text, false))
 end
 
 -- ------------------------------------------------------------------ the form
 local function label(tree, text, colour, size)
-  local old = Diag.feed_size
-  Diag.feed_size = size or Box.label_size
-  local tb = Diag.feed_text(tree, text, colour)
-  Diag.feed_size = old
-  return tb
+  return Diag.feed_text(tree, text, colour, size or Box.label_size)
 end
 
 local function text_box(tree, value, password)
-  local box = new_widget("/Script/UMG.EditableTextBox", tree)
+  local box = Common.new_widget("/Script/UMG.EditableTextBox", tree, "ConnectBox")
   if not box then return nil end
   pcall(function()
     local st = box.WidgetStyle
@@ -187,7 +166,7 @@ function Box.is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
 end
 
 local function make_button(tree, word)
-  local btn = new_widget("/Script/UMG.Button", tree)
+  local btn = Common.new_widget("/Script/UMG.Button", tree, "ConnectBox")
   if not btn then return nil end
   -- our own colours (a plain coloured box), in case the engine's default button look is missing in the game
   pcall(function()
@@ -200,10 +179,7 @@ local function make_button(tree, word)
       brush.DrawAs = 3 -- a plain image (no texture = a filled box)
     end
   end)
-  local old = Diag.feed_size
-  Diag.feed_size = Box.text_size or 22
-  local text = Diag.feed_text(tree, word, "white")
-  Diag.feed_size = old
+  local text = Diag.feed_text(tree, word, "white", Box.text_size or 22)
   if text then
     pcall(function()
       local slot = btn:SetContent(text)
@@ -235,7 +211,7 @@ function Box.open(AP)
   end
   if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no place on the " .. where .. " screen found"); return end
   local tree = host.tree
-  local root = new_widget("/Script/UMG.VerticalBox", tree)
+  local root = Common.new_widget("/Script/UMG.VerticalBox", tree, "ConnectBox")
   if not root then AP.log("[cbox] could not make the form"); return end
   local last = Box.saved(AP)
   local values = { last.server, last.slot, last.password }
@@ -337,7 +313,7 @@ function Box.submit(AP)
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then
     Diag.client_start_tried = false
-    pcall(Diag.client_autostart_once, AP, Diag.status, os.time())
+    U.guard(Diag.client_autostart_once, AP, Diag.status, os.time())
   end
 end
 
@@ -371,7 +347,7 @@ function Box.tick(AP)
   c.ticks = (c.ticks or 0) + 1
   if c.ticks % 4 == 0 then
     -- the screen changed under the form: forget it, never touch it (Diag.ui_boxes_forget)
-    if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
+    if (Diag.on_map() and "map" or "level") ~= c.where then U.guard(Diag.ui_boxes_forget); return end
     lap("where")
     if not c.root then Box.close(AP, "form gone"); return end
     lap("form")
@@ -418,8 +394,7 @@ function Diag.cbox_install(AP)
   Box.installed = true
   local function bind(key, fn)
     return pcall(RegisterKeyBind, key, function() ExecuteInGameThread(function()
-      local ok, err = pcall(fn)
-      if not ok then AP.log("[cbox] error: " .. tostring(err)) end
+      U.guard(fn)
     end) end)
   end
   local ok = bind(Key.F1, function()
@@ -439,7 +414,7 @@ function Diag.cbox_install(AP)
   bind(Key.UP_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "up") end end)
   bind(Key.DOWN_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "down") end end)
   pcall(LoopAsync, 50, function()
-    if Diag.cbox then ExecuteInGameThread(function() pcall(Box.tick, AP) end) end
+    if Diag.cbox then ExecuteInGameThread(function() U.guard(Box.tick, AP) end) end
     return false
   end)
   AP.log("[cbox] connect box: F1 on the map " .. (ok and "ready" or "could NOT be bound"))

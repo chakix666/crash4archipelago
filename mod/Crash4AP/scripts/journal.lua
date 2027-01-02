@@ -26,6 +26,9 @@
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
+-- (This file's own names live in its own table, Journal; tests reach them through require("journal"). On the shared
+-- table, for other files: Diag.journal_choosing, Diag.journal_forget, Diag.journal_level_loaded, Diag.journal_names,
+-- Diag.journal_opened, Diag.journal_refresh, Diag.journal_showing.)
 local U = require("util")
 local Locks = require("locks")
 local Details = require("details")
@@ -71,11 +74,9 @@ Journal.PICTURES = {
 function Journal.level_open(key)
   if not Diag.level_locked(key) then return true end
   local node = Locks.node_of(key)
-  -- (Diag.lock_message writes the map panel's lock lines: they are put back, the map panel is not touched)
-  local top, name = Diag.cur_lock_top, Diag.cur_lock_name
-  pcall(Diag.lock_message, node, key)
-  local why, title = tostring(Diag.cur_lock_top or "Requires: an item"), tostring(Diag.cur_lock_name or "Locked")
-  Diag.cur_lock_top, Diag.cur_lock_name = top, name
+  local ok, why, title = pcall(Diag.lock_message, node, key)
+  if not ok then why, title = nil, nil end -- (an error: `why` is its text)
+  why, title = why or "Requires: an item", title or "Locked"
   return false, (why:gsub('<img id="(%w+)"/>', "%1")), title, why
 end
 
@@ -387,7 +388,7 @@ end
 function Journal.draw(AP, journal, at)
   local notes = {}
   local function step(name, f)
-    local ok, err = pcall(f)
+    local ok, err = U.guard(f)
     if not ok then notes[#notes + 1] = name .. " FAILED: " .. tostring(err) end
   end
   if not at.show:find("BOSS", 1, true) then
@@ -409,7 +410,7 @@ function Journal.highlighted(AP, journal, index)
   if not at then return end
   local t0, notes = os.clock(), {}
   -- names the game drew again in the meantime
-  pcall(function()
+  U.guard(function()
     local list = journal.UI_SP_Journal_LevelList.levelList
     for i, b in pairs(Journal.at) do
       if b.text and show_name(list:GetUIListItemFromIndex(i), b.text) then
@@ -429,11 +430,11 @@ function Journal.highlighted(AP, journal, index)
   -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
   local path = U.path_of(journal)
   for _, ms in ipairs({ 250, 700 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    U.later(ms, function()
       if not Journal.is_open or Journal.turn ~= turn then return end
       local again = path and U.find(path)
-      if again then pcall(Journal.draw, AP, again, at) end
-    end) end)
+      if again then U.guard(Journal.draw, AP, again, at) end
+    end)
   end
   AP.log(string.format("[journal] details of %s: %s (%.0f ms)", at.row, table.concat(notes, ", "),
     (os.clock() - t0) * 1000))
@@ -545,7 +546,7 @@ function Journal.level_loaded(AP, flow_name)
   if row and folder == Journal.FOLDER[row] then
     Diag.entered_level = row
     AP.log("[journal] playing " .. level_name(row) .. " (" .. row .. "), started from the Journal")
-    pcall(Diag.prepare_level_nsane, AP, row)
+    U.guard(Diag.prepare_level_nsane, AP, row)
     return
   end
   if row then AP.log("[journal] " .. tostring(folder) .. " loaded, not the chosen " .. row) end
@@ -558,20 +559,18 @@ function Journal.level_loaded(AP, flow_name)
   end
   -- played again from the results screen (no Enter on the map): the finish used up the note of how the N. Sane Relic stood
   local noted = require("level_results").nsane_start
-  if known and not (noted and noted.key == known) then pcall(Diag.prepare_level_nsane, AP, known) end
+  if known and not (noted and noted.key == known) then U.guard(Diag.prepare_level_nsane, AP, known) end
 end
 
 -- The Journal was just made (ui_common.lua's new-widget notice). The first time, hook it by the class's own path (a
 -- Blueprint class: only known once it is loaded).
 function Journal.opened(AP, obj)
   if Journal.hooked then return end
-  local cls
-  pcall(function() cls = obj:GetClass():GetFullName() end)
-  if not cls then return end
+  local path = U.path_of_class(obj)
+  if not path then return end
   Journal.hooked = true -- (once per game session: the class stays loaded)
-  local path = tostring(cls):match("^%S+%s+(.+)$") or tostring(cls) -- (drop "WidgetBlueprintGeneratedClass ")
   -- (the hooks are set a moment later, not while the game is still making the widget)
-  ExecuteWithDelay(200, function() ExecuteInGameThread(function() Journal.hook(AP, path) end) end)
+  U.later(200, Journal.hook, AP, path)
 end
 
 function Journal.hook(AP, path)
@@ -584,27 +583,25 @@ function Journal.hook(AP, path)
     Journal.is_open = true
     local new = Journal.chosen == nil -- (not: back from the Play choice, then it stays where it was)
     pcall(function() new = new and adding:get() ~= false end)
-    pcall(Journal.backed_out, AP)
+    U.guard(Journal.backed_out, AP)
     if not new then return end
     local journal
     pcall(function() journal = self:get() end)
     if not journal then return end
     Journal.path = U.path_of(journal)
-    local ok, err = pcall(Journal.open_at_spot, AP, journal)
-    if not ok then AP.log("[journal] where it opens: error " .. tostring(err)) end
+    U.guard(Journal.open_at_spot, AP, journal)
   end)
   hook(path .. ":Deactivate", function()
     Journal.is_open = false
     Journal.turn = (Journal.turn or 0) + 1 -- (no delayed drawing on a closed Journal)
   end)
-  hook(path .. ":on launch level", function(_, ev) pcall(Journal.on_launch, AP, ev) end)
+  hook(path .. ":on launch level", function(_, ev) U.guard(Journal.on_launch, AP, ev) end)
   hook(path .. ":ChangeLevelInventory", function(self, ev)
     local index, journal
     pcall(function() index = tonumber(ev:get()._data._dataInt) end)
     pcall(function() journal = self:get() end)
     if not (index and journal) then return end
-    local ok, err = pcall(Journal.highlighted, AP, journal, index)
-    if not ok then AP.log("[journal] highlighted: error " .. tostring(err)) end
+    U.guard(Journal.highlighted, AP, journal, index)
   end)
   -- (the list has been filled by the time this runs)
   hook(path .. ":PopulateLevelList", function(self, world)
@@ -618,13 +615,12 @@ function Journal.hook(AP, path)
       local okp, errp = pcall(function() self:get():GetAllLevelProgression() end)
       if not okp then AP.log("[journal] reading the progress again: FAILED " .. tostring(errp)) end
     end
-    local ok, err = pcall(Journal.list_filled, AP, w)
-    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
+    U.guard(Journal.list_filled, AP, w)
   end)
   hook(BUTTON .. ":Send Activated Signal", function(self)
     local b
     pcall(function() b = self:get() end)
-    if b then pcall(Journal.pressed, AP, b) end
+    if b then U.guard(Journal.pressed, AP, b) end
   end)
 end
 
@@ -667,7 +663,7 @@ function Journal.menu_opened(AP, obj, class)
   local function soon(screen)
     local path = U.path_of(screen)
     for _, ms in ipairs({ 1, 16, 50, 150, 400 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      U.later(ms, function()
         local again = Diag.seed_mode() and path and U.find(path)
         if not again then return end
         local ok, texts, named = pcall(Journal.name_button, AP, again, class)
@@ -677,7 +673,7 @@ function Journal.menu_opened(AP, obj, class)
           Journal.menu_note = note
           AP.log("[menu] " .. class .. " " .. note)
         end
-      end) end)
+      end)
     end
   end
   soon(obj)
@@ -690,13 +686,12 @@ Journal.classes_hooked = {}
 function Journal.hook_class(AP, obj, class, what, f)
   if Journal.classes_hooked[class] then return end
   Journal.classes_hooked[class] = true
-  local path
-  pcall(function() path = obj:GetClass():GetFullName():match("^%S+%s+(.+)$") end)
+  local path = U.path_of_class(obj)
   if not path then return end
-  ExecuteWithDelay(200, function() ExecuteInGameThread(function()
-    local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) pcall(f, self) end)
+  U.later(200, function()
+    local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) U.guard(f, self) end)
     AP.log("[menu] hook " .. class .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  end) end)
+  end)
 end
 
 -- A prompt at the bottom of a screen ("SKINS", "LEVEL STATS"): the game says so each time its text was set.

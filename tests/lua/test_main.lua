@@ -1,6 +1,6 @@
 -- Run by tests/test_mod_main.py with texlua: the real main.lua with stand-ins for the UE4SS functions.
 -- arg[1] = scripts folder, arg[2] = a temporary bridge folder (ends with a path separator).
-local scripts, root = arg[1], arg[2]
+local scripts, root = arg[1], arg[2]:gsub("\\", "/") -- (Windows takes / in a path too, and it needs no care inside Lua text)
 package.path = scripts .. "/?.lua;" .. package.path
 local loop
 LoopAsync = function(ms, fn) loop = fn end
@@ -10,6 +10,8 @@ local kills = 0 -- received DeathLinks that made Crash die (Hooks.kill_player)
 package.loaded["hooks"] = { register = function() end, kill_player = function() kills = kills + 1 end,
   apply_effect = function(item, AP) table.insert(AP.pending_effects, item.name) end }
 
+local registered = function() end
+package.loaded["hooks"].register = function(...) registered(...) end
 local function new_main()
   local src = io.open(scripts .. "/main.lua"):read("*a")
   src = src:gsub('AP%.root = local_appdata%(%) %.%. "\\\\Crash4AP\\\\"', 'AP.root = "' .. root .. '"', 1)
@@ -21,7 +23,11 @@ local function read(path) local f = io.open(path); if not f then return "" end; 
 local function count(text, pat) local n = 0; for _ in text:gmatch(pat) do n = n + 1 end; return n end
 -- make a folder (never with "2>nul": on Linux that writes a real file named nul, which Windows cannot check out)
 local function make_dir(path)
-  if package.config:sub(1, 1) == "\\" then os.execute('mkdir "' .. path .. '"') else os.execute('mkdir -p "' .. path .. '"') end
+  if package.config:sub(1, 1) == "\\" then
+    os.execute('mkdir "' .. path:gsub("/$", ""):gsub("/", "\\") .. '"')
+  else
+    os.execute('mkdir -p "' .. path .. '"')
+  end
 end
 local fails = 0
 local function check(cond, msg) print((cond and "ok  : " or "FAIL: ") .. msg); if not cond then fails = fails + 1 end end
@@ -576,10 +582,109 @@ do
   local A = new_main()
   local t = A.mod_info_text("@C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\\main.lua")
   -- (new_main swaps the "\\" separator for "/" in main.lua, so the log's separator may be either here)
-  check(t:find("^MOD_DIR C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\n") ~= nil
+  check(t:find("^VERSION %d+%.%d+%.%d+\nMOD_DIR C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64\\Mods\\Crash4AP\\scripts\n") ~= nil
     and t:find("\nUE4SS_LOG C:\\Steam\\Crash Bandicoot 4\\Lava\\Binaries\\Win64[\\/]UE4SS%.log\n$") ~= nil,
-    "mod_info.txt: the scripts folder, and the game's log three folders up (Win64\\UE4SS.log)")
+    "mod_info.txt: the mod's version, the scripts folder, and the game's log three folders up (Win64\\UE4SS.log)")
   check(A.mod_info_text(nil) == nil, "...no path known: nothing written")
 end
+
+-- the game hooks fail to load: the client knows where the log is all the same (a bug report needs it)
+do
+  write(root .. "mod_info.txt", "")
+  local seen
+  registered = function() seen = read(root .. "mod_info.txt"); error("a hook failed") end
+  local ok = pcall(new_main)
+  registered = function() end
+  local real_source = debug.getinfo -- (the stand-in main.lua has no path: give it one)
+  debug.getinfo = function(f, what, ...)
+    if f == 1 and what == "S" then return { source = "@/g/Win64/Mods/Crash4AP/scripts/main.lua" } end
+    return real_source(f, what, ...)
+  end
+  registered = function() seen = read(root .. "mod_info.txt"); error("a hook failed") end
+  ok = pcall(new_main)
+  registered, debug.getinfo = function() end, real_source
+  check(not ok and tostring(seen):find("UE4SS_LOG /g/Win64/UE4SS.log", 1, true),
+    "mod_info.txt is written before the game hooks: there also when they fail")
+end
+
+-- files as on Windows: a rename onto a file that exists is refused
+local real_rename = os.rename
+local function windows_rename(refuse)
+  os.rename = function(from, to)
+    local f = io.open(to, "r")
+    if f then f:close(); return nil, "file exists" end
+    if refuse and refuse(from, to) then return nil, "held" end
+    return real_rename(from, to)
+  end
+end
+do
+  local SF = require("safefile")
+  local P = root .. "state.txt"
+  local function whole(text) return text:find("END", 1, true) ~= nil end
+  local function files() return read(P) .. "|" .. read(P .. ".bak") .. "|" .. read(P .. ".old") .. "|" .. read(P .. ".tmp") end
+  local function set(live, bak) write(P, live); write(P .. ".bak", bak); os.remove(P .. ".old") end
+  windows_rename()
+  set("1 END", "0 END")
+  check(SF.write_whole(P, "2 END", whole) and files() == "2 END|1 END||", "a save: the one before it is the backup")
+  set("1 E", "0 END")
+  check(SF.write_whole(P, "2 END", whole) and files() == "2 END|0 END||", "...a damaged file never takes the place of a good backup")
+  windows_rename(function(from) return from == P .. ".tmp" end)
+  set("1 END", "0 END")
+  check(not SF.write_whole(P, "2 END", whole) and files() == "1 END|0 END||", "...the last step fails: both are as before")
+  set("1 E", "0 END")
+  check(not SF.write_whole(P, "2 END", whole) and files() == "1 E|0 END||", "...also with a damaged file: the backup is still there")
+  windows_rename(function(from) return from == P end)
+  set("1 END", "0 END")
+  check(not SF.write_whole(P, "2 END", whole) and files() == "1 END|0 END||", "...the old file is held: nothing changes")
+  windows_rename()
+  set("1 END", "0 END")
+  check(SF.write_whole(P, "2 END") and files() == "2 END|0 END||", "...a file without a backup: the .bak is left alone")
+  for _, ending in ipairs({ "", ".bak" }) do os.remove(P .. ending) end
+end
+
+-- lua_state.txt cannot be written for a while: tried again at every tick, also when nothing new arrives
+do
+  local SF = require("safefile")
+  local d = root .. "seed_9/"
+  make_dir(d)
+  write(root .. "active.txt", "seed_9\n")
+  write(d .. "slot_data.lua", "return { death_link = true }\n")
+  write(d .. "inbox.txt", "SESSION 9\nDEATHS 2\nITEM 0 4940200\n")
+  local lines, o_print = {}, print
+  local A = new_main()
+  A.on_slot[1] = function() end
+  local held, real_write = true, SF.write_whole
+  SF.write_whole = function(...) if held then return false, "held" end; return real_write(...) end
+  print = function(s) lines[#lines + 1] = s end
+  local k = kills
+  loop(); loop(); loop()
+  local failed = count(table.concat(lines), "cannot save lua_state.txt")
+  check(read(d .. "lua_state.txt") == "" and A.state_dirty > 0 and #A.pending_effects == 1 and kills == k + 1,
+    "a save that fails: the item and the death count once, and are still to be saved")
+  check(failed == 1, "...and the log says it once (" .. failed .. ")")
+  held = false
+  loop()
+  print = o_print
+  local state = read(d .. "lua_state.txt")
+  check(state:find("APPLIED 1", 1, true) and state:find("DEATHS 2", 1, true) and A.state_dirty == 0,
+    "...saved as soon as it works, though the inbox did not change")
+  SF.write_whole = real_write
+  k = kills
+  A = new_main()
+  loop()
+  check(#A.pending_effects == 1 and A.applied == 1 and kills == k, "...so the next game start gives nothing twice")
+  -- closed in the middle of a save: the one before it is used
+  real_rename(d .. "lua_state.txt", d .. "lua_state.txt.old")
+  A = new_main()
+  loop()
+  check(A.applied == 1 and kills == k, "the game closed in the middle of a save: nothing is lost")
+  -- an error in one step of the tick: logged, the others still run
+  lines, print = {}, function(s) lines[#lines + 1] = s end
+  A.flush_held = function() error("held boom") end
+  loop(); loop()
+  print = o_print
+  check(count(table.concat(lines), "%[error%] [^\n]*held boom") == 1, "an error in the 2 s loop is logged as [error], once")
+end
+os.rename = real_rename
 
 os.exit(fails == 0 and 0 or 1)

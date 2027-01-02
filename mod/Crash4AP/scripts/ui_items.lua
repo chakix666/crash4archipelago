@@ -9,11 +9,12 @@
 -- (Items.top, tuned in game). Rebuilt when what you own changes or a new map screen appears.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Items; only the names other files use stay on the
--- shared Diag table: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host, Diag.items_new_screen,
--- Diag.items_size, Diag.items_tick. Tests reach the rest through require("ui_items").)
+-- (This file's own names live in its own table, Items; tests reach them through require("ui_items"). On the shared
+-- table, for other files: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host,
+-- Diag.items_new_screen, Diag.items_size, Diag.items_tick.)
 local Items = {}
 local U = require("util")
+local Common = require("ui_common")
 local valid = U.valid
 
 Items.on = true
@@ -37,16 +38,6 @@ Items.missing_opacity = 0.3 -- a missing item's picture is drawn see-through
 Diag.items_host = nil
 Items.sig = nil
 
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_Items_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
-
 -- The rows to show: { { {colour, text}, ... }, ... } (pure: no game objects, so it can be tested).
 -- has(kind, name) tells whether an item is owned; shuffled(kind) whether that kind is an item in this seed.
 -- per_row: passes per row (optional; pictures fit more per row than names).
@@ -61,8 +52,8 @@ function Items.rows(has, shuffled, per_row)
     end
     return row
   end
-  if shuffled("mask") then rows[#rows + 1] = list_row("Masks: ", { "Lani-Loli", "Akano", "Kupuna-Wa", "Ika-Ika" }, "mask") end
-  if shuffled("character") then rows[#rows + 1] = list_row("Characters: ", { "Tawna", "Dingodile", "Cortex" }, "character") end
+  if shuffled("mask") then rows[#rows + 1] = list_row("Masks: ", D.masks, "mask") end
+  if shuffled("character") then rows[#rows + 1] = list_row("Characters: ", D.characters, "character") end
   if shuffled("pass") then
     -- the nine dimensions after N. Sanity Island, in story order (not the seed's opening order)
     local names = {}
@@ -256,14 +247,7 @@ function Items.load_textures_step(AP, budget)
   Items.tex, Items.tex_job = job.tex, nil
   return true
 end
--- All at once (kept for callers that need the pictures now).
-function Items.find_textures(AP)
-  if Items.tex then return Items.tex end
-  while not Items.load_textures_step(AP, 1000) do end
-  return Items.tex
-end
 
--- One picture (UImage) with the game texture; see-through when the item is missing.
 function Items.icon_size_of(pic)
   local kind = pic and pic:match("^(.-):")
   return (kind and Items.icon_sizes[kind]) or Items.icon_size
@@ -275,7 +259,7 @@ end
 -- (the map's UI_Map_Icon_Boss_Base; it did not look good). Plain it is.
 function Items.image(tree, texture, owned, size)
   size = size or Items.icon_size
-  local img = new_widget("/Script/UMG.Image", tree)
+  local img = Common.new_widget("/Script/UMG.Image", tree, "Items")
   if not img then return nil end
   pcall(function() img:SetBrushFromTexture(texture, false) end)
   pcall(function()
@@ -311,18 +295,8 @@ local function sig_of(rows)
 end
 
 function Diag.items_find_host()
-  local screen = FindFirstOf("UI_SP_Map_Screen_C")
-  if not valid(screen) then return nil end
-  local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
-  for _, o in ipairs(FindAllOf("Overlay") or {}) do
-    local found
-    pcall(function()
-      local full = o:GetFullName()
-      if full:find(spath, 1, true) and full:sub(-28) == ".Overlay_Button_Bottom_Right" then found = o end
-    end)
-    if found then return U.host(found, screen.WidgetTree) end -- (names only: util.lua)
-  end
-  return nil
+  local overlay, screen = Common.map_overlay("Overlay_Button_Bottom_Right")
+  return overlay and U.host(overlay, screen.WidgetTree) or nil -- (names only: util.lua)
 end
 
 -- (the crash rule: the drawn rows are kept by NAME and looked up to be removed)
@@ -336,13 +310,12 @@ end
 
 -- Draw rows into the panel's overlay from `top` down; the boxes go into `list`. Returns where the rows end.
 local function draw_rows(host, rows, top, list)
-  local old_size = Diag.feed_size
   for _, row in ipairs(rows) do
     local row_top = top
     top = top + Items.row_height(row)
-    local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
+    local box = Common.new_widget("/Script/UMG.HorizontalBox", host.tree, "Items")
     local pics = Items.row_has_pics(row)
-    Diag.feed_size = pics and Items.pic_label_size or Diag.items_size -- Diag.feed_text uses the feed's size
+    local size = pics and Items.pic_label_size or Diag.items_size
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
@@ -353,10 +326,8 @@ local function draw_rows(host, rows, top, list)
           if tex then w = Items.image(host.tree, tex, seg.owned, Items.icon_size_of(seg.pic)) end
           local text = seg[2]
           if pics and not seg.pic and text == "  " then text = Items.pic_gap end
-          if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1]) end
-          if w then pcall(function()
-            local hs = box:AddChildToHorizontalBox(w)
-          end) end
+          if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1], size) end
+          if w then pcall(function() box:AddChildToHorizontalBox(w) end) end
         end
       end
       local slot
@@ -369,7 +340,6 @@ local function draw_rows(host, rows, top, list)
       end
     end
   end
-  Diag.feed_size = old_size
   return top
 end
 
@@ -462,10 +432,10 @@ function Diag.items_tick(AP, now)
   local sig = sig_of(rows)
   if sig ~= Items.sig then
     Items.sig = sig
-    pcall(Items.render, AP, rows)
+    U.guard(Items.render, AP, rows)
     if Items.draw then Diag.items_busy = true end
   elseif sig_of(status_rows) ~= Items.status_sig then
-    pcall(Items.status_render, AP)
+    U.guard(Items.status_render, AP)
   end
 end
 

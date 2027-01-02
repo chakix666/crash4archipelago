@@ -11,6 +11,7 @@ game needs it before any seed is known):
                         so a crashed or closed client shows up even without a last write.
     LAUNCHER <path>     the ArchipelagoLauncher.exe this client runs from (only in an installed Archipelago), so the
                         game can start the client next time, wherever Archipelago is installed.
+    VERSION <n.n.n>     the client's version: the mod says so when its own is another one.
 
 A client the game started (--from-game) closes itself when the game is closed: every 2 s it asks Windows whether
 the game's process (GAME_EXE) still runs, and closes within seconds once it is gone (a
@@ -92,11 +93,13 @@ def _clean(text: Optional[str]) -> str:
 
 
 def status_text(state: str, server: Optional[str], slot: Optional[str], reason: str, now: float,
-                launcher: Optional[str] = None) -> str:
+                launcher: Optional[str] = None, version: str = "") -> str:
     text = (f"STATE {state}\nSERVER {_clean(server)}\nSLOT {_clean(slot)}\nREASON {_clean(reason)}\n"
             f"TIME {int(now)}\n")
     if launcher:
         text += f"LAUNCHER {_clean(launcher)}\n"
+    if version:
+        text += f"VERSION {_clean(version)}\n"
     return text
 
 
@@ -111,13 +114,13 @@ def game_time(text: Optional[str]) -> Optional[int]:
     return None
 
 
-def tasklist_answer(returncode: Optional[int], stdout: Optional[str]) -> Optional[bool]:
+def tasklist_answer(returncode: Optional[int], stdout: Optional[str], exe: str = GAME_EXE) -> Optional[bool]:
     """What a `tasklist` run tells us: True / False, or None when the run failed (a failed
     run must not read as "the game is gone" and close the client while the game still runs; None lets the game.txt
     heartbeat decide instead)."""
     if returncode != 0:
         return None
-    return process_listed(stdout)
+    return process_listed(stdout, exe)
 
 
 def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional[bool]:
@@ -128,11 +131,28 @@ def process_listed(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional
     return any(line.strip().lower().startswith(want) for line in tasklist_csv.splitlines())
 
 
+def process_id(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional[int]:
+    """The process number from the same output: "CrashBandicoot4.exe","1234","Console","1","2,000,000 K"."""
+    for line in (tasklist_csv or "").splitlines():
+        parts = line.strip().split('","')
+        if len(parts) > 1 and parts[0].lower() == f'"{exe.lower()}' and parts[1].isdigit():
+            return int(parts[1])
+    return None
+
+
+def _heartbeat_old(text: Optional[str], now: float, limit: float) -> bool:
+    """Did the game stop writing game.txt? text None = there is no such file. A file without a time is being written
+    right now: not known, so no."""
+    if text is None:
+        return True
+    t = game_time(text)
+    return t is not None and now - t > limit
+
+
 def game_gone_unseen(text: Optional[str], now: float) -> bool:
     """For a client that never saw the game running (the game was closed while the client was still starting):
     Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
-    t = game_time(text)
-    return t is None or now - t > QUICK_GONE_S
+    return _heartbeat_old(text, now, QUICK_GONE_S)
 
 
 def game_gone(text: Optional[str], now: float, started: float, running: Optional[bool] = None) -> bool:
@@ -142,5 +162,4 @@ def game_gone(text: Optional[str], now: float, started: float, running: Optional
         return not running
     if now - started < START_GRACE_S:
         return False
-    t = game_time(text)
-    return t is None or now - t > GAME_GONE_S
+    return _heartbeat_old(text, now, GAME_GONE_S)

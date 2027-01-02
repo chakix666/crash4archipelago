@@ -1,11 +1,19 @@
 -- SAFE FILE WRITES for the bridge files. Plain Lua, no game calls: main.lua and the
 -- UI files use it, and the tests run it as it is.
 --
--- Before, the mod opened a file, wrote, closed it and said "done" without checking that the write or the close
--- worked (a full disk, a file another program holds). A check could then be marked as sent although it never
--- reached the outbox, and the state file (lua_state.txt) was emptied before the new one was written, so a crash at
--- that moment lost it.
+-- Every write and close is checked (a full disk, a file another program holds): a check must not count as sent when it
+-- never reached the outbox, and a crash while the state file (lua_state.txt) is written must not lose it.
 local F = {}
+
+-- The lines of a file, or nil when it cannot be opened.
+function F.read_lines(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local lines = {}
+  for line in f:lines() do lines[#lines + 1] = line end
+  f:close()
+  return lines
+end
 
 -- Append one line. Returns true, or false and why. When the file does not end with a line break (an earlier write
 -- that broke off half-way), a line break goes first, so the new line is never glued to the broken one (the client
@@ -31,12 +39,14 @@ function F.append_line(path, line)
 end
 
 -- Write a whole file without ever leaving a half-written one in its place: the new text goes to <path>.tmp first
--- (every write and the close checked), and only then takes the old file's place. keep_backup: the old file is kept
--- as <path>.bak (the state file: loaded when the real one is missing or cut short). Windows cannot rename onto an
--- existing file, so the old one is moved away first; if the last step fails it is put back.
+-- (every write and the close checked), and only then takes the old file's place. Windows cannot rename onto an existing
+-- file, so the old one is moved away first (<path>.old); if the last step fails it is put back.
+-- is_whole (optional, for the state file): is_whole(text) says whether a file's text is complete. A complete old file is
+-- then kept as <path>.bak, which is used when the real one is missing or cut short. A damaged one never takes the place
+-- of a good backup, and the backup stays until the new file is in place.
 -- Returns true, or false and why (the old file is then still there).
-function F.write_whole(path, text, keep_backup)
-  local tmp = path .. ".tmp"
+function F.write_whole(path, text, is_whole)
+  local tmp, aside = path .. ".tmp", path .. ".old"
   local f, err = io.open(tmp, "w")
   if not f then return false, err end
   local ok, werr = f:write(text)
@@ -45,7 +55,12 @@ function F.write_whole(path, text, keep_backup)
     os.remove(tmp)
     return false, werr or cerr
   end
-  local aside = path .. (keep_backup and ".bak" or ".old")
+  local keep = false
+  local old = is_whole and io.open(path, "r")
+  if old then
+    keep = is_whole(old:read("*a") or "")
+    old:close()
+  end
   os.remove(aside)
   local moved = os.rename(path, aside) -- nil when there was no file yet
   local rok, rerr = os.rename(tmp, path)
@@ -54,7 +69,12 @@ function F.write_whole(path, text, keep_backup)
     os.remove(tmp)
     return false, rerr
   end
-  if not keep_backup then os.remove(aside) end
+  if moved and keep then
+    os.remove(path .. ".bak")
+    os.rename(aside, path .. ".bak")
+  else
+    os.remove(aside)
+  end
   return true
 end
 

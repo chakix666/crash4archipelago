@@ -144,8 +144,8 @@ def print_row(setup_name, var_name, results, setup):
         pl = [r["players"][str(i)] for r in ok]
         if not pl:
             continue
-        def avg(key, scale=1.0):
-            v = [x[key] for x in pl if x[key] is not None]
+        def avg(key, scale=1.0, players=pl):
+            v = [x[key] for x in players if x[key] is not None]
             return scale * statistics.mean(v) if v else float("nan")
         text = (f"P{i} {game[:5]} early {avg('early', 100):4.1f}/{avg('early_g', 100):4.1f}% "
                 f"goal {avg('goal'):4.1f}/{avg('goal_g'):4.1f}")

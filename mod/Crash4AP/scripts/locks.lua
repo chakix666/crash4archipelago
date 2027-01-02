@@ -3,16 +3,17 @@
 -- (apply_slot) and the N. Verted switch. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Locks; only the names other files use stay on the
--- shared Diag table: Diag.apply_nverted_block, Diag.apply_slot, Diag.apply_triple_spin, Diag.check_kind,
+-- (This file's own names live in its own table, Locks; tests reach them through require("locks"). On the shared table,
+-- for other files: Diag.apply_nverted_block, Diag.apply_slot, Diag.apply_triple_spin, Diag.check_kind,
 -- Diag.check_kinds, Diag.check_state, Diag.clear_icon, Diag.count_kinds, Diag.cur_lock_name, Diag.cur_lock_top,
--- Diag.dim_locked, Diag.dim_names, Diag.is_node_locked, Diag.key_to_name, Diag.level_has_relic, Diag.level_has_tape,
--- Diag.level_index_by_norm, Diag.lock_levels, Diag.lock_message, Diag.log_progress, Diag.nv_clear_icon,
--- Diag.nverted_needs_unlock, Diag.poll_bz, Diag.relic_enabled, Diag.relic_tiers, Diag.seed_mode, Diag.show_lock,
--- Diag.triple_spin_needed, Diag.use_text_icons, Diag.write_lock_text. Tests reach the rest through require("locks").)
+-- Diag.dim_locked, Diag.dim_names, Diag.held_chars, Diag.held_masks, Diag.is_node_locked, Diag.key_to_name,
+-- Diag.level_has_relic, Diag.level_has_tape, Diag.level_locked, Diag.location_id, Diag.lock_dims, Diag.lock_levels,
+-- Diag.lock_message, Diag.lock_pending, Diag.log_progress, Diag.nv_clear_icon, Diag.nverted_needs_unlock,
+-- Diag.panel_checks, Diag.poll_bz, Diag.relic_enabled, Diag.relic_tiers, Diag.rewrite_lock_text, Diag.seed_mode,
+-- Diag.show_lock, Diag.triple_spin_needed, Diag.use_text_icons, Diag.write_lock_text.)
 local Locks = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local norm_name = U.norm_name
 
 local Req = require("requirements")
 -- TEST values, used only in developer mode without a seed (the debug panel can change them). Without developer mode
@@ -178,20 +179,21 @@ for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
 Locks.text_icons = { gems = "Gem", nvgems = "GemNverted", relics = "RelicT1", sapphire = "RelicT1", gold = "RelicT2",
   tapes = "VHS", nsane = "Nsane" }
+-- What a locked spot says: returns its "Requires: ..." line (with icons) and its name line.
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if Locks.node_dim_locked(node_key) then
     -- A locked dimension hides every other requirement: only the pass is shown.
+    local top
     local rank = Diag.seed_mode() and Locks.dim_rank(d)
     if rank then
       -- e.g. "Requires: 1/3 Dimension Passes" (this dimension opens with the 3rd pass)
-      Diag.cur_lock_top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
+      top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
     else -- (developer mode's test locks, F-keys)
-      Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
+      top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
     end
-    Diag.cur_lock_name = "Dimension Locked"
-    return Diag.cur_lock_name
+    return top, "Dimension Locked"
   end
   if shown_level then
     local masks, chars = Locks.level_reqs(shown_level)
@@ -218,12 +220,11 @@ function Diag.lock_message(node_key, shown_level)
         local label
         if kind == "relics" then
           -- any relic: the tiers that are checks in this seed, e.g.  0/5 [Sapphire]/[Gold]
-          local ics, names = {}, {}
+          local ics = {}
           for t = 1, 4 do
             if Diag.relic_enabled[t] then
               local ic = Diag.relic_tiers[t][1]
               ics[#ics + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or Diag.relic_tiers[t][2]
-              names[#names + 1] = Diag.relic_tiers[t][2]
             end
           end
           label = #ics > 0 and table.concat(ics, "/") or "relics"
@@ -244,9 +245,8 @@ function Diag.lock_message(node_key, shown_level)
     end
   end
   if #parts == 0 then parts[1] = "an item" end
-  Diag.cur_lock_top = "Requires: " .. table.concat(parts, ", ")
-  Diag.cur_lock_name = "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
-  return Diag.cur_lock_name
+  return "Requires: " .. table.concat(parts, ", "),
+    "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane Relics; not level clears,
@@ -275,33 +275,36 @@ end
 -- Prepare and show the lock text for a node (title + "Requires:" line), with quick re-writes in case the
 -- game's own panel code overwrites it. Same code for dimension locks and level locks.
 function Diag.show_lock(AP, orig, shown)
-  Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+  Diag.cur_lock_top, Diag.cur_lock_name = Diag.lock_message(orig, shown)
   Locks.boss_spot = tostring(shown or orig):find("BOSS", 1, true) ~= nil
   Locks.locked_row = not Locks.node_dim_locked(orig) and shown or nil -- (a locked dimension does not tell its levels)
   Locks.locked_filled = Locks.locked_row and require("details").filled(Locks.locked_row)
   Diag.overlay_key = nil
   Diag.lock_pending = true
-  pcall(Diag.write_lock_text, AP)
+  U.guard(Diag.write_lock_text, AP)
+  Diag.rewrite_lock_text(AP)
+end
+-- The game writes its own level name a frame or two AFTER us (~5-10 ms; after an entry cutscene seconds after arriving),
+-- so look again, quickly at first. Only written when the text on screen is wrong, so it costs almost nothing.
+function Diag.rewrite_lock_text(AP)
   local gen = Diag.node_gen
-  -- The game writes its own level name a frame or two AFTER us (~5-10 ms), so re-check quickly at first.
-  -- Each re-check only writes if the text on screen is wrong, so it costs almost nothing.
   for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-      if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
-    end) end)
+    U.later(ms, function()
+      if Diag.lock_pending and Diag.node_gen == gen then U.guard(Diag.write_lock_text, AP) end
+    end)
   end
 end
 -- Writes the lock message into the live level-info panel (top line + level name).
 function Diag.write_lock_text(AP)
-  pcall(function()
+  U.guard(function()
     if not Diag.live_panel() then return end
     -- top line: "Requires: ..." (rich WorldName, can draw icons); big title: "Locked: <name>" (levelName wrapper)
     Diag.top_text = Diag.cur_lock_top or "LOCKED"
     Diag.lock_title = Diag.cur_lock_name or "Locked"
-    pcall(Diag.apply_top_text, AP)
+    U.guard(Diag.apply_top_text, AP)
     -- gem outlines: purple (not in logic) instead of the colours of the level shown before
     -- (none on a boss's spot: bosses have no gems, and they are never shuffled, so this gives nothing away)
-    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
+    U.guard(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
   end)
 end
 
@@ -333,10 +336,10 @@ function Diag.apply_slot(slot)
   if slot.shuffle then
     Diag.auto_shuffle = true
     ExecuteInGameThread(function()
-      pcall(Diag.hook_auto_shuffle, Diag.AP)
+      U.guard(Diag.hook_auto_shuffle, Diag.AP)
       if Diag.on_map() then
-        pcall(Diag.shuffle_undo, Diag.AP) -- drop a test rotation, if any
-        pcall(Diag.shuffle_apply, Diag.AP)
+        U.guard(Diag.shuffle_undo, Diag.AP) -- drop a test rotation, if any
+        U.guard(Diag.shuffle_apply, Diag.AP)
       end
     end)
   end
@@ -350,8 +353,14 @@ Diag.clear_icon = "Crash"     -- icon id for "Level Clear" (nil = the words)
 Diag.nv_clear_icon = "BERRY" -- icon id for "N. Verted Clear" (nil = the words)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { "TFB", "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
-Diag.level_index_by_norm = {}
-for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
+Locks.level_index_by_norm = {}
+for _, lv in ipairs(D.levels) do Locks.level_index_by_norm[norm_name(lv.name)] = lv.index end
+-- The location id of a check: key = the level's save key ("3-2"), kind = the check's number (kinds.lua). nil: no such level
+function Diag.location_id(key, kind)
+  local name = Diag.key_to_name[key]
+  local index = name and Locks.level_index_by_norm[norm_name(name)]
+  return index and D.location_base + index * 100 + kind
+end
 -- Which levels have a flashback tape (from the game data) and which have an N. Sane Relic (all 38 normal levels,
 -- B levels included; the bosses do not).
 Locks.tape_level_norm = {}
@@ -371,13 +380,7 @@ Locks.nverted_force = nil -- set to true/false to pretend (testing); nil = use t
 -- The game's own answer: ULavaLevelTableFunctions:IsAnyBZModeUnlocked() ("BZ" = Bizarro = N. Verted). Polled every 2 s.
 function Diag.poll_bz(AP)
   local ok, res = pcall(function()
-    local cdo = Locks.level_fns_cdo
-    if not (cdo and cdo:IsValid()) then
-      cdo = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions")
-      if not (cdo and cdo:IsValid()) then error("no CDO") end
-      Locks.level_fns_cdo = cdo
-    end
-    return cdo:IsAnyBZModeUnlocked()
+    return U.find("/Script/Lava.Default__LavaLevelTableFunctions"):IsAnyBZModeUnlocked()
   end)
   local v = nil
   if ok and type(res) == "boolean" then v = res end
@@ -408,7 +411,7 @@ function Locks.item_arrival_say(key, have, text)
   local before = Locks.items_seen[key]
   Locks.items_seen[key] = have
   if before == false and have then
-    if Diag.ap_say then pcall(Diag.ap_say, text, "green") end
+    if Diag.ap_say then U.guard(Diag.ap_say, text, "green") end
     return true
   end
   return false
@@ -424,12 +427,8 @@ function Diag.apply_nverted_block(AP)
   end
   local wanted = Locks.nverted_wanted_row()
   local ok, err = pcall(function()
-    local gs = Locks.game_settings
-    if not (gs and gs:IsValid()) then
-      gs = StaticFindObject("/Script/Lava.Default__LavaGameSettings")
-      if not (gs and gs:IsValid()) then error("no LavaGameSettings") end
-      Locks.game_settings = gs
-    end
+    local gs = U.find("/Script/Lava.Default__LavaGameSettings")
+    if not gs then error("no LavaGameSettings") end
     local cur = gs.BZUnlockLevel.RowName:ToString()
     if Diag.nverted_orig_row == nil and cur ~= Locks.nverted_block_row then Diag.nverted_orig_row = cur end
     local target = wanted or Diag.nverted_orig_row
@@ -441,7 +440,7 @@ function Diag.apply_nverted_block(AP)
         or (target == Locks.nverted_open_row and " (N. Brio's Potion received: N. Verted is open)" or " (restored)")
       AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. why)
       Locks.bz_real = nil -- ask the game again
-      pcall(Diag.poll_bz, AP)
+      U.guard(Diag.poll_bz, AP)
     end
   end)
   if not ok and not Locks.nverted_block_err then
@@ -493,24 +492,21 @@ end
 -- asks whether there is a check still to do behind those; normally they show "off")
 function Diag.check_state(key, ck, past_lock)
   local p = Diag.panel_checks[key]
-  if p and p[ck[1]] then return p[ck[1]] end
-  local name = Diag.key_to_name[key]
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_lock
-    and not Locks.nverted_unlocked() then return "off" end
-  if ck[1] == "nvclear" and not Locks.nverted_enabled and not (p and p.nvclear) then return "off" end
-  if ck[1] == "nsane" and not Locks.nsane_enabled and not (p and p.nsane) then return "off" end
-  local gn = tonumber(ck[1]:match("^[gn](%d)$"))
-  if gn and not (p and p[ck[1]]) then
-    if not Locks.gems_enabled then return "off" end
-    if gn <= 3 and not Locks.wumpa_enabled then return "off" end
+  if p and p[ck[1]] then return p[ck[1]] end -- (the debug panel says what it shows, whatever the seed has)
+  local kind = ck[1]
+  local gem, nverted_gem, relic = tonumber(kind:match("^g(%d)$")), tonumber(kind:match("^n(%d)$")), tonumber(kind:match("^r(%d)$"))
+  if kind == "nvclear" or nverted_gem then
+    if not past_lock and not Locks.nverted_unlocked() then return "off" end
+    if not Locks.nverted_enabled then return "off" end
   end
-  if ck[1] == "tape" and not Locks.tapes_enabled and not (p and p.tape) then return "off" end
-  if ck[1]:match("^n%d$") and not Locks.nverted_enabled and not (p and p[ck[1]]) then return "off" end
-  local rt = ck[1]:match("^r(%d)$")
-  if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
-  if idx and ck[2] >= 0 and Diag.AP then
-    local id = D.location_base + idx * 100 + ck[2]
+  if kind == "nsane" and not Locks.nsane_enabled then return "off" end
+  if kind == "tape" and not Locks.tapes_enabled then return "off" end
+  local gem_number = gem or nverted_gem
+  if gem_number and not Locks.gems_enabled then return "off" end
+  if gem_number and gem_number <= 3 and not Locks.wumpa_enabled then return "off" end
+  if relic and not Diag.relic_enabled[relic] then return "off" end
+  local id = ck[2] >= 0 and Diag.location_id(key, ck[2])
+  if id and Diag.AP then
     if Diag.AP.sent and Diag.AP.sent[id] then return "done" end
     local srv = Diag.AP.server
     if srv and srv.checked[id] then return "done" end -- checked on the server
@@ -520,7 +516,7 @@ function Diag.check_state(key, ck, past_lock)
   end
   -- Platinum / Developer: the generator counts on them only after the Triple Spin, so before it they are not shown
   -- as checks. Earning one anyway still sends it.
-  if rt and tonumber(rt) >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
+  if relic and relic >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
   return "todo"
 end
 

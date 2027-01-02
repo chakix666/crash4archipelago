@@ -19,10 +19,11 @@
 --     works once the client ran once), else Status.client_launcher_default.
 --   * every 5 s the game writes <bridge root>\game.txt ("TIME <seconds>"); a client the game started closes itself
 --     when that stops (worlds/crash4/status.py game_gone): closing the game closes its client.
+local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Status; only the names other files use stay on the
--- shared Diag table: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running, Diag.status,
--- Diag.status_hint_row, Diag.status_row, Diag.status_tick. Tests reach the rest through require("ui_status").)
+-- (This file's own names live in its own table, Status; tests reach them through require("ui_status"). On the shared
+-- table, for other files: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running,
+-- Diag.client_start_tried, Diag.status, Diag.status_hint_row, Diag.status_level, Diag.status_row, Diag.status_tick.)
 local Status = {}
 local U = require("util")
 
@@ -53,7 +54,8 @@ function Status.parse(lines)
     elseif key == "SLOT" then st.slot = value
     elseif key == "REASON" then st.reason = value
     elseif key == "TIME" then st.time = tonumber(value)
-    elseif key == "LAUNCHER" then st.launcher = value end
+    elseif key == "LAUNCHER" then st.launcher = value
+    elseif key == "VERSION" then st.version = value end
   end
   if not st.state or st.state == "" then return nil end
   return st
@@ -65,16 +67,18 @@ local function cut(text)
   return text
 end
 
+-- The mod and the client come from one release. What to tell the player when they do not (nil: nothing).
+function Status.version_line(mod, client)
+  if client == mod then return nil end
+  return "The mod is version " .. mod .. " and the client is " .. (client or "older than 1.0.4") ..
+    ": install both from the same release"
+end
+
 -- What to show for a status at time now_s (seconds). Pure, so it can be tested. A short line on the map ("Archipelago:"
 -- in orange, then one or two words in the status colour) and the wordy part in the feed, once per change (orange
 -- "Archipelago:", then white words). Returns key, map segments, feed segments (nil: no feed line, e.g. for
 -- "Connecting..." which is usually followed by "Connected" a moment later).
 local function server_name(s) return ((s or ""):gsub("^%a+://", "")) end
-
-local function sentence(text)
-  text = text or ""
-  return text:sub(1, 1):upper() .. text:sub(2)
-end
 
 function Status.view(st, now_s, starting)
   local function out(key, colour, word, detail)
@@ -162,7 +166,7 @@ function Status.level_tick(AP)
   local sig = ""
   for _, seg in ipairs(Diag.status_row) do sig = sig .. seg[1] .. ":" .. seg[2] .. "|" end
   -- the marker belongs to one level screen; a new screen (restart, new level) makes the watcher forget it
-  -- (Diag.ui_level_forget), so a marker still here is on the current screen
+  -- (ui_common.lua, ui_level_forget), so a marker still here is on the current screen
   if m and m.sig == sig and m.gen == Diag.ui_level_gen then return end
   level_clear()
   -- the level screen the game just made (Diag.ui_hud_host); without the watcher: the feed's place, else a search
@@ -183,17 +187,14 @@ function Status.level_tick(AP)
   pcall(function() box = StaticConstructObject(StaticFindObject("/Script/UMG.HorizontalBox"), host.tree,
     FName("Crash4AP_StatusLevel_" .. tostring(Diag.now_ms()))) end)
   if not (box and U.valid(box)) then return end
-  local old = Diag.feed_size
-  Diag.feed_size = Diag.items_size or 22
   local segs = {}
   for _, seg in ipairs(Diag.status_row) do segs[#segs + 1] = seg end
   segs[#segs + 1] = { "white", "    " }
   for _, seg in ipairs(Status.hints(Diag.status_row)) do segs[#segs + 1] = seg end -- F1 / F2 work here too
   for _, seg in ipairs(segs) do
-    local tb = Diag.feed_text(host.tree, seg[2], seg[1])
+    local tb = Diag.feed_text(host.tree, seg[2], seg[1], Diag.items_size or 22)
     if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
   end
-  Diag.feed_size = old
   local slot
   pcall(function() slot = host.overlay:AddChildToOverlay(box) end)
   if not slot then return end
@@ -228,7 +229,7 @@ end
 
 -- A line from the mod in the feed, in the same style as the status lines ("Archipelago:" orange, words white).
 function Diag.ap_say(text, colour)
-  if Diag.feed_local then pcall(Diag.feed_local, { { "orange", "Archipelago: " }, { colour or "white", text } }) end
+  if Diag.feed_local then U.guard(Diag.feed_local, { { "orange", "Archipelago: " }, { colour or "white", text } }) end
 end
 
 -- Is a client running now (a fresh status.txt that does not say "closed")? Pure, so it can be tested.
@@ -319,12 +320,8 @@ function Diag.client_autostart_once(AP, st, now_s, run)
 end
 
 function Status.read(AP)
-  local f = io.open(AP.root .. "status.txt", "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return Status.parse(lines)
+  local lines = require("safefile").read_lines(AP.root .. "status.txt")
+  return lines and Status.parse(lines)
 end
 
 -- Once a second (from the feed's loop): read status.txt, update the map line, and tell the feed when it changed.
@@ -339,19 +336,25 @@ function Diag.status_tick(AP)
     Diag.client_start_tried = false
     Diag.client_autostart_once(AP, Diag.status, now_s)
   end
-  if Diag.cbox_auto_open then pcall(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
+  if Diag.cbox_auto_open then U.guard(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
   if Status.started_at and not Status.starting(Diag.status, now_s) then Status.started_at = nil end
   local key, map, feed = Status.view(Diag.status, now_s, Status.started_at ~= nil)
   Diag.status_row = map
   Diag.status_hint_row = Status.hints(map)
-  pcall(Status.level_tick, AP) -- in levels: the marker while not connected
+  U.guard(Status.level_tick, AP) -- in levels: the marker while not connected
+  if not Status.version_said and Diag.client_running(Diag.status, now_s) then
+    Status.version_said = true -- (once: a client started later in the same game is most likely the same one)
+    local line = Status.version_line(D.version, Diag.status.version)
+    AP.log("[status] versions: mod " .. D.version .. ", client " .. (Diag.status.version or "older than 1.0.4"))
+    if line then Diag.ap_say(line, "orange") end
+  end
   if key ~= Status.key then
     local first = Status.key == nil
     Status.key = key
     local words = {}
     for _, seg in ipairs(feed or map) do words[#words + 1] = seg[2] end
     AP.log("[status] " .. table.concat(words) .. (first and " (at start)" or ""))
-    if feed and Diag.feed_local then pcall(Diag.feed_local, feed) end
+    if feed and Diag.feed_local then U.guard(Diag.feed_local, feed) end
   end
 end
 

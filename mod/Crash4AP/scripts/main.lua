@@ -10,6 +10,7 @@
 local D = require("generated_data")
 local Hooks = require("hooks")
 local SafeFile = require("safefile") -- checked writes
+local U = require("util")
 
 local AP = {}
 -- The bridge folder: %LOCALAPPDATA%\Crash4AP (the client uses the same). Fallback when LOCALAPPDATA is missing:
@@ -99,10 +100,12 @@ end
 AP.log = log
 -- (developer mode: report slow lookups by name, at most 200 lines per game start; while an item's effect runs
 --  (AP.timing_tag set), always, so the time an effect takes can be split up)
+-- (an error inside a step of the mod that runs under U.guard, util.lua)
+U.set_report_error(function(text) log("[error] " .. text) end)
 do
   local reported = 0
   pcall(function()
-    require("util").set_slow_find(function(path, ms, found)
+    U.set_slow_find(function(path, ms, found)
       if not AP.dev_log or (reported >= 200 and not AP.timing_tag) then return end
       reported = reported + 1
       log(string.format("[time] slow lookup by name: %.0f ms (%s)%s %s", ms, found and "found" or "not found",
@@ -111,46 +114,37 @@ do
   end)
 end
 
-local function read_lines(path)
-  local f = io.open(path, "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return lines
-end
-
 -- true only when the line really reached the file (the write AND the close worked); see safefile.lua
 local function append_line(path, line)
   local ok, err = SafeFile.append_line(path, line)
-  if not ok then log("cannot write " .. path .. ": " .. tostring(err)) end
+  if not ok then log("[error] cannot write " .. path .. ": " .. tostring(err)) end
   return ok
 end
 
 -- ---------------------------------------------------------------- state --
 local function state_path() return AP.dir .. "lua_state.txt" end
 
--- lua_state.txt ends with an END line : a file without it was cut short. Then the backup
--- (lua_state.txt.bak, the snapshot before the last one) is used if it is whole. Files from before END existed are
--- still read as they are.
+-- lua_state.txt ends with an END line: a file without it was cut short. Then the one before it is used if it is whole:
+-- lua_state.txt.old (the game was closed in the middle of a save) or lua_state.txt.bak (see safefile.lua). Files from
+-- before END existed are still read as they are.
 local function state_lines()
-  local function whole(lines)
-    return lines and #lines > 0 and lines[#lines] == "END"
-  end
-  local live = read_lines(state_path())
-  if whole(live) then return live end
-  local bak = read_lines(state_path() .. ".bak")
-  if whole(bak) then
-    log("lua_state.txt is missing or cut short: using the backup (lua_state.txt.bak)")
-    return bak
+  local live = SafeFile.read_lines(state_path())
+  if live and live[#live] == "END" then return live end
+  for _, ending in ipairs({ ".old", ".bak" }) do
+    local before = SafeFile.read_lines(state_path() .. ending)
+    if before and before[#before] == "END" then
+      log("lua_state.txt is missing or cut short: using the backup (lua_state.txt" .. ending .. ")")
+      return before
+    end
   end
   return live or {}
 end
+local function whole_state(text) return text:match("END%s*$") ~= nil end
 
 local function load_state()
   AP.applied, AP.deaths_applied, AP.sent, AP.lives_reset = 0, 0, {}, false
   AP.held, AP.goal_sent, AP.pending_effects = {}, false, {}
-  AP.deaths_pending = 0
+  AP.deaths_pending, AP.state_dirty = 0, 0
   AP.received = { mask = {}, character = {}, collect = {}, progpass = 0, bosskeys = 0, counts = {} }
   for _, line in ipairs(state_lines()) do
     local k, v = line:match("^(%S+)%s+(%d+)$")
@@ -170,9 +164,9 @@ local function load_state()
 end
 
 -- Written whole to lua_state.txt.tmp first and only then put in place (the old one kept as .bak): a crash or a full
--- disk cannot leave an empty or half state file.
-local function save_state_body()
-  if not AP.dir then return end
+-- disk cannot leave an empty or half state file. Returns whether it worked.
+local function write_state()
+  if not AP.dir then return true end
   local out = { "APPLIED " .. AP.applied, "DEATHS " .. AP.deaths_applied }
   if AP.lives_reset then out[#out + 1] = "LIVES_RESET 1" end
   if AP.goal_sent then out[#out + 1] = "GOAL_SENT 1" end
@@ -184,13 +178,21 @@ local function save_state_body()
   end
   for id in pairs(AP.sent) do out[#out + 1] = "SENT " .. id end
   out[#out + 1] = "END"
-  local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", true)
-  if not ok then log("cannot save lua_state.txt (the previous one is kept): " .. tostring(err)) end
+  local ok, err = SafeFile.write_whole(state_path(), table.concat(out, "\n") .. "\n", whole_state)
+  if not ok and not AP.save_failed then
+    log("[error] cannot save lua_state.txt (the previous one is kept, tried again every 2 s): " .. tostring(err))
+  elseif ok and AP.save_failed then
+    log("[state] lua_state.txt could be saved again")
+  end
+  AP.save_failed = not ok
+  return ok
 end
 -- (all the work runs on the game thread, so two saves never overlap)
+-- AP.state_dirty: how many changes are not in the file yet. It goes back to 0 only when the file was really written, so a
+-- save that failed is tried again at every tick (AP.save_if_dirty), also when nothing new arrives.
 local function save_state()
-  AP.state_dirty = 0 -- (whatever was waiting for the tick's save is in this one)
-  save_state_body()
+  AP.state_dirty = math.max(AP.state_dirty or 0, 1)
+  if write_state() then AP.state_dirty = 0 end
 end
 AP.save_state = save_state
 
@@ -229,7 +231,7 @@ local function say_locked(name, what)
   if AP.locked_said[name] then return end
   AP.locked_said[name] = true
   log("[locked] " .. name .. " is still locked in the seed: " .. what .. " kept until it opens")
-  if AP.say_locked then pcall(AP.say_locked, name) end
+  if AP.say_locked then U.guard(AP.say_locked, name) end
 end
 
 -- Write one check to the outbox. A check is HELD instead of lost:
@@ -494,20 +496,20 @@ local function load_slot()
   table.sort(keys)
   log("slot data loaded: " .. table.concat(keys, " "))
   for _, fn in ipairs(AP.on_slot) do
-    local okf, e = pcall(fn, t)
-    if not okf then log("slot data handler error: " .. tostring(e)) end
+    U.guard(fn, t)
   end
 end
 
 local function poll()
   -- 1. which seed is active?
-  local active = (read_lines(AP.root .. "active.txt") or {})[1]
+  local active = (SafeFile.read_lines(AP.root .. "active.txt") or {})[1]
   if not active or active == "" then return end
   if not active:match("^[%w_%-]+$") then -- a folder name only (the client cleans it; never follow a path)
     if active ~= AP.bad_active then AP.bad_active = active; log("active.txt does not hold a plain folder name: ignored") end
     return
   end
   if active ~= AP.last_active then
+    AP.save_if_dirty() -- (the seed folder left: its last changes)
     AP.last_active = active
     AP.dir = AP.root .. active .. "\\"
     AP.slot_text = nil -- new seed: read its settings again
@@ -589,9 +591,8 @@ end
 function AP.save_if_dirty()
   local n = AP.state_dirty or 0
   if n == 0 then return end
-  local ok, err = pcall(save_state)
-  if not ok then log("saving lua_state.txt failed: " .. tostring(err)); return end
-  if n > 1 then log("[state] lua_state.txt saved once for " .. n .. " checks") end
+  U.guard(save_state)
+  if n > 1 and AP.state_dirty == 0 then log("[state] lua_state.txt saved once for " .. n .. " checks") end
 end
 
 -- Every 2 s. The work runs on the GAME THREAD, like every other loop of the mod, not on LoopAsync's own thread
@@ -599,13 +600,10 @@ end
 -- thread = the effects list and the state file are never changed twice at once.
 local function tick()
   local t0 = os.clock()
-  local ok, err = pcall(poll)
-  if not ok then log("poll error: " .. tostring(err)) end
-  local okh, errh = pcall(AP.flush_held)
-  if not okh then log("held checks error: " .. tostring(errh)) end
-  pcall(AP.suppress_expire)
-  local okd, errd = pcall(AP.flush_deaths)
-  if not okd then log("waiting deaths error: " .. tostring(errd)) end
+  U.guard(poll)
+  U.guard(AP.flush_held)
+  U.guard(AP.suppress_expire)
+  U.guard(AP.flush_deaths)
   AP.save_if_dirty()
   local ms = (os.clock() - t0) * 1000
   if ms >= 15 then log(string.format("[time] item check took %.0f ms (game thread)", ms)) end
@@ -616,10 +614,6 @@ LoopAsync(2000, function()
   return false -- keep looping
 end)
 
-Hooks.register(AP)
-log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
-  tostring(D.game_keys[D.final_level]) .. ")")
-
 -- BUG REPORTS: tell the client where the mod and the game's log are (mod_info.txt; the client's
 -- /report puts the log in the zip and keeps a copy when the game closes). The scripts folder comes from this file's
 -- own path: ...\Win64\Mods\Crash4AP\scripts\main.lua, so the log is three folders up: ...\Win64\UE4SS.log.
@@ -629,7 +623,7 @@ function AP.mod_info_text(source)
   local win64 = dir:match("^(.*)[/\\][^/\\]+[/\\][^/\\]+[/\\][^/\\]+$")
   local sep = dir:find("/", 1, true) and "/" or "\\"
   AP.game_dir = win64 and (win64 .. sep) or nil -- (the game's Win64 folder: the game check reads the exe's size)
-  return "MOD_DIR " .. dir .. "\n" .. (win64 and ("UE4SS_LOG " .. win64 .. sep .. "UE4SS.log\n") or "")
+  return "VERSION " .. D.version .. "\nMOD_DIR " .. dir .. "\n" .. (win64 and ("UE4SS_LOG " .. win64 .. sep .. "UE4SS.log\n") or "")
 end
 do
   local here = debug.getinfo(1, "S")
@@ -639,3 +633,8 @@ do
     log("[report] mod_info.txt " .. (ok and "written" or "could NOT be written") .. ": " .. text:gsub("\n", "; "))
   end
 end
+
+-- (last: whatever goes wrong here, the client already knows where the log is)
+Hooks.register(AP)
+log("loaded. bridge root: " .. AP.root .. "; goal: " .. tostring(D.final_level) .. " (" ..
+  tostring(D.game_keys[D.final_level]) .. ")")

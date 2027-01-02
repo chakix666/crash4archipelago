@@ -15,6 +15,7 @@
 local D = require("generated_data")
 local Diag = require("diag") -- (Diag.test_key: test keys pause while typing)
 local Kinds = require("kinds")
+local U = require("util")
 local Hooks = {}
 
 -- Hooks proven to crash the game are never registered, whoever asks for them:
@@ -40,7 +41,7 @@ function Hooks.register(AP)
   local okd, diag = pcall(require, "core")
   if okd then
     AP.log("[core] core.lua loaded")
-    Hooks.diag = diag; diag.install(AP)
+    Hooks.diag = diag; U.guard(diag.install, AP)
   else
     print("[Crash4AP] core.lua not loaded: " .. tostring(diag) .. "\n")
   end
@@ -72,7 +73,7 @@ function Hooks.register(AP)
       local key = D.game_keys[lv.name]
       local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
       if ok and r then
-        pcall(function()
+        U.guard(function()
           -- Log every change per save key (used to see which key the game marks after a shuffled level).
           local sig = tostring(r.bCompleted) .. "/" .. tostring(r.bBizarroCompleted) .. "/" ..
             tostring(r.bHasHiddenGem) .. "/" .. tostring(r.bHasCratesGem) .. "/" .. tostring(r.bHasLowDeathsGem) ..
@@ -90,7 +91,7 @@ function Hooks.register(AP)
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true, true) end
           -- With a seed, gems / tapes in the save show RECEIVED items, so they never send checks: those come
-          -- from the level's own results (Diag.level_results, Option A). Without a seed (testing) they still do.
+          -- from the level's own results (level_results.lua). Without a seed (testing) they still do.
           local collect_ok = not AP.slot
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name, true) end end
           -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,
@@ -117,38 +118,20 @@ function Hooks.register(AP)
   end
   AP.scan = scan
 
-  -- Called by core.lua when a level finishes. The save may be written a
-  -- moment later, so scan a few times. The level-end Blueprint calls this once for EACH of its functions that runs
-  -- (several per finish), so only the first call per level visit starts the scans. A second
-  -- finish in the same visit (more than 15 s later) scans again.
-  local last_gen, last_time = nil, -1000
-  function AP.on_level_end()
-    local gen = Hooks.diag and Hooks.diag.level_gen
-    local now = os.time()
-    if gen ~= nil and gen == last_gen and now - last_time < 15 then return end
-    last_gen, last_time = gen, now
-    AP.log("[scan] level end: save scans in 0.5 / 3 / 8 s (once per level end)")
-    for _, delay in ipairs({ 500, 3000, 8000 }) do
-      ExecuteWithDelay(delay, function() ExecuteInGameThread(function() pcall(scan) end) end)
-    end
-  end
-
   -- F8 = scan right now (handy for testing).
-  pcall(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
+  U.guard(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() U.guard(scan) end) end)
 
 end
 
 -- Effects for received filler / traps, and DeathLink deaths. Run on the game thread. The work is done in
 -- core.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
 function Hooks.apply_effect(item, AP)
-  local Diag = Hooks.diag
-  if Diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
+  if Hooks.diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
   else AP.log("[effect] " .. tostring(item.name) .. ": core.lua not loaded") end
 end
 
 function Hooks.kill_player(AP)
-  local Diag = Hooks.diag
-  if Diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
+  if Hooks.diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
   else AP.suppress_death_until = nil; AP.log("[deathlink] core.lua not loaded") end
 end
 
