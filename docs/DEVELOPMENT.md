@@ -35,6 +35,7 @@ worlds/crash4/            the apworld (zip it with tools/build_apworld.py -> dis
   feed.py                 the in-game message feed: which server messages, their colours, feed.txt lines
   status.py               the connection status for the game (status.txt), closing with the game
   last_connect.py         the remembered connection (last_connect.txt) and the game's connect requests
+  game_process.py         is the game running? (a client the game started closes with it)
   one_client.py           only one client at a time (client.lock)
   chat.py                 chat from the game (chat.txt)
   report.py               bug reports (/report, F3): the zip
@@ -74,8 +75,8 @@ examples/                 the example player YAML shipped in the release
 tools/
   build_apworld.py        builds dist/crash4.apworld
   package_release.py      builds the release files (see "Making a release")
-  gen_lua_data.py         writes generated_data.lua from data.py
-  lua_check.py            the mod's Lua: syntax, undefined names, the load test
+  gen_lua_data.py         writes generated_data.lua from data.py and the version
+  lua_check.py            the mod's Lua: syntax, undefined names, the load tests (tests/lua/load_*.lua)
   check_apworld.py        checks a built apworld's manifest against a real Archipelago
   real_generate.py        generates real seeds with a real Archipelago
   multiworld_check.py     compares versions of the world over many real multiworlds
@@ -124,16 +125,24 @@ python -I tests/test_bridge_io.py       the client's bridge files: outbox readin
 python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting, a
                                         second client
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
-python -I tests/test_mod_lua.py         every mod Lua file loads under texlua with stand-ins (tests/lua/)
+python -I tests/test_mod_lua.py         the mod under texlua with stand-ins for UE4SS: tests/lua/load_*.lua, one file per
+                                        part of the mod (the stand-ins are in tests/lua/standins.lua)
 python -I tests/test_status.py          the connection status: states, plain-word reasons, closing with the game
+python -I tests/test_game_process.py    how the client sees that the game was closed
 python -I tests/test_last_connect.py    remembered connection details and connect requests
 python -I tests/test_tracker_tables.py  the Tracker's own tables against data.py and docs/GAME_DATA.md
 python -I tests/test_chat.py            chat lines from the game
 python -I tests/test_report.py          bug reports: what goes into the zip, and what never does
 python -I tests/test_package.py         the release files: what each holds, and nothing else
 ruff check                              the linter (ruff.toml): real mistakes and lines over 120 characters
-python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load test
+luacheck mod                            the linter for Lua (.luacheckrc): unused and shadowed names (Debian / Ubuntu:
+                                        apt install lua-check)
+python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load tests
 ```
+
+An error inside a step of the mod is caught so the other steps go on, and written to the log as `[error] file:line: what`
+(`U.guard` in `util.lua`). A plain `pcall` is for what may fail in normal play, such as reading a game object that is
+going away.
 
 The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
 but they are stand-ins. So when the apworld changes, also test against a real Archipelago (a copy of its source):
@@ -144,7 +153,7 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 - `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
 
 GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
-tick or a red cross on the commit): on Linux with Lua 5.4, on Windows, and against real Archipelago 0.6.7 and 0.6.8.
+tick or a red cross on the commit): on Linux and on Windows with Lua 5.4, the linters, and against real Archipelago 0.6.7 and 0.6.8.
 
 ## Developer mode
 
@@ -163,7 +172,8 @@ F1 (connect), F2 (chat) and F3 (bug report) always work. The log says which mode
 
 ## Making a release
 
-1. Set the new version in `worlds/crash4/archipelago.json` (`world_version`).
+1. Set the new version in `worlds/crash4/archipelago.json` (`world_version`), then run `python tools/gen_lua_data.py`:
+   the mod and the client both know their version and tell the player when they are from different releases.
 2. Update `docs/release_notes.md`: its first line must name that version (the build stops otherwise), and it is the
    text of the GitHub release page.
 3. Run every test, then `python tools/package_release.py`. It builds `dist/release/`:

@@ -97,6 +97,12 @@ for msg, words in [
         ("Something new", "Something new")]:
     check(status.friendly_error(msg) == words, "plain words: " + msg[:45] + " -> " + words)
 
+csv2 = '"CrashBandicoot4.exe","1234","Console","1","2,000,000 K"\n'
+check(status.process_id(csv2) == 1234 and status.process_id("INFO: No tasks are running\n") is None
+      and status.process_id(None) is None, "the process number from tasklist's answer")
+check(status.status_text("connected", "s", "p", "", 0, None, "1.0.4").endswith("VERSION 1.0.4\n"),
+      "status.txt has the client's version")
+
 Q = status.QUICK_GONE_S
 check(status.game_gone_unseen("TIME 1000", 1000 + Q + 1) and not status.game_gone_unseen("TIME 1000", 1000 + Q - 1)
       and status.game_gone_unseen(None, 5), "never-seen game: gone once the heartbeat is " + str(Q) + " s old")

@@ -26,13 +26,15 @@ outbox.txt lines:
     DEATH                           the player died (for DeathLink)
 
 <bridge_root>/status.txt (client -> game, rewritten every few seconds; see status.py): the connection status
-    STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds> / LAUNCHER <path>
+    STATE <state> / SERVER <address> / SLOT <name> / REASON <text> / TIME <unix seconds> / LAUNCHER <path> /
+    VERSION <version>
 <bridge_root>/last_connect.txt (client only, see last_connect.py): the last server / slot / password that worked;
     a client the game starts connects with them at once.
 <bridge_root>/connect.txt (game -> client): a connect request from the game's connect box (F1): read, deleted, used.
 <bridge_root>/chat.txt (game -> client): lines typed in the game's chat box (F2), handled like lines typed in this
     client's window (chat, !commands, /commands); see chat.py.
-<bridge_root>/mod_info.txt (game -> client, at start-up): MOD_DIR / UE4SS_LOG, for bug reports (see report.py).
+<bridge_root>/mod_info.txt (game -> client, at start-up): VERSION / MOD_DIR / UE4SS_LOG, for bug reports
+    (see report.py).
 <bridge_root>/reports/ (client): bug report zips (/report, F3 in the game); logs/UE4SS.previous.log: the game's log,
     copied when the game closes.
 <bridge_root>/game.txt (game -> client, every 5 s): TIME <unix seconds>. A client started by the game
@@ -49,9 +51,9 @@ client_state.txt (the client's own memory for this seed, see bridge_io.py):
 """
 import argparse
 import asyncio
+import json
 import logging
 import os
-import subprocess
 import time
 import tempfile
 from typing import List, Optional
@@ -65,15 +67,17 @@ from .bridge_format import slot_data_file
 from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
-from .report import address_without_login, build_report, keep_previous_log, split_login
+from .report import address_without_login, build_report, keep_previous_log, read_mod_info, split_login
 from .one_client import WAIT_FROM_GAME_S, WAIT_S, ClientLock
 from .last_connect import FILE as LAST_CONNECT_FILE, REQUEST_FILE as CONNECT_REQUEST_FILE, last_connect_text, \
     parse_last_connect
-from .status import GAME_EXE, tasklist_answer, connection_state, friendly_error, game_gone, game_gone_unseen, \
+from .game_process import GameProcess
+from .status import GAME_EXE, connection_state, friendly_error, game_gone, game_gone_unseen, game_time, \
     refusal_reason, status_text
 
 FEED_MAX_LINES = 200  # feed.txt is cut back to the newest FEED_KEEP_LINES when it grows past this
 FEED_KEEP_LINES = 50
+GAME_FRESH_S = 12     # the game writes game.txt every 5 s while it runs
 
 
 class _Collect(logging.Handler):
@@ -107,6 +111,15 @@ def build_name() -> str:
         return "from source"
 
 
+def client_version() -> str:
+    """The release this client is from, e.g. "1.0.4" (archipelago.json, also inside the apworld); "" when unknown."""
+    path = os.path.join(os.path.dirname(__file__), "archipelago.json")
+    try:  # (through this file's own loader: inside an apworld there is no file on the disk to open)
+        return str(json.loads(__loader__.get_data(path))["world_version"])
+    except Exception:
+        return ""
+
+
 def starting_item_names(items, slot, name_of) -> List[str]:
     """The starting items (Archipelago sends them with location -2) as names, a repeated item counted once with
     "x2" ("Progressive Dimension Pass x2"), in the order they came."""
@@ -116,15 +129,6 @@ def starting_item_names(items, slot, name_of) -> List[str]:
             name = name_of(item.item, slot)
             counts[name] = counts.get(name, 0) + 1
     return [name if n == 1 else f"{name} x{n}" for name, n in counts.items()]
-
-
-def _apworld_build() -> str:
-    """The apworld's build name (build_info.py is added by tools/build_apworld.py; absent when run from source)."""
-    try:
-        from .build_info import BUILD  # type: ignore
-        return BUILD
-    except Exception:
-        return "(run from source)"
 
 
 def _client_log_path() -> Optional[str]:
@@ -147,19 +151,6 @@ def launcher_path() -> Optional[str]:
     return None
 
 
-def game_process_running() -> Optional[bool]:
-    """Ask Windows whether the game runs (True / False); None when it cannot be asked (not Windows, an error)."""
-    if os.name != "nt":
-        return None
-    try:
-        done = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {GAME_EXE}", "/FO", "CSV", "/NH"],
-                              capture_output=True, text=True, timeout=5,
-                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except Exception:
-        return None
-    return tasklist_answer(done.returncode, done.stdout)
-
-
 def default_bridge_root() -> str:
     # the same folder the game mod uses: %LOCALAPPDATA%\Crash4AP, else <home>\AppData\Local\Crash4AP
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
@@ -175,6 +166,8 @@ INBOX_WAIT_S = 1.0
 REQUEST_KEPT_S = 120.0   # a connect request that could not be read is tried again this long
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
 REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up
+# (The client does nothing else meanwhile. So a file that bridge_loop writes again by itself is tried ONCE, tries=1:
+# its next try comes 0.5 s later, and the client goes on answering the server.)
 
 
 def _atomic_write(path: str, text: str, tries: int = REPLACE_TRIES) -> None:
@@ -250,7 +243,10 @@ class Crash4Context(CommonContext):
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
         self.from_game = False  # started by the game mod: close when the game is closed
         self.command_from_game = False  # a /command typed in the game's chat box is running now
+        self.game_process = GameProcess(GAME_EXE)
         self.game_seen = False  # Windows has shown the game's process running at least once
+        self.version_checked = False  # the mod was asked for its version (check_mod_version)
+        self.status_fail_logged = False
         self.window_hidden = False  # /hide put the window away (the client keeps running)
         self.started = time.time()
         self.inbox_pending = False  # inbox.txt still has to be written (again)
@@ -325,7 +321,7 @@ class Crash4Context(CommonContext):
                     self._show_starting_items()
             if cmd == "RoomUpdate":
                 self._scout_missing()
-            self._write_inbox()
+            self.write_inbox_now()
 
     def _show_starting_items(self) -> None:
         """Once per seed: "You start with: ..." in the game's feed (shown when the map appears). Starting items are
@@ -401,8 +397,34 @@ class Crash4Context(CommonContext):
         if what == self.status_written[0] and now - self.status_written[1] < 2:
             return
         _atomic_write(os.path.join(self.bridge_root, "status.txt"),
-                      status_text(state, server, slot, reason, now, launcher_path()))
+                      status_text(state, server, slot, reason, now, launcher_path(), client_version()),
+                      REPLACE_TRIES if force_state else 1)
         self.status_written = (what, now)
+        self.status_fail_logged = False
+
+    def mod_version(self) -> str:
+        """The mod's version, as it wrote it at the game's last start (for the bug report)."""
+        info = read_mod_info(self.bridge_root)
+        return info.get("VERSION") or ("older than 1.0.4" if info else "? (the game has not been started yet)")
+
+    def check_mod_version(self, now: Optional[float] = None) -> None:
+        """A mod older than 1.0.4 does not know its version, so the client tells the player to update it, once, when the
+        game runs. (From 1.0.4 on the mod compares the two itself, ui_status.lua.)"""
+        if self.version_checked or not self.feed_folder():
+            return
+        try:
+            with open(os.path.join(self.bridge_root, "game.txt"), encoding="utf-8") as f:
+                beat = game_time(f.read())
+        except OSError:
+            return
+        if beat is None or (time.time() if now is None else now) - beat > GAME_FRESH_S:
+            return  # (the game does not run: mod_info.txt is from another day, perhaps from before an update)
+        self.version_checked = True
+        info = read_mod_info(self.bridge_root)
+        if info and not info.get("VERSION"):
+            text = f"The mod in the game is older than this client ({client_version()}): install the new mod files too"
+            logger.warning(text)
+            self.feed_text(text, "orange")
 
     def game_closed(self, now: Optional[float] = None, running: Optional[bool] = None) -> bool:
         """Only for a client the game started: is the game gone? running = what Windows says about the game's
@@ -610,7 +632,9 @@ class Crash4Context(CommonContext):
         """Build the bug report zip. From the game the answer goes to the feed; typed in this window, its folder
         opens too."""
         facts = {
-            "Crash 4 apworld build": _apworld_build(),
+            "Client version": client_version() or "?",
+            "Mod version": self.mod_version(),
+            "Crash 4 apworld build": build_name(),
             "Archipelago version": getattr(Utils, "__version__", "?"),
             "Seed folder": self.bridge_dir or "(not logged in to a slot)",
             "Slot": str(getattr(self, "auth", None) or "?"),
@@ -712,10 +736,13 @@ class Crash4Context(CommonContext):
         if not new:
             return
         if len(lines) > FEED_MAX_LINES:
-            _atomic_write(path, "".join(keep_last(lines, FEED_KEEP_LINES)))
-        else:
-            with open(path, "a", encoding="utf-8", newline="\n") as f:
-                f.write("".join(new))  # one write: the game only reads complete lines
+            try:
+                _atomic_write(path, "".join(keep_last(lines, FEED_KEEP_LINES)), 1)
+                return
+            except PermissionError:
+                pass  # (the game reads it right now: cut back with the next message)
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write("".join(new))  # one write: the game only reads complete lines
 
     def own_name(self):
         """This slot's player name (the "source" the server puts on our own DeathLinks)."""
@@ -733,7 +760,7 @@ class Crash4Context(CommonContext):
             return  # (this seed has DeathLink off)
         self.state.deaths += 1
         self._save_state()  # kept over client restarts (the game only applies DEATHS when it grows)
-        self._write_inbox()
+        self.write_inbox_now()
         super().on_deathlink(data)
 
     def run_gui(self) -> None:
@@ -775,8 +802,8 @@ class Crash4Context(CommonContext):
         open(os.path.join(self.bridge_dir, "outbox.txt"), "a").close()
         self._save_state()
         _atomic_write(os.path.join(self.bridge_dir, "slot_data.lua"),
-                      slot_data_file(self.slot_data, name, self.slot))
-        _atomic_write(os.path.join(self.bridge_root, "active.txt"), name)
+                      slot_data_file(self.slot_data, name, self.slot), 1)
+        _atomic_write(os.path.join(self.bridge_root, "active.txt"), name, 1)
         self.bridge_files_pending = False
         logger.info(f"Bridge ready at {self.bridge_dir}. Start Crash 4 with the Crash4AP mod.")
 
@@ -791,9 +818,17 @@ class Crash4Context(CommonContext):
             self.inbox_wait_until = 0.0
             self.inbox_pending = True
         if self.inbox_pending and self.slot is not None:  # still connected (a lost connection empties the item list)
-            self._write_inbox(tries=1)
+            self._write_inbox()
 
-    def _write_inbox(self, tries: int = REPLACE_TRIES) -> None:
+    def write_inbox_now(self) -> None:
+        """Something for the game has come: write it at once; if the game reads the file right now, bridge_loop does
+        it 0.5 s later (inbox_catch_up)."""
+        try:
+            self._write_inbox()
+        except PermissionError:
+            pass
+
+    def _write_inbox(self) -> None:
         if not self.bridge_dir or self.inbox_wait_until:
             return  # (no seed yet, or just connected and the item list is not here yet)
         self.inbox_pending = True  # until it is written
@@ -811,7 +846,7 @@ class Crash4Context(CommonContext):
             if info is not None:
                 own = 1 if info.player == self.slot else 0
                 lines.append(f"SCOUT {loc} {own} {info.item} {info.flags}")
-        _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n", tries)
+        _atomic_write(os.path.join(self.bridge_dir, "inbox.txt"), "\n".join(lines) + "\n", 1)
         self.inbox_pending = self.inbox_fail_logged = False
 
     async def poll_outbox(self) -> None:
@@ -864,7 +899,13 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         try:
             ctx.write_status()
         except Exception:
-            logger.exception("Writing status.txt failed")
+            if not ctx.status_fail_logged:  # (once: it is written again every round)
+                ctx.status_fail_logged = True
+                logger.exception("status.txt could not be written yet: trying again every 0.5 s")
+        try:
+            ctx.check_mod_version()
+        except Exception:
+            logger.exception("Checking the mod's version failed")
         try:
             ctx.inbox_catch_up()
         except Exception:
@@ -884,8 +925,8 @@ async def bridge_loop(ctx: Crash4Context) -> None:
             logger.exception("Sending chat from the game failed")
         check_game = ctx.from_game and rounds % 4 == 0  # every 2 s
         # asked on a thread: the client keeps answering the server meanwhile, but this loop waits for the answer
-        # (at most tasklist's 5 s timeout) before its next round
-        running = await asyncio.to_thread(game_process_running) if check_game else None
+        # (at most tasklist's 5 s timeout, game_process.py) before its next round
+        running = await asyncio.to_thread(ctx.game_process.running) if check_game else None
         if check_game and ctx.game_closed(running=running):
             ctx.keep_game_log()
             logger.info("The game was closed: closing this client too (it was started by the game).")

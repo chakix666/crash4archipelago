@@ -50,6 +50,7 @@ check(segs_text(Status.hints(red_map)) == "amber:[F1]|amber: Connect   |white:[F
   and segs_text(Status.hints(ok_map)) == "white:[F1]|grey: Connect   |white:[F2]|grey: Chat",
   "key hints under the status: [F1] Connect stands out (amber) while the connection needs the player")
 local logged, fed = {}, 0
+Status.version_said = true -- (the versions have their own test, at the end)
 local old_local = Diag.feed_local
 Diag.feed_local = function() fed = fed + 1 end
 local sdir = tmp .. "_status/"
@@ -216,6 +217,28 @@ do
   os.remove(sdir .. "status.txt"); os.remove(launcher); os.remove(sdir .. "game.txt")
   Diag.status, Diag.feed_local, Diag.ap_say, Diag.chat_write, Status.key, Diag.client_start_tried = o[1], o[2], o[3],
     o[4], o[5], o[6]
+end
+
+-- the mod and the client from two different releases: said once
+do
+  local o_ap, o_read, o_status, o_auto = Diag.ap_say, Status.read, Diag.status, Diag.client_autostart_once
+  local D, said, client = require("generated_data"), {}, nil
+  check(D.version:match("^%d+%.%d+%.%d+$") ~= nil, "the mod knows its version (" .. tostring(D.version) .. ")")
+  Diag.ap_say = function(t) said[#said + 1] = t end
+  Diag.client_autostart_once = function() end
+  Status.read = function() return Status.parse({ "STATE connected", "TIME " .. os.time(), client }) end
+  local ap = { root = sdir, log = function() end }
+  local function look(line) client, Status.version_said, said = line, nil, {}; Diag.status_tick(ap); Diag.status_tick(ap) end
+  look("VERSION " .. D.version)
+  check(#said == 0, "versions: the same one: nothing said")
+  look("VERSION 0.9.0")
+  check(#said == 1 and said[1]:find("client is 0.9.0", 1, true), "...another one: said once (" .. tostring(said[1]) .. ")")
+  look(nil)
+  check(#said == 1 and said[1]:find("older than 1.0.4", 1, true), "...a client that does not tell: an older one")
+  Status.read = function() return Status.parse({ "STATE closed", "TIME " .. os.time() }) end
+  look(nil)
+  check(#said == 0, "...no client running: nothing to compare yet")
+  Diag.ap_say, Status.read, Diag.status, Diag.client_autostart_once = o_ap, o_read, o_status, o_auto
 end
 
 finish()

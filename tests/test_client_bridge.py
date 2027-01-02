@@ -4,10 +4,12 @@ The real client.py, driven through whole scenarios from the 2026-11-28 code revi
 deaths, a client restart must keep counting DeathLinks, checks are sent once and never lost."""
 import asyncio
 import importlib
+import json
 import os
 import shutil
 import sys
 import tempfile
+import time
 import types
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -308,7 +310,8 @@ with tempfile.TemporaryDirectory() as root:
     st.server = types.SimpleNamespace(socket=object())
     st_path = os.path.join(root, "status.txt")
     st.write_status(now=1000)
-    check(open(st_path).read() == "STATE connected\nSERVER archipelago.gg:38281\nSLOT Chaki\nREASON \nTIME 1000\n",
+    check(open(st_path).read() == "STATE connected\nSERVER archipelago.gg:38281\nSLOT Chaki\nREASON \nTIME 1000\n"
+          f"VERSION {client.client_version()}\n",
           "status.txt in the bridge root says connected, with the server and slot")
     st.server, st.slot = None, None
     st.write_status(now=1001)
@@ -511,11 +514,11 @@ with tempfile.TemporaryDirectory() as root:
     # scouting still happen, and the bridge loop writes the files once it can, so the game switches to the new seed
     real_atomic = client._atomic_write
     held = [1]
-    def held_active(path, text):
+    def held_active(path, text, *tries):
         if held[0] and path.endswith("active.txt"):
             held[0] -= 1
             raise PermissionError("the game has active.txt open")
-        return real_atomic(path, text)
+        return real_atomic(path, text, *tries)
     client._atomic_write = held_active
     try:
         rb = client.Crash4Context(None, None, root)
@@ -897,5 +900,76 @@ with tempfile.TemporaryDirectory() as root:
         f.write("a file, not a folder")
     check(one_client.ClientLock(os.path.join(root, "blocked")).take(),
           "a folder that cannot be used: the client still runs")
+
+# ---- files the game holds: bridge_loop never waits for them
+with tempfile.TemporaryDirectory() as root:
+    hl = connect(root)
+    hl.exit_event, hl.server_address = asyncio.Event(), "localhost:38281"
+    real_replace, held = client.os.replace, [True]
+
+    def held_replace(src, dst):
+        if held[0] and dst.endswith(("status.txt", "inbox.txt")):
+            raise PermissionError("the game reads it")
+        return real_replace(src, dst)
+
+    async def rounds():
+        loop = asyncio.create_task(client.bridge_loop(hl))
+        longest, last = 0.0, time.monotonic()
+        while time.monotonic() - started < 1.3:
+            await asyncio.sleep(0.01)
+            longest, last = max(longest, time.monotonic() - last), time.monotonic()
+        held[0] = False
+        await asyncio.sleep(0.7)
+        hl.exit_event.set()
+        await loop
+        return longest
+    client.os.replace = held_replace
+    try:
+        with LogCatcher() as caught:
+            hl.items_received = [types.SimpleNamespace(item=4940200)]
+            started = time.monotonic()
+            hl.write_inbox_now()
+            took = time.monotonic() - started
+            longest = asyncio.run(rounds())
+        said = sum("status.txt could not" in r.getMessage() for r in caught.records)
+    finally:
+        client.os.replace = real_replace
+    check(took < 0.2 and longest < 0.3, f"files held by the game: the client never stops for them ({took:.2f} s, "
+          f"{longest:.2f} s)")
+    check(said == 1 and "STATE " in open(os.path.join(root, "status.txt")).read() and not hl.inbox_pending,
+          f"...logged once ({said}), and both are written as soon as the game lets go")
+
+# ---- the mod's version
+with tempfile.TemporaryDirectory() as root:
+    vc = connect(root)
+    feed = os.path.join(vc.bridge_dir, "feed.txt")
+
+    def info(text, beat):
+        with open(os.path.join(root, "mod_info.txt"), "w") as f:
+            f.write(text)
+        with open(os.path.join(root, "game.txt"), "w") as f:
+            f.write(f"TIME {beat}\n")
+    check(vc.mod_version().startswith("?"), "the mod's version: not known before the game ran")
+    info("MOD_DIR x\n", 1000)
+    vc.check_mod_version(now=2000)
+    check(not vc.version_checked and not os.path.exists(feed),
+          "an old mod, but the game does not run: nothing said yet")
+    vc.check_mod_version(now=1005)
+    vc.check_mod_version(now=1006)
+    check(open(feed).read().count("older than this client") == 1 and vc.mod_version() == "older than 1.0.4",
+          "...the game runs: the player is told once to install the new mod files")
+    vc2 = connect(root)
+    vc2.server_address = "localhost:38281"
+    os.remove(feed)
+    info("VERSION 1.0.4\nMOD_DIR x\n", 1000)
+    vc2.check_mod_version(now=1005)
+    check(vc2.version_checked and not os.path.exists(feed) and vc2.mod_version() == "1.0.4",
+          "...a mod that knows its version compares it itself")
+    with open(os.path.join(ROOT, "worlds", "crash4", "archipelago.json"), encoding="utf-8") as f:
+        check(client.client_version() == json.load(f)["world_version"],
+              "the client's version is the one in archipelago.json")
+    vc2.write_status(force_state="connected", now=3000)
+    check(f"VERSION {client.client_version()}\n" in open(os.path.join(root, "status.txt")).read(),
+          "...and status.txt tells the mod")
 
 done()

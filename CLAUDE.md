@@ -20,7 +20,10 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
   the state. `tests/test_ap_rules.py` copies Archipelago's own world checks (`test/general`); when the apworld changes,
   also run the real ones with `python -I tests/test_real_ap.py <archipelago folder>` (skips without a folder; it also
   runs the world's own Archipelago-style tests in `worlds/crash4/test/`).
-- Run `ruff check` before committing Python (rules in `ruff.toml`: real mistakes and 120-character lines).
+- Run `ruff check` before committing Python (rules in `ruff.toml`: real mistakes and 120-character lines), `luacheck mod`
+  before committing Lua (rules in `.luacheckrc`).
+- In the mod, run a whole step under `U.guard` (`util.lua`), not `pcall`: it logs the error. `pcall` is for what may fail
+  in normal play (reading a game object that may be going).
 - Never edit `mod/Crash4AP/scripts/generated_data.lua` by hand: change `worlds/crash4/data.py`, run
   `python tools/gen_lua_data.py`, commit both (`test_world.py` checks they match).
 - Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per

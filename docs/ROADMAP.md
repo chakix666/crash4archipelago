@@ -110,7 +110,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] In-game test of that (Shrink waited for the end of the ride, a Wumpa Bundle did not).
 - [x] Version 1.0.2, merge, release (v1.0.2, 19 Dec).
 
-### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md)) - current
+### Patch 1.0.3: levels started from Level Stats ([`fix-level-stats.md`](branches/fix-level-stats.md))
 - [x] A level locked in the seed cannot be started from Level Stats (the map's menu and the pause menu) (#20).
 - [x] A level started from there sends its checks for the right level.
 - [x] Safety net: checks and the goal of a level that is not open in the seed are kept until it is, whatever the way in.
@@ -146,13 +146,21 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] From the tests of those: less stutter when a level starts, received gems shown on locked levels, the right name on
       the map after a walk, no gems for a boss of a locked dimension in the Tracker.
 - [x] **After the code review: every document checked again** (owner's reminder).
-- [ ] Version 1.0.3, release notes, merge, release, the reply on #20.
+- [x] Version 1.0.3, release notes, merge, release (v1.0.3, 1 Jan), the reply on #20.
+
+### Patch 1.0.4: clean-up ([`clean-up.md`](branches/clean-up.md)) - current
+No new features: what the code reviews of the patches before left for later.
+- [x] The Lua tests split by feature, a test for the crash rule, a linter for Lua.
+- [x] Errors inside the mod are written to the log; the mod and the client compare their versions.
+- [x] Dead code and copies out, the longest functions in named parts.
+- [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
+- [ ] In-game test, polish, documents, code review, merge, release.
 
 ## Release 1.1
 
-### Clean-up after 1.0.3 (no new features; the points are in [`fix-level-stats.md`](branches/fix-level-stats.md))
-- [ ] The code review's points on structure and tests: errors that are swallowed without a log line, the largest files
-      and tests in smaller parts, the Lua tests on Windows too, a linter for Lua, the mod's version in bug reports.
+How it is built: branches 5, 6 and 7 are merged into a branch `1.1`, which goes into `main` once, at the release. So
+`main` always holds the released version, and a patch (1.0.x) can go out from it at any time; each patch is then merged
+into `1.1` too. After Branch 5: decide whether its checks are released on their own first.
 
 ### Branch 5: New Checks
 New things in the game that send a check when you do them.
@@ -215,6 +223,10 @@ What opens a level, and what wins the game.
       game functions, proper typing in the game, a richer UI. Costs: a Windows C++ build, a rewrite of the client,
       a crash takes the game down, breaks more easily on UE4SS or game updates. The bridge files stay as the boundary,
       so it can replace the Python client.
+
+## Looking into it
+
+- **Steam Deck and Linux** (#22): not supported and not tested; no promise and no version.
 
 ## Dropped
 

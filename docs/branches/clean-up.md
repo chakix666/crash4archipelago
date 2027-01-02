@@ -12,19 +12,19 @@ It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-,
 - [ ] T-03: the Lua tests run on Windows too (in the GitHub checks; shows at the next pull request).
 
 **Seeing problems**
-- [ ] S-01 / R10: an error inside a whole step of the mod is logged (once per kind), not swallowed.
-- [ ] CR-20: the mod and the client know each other's version; a bug report has both, and the game says it when they
+- [x] S-01 / R10: an error inside a whole step of the mod is logged (once per kind), not swallowed.
+- [x] CR-20: the mod and the client know each other's version; a bug report has both, and the game says it when they
       differ.
 
 **Tidying**
-- [ ] S-07: dead code out.
-- [ ] S-04: the same code written several times becomes one.
-- [ ] S-02 / CR-18.5: the lock message gives its two lines back instead of leaving them in shared variables.
-- [ ] S-03: the longest functions cut into named parts.
+- [x] S-07: dead code out.
+- [x] S-04: the same code written several times becomes one.
+- [x] S-02 / CR-18.5: the lock message gives its two lines back instead of leaving them in shared variables.
+- [x] S-03: the longest functions cut into named parts.
 
 **Small, in the client**
-- [ ] CR-19: no `tasklist` started every 2 seconds.
-- [ ] CR-18.4: writing a file the game holds open no longer makes the client wait.
+- [x] CR-19: no `tasklist` started every 2 seconds.
+- [x] CR-18.4: writing a file the game holds open no longer makes the client wait.
 
 Left out: S-06 (switches that are always on: they are useful for testing) and `start_inventory_from_pool` (a new
 feature, 1.1).
@@ -36,3 +36,15 @@ feature, 1.1).
   set-up now uses a fixed order and leaves no Time Trial.
 - The 599 checks of the old file are all still there.
 - The deleted-object test was tried on a copy of the mod that keeps the tape object on purpose: it fails there.
+- **A scripted visit as proof** that the tidying changes nothing: stand-ins for the map (43 spots, paths, the level
+  panel), a seed, walking, locked spots, Enter, two level starts, back to the map, the main menu and a new save. Every log
+  line, every write to a game object and every game call was recorded with the mod before this branch and after it: 1,510
+  lines, all the same.
+- The version is in `generated_data.lua`, not read from `VERSION.txt`: it is then always the version of the scripts that
+  run, also when only the scripts were copied.
+- A mod older than 1.0.4 cannot tell its version, so the client tells the player in that case; in every other case the
+  mod does.
+
+## Rounds
+
+1. Everything above, one in-game test (nothing should look different).

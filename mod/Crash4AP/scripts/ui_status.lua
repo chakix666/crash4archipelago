@@ -19,6 +19,7 @@
 --     works once the client ran once), else Status.client_launcher_default.
 --   * every 5 s the game writes <bridge root>\game.txt ("TIME <seconds>"); a client the game started closes itself
 --     when that stops (worlds/crash4/status.py game_gone): closing the game closes its client.
+local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Status; only the names other files use stay on the
 -- shared Diag table: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running, Diag.status,
@@ -53,7 +54,8 @@ function Status.parse(lines)
     elseif key == "SLOT" then st.slot = value
     elseif key == "REASON" then st.reason = value
     elseif key == "TIME" then st.time = tonumber(value)
-    elseif key == "LAUNCHER" then st.launcher = value end
+    elseif key == "LAUNCHER" then st.launcher = value
+    elseif key == "VERSION" then st.version = value end
   end
   if not st.state or st.state == "" then return nil end
   return st
@@ -63,6 +65,13 @@ local function cut(text)
   text = text or ""
   if #text > Status.reason_max then text = text:sub(1, Status.reason_max - 3) .. "..." end
   return text
+end
+
+-- The mod and the client come from one release. What to tell the player when they do not (nil: nothing).
+function Status.version_line(mod, client)
+  if client == mod then return nil end
+  return "The mod is version " .. mod .. " and the client is " .. (client or "older than 1.0.4") ..
+    ": install both from the same release"
 end
 
 -- What to show for a status at time now_s (seconds). Pure, so it can be tested. A short line on the map ("Archipelago:"
@@ -340,6 +349,12 @@ function Diag.status_tick(AP)
   Diag.status_row = map
   Diag.status_hint_row = Status.hints(map)
   U.guard(Status.level_tick, AP) -- in levels: the marker while not connected
+  if not Status.version_said and Diag.client_running(Diag.status, now_s) then
+    Status.version_said = true -- (once: a client started later in the same game is most likely the same one)
+    local line = Status.version_line(D.version, Diag.status.version)
+    AP.log("[status] versions: mod " .. D.version .. ", client " .. (Diag.status.version or "older than 1.0.4"))
+    if line then Diag.ap_say(line, "orange") end
+  end
   if key ~= Status.key then
     local first = Status.key == nil
     Status.key = key
