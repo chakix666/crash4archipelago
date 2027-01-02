@@ -63,4 +63,13 @@ feature, 1.1).
 
 ## Rounds
 
-1. Everything above, one in-game test (nothing should look different).
+1. Everything above, one in-game test (nothing should look different). **Passed** (2 Jan, `read_log.py` on the log): no
+   errors; map, Tracker, F1 / F2 / F3, a level started from the Tracker and one from the map, a restart, the finish line
+   (the step that took 319 ms the day before: 12 ms), three checks sent, two Extra Lives, the client closed with the game.
+
+## Open questions from the test (not from this branch)
+
+- Hit the Road: the log counted five deaths in the run, and the game still gave "Deaths 3 or Fewer" (its end-of-level
+  object and its results screen agree; the save says 1 death, before and after). The check had been sent before, so nothing
+  wrong was sent. To find out: does the game not count deaths in the vehicle part, or does it use the best run in the save?
+- The first lookup of the end-of-level object took 282 ms, 4 s after the finish, on the results screen.
