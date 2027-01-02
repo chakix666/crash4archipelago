@@ -2,7 +2,8 @@
 
 Goes into the branch `1.0.4`, and with it into `1.1` (ROADMAP, "Where a branch goes").
 
-Nothing here should change what a player sees, except two things that help with bug reports (see "Seeing problems").
+Nothing here should change what a player sees, except two things that help with bug reports (see "Seeing problems") and
+the bugs the code review found (see "Code review"; `docs/release_notes.md` lists them for players).
 It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-, T-, CR- and R numbers below).
 
 ## Scope
@@ -72,7 +73,10 @@ feature, 1.1).
    Hook, Line, and Sinker finished with its five checks sent, nothing given twice after the restart, and a second save
    in the same session had its arrival cutscene marked as seen. The log is from after the restart only: each game start
    writes a new one, so what happened in the level is known from the client's and the server's logs and the owner.
-3. The structure (round 4 of the review). In-game test: to do.
+3. The structure (round 4 of the review). **Passed** (2 Jan): no error lines in the log; all ten other extras and traps did
+   what they should (size and gravity back after 10 s, lives 4 -> 5 -> 4, masks 0 -> 1 -> 0 -> 3); one Nitro Countdown
+   defused with 10 crates, one ran out; Hit the Road finished; the map, its islands and paths ready all three times; Level
+   Stats; the connect box. Enter on a locked spot is not in the log; the scripted visit covers it.
 
 ## Code review
 
