@@ -133,5 +133,12 @@ encoding, so the mod may not find the folder. Not tested, nobody has reported it
   and 0), so most likely it does not count every death (on a ride?). It is not the received item: No Dillo
   Dallying with the gem received and 6 deaths said no. Not ruled out: that it uses the best run in the save. The test would
   be a level finished before with 3 deaths or fewer, finished again with 4 or more on foot.
-- The first lookup of the end-of-level object took 282 ms, 4 s after the finish, on the results screen. Left as it is
-  (owner).
+- The results screen stood still for 0.3 s, 3-4 s after the finish (282 and 323 ms in the log; 169-364 ms in older ones).
+  **Cause:** the "compare" log line, which checks the results screen's gems against the end-of-level object, looked that
+  object up by its name for the first time. No check depends on that line (40 of 40 finishes in every log we have: the
+  same; the other 5: the results screen could not be read and the object's gems were used).
+  **Now:** the object comes from the game's own list of the level's rules, as the lives and Wumpa rules do, which needs no
+  name. Not in that list: no comparison. Only when the results screen cannot be read (1 finish in 9) and the list does
+  not have it is it still looked up by name, because the gems would be lost otherwise. In-game test: to do. The log says
+  where it came from ("[rules] ObjectRules_SPEndOfLevel: ...") and how long reading the results took ("[time] reading the
+  results took ...").

@@ -81,6 +81,40 @@ do
     if m:find("5 of 6 gem answers worked out; not worked out: All Crates = -1", 1, true) then named = true end
   end
   check(named, "...a gem answer the results screen did not work out is named in the log")
+  -- the results screen can be read: the end-of-level object is only used when the level's rules list has it. Looking it up
+  -- by its name froze the results screen for 0.3 s
+  do
+    local Effects, U = require("effects"), require("util")
+    local bb3 = { IsValid = bb2.IsValid, GetFullName = bb2.GetFullName,
+      GetData = function(_, key, out) out._dataInt = (key == "hasWumpaGem3" or key == "hasCratesGem") and 0 or 1; return true end }
+    FindAllOf = function() return { bb3 } end
+    local o_find, o_state, by_name, in_list = U.find, Effects.rules_from_state, 0, nil
+    U.find = function(path) if path == "/Test/EndOfLevel.Rules" then by_name = by_name + 1 end; return o_find(path) end
+    Effects.rules_from_state = function(_, class) return class == "ObjectRules_SPEndOfLevel" and in_list or nil end
+    local function finish_level()
+      sent, logs = {}, {}
+      Results.level_results(gap, "Thar He Blows!", false, 1)
+      for _, m in ipairs(logs) do if m:find("compare", 1, true) then return m end end
+    end
+    local line = finish_level()
+    check(#sent == 4 and by_name == 0 and line and line:find("at hand", 1, true),
+      "...the results screen readable: its gems are sent, and the end-of-level object is not looked up by name")
+    in_list = eol
+    line = finish_level()
+    check(#sent == 4 and by_name == 0 and line and line:find("-> same", 1, true), "...in the level's rules list: compared")
+    in_list = { IsValid = eol.IsValid, GetFullName = function() return "X /Test/Older.Rules" end }
+    line = finish_level()
+    check(#sent == 4 and by_name == 0 and line and line:find("at hand", 1, true), "...another one in the list is not used")
+    Effects.rules_from_state = function() error("boom") end
+    finish_level()
+    check(#sent == 4 and #caught == 1, "...an error while asking for it is logged, and the gems are sent all the same")
+    caught = {}
+    FindAllOf = function() return {} end
+    in_list, Effects.rules_from_state = eol, function() return in_list end
+    finish_level()
+    check(#sent == 4 and by_name == 0, "...the results screen not readable: the gems come from the list's object, no lookup by name")
+    U.find, Effects.rules_from_state = o_find, o_state
+  end
   FindAllOf = function() return { bb } end
   Diag.dev_mode = o_dev2
   Diag.dev_mode = false

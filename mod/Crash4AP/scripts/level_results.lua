@@ -10,6 +10,7 @@ local Diag = require("diag")
 -- Diag.tt_reported, Diag.tt_rules, Diag.watch_level_poll, Diag.watch_level_start.)
 local Results = {}
 local U = require("util")
+local Effects = require("effects")
 local valid = U.valid
 
 
@@ -238,11 +239,23 @@ function Results.read_result_gems()
     #Results.result_gems) .. (#blank > 0 and ("; not worked out: " .. table.concat(blank, ", ")) or "")
   return found == #Results.result_gems and out or nil
 end
+-- The level's end-of-level object: the one the game's own end-of-level code ran on (Diag.eol_rules, its name). The list
+-- of the level's rules hands it out at once. Looking it up by its name takes 0.2-0.4 s, a freeze on the results screen.
+function Results.end_rules()
+  if not Diag.eol_rules then return nil end
+  local pawn, pc = Effects.player_pawn()
+  local t0 = Diag.now_ms()
+  local ru = Effects.rules_from_state(pc or pawn, "ObjectRules_SPEndOfLevel")
+  local same = ru and U.path_of(ru) == Diag.eol_rules
+  Effects.rules_note("ObjectRules_SPEndOfLevel", same and "from the level's rules list"
+    or ru and "another one is in the level's rules list" or "not in the level's rules list", t0)
+  return same and ru or nil
+end
 -- The same six answers from the level's end-of-level object (nil if it is gone or any answer cannot be read).
--- Not after a completed Time Trial: the game hands out no gems in a Time Trial run.
-function Results.read_rule_gems()
+-- Not after a completed Time Trial: the game hands out no gems in a Time Trial run. Returns them and the object.
+function Results.read_rule_gems(ru)
   if not Diag.eol_fresh or Diag.tt_completed then return nil end
-  local ru = Diag.eol_rules and U.find(Diag.eol_rules)
+  ru = ru or (Diag.eol_rules and U.find(Diag.eol_rules)) -- (slow, but these gems would not be sent without it)
   if not ru then return nil end
   local out = {}
   for _, g in ipairs(Results.rule_getters) do
@@ -250,7 +263,7 @@ function Results.read_rule_gems()
     if not ok or type(v) ~= "boolean" then return nil end
     out[g[2]] = v
   end
-  return out
+  return out, ru
 end
 -- END-OF-LEVEL HOOKS: the level-start reset of the results cannot be written (UpdateData fails), so
 -- instead the mod watches the game's own end-of-level code. When one of these runs in a level, that level's results
@@ -280,9 +293,9 @@ function Diag.eol_hooks(AP)
   end
   AP.log("[results] end-of-level hooks: " .. table.concat(res, " "))
 end
-function Results.compare_rule_gems(AP, gems)
-  local ru = Diag.eol_rules and U.find(Diag.eol_rules)
-  if not ru then AP.log("[results] compare: no end-of-level object seen in this level"); return end
+-- (only when the object cost nothing to get: this line is for bug reports, no check depends on it)
+function Results.compare_rule_gems(AP, gems, ru)
+  if not ru then AP.log("[results] compare: no end-of-level object at hand"); return end
   local parts, same = {}, true
   for _, g in ipairs(Results.rule_getters) do
     local v = "?"
@@ -305,15 +318,19 @@ function Results.fallback_test_on(AP)
 end
 function Results.level_results(AP, name, bz, attempt)
   if not (AP.slot and name) then return end
-  local gems, screen -- screen: the results screen's answers when readable (also in the test, to compare)
-  screen = Results.read_result_gems()
+  local t0 = Diag.now_ms()
+  local gems -- screen: the results screen's answers when readable (also in the test, to compare)
+  local screen = Results.read_result_gems()
+  local t1 = Diag.now_ms()
+  local ok, ru = U.guard(Results.end_rules)
+  if not ok then ru = nil end
   if Results.fallback_test_on(AP) then
     Results.bb_why = "test switch: " .. Results.FALLBACK_TEST_FILE .. " is there, results screen not used"
   else
     gems = screen
   end
   if not gems then
-    gems = Results.read_rule_gems()
+    gems, ru = Results.read_rule_gems(ru)
     if gems then
       AP.log("[results] " .. name .. ": results screen not readable (" .. tostring(Results.bb_why) ..
         "); gems read from the end-of-level object")
@@ -339,10 +356,12 @@ function Results.level_results(AP, name, bz, attempt)
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
-  U.guard(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
+  U.guard(Results.compare_rule_gems, AP, screen, ru) -- (the results screen's answers: "?" when it was not readable)
   if (Results.boards or 0) > 1 then
     AP.log("[results] note: " .. Results.boards .. " results blackboards found; the last one was read")
   end
+  AP.log(string.format("[time] reading the results took %.0f ms (finding the results screen %.0f ms)",
+    Diag.now_ms() - t0, t1 - t0))
   local got = {}
   for _, g in ipairs(Results.result_gems) do
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
