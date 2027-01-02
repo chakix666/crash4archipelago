@@ -7,6 +7,7 @@ make it harder to read, it goes into ALLOWED with the reason.
 import glob
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -141,6 +142,12 @@ check(not shared_names({"a.lua": TOP % "Diag.x, Diag.y" + "function Diag.x() end
       and len(shared_names({"a.lua": "function Diag.x() Diag.x() end"})) == 1,
       "...the lists of shared names: right, one missing, one nobody else uses, one of a single file")
 
+# a file name Windows cannot make: then nobody on Windows can check the project out
+BAD_NAME = re.compile(r'[\\:*?"<>|]|[. ](?:/|$)|(?:^|/)(?:nul|con|aux|prn|com\d|lpt\d)(?:\.|/|$)', re.I)
+check(all(BAD_NAME.search(s) for s in (".\\Crash4AP\\mod_info.txt", "a/nul", "docs/con.txt", "what?.md", "dir./x"))
+      and not any(BAD_NAME.search(s) for s in (".github/workflows/tests.yml", "docs/console.md", "a/null.py")),
+      "...a file name Windows cannot make")
+
 # ---- the project
 code = files(CODE)
 sizes = [(name, len(read(name).splitlines()), FILE_LINES) for name in code]
@@ -166,6 +173,9 @@ none(shared_names({os.path.basename(n): read(n) for n in code
 none(lines_with(STORY, [n for n in code if n != "tests/test_house_rules.py"]),
      "no dates, review numbers or rounds in the code (they go into the branch file)")
 none(lines_with(CHAT_LINK, files(TEXT)), "no link to a chat anywhere")
+listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)  # (no git: nothing to look at)
+none([n for n in listed.stdout.decode("utf-8", "replace").split("\0") if n and BAD_NAME.search(n)],
+     "every file in the project has a name that Windows can make")
 roadmap = read("docs/ROADMAP.md")
 none([b for b in files(("docs/branches/*.md",)) if os.path.basename(b) not in roadmap],
      "the roadmap links to every branch's file")

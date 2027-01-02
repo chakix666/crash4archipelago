@@ -81,6 +81,10 @@ function run_delayed(rounds)
 end
 
 -- ---------------------------------------------------------------- load
+-- main.lua writes mod_info.txt while it loads: into a temporary folder, never next to the project's files (Linux has no
+-- LOCALAPPDATA) or into the real one of the person who runs the tests (Windows)
+local real_getenv, bridge_parent = os.getenv, temp_name()
+os.getenv = function(name) return name == "LOCALAPPDATA" and bridge_parent or real_getenv(name) end
 load_ok, load_error = pcall(require, "main")
 bound_at_load, loops_at_load, hooked_at_load = #keys, #loops, next(hooks) ~= nil
 
