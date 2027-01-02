@@ -114,15 +114,6 @@ do
   end)
 end
 
-local function read_lines(path)
-  local f = io.open(path, "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return lines
-end
-
 -- true only when the line really reached the file (the write AND the close worked); see safefile.lua
 local function append_line(path, line)
   local ok, err = SafeFile.append_line(path, line)
@@ -137,10 +128,10 @@ local function state_path() return AP.dir .. "lua_state.txt" end
 -- lua_state.txt.old (the game was closed in the middle of a save) or lua_state.txt.bak (see safefile.lua). Files from
 -- before END existed are still read as they are.
 local function state_lines()
-  local live = read_lines(state_path())
+  local live = SafeFile.read_lines(state_path())
   if live and live[#live] == "END" then return live end
   for _, ending in ipairs({ ".old", ".bak" }) do
-    local before = read_lines(state_path() .. ending)
+    local before = SafeFile.read_lines(state_path() .. ending)
     if before and before[#before] == "END" then
       log("lua_state.txt is missing or cut short: using the backup (lua_state.txt" .. ending .. ")")
       return before
@@ -511,7 +502,7 @@ end
 
 local function poll()
   -- 1. which seed is active?
-  local active = (read_lines(AP.root .. "active.txt") or {})[1]
+  local active = (SafeFile.read_lines(AP.root .. "active.txt") or {})[1]
   if not active or active == "" then return end
   if not active:match("^[%w_%-]+$") then -- a folder name only (the client cleans it; never follow a path)
     if active ~= AP.bad_active then AP.bad_active = active; log("active.txt does not hold a plain folder name: ignored") end

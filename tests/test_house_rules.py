@@ -20,16 +20,14 @@ CLOSE = 0.9  # from this part of a limit on, a note says so (it does not fail)
 # What may be over a limit: what it is -> (how much it may have, why). Not more of it without asking the owner.
 OLD = "older than this rule; simplify it when it has to change next"
 ALLOWED = {
-    "mod/Crash4AP/scripts/effects.lua: Effects.nitro_tick, decisions": (52, OLD),
     "mod/Crash4AP/scripts/level_panel.lua: Panel.level_line, decisions": (34, OLD),
-    "mod/Crash4AP/scripts/locks.lua: Diag.check_state, decisions": (49, OLD),
+    "mod/Crash4AP/scripts/locks.lua: Diag.check_state, decisions": (35, OLD),
     "mod/Crash4AP/scripts/locks.lua: Diag.lock_message, decisions": (48, OLD),
     "mod/Crash4AP/scripts/sync.lua: Sync.enforce, decisions": (39, OLD),
     "mod/Crash4AP/scripts/sync.lua: Sync.tick, decisions": (41, OLD),
     "mod/Crash4AP/scripts/ui_feed.lua: Feed.tick, decisions": (36, OLD),
     "mod/Crash4AP/scripts/ui_status.lua: Status.view, decisions": (34, OLD),
     "worlds/crash4/client.py": (1006, "older than this rule; split before the next feature goes into it"),
-    "mod/Crash4AP/scripts/map_shuffle.lua": (1007, "older than this rule; split before the next feature goes into it"),
 }
 ALLOWED["mod/Crash4AP/debug_panel.py: run_window, lines"] = (
     194, "one window, laid out from top to bottom; every part shares the same widgets, and only developers see it")
@@ -103,6 +101,46 @@ check(CHAT_LINK.search("https://claude.ai/code/" + "session_01abcdef99")
       and not CHAT_LINK.search("claude.ai/code/session_..."),
       "...a link to a chat")
 
+
+
+def shared_names(scripts):
+    """Problems with the shared table (Diag) of the mod. scripts: {file name: its text}. A name that several files use
+    is in the list at the top of one file that sets it; a name of one file only lives in that file's own table."""
+    code = {name: re.sub(r"--[^\n]*", "", text) for name, text in scripts.items()}
+    used, is_set, listed, problems = {}, {}, {}, []
+    for name, text in code.items():
+        for word in set(re.findall(r"\b[Dd]iag\.(\w+)", text)):
+            used.setdefault(word, set()).add(name)
+        words = re.findall(r"function Diag\.(\w+)", text)
+        for left in re.findall(r"((?:[\w.\[\]]+, *)*\b[\w.]+) = ", text):
+            words += re.findall(r"\bDiag\.(\w+)(?![\w.\[])", left)
+        for word in words:
+            is_set.setdefault(word, set()).add(name)
+        head = re.search(r"On\s+the\s+shared\s+table,\s+for\s+other\s+files: (.*?)\.\)",
+                         re.sub(r"\n-- ", " ", scripts[name]), re.S)
+        for word in re.findall(r"Diag\.(\w+)", head[1]) if head else ():
+            listed.setdefault(word, set()).add(name)
+            if name not in is_set.get(word, ()):
+                problems.append(f"{name}: lists Diag.{word}, and does not set it")
+    for word, names in sorted(used.items()):
+        if "diag.lua" in is_set.get(word, ()):
+            continue  # (the shared table's own file)
+        if len(names) > 1 and len(listed.get(word, ())) != 1:
+            problems.append(f"Diag.{word}: used by {', '.join(sorted(names))}, listed by "
+                            f"{len(listed.get(word, ()))} files")
+        if len(names) == 1 and (word in listed or re.search(rf"function Diag\.{word}\b", code[min(names)])):
+            problems.append(f"Diag.{word}: only {min(names)} uses it: it belongs in that file's own table")
+    return problems
+
+
+TOP = "-- (On the shared table, for\n-- other files: %s.)\n"
+check(not shared_names({"a.lua": TOP % "Diag.x, Diag.y" + "function Diag.x() end\nDiag.y, Z.n = 1, 2",
+                        "b.lua": "Diag.x(Diag.y)"})
+      and len(shared_names({"a.lua": "function Diag.x() end", "b.lua": "Diag.x()"})) == 1
+      and len(shared_names({"a.lua": TOP % "Diag.x" + "function Diag.x() end", "b.lua": "Diag.y = 1"})) == 1
+      and len(shared_names({"a.lua": "function Diag.x() Diag.x() end"})) == 1,
+      "...the lists of shared names: right, one missing, one nobody else uses, one of a single file")
+
 # ---- the project
 code = files(CODE)
 sizes = [(name, len(read(name).splitlines()), FILE_LINES) for name in code]
@@ -119,6 +157,12 @@ for line in close:
 none(lines_with(HIDDEN, [n for n in code if n.startswith("mod/") and n.endswith(".lua")
                           and not n.endswith("/util.lua")]),
      "the mod runs its steps with U.guard, which logs errors")
+none(lines_with(re.compile(r"ExecuteWithDelay\("), [n for n in code if n.startswith("mod/") and n.endswith(".lua")
+                                                     and not n.endswith("/util.lua")]),
+     "the mod does a step later with U.later, which logs errors")
+none(shared_names({os.path.basename(n): read(n) for n in code
+                   if n.startswith("mod/Crash4AP/scripts/") and n.endswith(".lua")}),
+     "the names several files of the mod share are listed at the top of the file they belong to")
 none(lines_with(STORY, [n for n in code if n != "tests/test_house_rules.py"]),
      "no dates, review numbers or rounds in the code (they go into the branch file)")
 none(lines_with(CHAT_LINK, files(TEXT)), "no link to a chat anywhere")

@@ -4,7 +4,7 @@ local Diag = require("diag")
 local Chat = require("ui_chat")
 local Box = require("ui_connectbox")
 local Core = require("core").core
-local Map = require("map_shuffle")
+local Map, Setup = require("map_shuffle"), require("map_setup")
 local Panel = require("level_panel")
 local Locks = require("locks")
 local Common = require("ui_common")
@@ -78,7 +78,7 @@ do
     if Diag[name] ~= nil then left[#left + 1] = name end
   end
   check(#left == 0 and Effects.lives_rules and Results.level_nsane and Common.level_screen_ready
-    and Diag.apply_effect and Diag.level_results and Diag.ui_boxes_forget,
+    and Diag.apply_effect and Results.level_results and Diag.ui_boxes_forget,
     "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
 -- the locks and the level panel keep their own names
@@ -98,7 +98,7 @@ do
       "newsave_to_map" }) do
     if Diag[name] ~= nil then left[#left + 1] = name end
   end
-  check(#left == 0 and Map.load_all_islands and Map.check_return and Core.cinematic_ended and Core.newsave_to_map
+  check(#left == 0 and Setup.load_all_islands and Map.check_return and Core.cinematic_ended and Core.newsave_to_map
     and Diag.install and Diag.level_gen and Diag.on_map and Diag.map_ready and Diag.apply_effect,
     "each file keeps its own names (" .. table.concat(left, " ") .. "), the shared ones on Diag")
 end
@@ -135,7 +135,7 @@ do
   FindAllOf = function(cls) if cls == "LavaOverlandMapLocation" then return nodes end return {} end
   lines = {}
   Diag.map_gen, Diag.map_game_ready_gen, Diag.slow_start_gen = 30, nil, nil
-  Diag.open_when_game_ready({ log = function(m) lines[#lines + 1] = m end })
+  Setup.open_when_game_ready({ log = function(m) lines[#lines + 1] = m end })
   check(Diag.map_game_ready_gen == nil and Diag.slow_start_gen == 30 and #queued == 1 and nodes[1].bUnlocked == false
     and lines[1]:find("waiting for the game to open the map itself (20 nodes closed)", 1, true),
     "slow start: the mod does not open the map before the game has (it waits, and says so)")
@@ -172,7 +172,7 @@ do
   FName = function(k) return { k = k } end
   local lines = {}
   Diag.map_gen, Diag.slow_start_gen, Map.visit = 11, 11, nil
-  local slow, unseen = Map.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
+  local slow, unseen = Setup.unlock_cinematics_check({ log = function(m) lines[#lines + 1] = m end })
   check(slow == true and #unseen == 2
     and lines[1]:find("SLOW start", 1, true) and not lines[1]:find("save writes", 1, true)
     and lines[1]:find("levels whose unlock cinematic is not seen: 2", 1, true)
@@ -202,10 +202,10 @@ do
 end
 local ran = 0
 delayed = {}
-Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+Results.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
 run_delayed(1)
 check(ran == 1, "delayed level work runs when no new level started")
-Diag.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
+Results.level_later({ log = function() end }, 1000, "test", function() ran = ran + 1 end)
 local stale = delayed -- hold the old level's delayed work back until the next level has started
 delayed = {}
 local gen = Diag.level_gen
@@ -229,7 +229,7 @@ do
   local failing
   Diag.sync.enforce = function() did[#did + 1] = "save"; return failing or {} end
   local ap = { log = function() end, scan = function() did[#did + 1] = "scan" end }
-  local function step(tick) did = {}; Diag.save_check(ap, tick, function() end); return table.concat(did, " ") end
+  local function step(tick) did = {}; Diag.core.save_check(ap, tick, function() end); return table.concat(did, " ") end
   step(1)
   check(step(2) == "" and step(5) == "scan", "nothing new: the save is scanned every fifth step only")
   sig = "0/1"

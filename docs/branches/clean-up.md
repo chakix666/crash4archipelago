@@ -67,7 +67,12 @@ feature, 1.1).
    errors; map, Tracker, F1 / F2 / F3, a level started from the Tracker and one from the map, a restart, the finish line
    (the step that took 319 ms the day before: 12 ms), three checks sent, two Extra Lives, the client closed with the game.
 
-2. The code review's findings about the mod (below). In-game test: to do.
+2. The code review's findings about the mod (below). **Passed** (2 Jan): mod and client both 1.0.4, no error lines in the
+   log, a wrong password refused and the right one accepted, the chat, two Extra Lives, Shrink and the Nitro Countdown,
+   Hook, Line, and Sinker finished with its five checks sent, nothing given twice after the restart, and a second save
+   in the same session had its arrival cutscene marked as seen. The log is from after the restart only: each game start
+   writes a new one, so what happened in the level is known from the client's and the server's logs and the owner.
+3. The structure (round 4 of the review). In-game test: to do.
 
 ## Code review
 
@@ -92,13 +97,13 @@ checks. Round 2: the client. Round 3: the mod. Round 4: the structure, so that 1
 | CU-11 | A chat line was lost when its file could not be read | Round 2: the same code as the connect request (`HandedOver`) |
 | CU-12 | An empty `game.txt` counted as "the game is closed" | Round 2 |
 | CU-13 | The crash rule had exceptions that were not written down | Round 3: two removed, the one left (the map's spots) is written down and tested |
-| ST-1 | Split `effects.lua`, describe each effect in one place | Round 4 |
-| ST-2 | Split `map_shuffle.lua` | Round 4 |
-| ST-3 | Tests that are always true in `Diag.check_state` | Round 4 |
-| ST-4 | Copies that are left | Round 4 |
+| ST-1 | Split `effects.lua`, describe each effect in one place | Round 4: `item_effects.lua` (one entry per extra and trap; a test finds one without) and `nitro.lua`; `effects.lua` 975 lines -> 539 |
+| ST-2 | Split `map_shuffle.lua` | Round 4: `map_setup.lua`; 1,007 lines -> 743, its exception is gone |
+| ST-3 | Tests that are always true in `Diag.check_state` | Round 4: 49 decisions -> 35; compared with the old one on 20,000 made-up cases, no difference |
+| ST-4 | Copies that are left | Round 4: location ids, reading a file's lines, emptying island lists, spots back to their level, writing the lock text again |
 | ST-5 | Give `Diag.feed_text` a size | Round 4 |
 | ST-6 | One owner for what the map panel shows | Round 4: the small first step. The rest when the panel is next worked on |
-| ST-7 | One helper for "later, on the game thread" | `U.later` in round 3 (effects), everywhere in round 4 |
+| ST-7 | One helper for "later, on the game thread" | `U.later` in round 3 (effects), everywhere in round 4; a house rule keeps it so |
 | ST-8 | One comparison in `sync.lua` | The first step of New Checks: it writes the save, so it gets its own round in the game |
 | ST-9 | `core.lua` has several jobs | When it is next worked on |
 | ST-10 | Split `client.py` | Waits for "Client inside the game": that may replace it |
@@ -107,6 +112,9 @@ checks. Round 2: the client. Round 3: the mod. Round 4: the structure, so that 1
 | - | The Lua tests on Windows | Shows at the pull request (T-03) |
 
 Found while fixing:
+- The lists of shared names at the top of the mod's files did not fit any more. They were written again, and a house rule
+  compares them with the code.
+- `Nitro.tick` had 52 decisions; cut into parts, its exception is gone.
 - Changing to another seed threw away a save that was still waiting for the old one. It is tried once more first.
 - In a table of `U.named`, a game object put where a plain value was before was kept as an object, not by its name.
 

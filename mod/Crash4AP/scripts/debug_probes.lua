@@ -4,9 +4,9 @@
 -- notes. core.lua loads this file.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Probes; only the names other files use stay on the
--- shared Diag table: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan, Diag.reset_arrival_cutscenes.
--- Tests reach the rest through require("debug_probes").)
+-- (This file's own names live in its own table, Probes; tests reach them through require("debug_probes"). On the
+-- shared table, for other files: Diag.dump, Diag.fake_counts, Diag.load_debug_state, Diag.obj_scan,
+-- Diag.reset_arrival_cutscenes.)
 local Probes = {}
 local U = require("util")
 local try, text_of, node_name = U.try, U.text_of, U.node_name
@@ -116,10 +116,10 @@ function Probes.sync_gems(AP, n)
     if ok then okc = okc + 1 else failc = failc + 1 end
   end
   AP.log("[sync] set " .. #slots .. " gem flags (first " .. n .. " true): ok=" .. okc .. " failed=" .. failc)
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+  U.later(1000, function()
     if AP.scan then U.guard(AP.scan) end
     AP.log("[sync] gems before=" .. tostring(before) .. " after=" .. tostring(AP.counts and AP.counts.gems))
-  end) end)
+  end)
 end
 
 

@@ -59,9 +59,12 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
       details.lua         the checks on a level's gems, tape, relic and star (for the next two)
       journal.lua         the Tracker (the game's Level Stats): its menu button, the seed's order, locked levels, checks
       preview.lua         the level preview (Play Level / N. Verted): the same checks
-      map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, islands
+      map_shuffle.lua     level shuffle on the map nodes, arrival / Enter hooks, what runs when the map loads
+      map_setup.lua       getting the map ready: levels unlocked, paths open, islands loaded, slow starts
       level_results.lua   level end, gems, tapes, relics, N. Sane Relics, level watch
-      effects.lua         deaths, DeathLink, item effects, lives
+      effects.lua         deaths, DeathLink, the waiting list of received extras and traps, lives
+      item_effects.lua    what each extra and trap does: one entry each (a new one goes here)
+      nitro.lua           the Nitro Countdown Trap
       ui_feed.lua         the in-game message feed (reads feed.txt; bottom left on the map and in levels)
       ui_items.lua        the collected-items panel on the map (passes as pictures, Progression row)
       ui_common.lua       shared UI helpers (colours, drawing places)
@@ -200,7 +203,8 @@ The checked rules:
 | A file has at most 1,000 lines, a function 100 | beyond that it is usually more than one thing |
 | A function takes at most 30 decisions (if, loop, and, or) | each one is another way through it to keep in your head |
 | No search of the whole game while playing or standing on the map (`tests/test_searches.py`) | one takes 35-95 ms: a stutter |
-| The mod runs a whole step with `U.guard`, not `pcall` | an error must be seen in the log |
+| The mod runs a whole step with `U.guard`, not `pcall`, and a later one with `U.later` | an error must be seen in the log |
+| A name several files of the mod share is listed at the top of the file it belongs to | you see what a change can break |
 | No dates, review numbers or rounds in the code | a comment says what the code does now; the story is in the branch file |
 | No link to a chat anywhere | the repository is public |
 | The roadmap links to every file in `docs/branches/` | nothing gets lost |

@@ -9,11 +9,11 @@ make_dir(dir)
 -- level gems: when the results screen cannot be read, the end-of-level object's answers are used (seen in a
 -- playthrough: Thar He Blows!, Ship Happens and Run It Bayou sent only their Clear)
 do
-  local o_all, o_later, o_nsane = FindAllOf, Diag.level_later, Results.level_nsane
+  local o_all, o_later, o_nsane = FindAllOf, Results.level_later, Results.level_nsane
   local o_fresh, o_rules, o_tt = Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed
   local later, sent, logs = {}, {}, {}
   FindAllOf = function() return {} end -- no results blackboard
-  Diag.level_later = function(_, _, _, fn) later[#later + 1] = fn end
+  Results.level_later = function(_, _, _, fn) later[#later + 1] = fn end
   Results.level_nsane = function() end
   local answers = { GetHasWumpaLowPctGem = true, GetHasWumpaMediumPctGem = true, GetHasWumpaHighPctGem = false,
     GetHasCratesGem = false, GetHasLowDeathsGem = true, GetHasCollectiblesGem = true }
@@ -24,7 +24,7 @@ do
   local gap = { slot = {}, log = function(m) logs[#logs + 1] = m end,
     check_gem = function(name, gem, bz) sent[#sent + 1] = name .. " - " .. gem .. (bz and " (NV)" or "") end }
   Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = true, "/Test/EndOfLevel.Rules", false
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   table.sort(sent)
   check(table.concat(sent, ", ") == "Thar He Blows! - 40% Fruit, Thar He Blows! - 60% Fruit, " ..
     "Thar He Blows! - Deaths 3 or Fewer, Thar He Blows! - Hidden Gem",
@@ -39,13 +39,13 @@ do
   -- a Time Trial run hands out no gems: the end-of-level object is not used then
   sent, logs, later = {}, {}, {}
   Diag.tt_completed = true
-  Diag.level_results(gap, "Thar He Blows!", false, 5)
+  Results.level_results(gap, "Thar He Blows!", false, 5)
   check(#sent == 0 and logs[#logs]:find("a Time Trial run", 1, true), "...but not after a Time Trial run")
   -- the object gone and no results screen: try again, then say so
   sent, logs, later = {}, {}, {}
   Diag.tt_completed = false
   test_objects["/Test/EndOfLevel.Rules"] = nil
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   check(#sent == 0 and #later == 1, "...neither readable: nothing sent, tried again later")
   -- the developer test switch: the results screen is not read even when it could be
   test_object("/Test/EndOfLevel.Rules", eol)
@@ -55,7 +55,7 @@ do
   FindAllOf = function() return { bb } end
   FindAllOf = function() return { bb, bb } end -- two blackboards: the log says so
   sent, logs = {}, {}
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   local two = false
   for _, m in ipairs(logs) do if m:find("2 results blackboards found", 1, true) then two = true end end
   check(two, "...more than one results blackboard: a log line says so")
@@ -64,7 +64,7 @@ do
   local fw = assert(io.open(sw, "w")); fw:close()
   sent, logs, later = {}, {}, {}
   Diag.dev_mode, gap.root = true, dir
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   local via = false
   for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
   check(#sent == 4 and via, "...the developer test switch file: gems from the end-of-level object (logged)")
@@ -75,7 +75,7 @@ do
     GetData = function(_, key, out) out._dataInt = (key == "hasCratesGem") and -1 or 1; return true end }
   FindAllOf = function() return { bb2 } end
   sent, logs = {}, {}
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   local named = false
   for _, m in ipairs(logs) do
     if m:find("5 of 6 gem answers worked out; not worked out: All Crates = -1", 1, true) then named = true end
@@ -85,14 +85,14 @@ do
   Diag.dev_mode = o_dev2
   Diag.dev_mode = false
   sent, logs = {}, {}
-  Diag.level_results(gap, "Thar He Blows!", false, 1)
+  Results.level_results(gap, "Thar He Blows!", false, 1)
   via = false
   for _, m in ipairs(logs) do if m:find("test switch", 1, true) then via = true end end
   check(not via, "...but only in developer mode")
   os.remove(sw)
   Diag.dev_mode = o_dev
   test_objects["/Test/EndOfLevel.Rules"] = nil
-  FindAllOf, Diag.level_later, Results.level_nsane = o_all, o_later, o_nsane
+  FindAllOf, Results.level_later, Results.level_nsane = o_all, o_later, o_nsane
   Diag.eol_fresh, Diag.eol_rules, Diag.tt_completed = o_fresh, o_rules, o_tt
 end
 
@@ -129,10 +129,10 @@ do
   t, from = Results.tt_run_time()
   check(t == 0 and from:find("no time yet", 1, true), "...the own object has no time yet: 0, not another copy's time")
   -- the finish is tried again (3 tries), then a log line says no relic was sent
-  local o_later, o_note = Diag.level_later, Results.tt_note
+  local o_later, o_note = Results.level_later, Results.tt_note
   local later, logs = {}, {}
   local ap = { log = function(m) logs[#logs + 1] = m end }
-  Diag.level_later = function(_, _, _, f) later[#later + 1] = f end
+  Results.level_later = function(_, _, _, f) later[#later + 1] = f end
   Diag.tt_reported, Diag.tt_attempt = false, 7
   Results.tt_finish(ap, 1, 7)
   check(#later == 1 and #logs == 0, "...a finish with no time yet is tried again")
@@ -159,7 +159,7 @@ do
   Diag.tt_attempt = 8
   while #later > 0 do table.remove(later, 1)() end
   check(results == 0 and Diag.tt_reported == false, "...a new attempt stops the old finish's tries")
-  Results.time_trial_result, Diag.level_later, Results.tt_note = o_res, o_later, o_note
+  Results.time_trial_result, Results.level_later, Results.tt_note = o_res, o_later, o_note
   test_objects["/Test/TimeAttack.Slow"] = nil
   FindAllOf = function(cls) if cls == "ObjectRules_TimeAttack" then return { ta(268.06), own, ta(150.79) } end end
   -- the "completed" hook keeps the object's NAME

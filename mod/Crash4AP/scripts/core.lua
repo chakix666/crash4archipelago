@@ -6,13 +6,11 @@
 
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Core; only the names other files use stay on the
--- shared Diag table: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
--- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
--- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic,
--- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.timing_on, Diag.uncull_all,
--- Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
--- Diag.level_gen (hooks.lua).)
+-- (This file's own names live in its own table, Core; tests reach them through Diag.core. On the shared table, for
+-- other files: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
+-- Diag.install, Diag.keep_islands, Diag.level_end_path, Diag.level_gen, Diag.lock_nodes, Diag.lock_special,
+-- Diag.lock_text, Diag.locks_off, Diag.map_gen, Diag.map_notify_ok, Diag.new_save_spawn, Diag.open_all,
+-- Diag.rename_map_cinematic, Diag.skip_map_cinematic_soon, Diag.timing_on, Diag.uncull_all, Diag.unlock_levels.)
 local Core = {}
 local U = require("util")
 -- The game-side features, one file each (split out of this file; see each file's header):
@@ -21,6 +19,7 @@ require("level_panel")
 require("map_shuffle")
 require("level_results")
 require("effects")
+require("item_effects")
 require("ui_common") -- shared UI helpers
 require("ui_feed")
 require("ui_items")
@@ -53,13 +52,14 @@ Diag.lock_special = {} -- extra bosses / B-levels to lock by name (true = all); 
 -- an old one, and the re-sync had only matched the save loaded before. A save with the final boss already beaten,
 -- loaded this way, could then have sent GOAL at once. So the re-sync is due again: until the next map, checks and
 -- GOAL from the save wait (AP.sync_pending), then the loaded save is matched to the seed like after a connect.
-function Diag.save_may_change(AP)
+function Core.save_may_change(AP)
   if AP.synced_session ~= nil then
     AP.log("[sync] back at the main menu: the next save loaded is re-synced before anything from it is sent")
   end
   AP.synced_session = nil
   if Diag.sync then Diag.sync.dry_done = nil end
-  require("map_shuffle").forget_save()
+  require("map_shuffle").unlocked_rows = {} -- (what was written into the last save is needed in this one too)
+  require("map_setup").arrival_marked = {}
   Diag.save_mgr_path = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 
@@ -201,7 +201,7 @@ function Diag.skip_map_cinematic_soon(AP)
   -- nothing to skip: this level has no map cinematic here, or the rename worked (the game will not find it)
   if not Core.map_cinematic_found or Core.map_cinematic_renamed then return end
   for _, ms in ipairs(Core.map_cinematic_tries_ms) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() U.guard(Core.skip_map_cinematic, AP) end) end)
+    U.later(ms, Core.skip_map_cinematic, AP)
   end
 end
 
@@ -299,17 +299,17 @@ function Core.newsave_to_map(AP, flow_path, sm)
   -- later, then every 2.5 s until the level is gone, i.e. the map is loading)
   local function after_movie(i)
     if i > 6 or not request("after the intro movie, try " .. i, true) then return end
-    ExecuteWithDelay(2500, function() ExecuteInGameThread(function() after_movie(i + 1) end) end)
+    U.later(2500, after_movie, i + 1)
   end
   Core.newsave_request = function()
     if movie_done then return end
     movie_done = true
-    ExecuteWithDelay(1500, function() ExecuteInGameThread(function() after_movie(1) end) end)
+    U.later(1500, after_movie, 1)
   end
   local function try_map(i)
     if i > 8 then AP.log("[newsave] gave up asking for the map"); Core.newsave_request = nil; return end
     if not request("try " .. i) then Core.newsave_request = nil; return end
-    ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(i + 1) end) end)
+    U.later(5000, try_map, i + 1)
   end
   local function watch_movie(i)
     if movie_done or i > 30 or Core.skip_gen ~= g or Diag.on_map() then return end
@@ -332,10 +332,10 @@ function Core.newsave_to_map(AP, flow_path, sm)
         end
       end
     end
-    ExecuteWithDelay(500, function() ExecuteInGameThread(function() watch_movie(i + 1) end) end)
+    U.later(500, watch_movie, i + 1)
   end
-  ExecuteWithDelay(500, function() ExecuteInGameThread(function() watch_movie(1) end) end)
-  ExecuteWithDelay(5000, function() ExecuteInGameThread(function() try_map(1) end) end)
+  U.later(500, watch_movie, 1)
+  U.later(5000, try_map, 1)
 end
 
 -- The save, looked at on the map (every 2 s, core.lua's watcher): the save scan (43 save reads) sends what the save says
@@ -343,7 +343,7 @@ end
 -- because it takes things out). Every 10 s, and at once when something can have changed: back from a level, new items or
 -- new clears (a few ms together).
 Core.ENFORCE_TRIES, Core.enforce_tries = 5, 0
-function Diag.save_check(AP, tick, lap)
+function Core.save_check(AP, tick, lap)
   local sig = Diag.sync and Diag.sync.state_sig(AP)
   local changed = sig ~= nil and sig ~= Core.enforced_sig
   if not AP.scan or not (tick % 5 == 0 or Core.scan_on_map_return or changed) then return end
@@ -370,7 +370,7 @@ end
 -- ------------------------------------------------------------------ the map was made (its game flow announces itself)
 function Core.map_created(AP, obj)
   Diag.leaving_map = nil -- a new map: we are on it again
-  Diag.gameflow_path = U.path_of(obj) -- (by name, the crash rule: Diag.map_flow looks it up)
+  Diag.gameflow_path = U.path_of(obj) -- (by name, the crash rule: Map.map_flow looks it up)
   -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
   -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
   -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
@@ -384,17 +384,17 @@ function Core.map_created(AP, obj)
   -- Rude Awakening on node 2-3B it would show Truck Stopped's checks, and the relics would look not counted).
   Core.redraw_key = Core.came_from_level and Diag.entered_level or nil
   Core.came_from_level = false
-  ExecuteWithDelay(500, function() ExecuteInGameThread(function()
+  U.later(500, function()
     U.guard(Diag.hook_camera, AP)
     if not Diag.panel_hooked then U.guard(Diag.hook_panel, AP) end
     if Diag.auto_shuffle then U.guard(Diag.hook_auto_shuffle, AP) end
-  end) end)
+  end)
   -- once the player has been placed on the map: open everything and load every island
-  ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() U.guard(Diag.map_ready, AP) end) end)
+  U.later(Diag.map_ready_ms or 1500, Diag.map_ready, AP)
   local map_gen = (Diag.map_gen or 0) + 1
   Diag.map_gen = map_gen
   for _, ms in ipairs({ 4000, 8000 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() U.guard(Core.map_pass, AP, map_gen, ms, 0) end) end)
+    U.later(ms, Core.map_pass, AP, map_gen, ms, 0)
   end
 end
 
@@ -412,10 +412,10 @@ function Core.map_pass(AP, map_gen, ms, tries)
   local just_arrived = Diag.t_arrive ~= nil and now - Diag.t_arrive < 1000
   if (walking or just_arrived) and tries < 60 then
     if tries == 0 then AP.log("[mapready] pass at " .. ms .. " ms waits until you stand still on a node") end
-    ExecuteWithDelay(500, function() ExecuteInGameThread(function() U.guard(Core.map_pass, AP, map_gen, ms, tries + 1) end) end)
+    U.later(500, Core.map_pass, AP, map_gen, ms, tries + 1)
     return
   end
-  -- (not before the game has opened the map itself: Diag.open_when_game_ready)
+  -- (not before the game has opened the map itself: Setup.open_when_game_ready)
   if Diag.map_game_ready_gen == map_gen then U.guard(Diag.open_everything, AP, true) end
   -- (no call to every path's own Unlock() here: the game draws the routes itself once it has opened the map, and
   -- the call moved the camera)
@@ -430,13 +430,13 @@ function Core.tape_created(AP, obj)
   if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
   Diag.tapes[path] = { made = Diag.now_ms() }
   -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
-  ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
-  ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+  U.later(300, U.find, path)
+  U.later(4000, function()
     local tape, known = U.find(path), Diag.tapes[path]
     if not (tape and known) then return end
     pcall(function() known.start = tonumber(tape:GetCurrentFlashbackCollectibleState()) end)
     AP.log("[results] tape at level start: state " .. tostring(known.start) .. " (" .. path:match("[^.]*$") .. ")")
-  end) end)
+  end)
 end
 
 -- ------------------------------------------------------------------ a game flow was made (one per level / menu / map)
@@ -446,10 +446,10 @@ function Core.flow_created(AP, obj)
   -- a level or a menu: the map's objects are gone or going; drop them untouched (the crash rule, map_shuffle.lua)
   if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then U.guard(Diag.forget_map_objects) end
   -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
-  if Diag.ui_flow_class == "LavaMenuGameFlow" then U.guard(Diag.save_may_change, AP) end
+  if Diag.ui_flow_class == "LavaMenuGameFlow" then U.guard(Core.save_may_change, AP) end
   local name, flow_path = "?", U.path_of(obj) -- (read now: the flow can be gone when the 300 ms are over)
   pcall(function() name = obj:GetFullName() end)
-  ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.guard(Core.flow_step, AP, name, flow_path) end) end)
+  U.later(300, Core.flow_step, AP, name, flow_path)
 end
 
 -- 0.3 s later
@@ -486,7 +486,7 @@ function Core.level_loaded(flow_path)
   U.find(flow_path)
   Diag.leaving_map = nil -- the level has loaded
   Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
-  -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
+  -- a new level visit: delayed work started for the level before is now stale (see Results.level_later)
   Diag.level_gen = (Diag.level_gen or 0) + 1
   U.guard(Diag.feed_new_screen) -- the message feed moves to the level HUD
   Core.came_from_level = true -- the next map load comes back from this level
@@ -500,19 +500,19 @@ function Core.level_steps(AP, name)
   U.guard(Diag.journal_level_loaded, AP, name) -- (started from the Journal? then it is the level played now)
   U.guard(Diag.watch_level_start, AP)
   U.guard(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
-  ExecuteWithDelay(4000, function() ExecuteInGameThread(function() U.guard(Diag.reset_lives_once, AP) end) end)
+  U.later(4000, Diag.reset_lives_once, AP)
   -- the effects' lookups, done now so the first extra or trap of the level does not stall play
   -- (its last step applies the items that arrived during loading; the later timer is a safety net for when
   -- the warm-up could not run)
   local warm_ms, safety_ms = 4500, 9000
   pcall(function() local E = require("effects"); warm_ms, safety_ms = E.warm_start_ms, E.warm_safety_ms end)
-  ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() U.guard(Diag.warm_level_lookups, AP) end) end)
-  ExecuteWithDelay(safety_ms, function() ExecuteInGameThread(function()
+  U.later(warm_ms, Diag.warm_level_lookups, AP)
+  U.later(safety_ms, function()
     if #(AP.pending_effects or {}) > 0 and AP.log then
       AP.log("[rules] level start: safety timer, applying the items that came while loading")
     end
     U.guard(Diag.flush_effects, AP)
-  end) end)
+  end)
 end
 
 -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
@@ -604,7 +604,7 @@ function Core.watch(AP)
   U.guard(Diag.poll_bz, AP)
   lap("N. Verted")
 
-  if on_map then Diag.save_check(AP, Core.tick, lap) end
+  if on_map then Core.save_check(AP, Core.tick, lap) end
   -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
   if on_map then U.guard(Diag.lock_refresh, AP) end
   U.guard(Diag.journal_refresh, AP)
@@ -710,7 +710,7 @@ function Diag.install(AP)
   Core.bind_test_keys(AP)
   U.guard(Diag.hook_map_events, AP)
   -- game update safety: a few seconds in (the feed is ready to say it), once
-  ExecuteWithDelay(3000, function() ExecuteInGameThread(function() U.guard(Core.game_check, AP) end) end)
+  U.later(3000, Core.game_check, AP)
   local ok2, err2 = pcall(LoopAsync, 2000, function() return Core.watch_loop(AP) end)
   AP.log("[diag] watcher loop: " .. tostring(ok2) .. (ok2 and "" or (" " .. tostring(err2))))
 end

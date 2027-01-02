@@ -4,7 +4,7 @@ local Diag = require("diag")
 local Chat = require("ui_chat")
 local Box = require("ui_connectbox")
 local Core = require("core").core
-local Map = require("map_shuffle")
+local Map, Setup = require("map_shuffle"), require("map_setup")
 local Panel = require("level_panel")
 local Locks = require("locks")
 local Results = require("level_results")
@@ -53,9 +53,9 @@ do
   Diag.sync = Diag.sync or {}
   Diag.sync.dry_done = "123"
   local Map = require("map_shuffle")
-  Map.arrival_marked, Map.unlocked_rows = { ["Arrive5-1"] = true }, { ["5-1"] = true }
-  Diag.save_may_change(ap)
-  check(next(Map.arrival_marked) == nil and next(Map.unlocked_rows) == nil,
+  Setup.arrival_marked, Map.unlocked_rows = { ["Arrive5-1"] = true }, { ["5-1"] = true }
+  Diag.core.save_may_change(ap)
+  check(next(Setup.arrival_marked) == nil and next(Map.unlocked_rows) == nil,
     "...what was written into the last save (levels unlocked, cinematics seen) is written into the next one too")
   check(ap.synced_session == nil and Diag.sync.dry_done == nil,
     "back at the main menu: the save re-sync runs again for the next save loaded")
@@ -343,7 +343,7 @@ do
   test_object("/Map/Flow2", { IsValid = function() touched = true; return true end })
   local o_path, o_leave, o_ok = Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok
   Diag.gameflow_path, Diag.leaving_map, Diag.map_notify_ok = "/Map/Flow2", nil, true
-  check(Diag.on_map() == true and Diag.map_flow() ~= nil, "map flow by name: on the map while it is found")
+  check(Diag.on_map() == true and Map.map_flow() ~= nil, "map flow by name: on the map while it is found")
   test_objects["/Map/Flow2"] = nil -- the game deleted it
   touched = false
   check(Diag.on_map() == false and not touched and Diag.gameflow_path == nil,
@@ -480,17 +480,17 @@ do
   local o_sm, o_seed, o_fname = Diag.save_manager, Diag.seed_mode, FName
   Diag.save_manager, Diag.seed_mode = function() return sm end, function() return true end
   FName = function(x) return { ToString = function() return x end } end
-  Map.arrival_marked = {}
+  Setup.arrival_marked = {}
   local lines = {}
   local ap = { log = function(m) lines[#lines + 1] = m end }
   local nodes = { node("Arrive5-1"), node("None"), node(""), node("Arrive1-1"), node("Arrive5-1") }
-  Map.mark_arrival_cinematics_seen(ap, nodes)
+  Setup.mark_arrival_cinematics_seen(ap, nodes)
   check(#set == 1 and set[1] == "Arrive5-1=true" and lines[1]:find("marked as seen (1): Arrive5-1", 1, true),
     "arrival cinematics: not yet seen ones marked as seen (empty names and seen ones left alone)")
-  Map.mark_arrival_cinematics_seen(ap, nodes)
+  Setup.mark_arrival_cinematics_seen(ap, nodes)
   check(#set == 1, "...once per game session: the next map load calls nothing")
   Diag.save_manager, Diag.seed_mode, FName = o_sm, o_seed, o_fname
-  Map.arrival_marked = {}
+  Setup.arrival_marked = {}
 end
 -- F3 asks the client for a bug report, as if "/report" were typed; never while typing in a box
 do

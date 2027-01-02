@@ -91,7 +91,7 @@ function Hooks.register(AP)
           end
           if r.bBizarroCompleted then clears = clears + 1; AP.check_clear(lv.name, true, true) end
           -- With a seed, gems / tapes in the save show RECEIVED items, so they never send checks: those come
-          -- from the level's own results (Diag.level_results, Option A). Without a seed (testing) they still do.
+          -- from the level's own results (level_results.lua). Without a seed (testing) they still do.
           local collect_ok = not AP.slot
           if r.bHasVHSFlashbackCollectible then tapes = tapes + 1; if collect_ok then AP.check_tape(lv.name, true) end end
           -- TimeTrialRelic = best tier earned, the game's ELavaMedalType: -1 none, 0 Sapphire, 1 Gold, 2 Platinum,

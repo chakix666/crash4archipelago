@@ -83,7 +83,7 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   calling it crashes), the engine's `OpenLevel` / `LoadStreamLevel` (crash).
 - **The map can open late ("slow start"):** after some levels and on a loaded save, the game opens the map's spots and
   paths seconds after the map object exists. If the mod opens them first, the game finds them already open and draws
-  no routes. The mod waits until the game has opened most spots itself (`Diag.open_when_game_ready`), and holds the
+  no routes. The mod waits until the game has opened most spots itself (`Setup.open_when_game_ready` in `map_setup.lua`), and holds the
   shuffled levels until the game has placed the player.
 - **The camera:** after a map load the mod tells the camera which spot you stand on; it must search all spots (bosses
   are not shuffled). The paths' "unlocked" event moves the camera.

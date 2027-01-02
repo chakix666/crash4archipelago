@@ -8,11 +8,10 @@
 --     "linear" colour numbers (Diag.ui_linear). Font: the game's UI_Body_Font via the widget's Font struct.
 -- More in docs/FINDING_HOOKS.md ("Drawing on screen").
 local Diag = require("diag")
--- (This file's own names live in its own table, Common; only the names other files use stay on the
--- shared Diag table: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
--- Diag.ui_game_flow_created, Diag.ui_hud_host, Diag.ui_in_level, Diag.ui_level_forget, Diag.ui_level_gen,
--- Diag.ui_level_host, Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching. Tests reach the rest through
--- require("ui_common").)
+-- (This file's own names live in its own table, Common; tests reach them through require("ui_common"). On the shared
+-- table, for other files: Diag.ui_boxes_forget, Diag.ui_colours, Diag.ui_flow_class, Diag.ui_flow_path,
+-- Diag.ui_game_flow_created, Diag.ui_hud_host, Diag.ui_in_level, Diag.ui_level_gen, Diag.ui_level_host,
+-- Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching.)
 local Common = {}
 local U = require("util")
 
@@ -74,7 +73,7 @@ Diag.ui_in_level = false       -- the last game flow was a level (LavaSPGameFlow
 
 -- Forget everything on the old level screen. Only the mod's own notes are changed (no game calls), so this is safe
 -- inside the game's "new object" notifications; an open box is let go a moment later (Diag.ui_boxes_forget).
-function Diag.ui_level_forget()
+function Common.ui_level_forget()
   Diag.status_level = nil
   Diag.ui_hud_host = nil
   if Diag.feed_host and Diag.feed_host.kind == "level" then
@@ -104,7 +103,7 @@ function Diag.ui_game_flow_created(obj)
   -- no level any more (map / menu): forget the old level's finish line and its tapes
   if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} else Common.forget_old_tapes() end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
-  Diag.ui_level_forget()
+  Common.ui_level_forget()
 end
 
 function Common.level_screen_ready(AP, hud, gen)
@@ -140,14 +139,14 @@ function Diag.ui_watch_level_screen(AP)
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
-    Diag.ui_level_forget()
+    Common.ui_level_forget()
     local path = U.path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
-    ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
+    U.later(1000, function()
       if gen ~= Diag.ui_level_gen then return end
       local hud = U.find(path)
       if hud then U.guard(Common.level_screen_ready, AP, hud, gen)
       else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
-    end) end)
+    end)
   end)
   Diag.ui_watching = ok
   AP.log("[ui] watching for new level screens: " .. tostring(ok))

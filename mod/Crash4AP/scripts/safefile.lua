@@ -5,6 +5,16 @@
 -- never reached the outbox, and a crash while the state file (lua_state.txt) is written must not lose it.
 local F = {}
 
+-- The lines of a file, or nil when it cannot be opened.
+function F.read_lines(path)
+  local f = io.open(path, "r")
+  if not f then return nil end
+  local lines = {}
+  for line in f:lines() do lines[#lines + 1] = line end
+  f:close()
+  return lines
+end
+
 -- Append one line. Returns true, or false and why. When the file does not end with a line break (an earlier write
 -- that broke off half-way), a line break goes first, so the new line is never glued to the broken one (the client
 -- only reads whole lines, and "LOLOC 123" would be lost).

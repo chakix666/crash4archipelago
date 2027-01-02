@@ -1,7 +1,7 @@
 -- The mod on stand-ins for UE4SS (see standins.lua): extras and traps.
 dofile(arg[2] .. "/standins.lua")
 local Diag = require("diag")
-local Effects = require("effects")
+local Effects, Items, Nitro = require("effects"), require("item_effects"), require("nitro")
 
 -- an effect whose game objects are not loaded yet waits on the list
 do
@@ -23,6 +23,24 @@ do
     " tries it runs anyway (never stuck on the list)")
   Effects.in_level, ExecuteWithDelay, Effects.run_effect = o_in, o_delay, o_run
   Effects.flushing, Effects.effect_waits = false, 0
+end
+
+-- every extra and trap an item can be has an entry that says what it needs and what it does
+do
+  local without, n = {}, 0
+  for _, item in pairs(require("generated_data").items) do
+    if item.kind == "filler" or item.kind == "trap" then
+      n = n + 1
+      local effect = Effects.LIST[item.name]
+      if not (effect and effect.run and effect.ready) then without[#without + 1] = item.name end
+    end
+  end
+  check(n > 5 and #without == 0, n .. " extras and traps, each with an entry in item_effects.lua (" .. table.concat(without, ", ") .. ")")
+  for name in pairs(Effects.LIST) do
+    local found = false
+    for _, item in pairs(require("generated_data").items) do if item.name == name then found = true end end
+    check(found, "...and the entry " .. name .. " is an item")
+  end
 end
 
 -- a delayed step that fails is in the log
@@ -213,11 +231,11 @@ do
   local pawn = fake_pawn(1)
   local pc = { IsValid = function() return true end }
   local later = {}
-  local o_pp, o_delay, o_game, o_lib, o_lives = Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.mask_lib, Effects.lives_rules
+  local o_pp, o_delay, o_game, o_lib, o_lives = Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Items.mask_lib, Effects.lives_rules
   Effects.player_pawn = function() return pawn, pc end
   ExecuteWithDelay = function(ms, fn) later[#later + 1] = fn end
   ExecuteInGameThread = function(fn) fn() end
-  Effects.timed = {}
+  Items.timed = {}
   Effects.run_effect(ap, "Shrink")
   check(math.abs(pawn.scale.X - 0.6) < 1e-6 and math.abs(pawn.CharacterMovement.MaxWalkSpeed - 287.5) < 1e-6,
     "Shrink: smaller (0.6) and a little faster (287.5)")
@@ -226,8 +244,8 @@ do
     "Grow during Shrink: from Crash's normal size (1.5, 212.5), not from the small one")
   do
     local kept = false
-    for _, v in pairs(Effects.timed.size) do if v == pawn or v == pawn.CharacterMovement then kept = true end end
-    check(not kept and type(Effects.timed.size.who) == "string", "...who was changed is kept as a text, not as an object")
+    for _, v in pairs(Items.timed.size) do if v == pawn or v == pawn.CharacterMovement then kept = true end end
+    check(not kept and type(Items.timed.size.who) == "string", "...who was changed is kept as a text, not as an object")
   end
   later[1]()
   check(math.abs(pawn.scale.X - 1.5) < 1e-6, "...the first timer ends: nothing changes (the newer one is running)")
@@ -235,7 +253,7 @@ do
   check(pawn.scale.X == 1 and pawn.CharacterMovement.MaxWalkSpeed == 250, "...the last timer ends: Crash is normal again")
   later = {}
   Effects.run_effect(ap, "Low Gravity Trap")
-  check(math.abs(pawn.CharacterMovement.GravityScale - Effects.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Effects.LOW_GRAVITY)
+  check(math.abs(pawn.CharacterMovement.GravityScale - Items.LOW_GRAVITY) < 1e-6, "Low Gravity: gravity x" .. Items.LOW_GRAVITY)
   pawn = fake_pawn(2) -- a new level: a new Crash before the 10 s are over
   later[1]()
   check(pawn.CharacterMovement.GravityScale == 1, "...a new level: the new Crash is not touched, nothing undone")
@@ -248,7 +266,7 @@ do
   end
   -- masks
   local level = 0
-  Effects.mask_lib = function() return {
+  Items.mask_lib = function() return {
     GetAkuMaskPowerLevel = function() return level end,
     GrantAkuAkuMask = function(_, _, l) level = l end,
     RemoveAllAkuMasks = function() level = 0 end } end
@@ -269,7 +287,7 @@ do
   Diag.flush_effects = function() flushes = flushes + 1 end
   local refuse = true
   level = 0
-  Effects.mask_lib = function() return {
+  Items.mask_lib = function() return {
     GetAkuMaskPowerLevel = function() return level end,
     GrantAkuAkuMask = function(_, _, l) if not refuse then level = l end end,
     RemoveAllAkuMasks = function() level = 0 end } end
@@ -342,19 +360,19 @@ do
   later = { later[#later] }
   pawn = mount
   table.remove(later, 1)()
-  check(crash.scale.X < 1 and mount.scale.X == 1 and #later == 1 and Effects.timed.size ~= nil,
+  check(crash.scale.X < 1 and mount.scale.X == 1 and #later == 1 and Items.timed.size ~= nil,
     "...Shrink ends while he rides: not undone yet, looked at again")
   table.remove(later, 1)()
   pawn = crash
   table.remove(later, 1)()
-  check(crash.scale.X == 1 and #later == 0 and Effects.timed.size == nil, "...undone once he is off")
+  check(crash.scale.X == 1 and #later == 0 and Items.timed.size == nil, "...undone once he is off")
   Effects.run_effect(ap, "Shrink")
   pawn, later = mount, { later[#later] }
   table.remove(later, 1)()
   Diag.ui_level_gen = Diag.ui_level_gen + 1
   table.remove(later, 1)()
-  check(#later == 0 and Effects.timed.size == nil and mount.scale.X == 1, "...another level meanwhile: nothing to undo")
-  Effects.timed = {}
+  check(#later == 0 and Items.timed.size == nil and mount.scale.X == 1, "...another level meanwhile: nothing to undo")
+  Items.timed = {}
   Effects.crash_wait, ap.pending_effects, ap.log = nil, {}, o_log
   Diag.now_ms, Diag.ui_level_gen, Diag.flush_effects, ap.save_state = o_now, o_gen, o_flush, o_save
   -- lives
@@ -369,8 +387,8 @@ do
   check(lives == 2, "Lose a Life with 3: 2")
   check(Effects.effect_ready("Shrink") and Effects.effect_ready("Aku Aku") and Effects.effect_ready("Lose a Life Trap"),
     "the new effects are ready when Crash, the masks and the lives are there")
-  Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.mask_lib, Effects.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
-  Effects.timed = {}
+  Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Items.mask_lib, Effects.lives_rules = o_pp, o_delay, o_game, o_lib, o_lives
+  Items.timed = {}
 end
 
 -- the Nitro Countdown (stand-ins for Crash, the crate count and the timers)
@@ -388,20 +406,20 @@ do
   ExecuteInGameThread = function(fn) fn() end
   Effects.kill_player = function() kills = kills + 1; return true end
   Diag.ap_say = function() end
-  Diag.ui_level_gen, Diag.feed_level_over, Effects.nitro = 300, false, nil
+  Diag.ui_level_gen, Diag.feed_level_over, Nitro.now = 300, false, nil
   test_object("/Test/Level.GameState_1", gs)
   local function fresh() Effects.level_cache = { gen = 300, gamestate = "/Test/Level.GameState_1" } end
   local function tick() local fn = table.remove(later, 1); if fn then fn() end end
   fresh()
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  check(Effects.nitro and Effects.nitro.need == 10 and Effects.nitro.left == 30, "Nitro Countdown: break 10 crates in 30 s")
-  check(type(Effects.nitro.who) == "string" and Effects.nitro.pawn == nil, "...Crash is not kept as an object")
+  check(Nitro.now and Nitro.now.need == 10 and Nitro.now.left == 30, "Nitro Countdown: break 10 crates in 30 s")
+  check(type(Nitro.now.who) == "string" and Nitro.now.pawn == nil, "...Crash is not kept as an object")
   scored = 9; tick()
-  check(Effects.nitro and Effects.nitro.broken == 4 and Effects.nitro.left == 29, "...4 crates broken, 29 s left")
+  check(Nitro.now and Nitro.now.broken == 4 and Nitro.now.left == 29, "...4 crates broken, 29 s left")
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  check(Effects.nitro.need == 20 and Effects.nitro.left == 30, "...a second one: back to 30 s, 20 crates in all")
+  check(Nitro.now.need == 20 and Nitro.now.left == 30, "...a second one: back to 30 s, 20 crates in all")
   scored = 25; tick()
-  check(Effects.nitro == nil and kills == 0, "...20 crates broken in time: defused, no boom")
+  check(Nitro.now == nil and kills == 0, "...20 crates broken in time: defused, no boom")
   -- Crash on a vehicle: the countdown waits, and goes on when he is off it
   do
     local function named(class, address)
@@ -417,16 +435,16 @@ do
     tick()
     pawn = named("BP_CL13389_BallMount_C", 8)
     tick(); tick(); tick()
-    check(Effects.nitro and Effects.nitro.left == 29 and kills == 0 and table.concat(shown, ", ") == "show 30.0, hide",
+    check(Nitro.now and Nitro.now.left == 29 and kills == 0 and table.concat(shown, ", ") == "show 30.0, hide",
       "Nitro while riding: the time stands still, the timer is hidden once (" .. table.concat(shown, ", ") .. ")")
     scored = 9; tick()
-    check(Effects.nitro.broken == 4, "...crates broken meanwhile count")
+    check(Nitro.now.broken == 4, "...crates broken meanwhile count")
     pawn = named("BP_Crash_C", 9)
     tick()
-    check(Effects.nitro and Effects.nitro.left == 28 and shown[#shown] == "show 29.0", "...off it: it goes on, shown again")
+    check(Nitro.now and Nitro.now.left == 28 and shown[#shown] == "show 29.0", "...off it: it goes on, shown again")
     pawn = named("BP_Crash_C", 10)
     tick()
-    check(Effects.nitro == nil and kills == 0, "...another Crash without a ride (a new screen): stopped, as before")
+    check(Nitro.now == nil and kills == 0, "...another Crash without a ride (a new screen): stopped, as before")
     pawn, later = o_pawn, {}
     test_objects["/Script/Lava.Default__LavaUIFunctionLibrary"] = nil
   end
@@ -434,15 +452,15 @@ do
   scored, total = 85, 100; later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  check(Effects.nitro.need == 15, "a second one with 15 crates left: 15 in all, not 20")
-  later = {}; ap.pending_effects = nil; Effects.nitro = nil
+  check(Nitro.now.need == 15, "a second one with 15 crates left: 15 in all, not 20")
+  later = {}; ap.pending_effects = nil; Nitro.now = nil
   scored, total = 90, 100
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  Effects.nitro.left = 12
+  Nitro.now.left = 12
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  check(Effects.nitro.need == 10 and Effects.nitro.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
+  check(Nitro.now.need == 10 and Nitro.now.left == 12 and ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap",
     "...none to spare: the running one carries on as it was, the new one waits for the next level")
-  ap.pending_effects, Effects.nitro_defer_gen, Effects.nitro = nil, nil, nil
+  ap.pending_effects, Nitro.defer_gen, Nitro.now = nil, nil, nil
   scored, total = 25, 100; later = {}
   -- readiness: Nitro waits for the crate count, Low Gravity for the movement part
   do
@@ -462,13 +480,13 @@ do
   later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
   for _ = 1, 30 do tick() end
-  check(Effects.nitro == nil and kills == 1, "time is up: boom (Nitro)")
+  check(Nitro.now == nil and kills == 1, "time is up: boom (Nitro)")
   -- the level changes while it runs
   later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
   Diag.ui_level_gen = 301; fresh(); Effects.level_cache.gen = 301
   tick()
-  check(Effects.nitro == nil and kills == 1, "a new level while it runs: stopped, no boom")
+  check(Nitro.now == nil and kills == 1, "a new level while it runs: stopped, no boom")
   -- Crash dies anyway (the game's death hook): stopped at once, and the feed says so
   Diag.ui_level_gen = 300; fresh(); later = {}
   local said = {}
@@ -477,7 +495,7 @@ do
   Diag.tt_active = true
   local death = hooks["/Script/Lava.ObjectRules_PlayerDeaths:OnPlayerDied"]
   if death then death({}) end
-  check(death ~= nil and Effects.nitro == nil and kills == 1, "Crash dies anyway: stopped at once")
+  check(death ~= nil and Nitro.now == nil and kills == 1, "Crash dies anyway: stopped at once")
   check(said[#said] == "Nitro stopped: Crash died", "...the feed says it was stopped")
   check(Diag.tt_active == false, "dying cancels a time trial: the next Nitro Countdown uses the timer again")
   Diag.ap_say = function() end
@@ -486,12 +504,12 @@ do
   Effects.run_effect(ap, "Nitro Countdown Trap")
   Diag.death_count = (Diag.death_count or 0) + 1
   tick()
-  check(Effects.nitro == nil and kills == 1, "a death seen on the next second: stopped too")
+  check(Nitro.now == nil and kills == 1, "a death seen on the next second: stopped too")
   -- a time trial: the countdown is text in the feed, the game's clock is never touched
   do
     local says, timer_calls = {}, 0
-    local o_tt, o_sfo, o_rules = Effects.in_time_trial, StaticFindObject, Effects.level_rules
-    Effects.in_time_trial = function() return true end
+    local o_tt, o_sfo, o_rules = Nitro.in_time_trial, StaticFindObject, Effects.level_rules
+    Nitro.in_time_trial = function() return true end
     -- the time trial rules: their frozen time grows as crates are broken
     local frozen, rule_lookups = 0, 0
     local ta = test_object("/Test/Level.TimeAttack_1",
@@ -510,14 +528,14 @@ do
       return o_sfo(path)
     end
     Diag.ap_say = function(text) says[#says + 1] = text end
-    later = {}; Effects.nitro = nil
+    later = {}; Nitro.now = nil
     Effects.run_effect(ap, "Nitro Countdown Trap")
-    check(Effects.nitro and Effects.nitro.time_trial == true, "time trial: the countdown knows it is in a time trial")
+    check(Nitro.now and Nitro.now.time_trial == true, "time trial: the countdown knows it is in a time trial")
     for _ = 1, 5 do tick() end
     check(timer_calls == 0, "...the game's timer (the time trial clock) is never touched")
     check(says[#says] == "Nitro! 25 s, 10 s of freeze to go", "...every 5 s a feed line says the time and freeze left")
     for _ = 1, 25 do tick() end
-    check(Effects.nitro == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
+    check(Nitro.now == nil and kills == 2 and timer_calls == 0, "...time up: boom, still without touching the clock")
     check(rule_lookups == 1, "...the time trial rules are found once, not every second (no lag)")
     -- the time trial rules not found when it starts, 7 s already frozen: the
     -- first read is the start, so those 7 s do not count
@@ -526,37 +544,37 @@ do
       Effects.level_rules = function() return nil end
       later = {}; frozen = 7
       Effects.run_effect(ap, "Nitro Countdown Trap")
-      check(Effects.nitro.freeze_start == nil, "time trial rules not found yet: no start value")
+      check(Nitro.now.freeze_start == nil, "time trial rules not found yet: no start value")
       Effects.level_rules = o_lr
       for _ = 1, 5 do tick() end
-      check(Effects.nitro and Effects.nitro.freeze_start == 7 and Effects.nitro.frozen == 0,
+      check(Nitro.now and Nitro.now.freeze_start == 7 and Nitro.now.frozen == 0,
         "...the first read (7 s) is the start, the time frozen before the trap does not count")
-      Effects.nitro = nil; later = {}; frozen = 0
+      Nitro.now = nil; later = {}; frozen = 0
     end
     -- crates freeze the clock: 10 s of freeze defuses it
     later = {}; says = {}
     Effects.run_effect(ap, "Nitro Countdown Trap")
     frozen = 3; tick()
-    check(Effects.nitro and Effects.nitro.frozen == 3, "time trial: 3 s frozen by crates counts")
+    check(Nitro.now and Nitro.now.frozen == 3, "time trial: 3 s frozen by crates counts")
     Effects.run_effect(ap, "Nitro Countdown Trap")
-    check(Effects.nitro.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
+    check(Nitro.now.freeze_need == 20 and says[#says] == "Another Nitro! 17 s of freeze to go, 30 seconds",
       "...a second one: 10 s more freeze needed")
     frozen = 23; tick()
-    check(Effects.nitro == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
+    check(Nitro.now == nil and kills == 2 and says[#says] == "Nitro defused!", "...20 s frozen: defused, no boom")
     -- the clock picked up while a countdown runs on the timer: it moves to the feed at once
-    Effects.in_time_trial = o_tt
+    Nitro.in_time_trial = o_tt
     Diag.tt_active = false; later = {}; says = {}
     Effects.run_effect(ap, "Nitro Countdown Trap")
-    check(Effects.nitro and not Effects.nitro.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
+    check(Nitro.now and not Nitro.now.time_trial and timer_calls > 0, "a normal run: the countdown uses the timer")
     tick()
     local calls_before = timer_calls
     Diag.tt_active = true
     tick()
-    check(Effects.nitro.time_trial == true and timer_calls == calls_before,
+    check(Nitro.now.time_trial == true and timer_calls == calls_before,
       "...the time trial clock picked up: it moves to the feed and stops touching the timer")
     check(says[#says] == "Nitro! 29 s, 10 s of freeze to go", "...and the feed says the time left at once")
     for _ = 1, 30 do tick() end
-    check(Effects.nitro == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
+    check(Nitro.now == nil and kills == 3 and timer_calls == calls_before, "...time up: boom, the clock left alone")
     Diag.tt_active = false
     StaticFindObject, Effects.level_rules = o_sfo, o_rules
     Diag.ap_say = function() end
@@ -564,7 +582,7 @@ do
   -- no crates left
   scored, total = 100, 100; later = {}
   Effects.run_effect(ap, "Nitro Countdown Trap")
-  check(Effects.nitro == nil and #later == 0, "no crates left in the level: no countdown here")
+  check(Nitro.now == nil and #later == 0, "no crates left in the level: no countdown here")
   check(ap.pending_effects and ap.pending_effects[1] == "Nitro Countdown Trap" and Effects.effect_deferred("Nitro Countdown Trap"),
     "...it goes back on the list and waits for another level (polish: not wasted)")
   -- the list runs the effects behind it now and keeps the Nitro for the next level
@@ -584,7 +602,7 @@ do
     check(not Effects.effect_deferred("Nitro Countdown Trap"), "...and runs again at the next level")
     Diag.ui_level_gen = 300
     Effects.in_level, Effects.effect_ready, Effects.run_effect = o_in, o_ready, o_run
-    ap.pending_effects, Effects.nitro_defer_gen, Effects.flushing = nil, nil, false
+    ap.pending_effects, Nitro.defer_gen, Effects.flushing = nil, nil, false
   end
   -- feed lines when an effect does nothing, ends, or waits
   do
@@ -597,7 +615,7 @@ do
     Diag.ap_say = function() end
   end
   Effects.player_pawn, ExecuteWithDelay, ExecuteInGameThread, Effects.kill_player, Diag.ap_say, Diag.ui_level_gen = o[1], o[2], o[3], o[4], o[5], o[6]
-  Effects.level_cache, Effects.nitro = { gen = -1 }, nil
+  Effects.level_cache, Nitro.now = { gen = -1 }, nil
 end
 
 finish()

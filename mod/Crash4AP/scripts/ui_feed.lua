@@ -13,10 +13,10 @@
 -- When anything changes (a new message, one timing out, a new map / level) all lines are taken off and added again:
 -- adding is what is known to work, moving widgets that are already shown is not tested.
 local Diag = require("diag")
--- (This file's own names live in its own table, Feed; only the names other files use stay on the
--- shared Diag table: Diag.feed_dirty, Diag.feed_find_host, Diag.feed_install, Diag.feed_level_pad, Diag.feed_local,
--- Diag.feed_map_gap, Diag.feed_msgs, Diag.feed_new_screen, Diag.feed_text, Diag.ui_slow_ms. Tests reach the rest
--- through require("ui_feed").)
+-- (This file's own names live in its own table, Feed; tests reach them through require("ui_feed"). On the shared
+-- table, for other files: Diag.feed_dirty, Diag.feed_find_host, Diag.feed_host, Diag.feed_install,
+-- Diag.feed_level_pad, Diag.feed_lift, Diag.feed_local, Diag.feed_map_gap, Diag.feed_msgs, Diag.feed_new_screen,
+-- Diag.feed_text, Diag.feed_widgets, Diag.ui_slow_ms.)
 local Feed = {}
 local U = require("util")
 local Common = require("ui_common")
@@ -27,7 +27,7 @@ Feed.max = 5          -- lines on screen at most
 Feed.show_ms = 10000  -- how long a line stays fully shown
 Feed.fade_ms = 1500   -- then it fades out over this long
 Feed.line_h = 38      -- height of one line (layout units)
-Diag.feed_size = 26        -- font size
+Feed.size = 26        -- font size
 Diag.feed_level_pad = { left = 70, bottom = 150 } -- level HUD: from the bottom left corner
 Diag.feed_map_gap = 6      -- map: space between the prompt area and the lowest line
 
@@ -38,8 +38,9 @@ Diag.feed_lift = 0         -- map: extra room under the lines (the chat box sits
 Diag.ui_slow_ms = 15       -- UI work slower than this is logged as "[time] ..." (to find hitches)
 Diag.feed_host = nil       -- { overlay, tree, kind = "map"/"level", key }
 
--- One coloured text block (colour and font written into its own structs: the way that works).
-function Diag.feed_text(tree, text, colour)
+-- One coloured text block (colour and font written into its own structs: the way that works). size: the feed's own when
+-- not given.
+function Diag.feed_text(tree, text, colour, size)
   local tb = Common.new_widget("/Script/UMG.TextBlock", tree, "Feed")
   if not tb then return nil end
   pcall(function() tb:SetText(FText(text)) end)
@@ -56,7 +57,7 @@ function Diag.feed_text(tree, text, colour)
   end)
   local font = StaticFindObject("/UserInterfaceArtProduction/Fonts/UI_Body_Font.UI_Body_Font")
   pcall(function() if valid(font) then tb.Font.FontObject = font end end)
-  pcall(function() tb.Font.Size = Diag.feed_size end)
+  pcall(function() tb.Font.Size = size or Feed.size end)
   return tb
 end
 

@@ -9,9 +9,9 @@
 -- (Items.top, tuned in game). Rebuilt when what you own changes or a new map screen appears.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Items; only the names other files use stay on the
--- shared Diag table: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host, Diag.items_new_screen,
--- Diag.items_size, Diag.items_tick. Tests reach the rest through require("ui_items").)
+-- (This file's own names live in its own table, Items; tests reach them through require("ui_items"). On the shared
+-- table, for other files: Diag.items_bottom, Diag.items_busy, Diag.items_find_host, Diag.items_host,
+-- Diag.items_new_screen, Diag.items_size, Diag.items_tick.)
 local Items = {}
 local U = require("util")
 local Common = require("ui_common")
@@ -310,13 +310,12 @@ end
 
 -- Draw rows into the panel's overlay from `top` down; the boxes go into `list`. Returns where the rows end.
 local function draw_rows(host, rows, top, list)
-  local old_size = Diag.feed_size
   for _, row in ipairs(rows) do
     local row_top = top
     top = top + Items.row_height(row)
     local box = Common.new_widget("/Script/UMG.HorizontalBox", host.tree, "Items")
     local pics = Items.row_has_pics(row)
-    Diag.feed_size = pics and Items.pic_label_size or Diag.items_size -- Diag.feed_text uses the feed's size
+    local size = pics and Items.pic_label_size or Diag.items_size
     if box then
       for _, seg in ipairs(row) do
         if seg[2] ~= "" then
@@ -327,7 +326,7 @@ local function draw_rows(host, rows, top, list)
           if tex then w = Items.image(host.tree, tex, seg.owned, Items.icon_size_of(seg.pic)) end
           local text = seg[2]
           if pics and not seg.pic and text == "  " then text = Items.pic_gap end
-          if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1]) end
+          if not w and text ~= "" then w = Diag.feed_text(host.tree, text, seg[1], size) end
           if w then pcall(function() box:AddChildToHorizontalBox(w) end) end
         end
       end
@@ -341,7 +340,6 @@ local function draw_rows(host, rows, top, list)
       end
     end
   end
-  Diag.feed_size = old_size
   return top
 end
 

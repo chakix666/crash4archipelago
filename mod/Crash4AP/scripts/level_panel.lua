@@ -2,13 +2,13 @@
 -- its hooks and the timing helpers. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Panel; only the names other files use stay on the
--- shared Diag table: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top, Diag.hook_panel,
--- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.tmark.
--- Tests reach the rest through require("level_panel").)
+-- (This file's own names live in its own table, Panel; tests reach them through require("level_panel"). On the shared
+-- table, for other files: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top,
+-- Diag.hook_panel, Diag.live_panel, Diag.lock_title, Diag.now_ms, Diag.outro_title, Diag.ov_cache,
+-- Diag.overlay_done_key, Diag.overlay_key, Diag.panel_hooked, Diag.panel_path, Diag.refill_panel, Diag.show_items,
+-- Diag.step_off_key, Diag.tmark, Diag.top_empty, Diag.top_text.)
 local Panel = {}
 local U = require("util")
-local norm_name = U.norm_name
 
 
 -- The game ADDS an outline's colour to what is behind it: pure colours stay themselves the longest, and on the map, where
@@ -308,9 +308,9 @@ function Diag.refill_panel(AP, key)
   U.guard(Diag.apply_level_overlay, AP, key, true)
   local gen = Diag.node_gen
   for _, ms in ipairs({ 250, 700 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    U.later(ms, function()
       if Diag.overlay_key == key and Diag.node_gen == gen then U.guard(Diag.apply_level_overlay, AP, key, true) end
-    end) end)
+    end)
   end
 end
 
@@ -381,12 +381,10 @@ function Panel.items_summary(key)
   local AP = Diag.AP
   local scouts = AP and AP.server and AP.server.scouts
   if not scouts or not next(scouts) then return nil end
-  local name = Diag.key_to_name[key]
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if not idx then return nil end
+  if not Diag.location_id(key, 0) then return nil end
   local counts, others = {}, 0
   for _, ck in ipairs(Diag.check_kinds) do
-    local sc = scouts[D.location_base + idx * 100 + ck[2]]
+    local sc = scouts[Diag.location_id(key, ck[2])]
     if sc and Diag.check_state(key, ck) == "todo" then
       if sc.own then
         local g = item_group(D.items[sc.item])
@@ -425,14 +423,7 @@ function Panel.on_panel_update(AP, self)
   if key == "Locked" or Diag.lock_pending then
     if Diag.lock_pending then
       U.guard(Diag.write_lock_text, AP)
-      -- The game writes its own level name a frame or two AFTER this event (seen after entry cutscenes, where
-      -- the panel is refilled seconds after arriving): check again quickly. Writes only if the text is wrong.
-      local gen = Diag.node_gen
-      for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
-        ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-          if Diag.lock_pending and Diag.node_gen == gen then U.guard(Diag.write_lock_text, AP) end
-        end) end)
-      end
+      Diag.rewrite_lock_text(AP)
     end
     return
   end
@@ -540,9 +531,9 @@ function Diag.hook_panel(AP)
         Panel.outro_gen = (Panel.outro_gen or 0) + 1
         local g = Panel.outro_gen
         for _, ms in ipairs({ 0, 8, 16, 33, 50, 75, 100, 150, 250, 400, 600 }) do
-          ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+          U.later(ms, function()
             if Panel.outro_gen == g then U.guard(Panel.keep_outro_title, AP) end
-          end) end)
+          end)
         end
       end
     end)

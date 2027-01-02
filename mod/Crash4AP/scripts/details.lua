@@ -26,10 +26,9 @@ end
 
 -- Was the item of one of the level's checks received? kind = the check's number (Diag.check_kinds, generated_data.lua)
 local function item_received(row, kind)
-  local AP, name = Diag.AP, Diag.key_to_name[row]
-  local idx = name and Diag.level_index_by_norm[U.norm_name(name)]
+  local AP, id = Diag.AP, Diag.location_id(row, kind)
   local collect = AP and AP.received and AP.received.collect
-  return idx ~= nil and collect ~= nil and collect[D.location_base + idx * 100 + kind] == true
+  return id ~= nil and collect ~= nil and collect[id] == true
 end
 
 -- Is a gem filled? Asked of the received items, not of the save: the save gets them on the map only, and during a level

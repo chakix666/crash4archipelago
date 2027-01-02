@@ -223,7 +223,7 @@ do
       "save manager: one search, then looked up by name (no second search)")
     check(Diag.save_mgr_path == "/Game/Save.LavaSaveManager_1" and Diag.save_mgr == nil,
       "...only its name is kept, never the object")
-    Diag.save_may_change({ log = function() end })
+    Diag.core.save_may_change({ log = function() end })
     check(Diag.save_manager() == sm1 and searches == 2, "...the main menu (another save may load): searched again")
     -- the game deletes it: the name finds nothing, the old object is never touched
     test_objects["/Game/Save.LavaSaveManager_1"] = nil
@@ -238,10 +238,8 @@ do
   do
     local o_server, o_state = ap.server, Diag.check_state
     Diag.check_state = function() return "todo" end
-    local idx = Diag.level_index_by_norm[require("util").norm_name(Diag.key_to_name["1-1"])]
-    local base = require("generated_data").location_base
-    ap.server = { scouts = { [base + idx * 100 + 0] = { own = true, item = 4940061 },
-                             [base + idx * 100 + 30] = { own = true, item = 4940060 } } }
+    ap.server = { scouts = { [Diag.location_id("1-1", 0)] = { own = true, item = 4940061 },
+                             [Diag.location_id("1-1", 30)] = { own = true, item = 4940060 } } }
     local txt = Panel.items_summary("1-1") or ""
     check(txt:find('<img id="BERRY"/>', 1, true) and txt:find("Triple Spin", 1, true) and not txt:find("Item", 1, true),
       "level panel Items: the N. Verted Pass (Wumpa Berry) and the Triple Spin, not 'Item' (" .. txt .. ")")

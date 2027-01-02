@@ -26,6 +26,9 @@
 -- Our hooks run AFTER the game's own step (they are Blueprint functions, docs/FINDING_HOOKS.md), so they can see what
 -- happened, not change it. The crash rule: nothing of the Journal is kept, every hook uses only what it is given.
 local Diag = require("diag")
+-- (This file's own names live in its own table, Journal; tests reach them through require("journal"). On the shared
+-- table, for other files: Diag.journal_choosing, Diag.journal_forget, Diag.journal_level_loaded, Diag.journal_names,
+-- Diag.journal_opened, Diag.journal_refresh, Diag.journal_showing.)
 local U = require("util")
 local Locks = require("locks")
 local Details = require("details")
@@ -427,11 +430,11 @@ function Journal.highlighted(AP, journal, index)
   -- the details' own animation may draw over it: once more when it is over (looked up by name, the crash rule)
   local path = U.path_of(journal)
   for _, ms in ipairs({ 250, 700 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    U.later(ms, function()
       if not Journal.is_open or Journal.turn ~= turn then return end
       local again = path and U.find(path)
       if again then U.guard(Journal.draw, AP, again, at) end
-    end) end)
+    end)
   end
   AP.log(string.format("[journal] details of %s: %s (%.0f ms)", at.row, table.concat(notes, ", "),
     (os.clock() - t0) * 1000))
@@ -567,7 +570,7 @@ function Journal.opened(AP, obj)
   if not path then return end
   Journal.hooked = true -- (once per game session: the class stays loaded)
   -- (the hooks are set a moment later, not while the game is still making the widget)
-  ExecuteWithDelay(200, function() ExecuteInGameThread(function() Journal.hook(AP, path) end) end)
+  U.later(200, Journal.hook, AP, path)
 end
 
 function Journal.hook(AP, path)
@@ -660,7 +663,7 @@ function Journal.menu_opened(AP, obj, class)
   local function soon(screen)
     local path = U.path_of(screen)
     for _, ms in ipairs({ 1, 16, 50, 150, 400 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+      U.later(ms, function()
         local again = Diag.seed_mode() and path and U.find(path)
         if not again then return end
         local ok, texts, named = pcall(Journal.name_button, AP, again, class)
@@ -670,7 +673,7 @@ function Journal.menu_opened(AP, obj, class)
           Journal.menu_note = note
           AP.log("[menu] " .. class .. " " .. note)
         end
-      end) end)
+      end)
     end
   end
   soon(obj)
@@ -685,10 +688,10 @@ function Journal.hook_class(AP, obj, class, what, f)
   Journal.classes_hooked[class] = true
   local path = U.path_of_class(obj)
   if not path then return end
-  ExecuteWithDelay(200, function() ExecuteInGameThread(function()
+  U.later(200, function()
     local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) U.guard(f, self) end)
     AP.log("[menu] hook " .. class .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
-  end) end)
+  end)
 end
 
 -- A prompt at the bottom of a screen ("SKINS", "LEVEL STATS"): the game says so each time its text was set.

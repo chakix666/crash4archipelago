@@ -17,9 +17,8 @@
 local Diag = require("diag")
 local U = require("util")
 local valid = U.valid
--- (The chat box's own names live in this file's table, Chat; only what other files use stays on
--- the shared Diag table: Diag.chat (the open box), Diag.typing, Diag.chat_install, Diag.chat_key, Diag.chat_tick,
--- Diag.chat_write. Tests reach the rest through require("ui_chat").)
+-- (This file's own names live in its own table, Chat; tests reach them through require("ui_chat"). On the shared
+-- table, for other files: Diag.chat, Diag.chat_install, Diag.chat_key, Diag.chat_tick, Diag.chat_write.)
 local Chat = {}
 
 Chat.on = true

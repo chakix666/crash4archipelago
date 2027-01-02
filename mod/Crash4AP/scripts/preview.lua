@@ -6,6 +6,8 @@
 -- The game fills the screen in Activate and plays a short intro; our hooks run after it, and everything is drawn again
 -- when the intro is over. No animation is started (details.lua). The crash rule: the screen is kept by name only.
 local Diag = require("diag")
+-- (This file's own names live in its own table, Preview; tests reach them through require("preview"). On the shared
+-- table, for other files: Diag.preview_opened, Diag.preview_refresh.)
 local U = require("util")
 local Details = require("details")
 local Preview = {}
@@ -96,11 +98,11 @@ function Preview.draw_soon(AP, screen)
   U.guard(Preview.draw, AP, screen)
   -- (the early ones: the game fills its lower row a few frames later; 300 and 400: the N. Sane Relic comes with the row)
   for _, ms in ipairs({ 16, 33, 66, 120, 300, 400, 700, 1300 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    U.later(ms, function()
       if Preview.turn ~= turn then return end
       local again = path and U.find(path)
       if again then U.guard(Preview.draw, AP, again) end
-    end) end)
+    end)
   end
 end
 
@@ -122,11 +124,11 @@ function Preview.opened(AP, obj)
   Preview.hooked = true -- (once per game session: the class stays loaded)
   local first = U.path_of(obj)
   -- (a moment later, not while the game is still making the screen; it may be open already then: drawn once by hand)
-  ExecuteWithDelay(200, function() ExecuteInGameThread(function()
+  U.later(200, function()
     Preview.hook(AP, path)
     local screen = first and U.find(first)
     if screen then Preview.draw_soon(AP, screen) end
-  end) end)
+  end)
 end
 
 function Preview.hook(AP, path)

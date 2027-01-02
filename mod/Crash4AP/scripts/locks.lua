@@ -3,13 +3,14 @@
 -- (apply_slot) and the N. Verted switch. Part of the game-side mod; core.lua loads it.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Locks; only the names other files use stay on the
--- shared Diag table: Diag.apply_nverted_block, Diag.apply_slot, Diag.apply_triple_spin, Diag.check_kind,
+-- (This file's own names live in its own table, Locks; tests reach them through require("locks"). On the shared table,
+-- for other files: Diag.apply_nverted_block, Diag.apply_slot, Diag.apply_triple_spin, Diag.check_kind,
 -- Diag.check_kinds, Diag.check_state, Diag.clear_icon, Diag.count_kinds, Diag.cur_lock_name, Diag.cur_lock_top,
--- Diag.dim_locked, Diag.dim_names, Diag.is_node_locked, Diag.key_to_name, Diag.level_has_relic, Diag.level_has_tape,
--- Diag.level_index_by_norm, Diag.lock_levels, Diag.lock_message, Diag.log_progress, Diag.nv_clear_icon,
--- Diag.nverted_needs_unlock, Diag.poll_bz, Diag.relic_enabled, Diag.relic_tiers, Diag.seed_mode, Diag.show_lock,
--- Diag.triple_spin_needed, Diag.use_text_icons, Diag.write_lock_text. Tests reach the rest through require("locks").)
+-- Diag.dim_locked, Diag.dim_names, Diag.held_chars, Diag.held_masks, Diag.is_node_locked, Diag.key_to_name,
+-- Diag.level_has_relic, Diag.level_has_tape, Diag.level_locked, Diag.location_id, Diag.lock_dims, Diag.lock_levels,
+-- Diag.lock_message, Diag.lock_pending, Diag.log_progress, Diag.nv_clear_icon, Diag.nverted_needs_unlock,
+-- Diag.panel_checks, Diag.poll_bz, Diag.relic_enabled, Diag.relic_tiers, Diag.rewrite_lock_text, Diag.seed_mode,
+-- Diag.show_lock, Diag.triple_spin_needed, Diag.use_text_icons, Diag.write_lock_text.)
 local Locks = {}
 local U = require("util")
 local norm_name = U.norm_name
@@ -281,13 +282,16 @@ function Diag.show_lock(AP, orig, shown)
   Diag.overlay_key = nil
   Diag.lock_pending = true
   U.guard(Diag.write_lock_text, AP)
+  Diag.rewrite_lock_text(AP)
+end
+-- The game writes its own level name a frame or two AFTER us (~5-10 ms; after an entry cutscene seconds after arriving),
+-- so look again, quickly at first. Only written when the text on screen is wrong, so it costs almost nothing.
+function Diag.rewrite_lock_text(AP)
   local gen = Diag.node_gen
-  -- The game writes its own level name a frame or two AFTER us (~5-10 ms), so re-check quickly at first.
-  -- Each re-check only writes if the text on screen is wrong, so it costs almost nothing.
   for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
+    U.later(ms, function()
       if Diag.lock_pending and Diag.node_gen == gen then U.guard(Diag.write_lock_text, AP) end
-    end) end)
+    end)
   end
 end
 -- Writes the lock message into the live level-info panel (top line + level name).
@@ -349,8 +353,14 @@ Diag.clear_icon = "Crash"     -- icon id for "Level Clear" (nil = the words)
 Diag.nv_clear_icon = "BERRY" -- icon id for "N. Verted Clear" (nil = the words)
 Diag.relic_tiers = { { "RelicT1", "Sapphire" }, { "RelicT2", "Gold" }, { "RelicT3", "Platinum" }, { "TFB", "Developer" } }
 Diag.panel_checks = {} -- from the debug panel: { ["1-1"] = { g1 = "done", tape = "off" } }  (missing = "todo")
-Diag.level_index_by_norm = {}
-for _, lv in ipairs(D.levels) do Diag.level_index_by_norm[norm_name(lv.name)] = lv.index end
+Locks.level_index_by_norm = {}
+for _, lv in ipairs(D.levels) do Locks.level_index_by_norm[norm_name(lv.name)] = lv.index end
+-- The location id of a check: key = the level's save key ("3-2"), kind = the check's number (kinds.lua). nil: no such level
+function Diag.location_id(key, kind)
+  local name = Diag.key_to_name[key]
+  local index = name and Locks.level_index_by_norm[norm_name(name)]
+  return index and D.location_base + index * 100 + kind
+end
 -- Which levels have a flashback tape (from the game data) and which have an N. Sane Relic (all 38 normal levels,
 -- B levels included; the bosses do not).
 Locks.tape_level_norm = {}
@@ -482,24 +492,21 @@ end
 -- asks whether there is a check still to do behind those; normally they show "off")
 function Diag.check_state(key, ck, past_lock)
   local p = Diag.panel_checks[key]
-  if p and p[ck[1]] then return p[ck[1]] end
-  local name = Diag.key_to_name[key]
-  local idx = name and Diag.level_index_by_norm[norm_name(name)]
-  if (ck[1] == "nvclear" or ck[1]:match("^n%d$")) and not (p and p[ck[1]]) and not past_lock
-    and not Locks.nverted_unlocked() then return "off" end
-  if ck[1] == "nvclear" and not Locks.nverted_enabled and not (p and p.nvclear) then return "off" end
-  if ck[1] == "nsane" and not Locks.nsane_enabled and not (p and p.nsane) then return "off" end
-  local gn = tonumber(ck[1]:match("^[gn](%d)$"))
-  if gn and not (p and p[ck[1]]) then
-    if not Locks.gems_enabled then return "off" end
-    if gn <= 3 and not Locks.wumpa_enabled then return "off" end
+  if p and p[ck[1]] then return p[ck[1]] end -- (the debug panel says what it shows, whatever the seed has)
+  local kind = ck[1]
+  local gem, nverted_gem, relic = tonumber(kind:match("^g(%d)$")), tonumber(kind:match("^n(%d)$")), tonumber(kind:match("^r(%d)$"))
+  if kind == "nvclear" or nverted_gem then
+    if not past_lock and not Locks.nverted_unlocked() then return "off" end
+    if not Locks.nverted_enabled then return "off" end
   end
-  if ck[1] == "tape" and not Locks.tapes_enabled and not (p and p.tape) then return "off" end
-  if ck[1]:match("^n%d$") and not Locks.nverted_enabled and not (p and p[ck[1]]) then return "off" end
-  local rt = ck[1]:match("^r(%d)$")
-  if rt and not Diag.relic_enabled[tonumber(rt)] then return "off" end
-  if idx and ck[2] >= 0 and Diag.AP then
-    local id = D.location_base + idx * 100 + ck[2]
+  if kind == "nsane" and not Locks.nsane_enabled then return "off" end
+  if kind == "tape" and not Locks.tapes_enabled then return "off" end
+  local gem_number = gem or nverted_gem
+  if gem_number and not Locks.gems_enabled then return "off" end
+  if gem_number and gem_number <= 3 and not Locks.wumpa_enabled then return "off" end
+  if relic and not Diag.relic_enabled[relic] then return "off" end
+  local id = ck[2] >= 0 and Diag.location_id(key, ck[2])
+  if id and Diag.AP then
     if Diag.AP.sent and Diag.AP.sent[id] then return "done" end
     local srv = Diag.AP.server
     if srv and srv.checked[id] then return "done" end -- checked on the server
@@ -509,7 +516,7 @@ function Diag.check_state(key, ck, past_lock)
   end
   -- Platinum / Developer: the generator counts on them only after the Triple Spin, so before it they are not shown
   -- as checks. Earning one anyway still sends it.
-  if rt and tonumber(rt) >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
+  if relic and relic >= 3 and not past_lock and Diag.triple_spin_needed() then return "off" end
   return "todo"
 end
 

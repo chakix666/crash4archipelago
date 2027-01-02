@@ -25,10 +25,11 @@
 -- Enter does NOT start a level: the box keeps its text and gives up keyboard focus.
 local Diag = require("diag")
 local U = require("util")
+local SafeFile = require("safefile")
 local Common = require("ui_common")
--- (The connect box's own names live in this file's table, Box; only what other files use stays on
--- the shared Diag table: Diag.cbox (the open box), Diag.cbox_install, Diag.cbox_auto_open, and the shared helpers
--- defined here (Diag.ui_input_lib, Diag.ui_text_box). Tests reach the rest through require("ui_connectbox").)
+-- (This file's own names live in its own table, Box; tests reach them through require("ui_connectbox"). On the shared
+-- table, for other files: Diag.cbox, Diag.cbox_auto_open, Diag.cbox_install, Diag.typing, Diag.ui_input_lib,
+-- Diag.ui_text_box.)
 local Box = {}
 local valid = U.valid
 
@@ -83,18 +84,9 @@ function Box.request(server, slot, password)
   return "SERVER " .. one_line(server) .. "\nSLOT " .. slot .. "\nPASSWORD " .. one_line(password) .. "\n"
 end
 
-local function read_lines(path)
-  local f = io.open(path, "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return lines
-end
-
 -- The last details that worked (last_connect.txt), or empty fields.
 function Box.saved(AP)
-  return Box.parse(read_lines(AP.root .. "last_connect.txt"))
+  return Box.parse(SafeFile.read_lines(AP.root .. "last_connect.txt"))
 end
 
 -- Should the form open by itself? (pure, tested) Once per game session, for a new player: on the map with the items
@@ -122,16 +114,12 @@ end
 -- Written whole, then renamed into place, so the client never reads half a file.
 -- (safefile.lua: every write and the close checked; no backup kept, the file holds the password)
 function Box.write_request(AP, text)
-  return (require("safefile").write_whole(AP.root .. "connect.txt", text, false))
+  return (SafeFile.write_whole(AP.root .. "connect.txt", text, false))
 end
 
 -- ------------------------------------------------------------------ the form
 local function label(tree, text, colour, size)
-  local old = Diag.feed_size
-  Diag.feed_size = size or Box.label_size
-  local tb = Diag.feed_text(tree, text, colour)
-  Diag.feed_size = old
-  return tb
+  return Diag.feed_text(tree, text, colour, size or Box.label_size)
 end
 
 local function text_box(tree, value, password)
@@ -191,10 +179,7 @@ local function make_button(tree, word)
       brush.DrawAs = 3 -- a plain image (no texture = a filled box)
     end
   end)
-  local old = Diag.feed_size
-  Diag.feed_size = Box.text_size or 22
-  local text = Diag.feed_text(tree, word, "white")
-  Diag.feed_size = old
+  local text = Diag.feed_text(tree, word, "white", Box.text_size or 22)
   if text then
     pcall(function()
       local slot = btn:SetContent(text)

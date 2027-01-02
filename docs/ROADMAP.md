@@ -175,7 +175,8 @@ Released only if a bug breaks the game before 1.1 is ready. No new features: wha
 - [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
 - [x] The code review, rounds 1 to 3: a save that fails is tried again (no item twice), the backup cannot be lost, "wrong
       password" is said, no chat line lost, no old deaths sent again.
-- [ ] The code review, round 4: `effects.lua` and `map_shuffle.lua` split, the last copies out.
+- [x] The code review, round 4: `effects.lua` and `map_shuffle.lua` split, one entry per extra and trap, the last copies
+      out.
 - [ ] In-game test, polish, documents, code review, merge into `1.0.4`, start `1.1` from it.
 
 ## Release 1.1

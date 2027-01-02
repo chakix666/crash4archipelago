@@ -35,7 +35,7 @@ end
 -- looked up by that name for every use (StaticFindObject, a direct lookup): the rule in docs/FINDING_HOOKS.md, never
 -- keep a game object itself. Keeping the object crashed the game when leaving a level (the same crash as
 -- a kept finish-line object). The name is forgotten at the main menu, where
--- another save may be loaded (Diag.save_may_change). A new search is logged once per name found.
+-- another save may be loaded (core.lua, save_may_change). A new search is logged once per name found.
 function Diag.save_manager()
   local path = Diag.save_mgr_path
   if path then

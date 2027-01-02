@@ -21,9 +21,9 @@
 --     when that stops (worlds/crash4/status.py game_gone): closing the game closes its client.
 local D = require("generated_data")
 local Diag = require("diag")
--- (This file's own names live in its own table, Status; only the names other files use stay on the
--- shared Diag table: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running, Diag.status,
--- Diag.status_hint_row, Diag.status_row, Diag.status_tick. Tests reach the rest through require("ui_status").)
+-- (This file's own names live in its own table, Status; tests reach them through require("ui_status"). On the shared
+-- table, for other files: Diag.ap_say, Diag.client_autostart_once, Diag.client_restart, Diag.client_running,
+-- Diag.client_start_tried, Diag.status, Diag.status_hint_row, Diag.status_level, Diag.status_row, Diag.status_tick.)
 local Status = {}
 local U = require("util")
 
@@ -166,7 +166,7 @@ function Status.level_tick(AP)
   local sig = ""
   for _, seg in ipairs(Diag.status_row) do sig = sig .. seg[1] .. ":" .. seg[2] .. "|" end
   -- the marker belongs to one level screen; a new screen (restart, new level) makes the watcher forget it
-  -- (Diag.ui_level_forget), so a marker still here is on the current screen
+  -- (ui_common.lua, ui_level_forget), so a marker still here is on the current screen
   if m and m.sig == sig and m.gen == Diag.ui_level_gen then return end
   level_clear()
   -- the level screen the game just made (Diag.ui_hud_host); without the watcher: the feed's place, else a search
@@ -187,17 +187,14 @@ function Status.level_tick(AP)
   pcall(function() box = StaticConstructObject(StaticFindObject("/Script/UMG.HorizontalBox"), host.tree,
     FName("Crash4AP_StatusLevel_" .. tostring(Diag.now_ms()))) end)
   if not (box and U.valid(box)) then return end
-  local old = Diag.feed_size
-  Diag.feed_size = Diag.items_size or 22
   local segs = {}
   for _, seg in ipairs(Diag.status_row) do segs[#segs + 1] = seg end
   segs[#segs + 1] = { "white", "    " }
   for _, seg in ipairs(Status.hints(Diag.status_row)) do segs[#segs + 1] = seg end -- F1 / F2 work here too
   for _, seg in ipairs(segs) do
-    local tb = Diag.feed_text(host.tree, seg[2], seg[1])
+    local tb = Diag.feed_text(host.tree, seg[2], seg[1], Diag.items_size or 22)
     if tb then pcall(function() box:AddChildToHorizontalBox(tb) end) end
   end
-  Diag.feed_size = old
   local slot
   pcall(function() slot = host.overlay:AddChildToOverlay(box) end)
   if not slot then return end
@@ -323,12 +320,8 @@ function Diag.client_autostart_once(AP, st, now_s, run)
 end
 
 function Status.read(AP)
-  local f = io.open(AP.root .. "status.txt", "r")
-  if not f then return nil end
-  local lines = {}
-  for line in f:lines() do lines[#lines + 1] = line end
-  f:close()
-  return Status.parse(lines)
+  local lines = require("safefile").read_lines(AP.root .. "status.txt")
+  return lines and Status.parse(lines)
 end
 
 -- Once a second (from the feed's loop): read status.txt, update the map line, and tell the feed when it changed.
