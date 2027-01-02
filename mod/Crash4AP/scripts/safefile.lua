@@ -1,10 +1,8 @@
 -- SAFE FILE WRITES for the bridge files. Plain Lua, no game calls: main.lua and the
 -- UI files use it, and the tests run it as it is.
 --
--- Before, the mod opened a file, wrote, closed it and said "done" without checking that the write or the close
--- worked (a full disk, a file another program holds). A check could then be marked as sent although it never
--- reached the outbox, and the state file (lua_state.txt) was emptied before the new one was written, so a crash at
--- that moment lost it.
+-- Every write and close is checked (a full disk, a file another program holds): a check must not count as sent when it
+-- never reached the outbox, and a crash while the state file (lua_state.txt) is written must not lose it.
 local F = {}
 
 -- Append one line. Returns true, or false and why. When the file does not end with a line break (an earlier write

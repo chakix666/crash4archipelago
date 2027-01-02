@@ -249,10 +249,12 @@ What opens a level, and what wins the game.
 - [ ] **The game's own Triple Spin unlock:** beating the final boss still turns it on (the mod takes it away again at
       the next level without the item). Fine while the final boss is the goal; look again for other goals.
 - [ ] **Shuffle the bosses** between the boss spots.
-- [ ] **A rare seed that cannot be filled:** about 1 default seed in 700. Only N. Sanity Island's 18 checks are open
+- [ ] **Seeds that cannot be filled:** measured in the review of the clean-up (solo seeds, Archipelago 0.6.8): preset
+      Easy 22 of 1,000, only the relics set to Sapphire 10 of 600, defaults 7 of 1,800, preset Hard 0 of 150. Only N. Sanity Island's 18 checks are open
       at the start, and almost every item is progression; making the first pass an early item made it worse. Idea:
       only as many tokens of a kind are progression as the biggest lock of that kind needs, plus a margin; measure on
-      hundreds of seeds before and after.
+      hundreds of seeds before and after, per preset and with one player. (Keeping only some copies as progression was
+      tried once and dropped, `items.py`: find out why first. Not tried yet: placing the passes and keys first.)
 
 ### N.Hanced
 Seeds for the mod [Crash Bandicoot 4 N.Hanced](https://www.nexusmods.com/crashbandicoot4itsabouttime/mods/194) by

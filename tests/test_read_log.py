@@ -27,6 +27,10 @@ SESSION = [f"[{DAY} {time}] [Lua] [Crash4AP] {text}" for time, text in (
     ("10:04:03", "[sync] wrote 3 changes into the save (0 failed, 0 not written)"),
     ("10:04:04", "received Gold Relic (Shipping Error)"),
     ("10:04:05", "[mapready] repeat pass at 8000 ms done"))]
+for line in ("[effect] queue error, reset: x", "[journal] highlighted: error x", "[journal] list filled: error x",
+             "cannot save lua_state.txt (the previous one is kept): x", "cannot write C:\\x: y", "poll error: x",
+             "check 4941500 could not be written: will try again", "[sync] module not loaded: x"):
+    check(log.WRONG.search(line), f"an error line is seen: {line[:60]}")
 facts, errors, slow = log.read(["[" + DAY + " 09:59:59] [PS] Failed to find GMalloc", *SESSION])
 check(list(errors) == ["[error] ui_feed.lua:12: attempt to index a nil value"],
       "only real errors count (not '0 failed', not the level Shipping Error, not UE4SS's own start)")

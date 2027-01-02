@@ -147,7 +147,7 @@ end
 --   Lose Aku Aku     RemoveAllAkuMasks
 --   Lose a Life      -1 on the level's own lives rules, never below 1
 --   Shrink / Grow Trap / Low Gravity Trap: 10 s (Effects.timed_change; size x0.6 / x1.5 with speed x1.15 /
---                    x0.85, gravity x0.5)
+--                    x0.85, gravity x0.35)
 --   Nitro Countdown  30 s on the game's timer: break 10 crates or Nitro (Effects.nitro_start / Effects.nitro_tick)
 -- Effects need Crash in a level. Received on the map (or while loading), they wait and are applied one by one,
 -- a few seconds into the next level. (Kept over a game restart: EFFECT lines in lua_state.txt.)

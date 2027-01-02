@@ -29,9 +29,9 @@ Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } --
 -- by default (searching every widget cost 35-95 ms at each return to the map); live_panel(true) may search, once per
 -- map load, for the 2 s loop's redraw after coming back when the game has not handed one over yet.
 Diag.panel_path = nil
--- (polish of the polish: the FIRST lookup of the panel's name cost ~60 ms at each map visit. The panel and its gems
+-- (the FIRST lookup of the panel's name cost ~60 ms at each map visit. The panel and its gems
 -- are kept with a guard, util.lua: a screen part of the SAME map screen that the feed or the tracker already looks up
--- all the time, so checking it is cheap. No such part yet: plain names, as before.)
+-- all the time, so checking it is cheap. No such part yet: plain names.)
 function Panel.guard(path)
   for _, h in ipairs({ Diag.feed_host, Diag.items_host }) do
     local g = type(h) == "table" and rawget(h, "overlay_path")
@@ -134,7 +134,6 @@ function Diag.apply_top_text(AP)
 end
 
 local function is_boss(key) return tostring(key):find("BOSS", 1, true) ~= nil end
--- all_state (optional): paint every gem outline in that state's colour and stop (used for locked nodes: "off").
 -- The line of text of an open level, e.g. "Checks: <icon>, <icon>   Requires: Triple Spin   Items: 2 <icon>" (the map's
 -- top line; the Tracker and the level preview show the same). "All checks done" when that is so; nil = nothing to say.
 -- pictures = the screen shows the level's tape and N. Sane Relic with their outlines: the line does not name them then.
@@ -217,6 +216,7 @@ function Panel.draw_back(w)
   base:SetRenderScale({ X = Panel.back_scale, Y = Panel.back_scale })
   base:SetOpacity(Panel.back_opacity)
 end
+-- all_state: every gem outline gets that state's colour and nothing else is drawn (a locked spot: "off").
 -- no_gems: the locked spot holds a boss (its key is "Locked" then). A boss has no gems: the whole row is hidden.
 -- locked_row: the level on a locked spot, when its name is shown: its received gems are filled.
 function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row)

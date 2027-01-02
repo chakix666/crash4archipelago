@@ -9,9 +9,8 @@ Three things here:
 2. ClientState: what the client must remember between runs, kept in <seed folder>/client_state.txt:
      OUTBOX_DONE <bytes>   how much of outbox.txt has been fully handled
      DEATHS <n>            how many DeathLinks were received (the game applies DEATHS <n> when n grows)
-   Before this, both lived only in memory: a reconnect re-read outbox.txt from the start and re-sent EVERY old
-   death to the other players, and a client restart started the DeathLink count at 0 again, so the game ignored
-   new DeathLinks until the count caught up with what it had already applied.
+   Without OUTBOX_DONE a reconnect would send EVERY old death to the other players again; without DEATHS a restarted
+   client would count from 0, and the game would ignore new DeathLinks until the count caught up.
 
 3. read_outbox: reads outbox.txt (written by the game, which only appends). Only COMPLETE lines (ending in a
    newline) are used: a line the game is still writing is left for the next read, so a half-written "LOC 49412"

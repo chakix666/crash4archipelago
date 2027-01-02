@@ -14,9 +14,8 @@ local U = require("util")
 local Locks, Panel = require("locks"), require("level_panel")
 local try, valid, node_name = U.try, U.valid, U.node_name
 
--- F4 (developer mode): shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
--- skips bosses, B-levels and flashback nodes) by one position. Press again to undo.
--- Walk onto nodes AFTER pressing: the info panel and the loader read the target on arrival.
+-- THE SHUFFLE. With a seed, the seed says which level sits on which spot; without one, F4 (developer mode) turns a test
+-- shuffle on and off that moves every level on by one. Bosses and flashback spots always keep their own level.
 local shuffle_state = nil -- { {node=, orig=, new=}, ... }
 -- The map's nodes that take part in the shuffle: { {node=, orig=}, ... } in the order of their keys.
 function Map.shuffled_nodes()
@@ -628,7 +627,6 @@ function Diag.hook_auto_shuffle(AP)
   end
 end
 
--- F4 (developer mode): toggle auto-shuffle on/off (applies/undoes immediately when on the world map).
 -- MAP READY (runs once each time the world map loads, ~1.5 s after it appears):
 --   1. open every path and node, so every path is drawn and you can walk anywhere (Archipelago locks
 --      are done by our own blank-row trick, not by the game's path locks);
@@ -752,8 +750,8 @@ function Map.load_all_islands(AP, standing)
   end
   AP.log(string.format("[mapready] loaded the islands of %d nodes in %.0f ms", n, Diag.now_ms() - t0))
 end
--- KEEP ISLANDS, attempt 3 (based on the user's finding): an island STAYED loaded when the map started while the
--- node you stand on pointed (shuffle) at a level of that island. At that moment the map's camera controller
+-- KEEP ISLANDS: an island STAYS loaded when the map starts while the
+-- node you stand on points (shuffle) at a level of that island. At that moment the map's camera controller
 -- (BP_L111_CameraInfluencer) "arrives" at the node and loads the world of the node's level. So: point the node
 -- you stand on at one level of each dimension in turn, let the camera controller "arrive" each time, then put
 -- the real level back and arrive once more so the camera ends up in the right place.

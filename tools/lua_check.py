@@ -20,6 +20,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "mod", "Crash4AP", "scripts")
 LUA_TESTS = os.path.join(ROOT, "tests", "lua")
+LAST_CHECK = "no deleted game object was touched"  # the last line of finish() in tests/lua/standins.lua
 
 LUA_BUILTINS = {
     "assert", "collectgarbage", "dofile", "error", "getmetatable", "ipairs", "load", "loadfile", "next", "pairs",
@@ -62,6 +63,16 @@ def globals_used(exe: str, path: str):
     return out
 
 
+def test_problem(code, lines):
+    """Why a load test did not pass (None: it did). Its exit code alone is not enough: a file that forgets finish()
+    ends with 0, whatever failed in it."""
+    if any(line.startswith("FAIL") for line in lines):
+        return "a check failed"
+    if not any(LAST_CHECK in line for line in lines):
+        return "it did not get to finish() at its end"
+    return f"exit code {code}" if code else None
+
+
 def main() -> int:
     exe = luac()
     problems = 0
@@ -93,12 +104,12 @@ def main() -> int:
                 res = subprocess.run([lua, os.path.join(LUA_TESTS, test), SCRIPTS, LUA_TESTS],
                                      capture_output=True, text=True, cwd=tmp)
             print(f"-- {test}")
-            for line in res.stdout.splitlines():
-                if line.startswith(("ok", "FAIL")):
-                    print(line)
-            if res.returncode != 0:
+            lines = [line for line in res.stdout.splitlines() if line.startswith(("ok", "FAIL"))]
+            print("\n".join(lines))
+            why = test_problem(res.returncode, lines)
+            if why:
                 print(res.stderr[-3000:])
-                print(f"FAIL: {test}")
+                print(f"FAIL: {test}: {why}")
                 problems += 1
     print("\nall good" if problems == 0 else f"\n{problems} problem(s)")
     return 1 if problems else 0

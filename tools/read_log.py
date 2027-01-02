@@ -19,7 +19,8 @@ from typing import Dict, List, NamedTuple, Optional
 LINE = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)[.\d]*\] \[Lua\] (?:\[Crash4AP\] )?(.*)$")
 COST = (re.compile(r"took ([\d.]+) ms"), re.compile(r" in ([\d.]+) ms"), re.compile(r"\(([\d.]+) ms"),
         re.compile(r"by name: ([\d.]+) ms"))
-WRONG = re.compile(r"\[error\]|FAILED|could NOT|\b[Ee]rror: |(?<!0 )\bfailed\b|stack traceback")
+WRONG = re.compile(r"\[error\]|FAILED|could NOT|\b[Ee]rror: |\berror\b|(?<!0 )\bfailed\b|\bcannot (?:save|write)\b"
+                   r"|could not be (?:written|read|put)|not loaded|stack traceback")
 LOADING_S = 10  # this long after a level or the map was made, the loading screen is usually still up
 SLOW_MS = 30    # less than this is not listed (at 60 pictures a second, one lasts 17 ms)
 
