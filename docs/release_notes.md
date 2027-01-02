@@ -13,7 +13,7 @@ carry on with 1.0.4.
 
 ## Fixed
 
-- No more short freeze at the finish line after you restarted a level.
+- No more short freeze at the finish line after you restarted a level, and none on the results screen.
 - A wrong password is called that; before, the game said a password was needed.
 - An item can no longer be given a second time after the mod could not save its notes (a full disk, a virus scanner), and
   a damaged file no longer costs the backup or sends old deaths to the other players again.

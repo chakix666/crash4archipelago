@@ -139,6 +139,7 @@ encoding, so the mod may not find the folder. Not tested, nobody has reported it
   same; the other 5: the results screen could not be read and the object's gems were used).
   **Now:** the object comes from the game's own list of the level's rules, as the lives and Wumpa rules do, which needs no
   name. Not in that list: no comparison. Only when the results screen cannot be read (1 finish in 9) and the list does
-  not have it is it still looked up by name, because the gems would be lost otherwise. In-game test: to do. The log says
-  where it came from ("[rules] ObjectRules_SPEndOfLevel: ...") and how long reading the results took ("[time] reading the
-  results took ...").
+  not have it is it still looked up by name, because the gems would be lost otherwise. **Tested**
+  (2 Jan, N. Sanity Peak): the list has it (0 ms), and reading the results took 59 ms in all, 58 of them the search for
+  the results screen. That finish was also one where the results screen could not be read: the four gems came from the
+  object of the list. The 58 ms are left as they are: once per finish, on the results screen.

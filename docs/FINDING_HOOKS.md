@@ -33,7 +33,8 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   as the old copies pile up until the game clears them); later lookups of the same name are fast. So ask for as few
   names as possible: **what the game hands out itself needs no name and costs nothing** (from the level's game flow:
   `GetPlayerController`, then `.PlayerState`, `GetGameState`, its `ActiveObjectRules`; a widget's `GetOuter()` is its
-  tree). What is left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
+  tree). The level's end-of-level object is in that list too (0 ms; by its name 0.2-0.4 s on the results screen). What is
+  left is looked up once behind the loading screen (0.3 s after the game flow is made), not when it is
   first needed.
 - **A name that is not found costs 35-45 ms every time**, so `U.find` does not repeat a slow miss for 5 s. Seen
   as high as 319 ms (the tape of the try before a restart), so names of a level that is gone are forgotten at once.
