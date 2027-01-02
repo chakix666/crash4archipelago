@@ -57,3 +57,23 @@ class TestClient(unittest.IsolatedAsyncioTestCase):
         await ctx.shutdown()
         for server in servers:
             server.close()
+
+    async def test_password_needed_or_wrong(self) -> None:
+        """Archipelago forgets a refused password before it asks for a new one: the game still says which it was."""
+        from CommonClient import process_server_cmd
+        for sent, words in ((None, "password needed"), ("typo", "wrong password")):
+            ctx = Crash4Context(None, None, self.root)
+            asked = asyncio.Event()
+
+            async def console_input(asked=asked) -> str:
+                asked.set()
+                await asyncio.sleep(60)
+            ctx.console_input = console_input
+            ctx.username, ctx.password = "Chaki", sent
+            await ctx.server_auth(False)
+            refusal = asyncio.create_task(process_server_cmd(
+                ctx, {"cmd": "ConnectionRefused", "errors": ["InvalidPassword"]}))
+            await asyncio.wait_for(asked.wait(), 5)
+            self.assertEqual(ctx.refused, words)
+            refusal.cancel()
+            await ctx.shutdown()

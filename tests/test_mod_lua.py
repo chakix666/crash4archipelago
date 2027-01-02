@@ -15,7 +15,8 @@ spec.loader.exec_module(checker)
 last = "ok  : " + checker.LAST_CHECK + " (0)"
 for code, lines, passes, what in ((0, ["ok  : x", last], True, "every check ok"),
                                   (0, ["FAIL: x", last], False, "a failed check, exit code 0"),
-                                  (0, ["ok  : x"], False, "finish() forgotten"), (1, ["ok  : x", last], False, "an error")):
+                                  (0, ["ok  : x"], False, "finish() forgotten"),
+                                  (1, ["ok  : x", last], False, "an error")):
     if (checker.test_problem(code, lines) is None) != passes:
         print("FAIL: lua_check.py does not see it:", what)
         sys.exit(1)

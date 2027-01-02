@@ -22,7 +22,7 @@ carry on with 1.0.4.
 - Problems inside the mod are written to the log, so a bug report (F3) says what went wrong, also when the mod could not
   start. It also has the version of the mod and of the client.
 
-## Files
+## Downloads
 
 | File | What it is |
 |---|---|

@@ -79,4 +79,51 @@ with tempfile.TemporaryDirectory() as root:
     check(not bio.is_inside(root, os.path.join(root, "..", "evil")), "a path leaving the root is caught")
     check(not bio.is_inside(root, root), "the root itself is not a seed folder")
 
+# a client_state.txt that is damaged or cannot be read: no old death is sent again
+with tempfile.TemporaryDirectory() as d:
+    write(d, "outbox.txt", "DEATH\nDEATH\nDEATH\n")
+    real_open = open
+
+    def refused(path, *a, **k):
+        if str(path).endswith("client_state.txt"):
+            raise PermissionError("a virus scanner has it")
+        return real_open(path, *a, **k)
+    for what, text, opener in (("empty", "", None), ("cut short", "OUTBOX_DO", None),
+                               ("without its first line", "DEATHS 2\n", None), ("held", "OUTBOX_DONE 18\n", refused)):
+        write(d, "client_state.txt", text)
+        if opener:
+            bio.open = opener
+        state = bio.ClientState.load(d)
+        if opener:
+            del bio.open
+        with open(os.path.join(d, "outbox.txt"), "rb") as f:
+            check(bio.read_outbox(f.read(), state.outbox_done).new_deaths == 0,
+                  f"client_state.txt {what}: no death again")
+    write(d, "client_state.txt", "OUTBOX_DONE 6\nDEATHS 0\n")
+    check(bio.ClientState.load(d).outbox_done == 6, "...a good one counts from where it was")
+
+# a file the game hands over: taken once, and not lost when it cannot be read at once
+with tempfile.TemporaryDirectory() as d:
+    def held(path, *a, **k):
+        raise PermissionError("held")
+    chat = bio.HandedOver(os.path.join(d, "chat.txt"), 120)
+    check(chat.take() is None, "nothing handed over: nothing taken")
+    write(d, "chat.txt", "one\n")
+    bio.open = held
+    first = chat.take()
+    del bio.open
+    write(d, "chat.txt", "two\n")
+    check([first, chat.take(), chat.take(), chat.take()] == [None, "one\n", "two\n", None],
+          "chat that cannot be read now comes later, in its order, and once")
+    request = bio.HandedOver(os.path.join(d, "connect.txt"), 120, newest_wins=True)
+    write(d, "connect.txt", "old\n")
+    bio.open = held
+    request.take()
+    del bio.open
+    write(d, "connect.txt", "new\n")
+    check([request.take(), request.take()] == ["new\n", None], "...a newer connect request replaces one still waiting")
+    write(d, "chat.txt.taking", "long ago\n")
+    os.utime(os.path.join(d, "chat.txt.taking"), (1000, 1000))
+    check(chat.take() is None and not os.listdir(d), "...one that waited too long is thrown away")
+
 done()

@@ -64,7 +64,7 @@ from CommonClient import (ClientCommandProcessor, CommonContext, get_base_parser
 from NetUtils import ClientStatus
 
 from .bridge_format import slot_data_file
-from .bridge_io import ClientState, bridge_folder_name, is_inside, read_outbox
+from .bridge_io import ClientState, HandedOver, bridge_folder_name, is_inside, read_outbox
 from .feed import concerns_us, feed_line, keep_last, parse_line, segments, split_lines
 from .chat import FILE as CHAT_FILE, chat_lines
 from .report import address_without_login, build_report, keep_previous_log, read_mod_info, split_login
@@ -163,7 +163,7 @@ def default_bridge_root() -> str:
 # relic and tape taken out until the next inbox). So the inbox waits for the items, or this long when none come.
 INBOX_WAIT_S = 1.0
 
-REQUEST_KEPT_S = 120.0   # a connect request that could not be read is tried again this long
+HANDED_OVER_KEPT_S = 120.0  # a connect request or chat that could not be read is tried again this long
 REPLACE_TRIES = 10       # Windows refuses to replace a file while the game has it open for reading:
 REPLACE_WAIT_S = 0.05    # try again a few times (at most 0.5 s in all) before giving up
 # (The client does nothing else meanwhile. So a file that bridge_loop writes again by itself is tried ONCE, tries=1:
@@ -235,9 +235,11 @@ class Crash4Context(CommonContext):
         self.connect_gen = 0  # counts the game's connect requests (connect_from_game): old questions see it change
         self.connect_lock = asyncio.Lock()  # one connect request at a time
         self.switching = False  # a connect request from the game is being carried out
-        self.request_left = None  # a taken connect request whose file could not be deleted (take_connect_request)
+        self.connect_file = HandedOver(os.path.join(bridge_root, CONNECT_REQUEST_FILE), HANDED_OVER_KEPT_S, True)
+        self.chat_file = HandedOver(os.path.join(bridge_root, CHAT_FILE), HANDED_OVER_KEPT_S)
         self.session = 0
         self.feed_number = 0  # number of the last feed.txt line written (only ever grows)
+        self.password_sent = False  # the last login had a password
         self.refused = ""  # why the server refused the last login, in plain words (cleared on the next try)
         self.last_error = ""  # the last connection problem (cleared once connected)
         self.status_written = ("", 0.0)  # (what, when) was last written to status.txt
@@ -274,10 +276,11 @@ class Crash4Context(CommonContext):
 
     # --------------------------------------------------------- AP events
     async def server_auth(self, password_requested: bool = False) -> None:
-        # the server asks for a password and none is known yet: it is needed, not wrong (a wrong one is refused with
-        # InvalidPassword, see REFUSAL_WORDS)
+        # (Archipelago forgets a refused password and then asks for a new one here: it was wrong when one was sent)
         gen = self.connect_gen
-        self.refused = "password needed" if password_requested and not self.password else ""
+        self.refused = ""
+        if password_requested and not self.password:
+            self.refused = "wrong password" if self.password_sent else "password needed"
         if password_requested and not self.password:
             await super().server_auth(password_requested)
         # the game asked for a NEW connection while this question waited: it belongs to
@@ -366,6 +369,7 @@ class Crash4Context(CommonContext):
 
     async def send_connect(self, **kwargs) -> None:
         self.refused = ""  # a new login attempt: the last refusal no longer applies
+        self.password_sent = bool(self.password)
         await super().send_connect(**kwargs)
 
     def current_status(self) -> "tuple[str, str]":
@@ -442,8 +446,10 @@ class Crash4Context(CommonContext):
         try:
             with open(os.path.join(self.bridge_root, "game.txt"), encoding="utf-8") as f:
                 text = f.read()
-        except OSError:
+        except FileNotFoundError:
             text = None
+        except (OSError, ValueError):
+            text = ""  # (the game writes it right now: not known)
         now = time.time() if now is None else now
         # never saw the game, Windows finds none AND the heartbeat stopped: the game was closed while this client was
         # still starting (the launcher takes ~12 s): close now instead of after the 60 s + 30 s backup
@@ -480,37 +486,9 @@ class Crash4Context(CommonContext):
         return True
 
     def take_connect_request(self) -> Optional[dict]:
-        """A connect request from the game's connect box (connect.txt): take it, return it (or None).
-
-        Taken like chat.txt: first renamed to connect.txt.taking, then read and deleted. A newer request the game
-        writes meanwhile lands in a fresh connect.txt and is taken next time; reading first and deleting after could
-        delete that newer request unread. One that cannot be read now (a virus scanner has it open) is kept for the
-        next round."""
-        path = os.path.join(self.bridge_root, CONNECT_REQUEST_FILE)
-        taking = path + ".taking"
-        try:
-            os.replace(path, taking)
-            self.request_left = None
-        except OSError:
-            # no new request (or the game is still writing it: next time): one left over from the last round?
-            try:
-                if time.time() - os.path.getmtime(taking) > REQUEST_KEPT_S:
-                    os.remove(taking)
-                    return None
-            except OSError:
-                return None
-        try:
-            with open(taking, encoding="utf-8") as f:
-                text = f.read()
-        except OSError:
-            return None
-        done = self.request_left == text  # (carried out already, only its file was still there)
-        try:
-            os.remove(taking)
-            self.request_left = None
-        except OSError:
-            self.request_left = text
-        return None if done else parse_last_connect(text)
+        """A connect request from the game's connect box (connect.txt), or None."""
+        text = self.connect_file.take()
+        return None if text is None else parse_last_connect(text)
 
     def use_details(self, details: dict) -> None:
         """Log in with these details next (server, slot, password): the slot name is used without asking. The server
@@ -519,11 +497,12 @@ class Crash4Context(CommonContext):
         self.username = slot or details["slot"]
         self.password = password or details["password"] or None
         self.auth = None  # (the slot name of the old connection must not be reused: get_username takes the new one)
-        self.refused, self.last_error = "", ""
+        self.refused, self.last_error, self.password_sent = "", "", False
 
     async def connect(self, address: Optional[str] = None) -> None:
         """Archipelago's own connect (/connect, connect_from_game), with a login taken out of the address first:
         Archipelago writes the address into its log as it is."""
+        self.password_sent = False
         if address:
             address, slot, password = split_login(address)
             self.username = slot or self.username
@@ -569,24 +548,8 @@ class Crash4Context(CommonContext):
             await asyncio.wait([task])
 
     def take_chat(self) -> List[str]:
-        """Lines from the game's chat box: chat.txt is moved aside first (the game may append to a new one at once),
-        then read and deleted."""
-        path = os.path.join(self.bridge_root, CHAT_FILE)
-        taken = path + ".sending"
-        try:
-            os.replace(path, taken)  # fails while the game has the file open: try again next time
-        except OSError:
-            return []
-        try:
-            with open(taken, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-        except OSError:
-            text = ""
-        try:
-            os.remove(taken)
-        except OSError:
-            pass
-        return chat_lines(text)
+        """Lines from the game's chat box (chat.txt)."""
+        return chat_lines(self.chat_file.take())
 
     def chat_from_game(self, line: str) -> None:
         """A line from the game's chat box, handled like a line typed in this window. "/" commands are the
@@ -926,8 +889,12 @@ async def bridge_loop(ctx: Crash4Context) -> None:
         check_game = ctx.from_game and rounds % 4 == 0  # every 2 s
         # asked on a thread: the client keeps answering the server meanwhile, but this loop waits for the answer
         # (at most tasklist's 5 s timeout, game_process.py) before its next round
-        running = await asyncio.to_thread(ctx.game_process.running) if check_game else None
-        if check_game and ctx.game_closed(running=running):
+        gone = False
+        try:
+            gone = check_game and ctx.game_closed(running=await asyncio.to_thread(ctx.game_process.running))
+        except Exception:
+            logger.exception("Asking whether the game still runs failed")
+        if gone:
             ctx.keep_game_log()
             logger.info("The game was closed: closing this client too (it was started by the game).")
             ctx.close_client()

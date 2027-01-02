@@ -28,7 +28,7 @@ ALLOWED = {
     "mod/Crash4AP/scripts/sync.lua: Sync.tick, decisions": (41, OLD),
     "mod/Crash4AP/scripts/ui_feed.lua: Feed.tick, decisions": (36, OLD),
     "mod/Crash4AP/scripts/ui_status.lua: Status.view, decisions": (34, OLD),
-    "worlds/crash4/client.py": (1039, "older than this rule; split before the next feature goes into it"),
+    "worlds/crash4/client.py": (1006, "older than this rule; split before the next feature goes into it"),
     "mod/Crash4AP/scripts/map_shuffle.lua": (1007, "older than this rule; split before the next feature goes into it"),
 }
 ALLOWED["mod/Crash4AP/debug_panel.py: run_window, lines"] = (

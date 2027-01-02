@@ -140,11 +140,19 @@ def process_id(tasklist_csv: Optional[str], exe: str = GAME_EXE) -> Optional[int
     return None
 
 
+def _heartbeat_old(text: Optional[str], now: float, limit: float) -> bool:
+    """Did the game stop writing game.txt? text None = there is no such file. A file without a time is being written
+    right now: not known, so no."""
+    if text is None:
+        return True
+    t = game_time(text)
+    return t is not None and now - t > limit
+
+
 def game_gone_unseen(text: Optional[str], now: float) -> bool:
     """For a client that never saw the game running (the game was closed while the client was still starting):
     Windows finds no game process AND the heartbeat is QUICK_GONE_S old, two signs that agree."""
-    t = game_time(text)
-    return t is None or now - t > QUICK_GONE_S
+    return _heartbeat_old(text, now, QUICK_GONE_S)
 
 
 def game_gone(text: Optional[str], now: float, started: float, running: Optional[bool] = None) -> bool:
@@ -154,5 +162,4 @@ def game_gone(text: Optional[str], now: float, started: float, running: Optional
         return not running
     if now - started < START_GRACE_S:
         return False
-    t = game_time(text)
-    return t is None or now - t > GAME_GONE_S
+    return _heartbeat_old(text, now, GAME_GONE_S)
