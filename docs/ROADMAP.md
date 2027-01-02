@@ -11,7 +11,8 @@ Legend: `[x]` done, `[ ]` to do.
 1. **Brainstorm** the scope with the owner (what is in, what is out) and write it into the branch file.
 2. **Build and test** one piece at a time. Anything in `mod/` is tested in the game by the owner, one risky change per
    round, with a log line that proves it worked.
-   - **Before** each round in the game: `python tools/compare_visit.py` shows what the mod does differently from `main`.
+   - **Before** each round in the game: `python tools/compare_visit.py` shows what the mod does differently from the
+     branch it goes into.
      Every difference must be one the round was meant to make.
    - **After** it: `python tools/read_log.py` on the game's log shows every error and the slowest steps.
 3. **Polish**: anything that came up on the way.
@@ -20,7 +21,20 @@ Legend: `[x]` done, `[ ]` to do.
 5. **Code review** of the whole branch.
 6. **Fix** what the review finds.
 7. **Update the documents again** with what the fixes changed.
-8. **Merge** into `main` (a pull request, the GitHub checks green).
+8. **Merge** into `1.0.4` or `1.1` (below; a pull request, the GitHub checks green).
+
+### Where a branch goes
+
+- **`main`** is what players have. It only changes at a release.
+- **`1.0.4`** collects fixes: bugs, speed, tidying. Nothing new for the player.
+- **`1.1`** starts from `1.0.4` and collects the new features.
+
+1. A fix goes into `1.0.4` first, then `1.0.4` is merged into `1.1`. Never the other way round: that would bring the new
+   features into the fixes.
+2. A bug that is only in a new feature is fixed in `1.1`.
+3. Whichever is ready first is released and goes into `main`. `1.0.4` is not released for its own sake, only when a bug
+   breaks the game. If `1.1` comes first, it has every fix in it already and `1.0.4` is not needed any more.
+4. After a release of `1.0.4`, the next fixes go into `1.0.5`, made from `main`.
 
 ## Before the branches
 
@@ -152,7 +166,7 @@ The first version was built in phases, straight on `main` and one feature branch
 - [x] Version 1.0.3, release notes, merge, release (v1.0.3, 1 Jan), the reply on #20.
 
 ### Patch 1.0.4: clean-up ([`clean-up.md`](branches/clean-up.md)) - current
-No new features: what the code reviews of the patches before left for later.
+Released only if a bug breaks the game before 1.1 is ready. No new features: what the code reviews of the patches before left for later.
 - [x] The Lua tests split by feature, a test for the crash rule, a linter for Lua.
 - [x] Errors inside the mod are written to the log; the mod and the client compare their versions.
 - [x] Dead code and copies out, the longest functions in named parts.
@@ -160,13 +174,22 @@ No new features: what the code reviews of the patches before left for later.
       (`compare_visit.py`), what went wrong or was slow in the game (`read_log.py`).
 - [x] Found with them: up to 0.3 s freeze at the finish line for every restart of a level.
 - [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
-- [ ] In-game test, polish, documents, code review, merge, release.
+- [ ] In-game test, polish, documents, code review, merge into `1.0.4`, start `1.1` from it.
 
 ## Release 1.1
 
-How it is built: branches 5, 6 and 7 are merged into a branch `1.1`, which goes into `main` once, at the release. So
-`main` always holds the released version, and a patch (1.0.x) can go out from it at any time; each patch is then merged
-into `1.1` too. After Branch 5: decide whether its checks are released on their own first.
+Every branch below goes into `1.1` ("Where a branch goes", above). After Branch 5: decide whether its checks are released
+on their own first.
+
+### First: Testing Tools
+Tools for developer mode that make testing in the game faster; players never see them. The scope is brainstormed when the
+branch starts.
+- [ ] **A test seed** with every kind of level close to the start, and a list of what is where.
+- [ ] **Ready-made situations** with one button (one gem short, an item that arrives while you stand on a spot...), in the
+      debug panel.
+- [ ] **Start any level directly.**
+- [ ] **Jump to the finish line, or to a part of a level** (research: can the mod move Crash?).
+- [ ] The last test of every branch is still played the normal way: a shortcut can hide a bug.
 
 ### Branch 5: New Checks
 New things in the game that send a check when you do them.

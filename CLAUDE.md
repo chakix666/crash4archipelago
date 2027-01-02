@@ -34,7 +34,7 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
 - Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per
   round, add a log line that proves it worked, and say exactly what to do in game and what to look for. Check Lua
   syntax with `texluac -p` (`python tools/lua_check.py` checks syntax, undefined names and loads the whole mod).
-- Before each round in the game run `python tools/compare_visit.py` (what the mod does differently from `main`) and explain
+- Before each round in the game run `python tools/compare_visit.py <the branch this one goes into>` and explain
   every difference; after it, run `python tools/read_log.py` on the owner's log (errors, slow steps). Both are described
   in `docs/DEVELOPMENT.md`.
 - The crash rule: the mod never keeps a game object between uses. Keep its name (path) and look it up again each
@@ -52,6 +52,8 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
   `Claude-Session:` line), GitHub issues, pull requests or comments (owner's rule).
 - Every branch has its own working file `docs/branches/<branch name>.md`: its checklist, decisions, tries and
   findings. Keep it up to date as the work goes; `docs/ROADMAP.md` only links to it.
+- Fixes go into the branch `1.0.4`, which is then merged into `1.1`; new features go into `1.1` only; `main` changes only
+  at a release (`docs/ROADMAP.md`, "Where a branch goes"). If a change is both, say so before building it.
 - Every branch runs: brainstorm the scope, build and test, **polish**, update the documents, code review, fix, update the
   documents again, merge. "The documents" = every one the roadmap's "How every branch works" lists.
 - Never redirect to `nul` (`> nul`): outside Windows' own shell it makes a real file named `nul`, which Windows cannot

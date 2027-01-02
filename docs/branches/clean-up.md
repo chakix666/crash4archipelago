@@ -1,5 +1,7 @@
 # Branch chore/clean-up: easier to read, easier to check (1.0.4)
 
+Goes into the branch `1.0.4`, and with it into `1.1` (ROADMAP, "Where a branch goes").
+
 Nothing here should change what a player sees, except two things that help with bug reports (see "Seeing problems").
 It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-, T-, CR- and R numbers below).
 

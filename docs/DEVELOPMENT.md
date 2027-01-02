@@ -151,12 +151,13 @@ going away.
 
 Two tools go with every round in the game:
 
-- **Before it, `python tools/compare_visit.py [version]`.** The mod plays a fixed story twice on stand-ins for the game,
-  once as it was in `version` (`main` when you give none) and once as it is now, and the tool shows every step that is not
-  the same: log lines, game functions called, values written. The story (`tests/lua/visit.lua`): the map opens, walking
-  over open and locked spots, items that open them, Enter, a level, a quick restart, back to the map, a new save. The tool
-  does not know what is right: you read the differences, and each must be one you meant to make. It only sees what is in
-  the story: the Tracker, the finish line and the effects are not, they have their own tests.
+- **Before it, `python tools/compare_visit.py [version]`.** `version` is the branch yours goes into, `1.0.4` or
+  `1.1`. The mod plays a fixed story twice on stand-ins for the game, once as it was in `version` (`main` when you
+  give none) and once as it is now, and the tool shows every step that is not the same: log lines, game functions
+  called, values written. The story (`tests/lua/visit.lua`): the map opens, walking over open and locked spots,
+  items that open them, Enter, a level, a quick restart, back to the map, a new save. The tool does not know what is
+  right: you read the differences, and each must be one you meant to make. It only sees what is in the story: the
+  Tracker, the finish line and the effects are not, they have their own tests.
 - **After it, `python tools/read_log.py [log or bug report zip]`.** Shows every error, and the steps that took longest,
   those felt in play first.
 
@@ -168,8 +169,9 @@ but they are stand-ins. So when the apworld changes, also test against a real Ar
 - `python tools/real_generate.py <archipelago folder> [seeds]`: `Generate.py` on every option set and preset;
 - `python tools/multiworld_check.py <archipelago folder>`: compares versions of the world in real multiworlds.
 
-GitHub runs the tests by itself on every pull request and every push to `main` (`.github/workflows/tests.yml`; a green
-tick or a red cross on the commit): on Linux and on Windows with Lua 5.4, the linters, and against real Archipelago 0.6.7 and 0.6.8.
+GitHub runs the tests by itself on every pull request and every push to `main`, `1.0.4` and `1.1`
+(`.github/workflows/tests.yml`; a green tick or a red cross on the commit): on Linux and on Windows with Lua 5.4,
+the linters, and against real Archipelago 0.6.7 and 0.6.8.
 
 ## House rules
 

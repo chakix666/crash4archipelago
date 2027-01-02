@@ -1,10 +1,11 @@
-# GitHub checks: GitHub runs these on its own computers for every pull request and every push to main, and shows a
-# green tick or a red cross on the commit. Nothing here can test the game itself; game tests stay by hand (docs/ROADMAP.md).
+# GitHub checks: GitHub runs these on its own computers for every pull request and every push to main and to the
+# release branches (1.0.4, 1.1 ...), and shows a green tick or a red cross on the commit. Nothing here can test the
+# game itself; game tests stay by hand (docs/ROADMAP.md).
 name: tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "1.*"]
   pull_request:
 
 # (the checks only read the project)
