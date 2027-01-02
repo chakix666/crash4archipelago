@@ -52,7 +52,7 @@ mod/Crash4AP/             the game mod (enabled.txt switches it on in UE4SS)
       diag.lua            the shared table (Diag.<name>): only names several files use; each file keeps its own
                           names in its own table (Map, Panel, Locks, Effects, ...), listed at the top of the file
       util.lua            small helpers; game objects by name (find, named), kept widgets with a guard (keep),
-                          running a step so that its errors are logged (guard)
+                          running a step so that its errors are logged (guard), now or later (later)
       kinds.lua           check kind numbers and save field names, built from generated_data.lua
       locks.lua           level requirements, locked-node text, check state, slot data
       level_panel.lua     the map's level panel: text, items line, gem outlines
@@ -125,8 +125,10 @@ python -I tests/test_real_ap.py [AP]    the REAL Archipelago's general tests, ou
 python -I tests/test_bridge_format.py   slot_data.lua writing (Lua round trip with texlua if available)
 python -I tests/test_feed.py            the in-game message feed: which messages, colours, line format
 python -I tests/test_bridge_io.py       the client's bridge files: outbox reading, client state, seed folder names
-python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting, a
-                                        second client
+python -I tests/test_client_bridge.py   the real client.py: reconnects, restarts, DeathLink counting, scouting
+                                        (the stand-ins for Archipelago are in tests/client_stubs.py)
+python -I tests/test_client_trouble.py  the real client.py when something goes wrong: the connection breaks, a second
+                                        client, files the game holds
 python -I tests/test_mod_main.py        the mod's main.lua under texlua: held checks, GOAL, saved effects
 python -I tests/test_mod_lua.py         the mod under texlua with stand-ins for UE4SS: tests/lua/load_*.lua, one file per
                                         part of the mod (the stand-ins are in tests/lua/standins.lua)

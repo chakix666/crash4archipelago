@@ -58,6 +58,14 @@ local function guard(fn, ...)
   return table.unpack(res, 1, res.n)
 end
 
+-- Do a step of the mod later, on the game's own thread: U.later(200, fn, ...). An error in it is logged (guard).
+local function later(ms, fn, ...)
+  local args = table.pack(...)
+  ExecuteWithDelay(ms, function()
+    ExecuteInGameThread(function() guard(fn, table.unpack(args, 1, args.n)) end)
+  end)
+end
+
 -- GAME OBJECTS BY NAME (the crash rule in docs/FINDING_HOOKS.md: never keep a game object between uses, keep its
 -- name and look it up again; StaticFindObject finds nothing once the game has deleted it).
 -- Names that were asked for and not found: a miss costs 35-45 ms EVERY time (only a found name is fast from then on), and
@@ -149,7 +157,8 @@ end
 
 -- A table whose GAME OBJECTS are kept by name (the crash rule): assigning a game object stores its name;
 -- reading it looks the object up again (nil once the game has deleted it). Plain values (numbers, text, true/false,
--- Lua tables) are kept as they are. Used for the connect box and the chat box (their widgets and the controller).
+-- Lua tables) are kept as they are, in a second table: a value written into the table itself would be found before these
+-- two functions are asked, and a game object put in its place later would be kept as an object. Used for the connect box and the chat box (their widgets and the controller).
 local function is_game_object(v)
   local t = type(v)
   if t == "userdata" then return true end
@@ -159,20 +168,19 @@ local NAMED_MT = {
   __index = function(t, k)
     local p = rawget(t, "_names")[k]
     if p then return find(p) end
-    return nil
+    return rawget(t, "_plain")[k]
   end,
   __newindex = function(t, k, v)
     if v ~= nil and is_game_object(v) then
-      rawget(t, "_names")[k] = keep(v, rawget(t, "_guard"))
+      rawget(t, "_names")[k], rawget(t, "_plain")[k] = keep(v, rawget(t, "_guard")), nil
     else
-      rawget(t, "_names")[k] = nil
-      rawset(t, k, v)
+      rawget(t, "_names")[k], rawget(t, "_plain")[k] = nil, v
     end
   end,
 }
 -- guard_path (optional): the name of the screen part the widgets live in (see KEPT WIDGETS above)
 local function named(plain, guard_path)
-  local t = setmetatable({ _names = {}, _guard = guard_path }, NAMED_MT)
+  local t = setmetatable({ _names = {}, _plain = {}, _guard = guard_path }, NAMED_MT)
   for k, v in pairs(plain or {}) do t[k] = v end
   return t
 end
@@ -180,15 +188,15 @@ end
 local function drop_named(t)
   if type(t) ~= "table" then return end
   for _, p in pairs(rawget(t, "_names") or {}) do drop(p) end
-  for k, v in pairs(t) do
-    if k ~= "_names" and type(v) == "table" and getmetatable(v) == NAMED_MT then drop_named(v) end
+  for _, v in pairs(rawget(t, "_plain") or {}) do
+    if type(v) == "table" and getmetatable(v) == NAMED_MT then drop_named(v) end
   end
 end
 
 local exports = { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
   path_of = path_of, path_of_class = path_of_class, find = find, forget_gone = forget_gone, host = host,
   host_of_screen = host_of_screen, named = named, keep = keep, drop = drop, drop_all = drop_all, drop_named = drop_named,
-  guard = guard }
+  guard = guard, later = later }
 -- (where `guard` reports an error: fn(text), set by main.lua)
 function exports.set_report_error(fn) report_error = fn end
 -- (the slow-lookup reporter is set through the module table: U.set_slow_find(fn))

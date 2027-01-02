@@ -42,8 +42,9 @@ TEXT = CODE + ("*.md", "docs/**/*.md", "worlds/crash4/docs/*.md", ".github/**/*.
 CHAT_LINK = re.compile(r"claude\.ai/(chat|code|share)/\w*[0-9a-f]{6}", re.I)
 MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
 STORY = re.compile(rf"\b20\d\d-\d\d-\d\d\b|\b\d{{1,2}} {MONTH}\b|\bCR-\d+\b|\b[ST]-\d\d\b|\b[Rr]ound \d")
-# a whole step of the mod run with pcall, its answer not looked at: an error in it would be lost
-HIDDEN = re.compile(r"(?:^|\bthen|\bdo|\belse|[;)])\s*pcall\((?:[A-Z]\w*\.[\w.]+|[a-z_]\w*\))")
+# a whole step of the mod run with pcall, its answer not looked at: an error in it would be lost (U.guard itself is in
+# util.lua, so that file is left out)
+HIDDEN = re.compile(r"(?:^|\bthen|\bdo|\belse|[;)])\s*pcall\((?:[A-Z]\w*\.[\w.]+|[a-z_]\w*[,)])")
 
 
 def files(patterns):
@@ -90,7 +91,8 @@ check(list(python_functions("def f(x):\n    if x and 1:\n        return [y for y
 check(too_long([("f", 11, 10), ("g", 12, 10), ("h", 10, 10), ("i", 5, 10)], {"g": (12, ""), "i": (20, "")})
       == (["f: 11"], ["h: 10 of 10"], ["i"]), "...too long, allowed, close to it, and an exception not needed")
 check(all(HIDDEN.search(s) for s in
-          ("  pcall(Diag.draw, AP)", "if x then pcall(AP.scan) end", "f(function() pcall(scan) end)"))
+          ("  pcall(Diag.draw, AP)", "if x then pcall(AP.scan) end", "f(function() pcall(scan) end)",
+           "function(self) pcall(f, self) end"))
       and not any(HIDDEN.search(s) for s in
                   ("local ok = pcall(Diag.draw)", "pcall(function() x:y() end)", "U.guard(Diag.draw)")),
       "...a step whose error would be lost")
@@ -114,7 +116,8 @@ none(bad, f"no file over {FILE_LINES} lines, no function over {FUNCTION_LINES} l
 none(unneeded, "every exception in ALLOWED is still needed")
 for line in close:
     print("note: close to the limit:", line)
-none(lines_with(HIDDEN, [n for n in code if n.startswith("mod/") and n.endswith(".lua")]),
+none(lines_with(HIDDEN, [n for n in code if n.startswith("mod/") and n.endswith(".lua")
+                          and not n.endswith("/util.lua")]),
      "the mod runs its steps with U.guard, which logs errors")
 none(lines_with(STORY, [n for n in code if n != "tests/test_house_rules.py"]),
      "no dates, review numbers or rounds in the code (they go into the branch file)")

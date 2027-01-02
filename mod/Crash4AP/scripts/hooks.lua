@@ -41,7 +41,7 @@ function Hooks.register(AP)
   local okd, diag = pcall(require, "core")
   if okd then
     AP.log("[core] core.lua loaded")
-    Hooks.diag = diag; diag.install(AP)
+    Hooks.diag = diag; U.guard(diag.install, AP)
   else
     print("[Crash4AP] core.lua not loaded: " .. tostring(diag) .. "\n")
   end

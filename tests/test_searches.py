@@ -35,6 +35,10 @@ check(len(steps) > 2000 and not [s for s in steps if s.startswith("ERROR")],
 check(any("opened while you stand on it" in s for s in steps) and any("Enter on locked node" in s for s in steps)
       and any("row blanked until the player leaves" in s for s in steps),
       "...and meets locked spots: one that opens, Enter on one, a boss")
+for save in ("old save", "new save"):
+    touched = [line for line in visit.output(lua, os.path.join(ROOT, "mod", "Crash4AP", "scripts"), save).splitlines()
+               if line.startswith("TOUCHED")]
+    check(not touched, f"the crash rule, {save}: nothing of a map that is gone is asked anything {touched[:3]}")
 check(set(MAY_SEARCH) <= set(chapters), "every chapter with a limit is in the visit")
 for chapter in chapters:
     found = {key.split("|")[1]: n for key, n in searches.items() if key.startswith(chapter + "|")}

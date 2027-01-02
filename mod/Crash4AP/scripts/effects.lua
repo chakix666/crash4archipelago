@@ -305,9 +305,9 @@ function Diag.warm_level_lookups(AP)
       Diag.by_path(path)
       times[#times + 1] = string.format("%s %.0f ms", key, (t and Diag.now_ms() - t) or -1)
     end
-    ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
+    U.later(Effects.warm_name_ms, step)
   end
-  ExecuteWithDelay(Effects.warm_name_ms, function() ExecuteInGameThread(step) end)
+  U.later(Effects.warm_name_ms, step)
 end
 -- Redraw the Wumpa counter (shows the new count at once).
 function Effects.wumpa_redraw(pawn, pc)
@@ -371,7 +371,7 @@ function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
     if Diag.ui_level_gen == visit and valid(now) and not Effects.on_crash(now) then
       if not waited then AP.log("[effect] " .. label .. ": over, but Crash is riding: undone once he is off") end
       waited = true
-      return ExecuteWithDelay(1000, function() ExecuteInGameThread(over) end)
+      return U.later(1000, over)
     end
     Effects.timed[kind] = nil
     if not Effects.is_who(now, cur.who) then return end -- another level: nothing to undo
@@ -379,7 +379,7 @@ function Effects.timed_change(AP, kind, label, pawn, read_base, apply, restore)
     AP.log("[effect] " .. label .. ": over" .. (ok2 and "" or (" (restore failed: " .. tostring(err2) .. ")")))
     if ok2 then Effects.effect_say(Effects.effect_label(label) .. " wore off") end
   end
-  ExecuteWithDelay(Effects.EFFECT_SECONDS * 1000, function() ExecuteInGameThread(over) end)
+  U.later(Effects.EFFECT_SECONDS * 1000, over)
   return true
 end
 local function movement(pawn)
@@ -511,9 +511,9 @@ function Effects.watch_invincibility(AP, pawn)
       Effects.effect_say("Invincibility wore off")
       return
     end
-    if tries < 60 then ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end) end
+    if tries < 60 then U.later(1000, check) end
   end
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(check) end)
+  U.later(1000, check)
 end
 -- NITRO COUNTDOWN TRAP: "Nitro in 30 s unless you break 10 crates". The game's own HUD timer
 -- shows the time (style: Effects.NITRO.timer_format; it does not count by itself, so it is updated every second, and
@@ -541,7 +541,7 @@ Effects.NITRO_TEXT_EVERY = 5
 Effects.NITRO = { seconds = 30, crates = 10, freeze = 10, timer_format = 4 }
 Effects.nitro = nil
 local TIMER_LIB = "/Script/Lava.Default__LavaUIFunctionLibrary"
-local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then pcall(fn, ui) end end
+local function hud_timer(fn) local ui = StaticFindObject(TIMER_LIB); if valid(ui) then U.guard(fn, ui) end end
 local function crates_now()
   local gs = Effects.cached("gamestate", function() return FindFirstOf("LavaGameState") end,
     function() return Effects.ask_game_state((Effects.player_pawn())) end)
@@ -913,9 +913,8 @@ function Diag.flush_effects(AP)
   -- every step runs protected: an error resets the queue (the effects stay on the list and run at the next start)
   local function safe_step()
     if gen ~= Effects.effect_gen then return end -- a newer run took over (new level)
-    local ok, err = pcall(step)
-    if not ok then
-      AP.log("[effect] queue error, reset: " .. tostring(err))
+    if not U.guard(step) then
+      AP.log("[effect] the queue stopped at an error: reset")
       Effects.flushing = false
       Effects.effect_waits = 0
     end

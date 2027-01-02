@@ -141,7 +141,12 @@ local function overlays()
   return parts
 end
 local function delete_map()
-  for path in pairs(test_objects) do if path:find(MAP, 1, true) then test_objects[path] = nil end end
+  local gone = {}
+  for path in pairs(test_objects) do
+    if path:find(MAP, 1, true) or path:find("/Engine/Transient.MapScreen_", 1, true)
+      or path:find("/Engine/Transient.Panel_", 1, true) then gone[#gone + 1] = path end
+  end
+  for _, path in ipairs(gone) do delete_object(path) end
   spots, map = {}, {}
 end
 FindAllOf = function(class)
@@ -262,3 +267,4 @@ for key, count in pairs(searches) do
   local where, what = key:match("^(.-)|(.*)$")
   print("SEARCH " .. where .. "|" .. count .. "|" .. what)
 end
+for _, what in ipairs(touched) do print("TOUCHED " .. what) end -- (a deleted object was asked something: the crash rule)

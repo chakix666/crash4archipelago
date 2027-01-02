@@ -272,8 +272,7 @@ function Diag.feed_install(AP)
   Feed.installed = true
   pcall(LoopAsync, 250, function()
     ExecuteInGameThread(function()
-      local ok, err = pcall(Feed.tick, AP)
-      if not ok and not Diag.feed_err_logged then Diag.feed_err_logged = true; AP.log("[feed] error: " .. tostring(err)) end
+      U.guard(Feed.tick, AP)
     end)
     return false
   end)

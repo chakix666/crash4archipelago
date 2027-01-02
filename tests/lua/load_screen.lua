@@ -52,9 +52,24 @@ do
   local ap = { synced_session = "123", log = function() end }
   Diag.sync = Diag.sync or {}
   Diag.sync.dry_done = "123"
+  local Map = require("map_shuffle")
+  Map.arrival_marked, Map.unlocked_rows = { ["Arrive5-1"] = true }, { ["5-1"] = true }
   Diag.save_may_change(ap)
+  check(next(Map.arrival_marked) == nil and next(Map.unlocked_rows) == nil,
+    "...what was written into the last save (levels unlocked, cinematics seen) is written into the next one too")
   check(ap.synced_session == nil and Diag.sync.dry_done == nil,
     "back at the main menu: the save re-sync runs again for the next save loaded")
+end
+-- a named table: a game object put where a plain value was is kept by name too
+do
+  local U = require("util")
+  local c = U.named({ box = false, n = 1 })
+  c.box = test_object("/Test/Later", { IsValid = function() return true end })
+  check(c.n == 1 and c.box == test_objects["/Test/Later"] and rawget(c, "box") == nil, "a named table: plain, then an object")
+  delete_object("/Test/Later")
+  check(c.box == nil and #touched == 0, "...the game deletes it: nothing, and it is not asked anything")
+  c.box = "plain again"
+  check(c.box == "plain again", "...and a plain value again")
 end
 -- (crashes quitting a level, UE4SS+87a0d4): a drawing place keeps only NAMES; its overlay is looked up on
 -- every read and is nil once the game deleted the screen, so a deleted widget is never read

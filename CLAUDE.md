@@ -39,7 +39,7 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
   in `docs/DEVELOPMENT.md`.
 - The crash rule: the mod never keeps a game object between uses. Keep its name (path) and look it up again each
   time (`util.lua`: `find`, `named`, `keep`); asking a deleted object anything, even `IsValid()`, can crash
-  the game (`docs/FINDING_HOOKS.md`).
+  the game (`docs/FINDING_HOOKS.md`, with the one exception: the shuffle list while the map is open).
 - Build the apworld with `python tools/build_apworld.py` (writes `dist/crash4.apworld`); the release files with
   `python tools/package_release.py` (writes `dist/release/`, see `docs/DEVELOPMENT.md`).
 - Never change the files in `vendor/ue4ss/` without the owner play-testing the result; `tests/test_package.py` checks

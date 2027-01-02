@@ -67,6 +67,52 @@ feature, 1.1).
    errors; map, Tracker, F1 / F2 / F3, a level started from the Tracker and one from the map, a restart, the finish line
    (the step that took 319 ms the day before: 12 ms), three checks sent, two Extra Lives, the client closed with the game.
 
+2. The code review's findings about the mod (below). In-game test: to do.
+
+## Code review
+
+Two reports (one with findings CU and ST, one with F). Every finding was checked against the code; all were right, and none
+blocked the merge. The owner decided: all of it in this branch, no second clean-up branch, in four rounds. Round 1: the
+checks. Round 2: the client. Round 3: the mod. Round 4: the structure, so that 1.1 is easier to build.
+
+| Id | Finding | What was done |
+|---|---|---|
+| F-01 | A save of `lua_state.txt` that failed counted as done: an item could be given twice after a restart | Round 3: it stays "to be saved" and is tried every 2 s |
+| F-02 | Writing the state file could destroy the only good backup | Round 3: a damaged file never becomes the backup; the backup stays until the new file is in place |
+| CU-01 | Some seeds cannot be generated (Easy, one player: 1 in 45 in the reviewer's measurement) | Our checks use a fixed seed (round 1), the release notes say it honestly. The cause: in Locks and Goals (owner), where the locks change anyway |
+| CU-02 | A Lua test file without `finish()` passed with failed checks | Round 1: it fails |
+| CU-03 | `read_log.py` missed some error lines | Round 1, and in round 3 every such line starts with `[error]` |
+| CU-04 | The player never saw "wrong password" | Round 2 |
+| CU-05 | When the mod failed to start, a bug report did not find the log | Round 3: `mod_info.txt` is written before the game hooks |
+| CU-06 | A second save in one session still played the arrival cutscenes | Round 3. The same for levels unlocked in the save |
+| CU-07 | A damaged `client_state.txt` sent old deaths again | Round 2 |
+| CU-08 | The code for 1.0.4 said 1.0.3 | Round 1 |
+| CU-09 | Steps without `U.guard` that the house rule could not see | Round 3, and the rule sees them now |
+| CU-10 | One error at the end of `bridge_loop` stopped the bridge | Round 2 |
+| CU-11 | A chat line was lost when its file could not be read | Round 2: the same code as the connect request (`HandedOver`) |
+| CU-12 | An empty `game.txt` counted as "the game is closed" | Round 2 |
+| CU-13 | The crash rule had exceptions that were not written down | Round 3: two removed, the one left (the map's spots) is written down and tested |
+| ST-1 | Split `effects.lua`, describe each effect in one place | Round 4 |
+| ST-2 | Split `map_shuffle.lua` | Round 4 |
+| ST-3 | Tests that are always true in `Diag.check_state` | Round 4 |
+| ST-4 | Copies that are left | Round 4 |
+| ST-5 | Give `Diag.feed_text` a size | Round 4 |
+| ST-6 | One owner for what the map panel shows | Round 4: the small first step. The rest when the panel is next worked on |
+| ST-7 | One helper for "later, on the game thread" | `U.later` in round 3 (effects), everywhere in round 4 |
+| ST-8 | One comparison in `sync.lua` | The first step of New Checks: it writes the save, so it gets its own round in the game |
+| ST-9 | `core.lua` has several jobs | When it is next worked on |
+| ST-10 | Split `client.py` | Waits for "Client inside the game": that may replace it |
+| - | Comments and documents that no longer fit | Round 1 |
+| - | A test for the 5 s limit of a restarted level's old tape | Round 1 |
+| - | The Lua tests on Windows | Shows at the pull request (T-03) |
+
+Found while fixing:
+- Changing to another seed threw away a save that was still waiting for the old one. It is tried once more first.
+- In a table of `U.named`, a game object put where a plain value was before was kept as an object, not by its name.
+
+**Open:** a Windows user name with special letters. The client writes paths as UTF-8, Lua opens them in Windows' own
+encoding, so the mod may not find the folder. Not tested, nobody has reported it.
+
 ## Open questions from the test (not from this branch)
 
 - Hit the Road: the log counted five deaths in the run, and the game still gave "Deaths 3 or Fewer" (its end-of-level

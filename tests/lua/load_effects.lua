@@ -25,6 +25,14 @@ do
   Effects.flushing, Effects.effect_waits = false, 0
 end
 
+-- a delayed step that fails is in the log
+do
+  delayed = {}
+  require("util").later(100, function(a, b, c) error("later " .. tostring(a) .. tostring(b) .. tostring(c)) end, 1, nil, 3)
+  run_delayed(1)
+  check(#caught == 1 and caught[1]:find("later 1nil3", 1, true), "an error in a delayed step is logged, its values passed on")
+  caught, delayed = {}, {}
+end
 -- an error inside the effect queue never leaves "flushing" on until the game restarts
 do
   local o_in, o_delay, o_run, o_ready = Effects.in_level, ExecuteWithDelay, Effects.run_effect, Effects.effect_ready
@@ -36,9 +44,10 @@ do
   local eap = { pending_effects = { "Extra Life" }, log = function(m) logs[#logs + 1] = m end }
   Diag.reset_effect_queue()
   Diag.flush_effects(eap)
-  check(Effects.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("queue error, reset", 1, true),
+  check(Effects.flushing == false and #eap.pending_effects == 1 and logs[#logs]:find("stopped at an error: reset", 1, true),
     "effects: an error resets the queue (logged) and the effect stays on the list")
-  Effects.effect_ready = o_ready
+  check(#caught == 1 and caught[1]:find("boom", 1, true), "...and the log says which error")
+  caught = {}
   Effects.effect_ready = function() return true end
   Diag.flush_effects(eap)
   check(ran_fx[1] == "Extra Life" and #eap.pending_effects == 0, "...so the next try runs it")
@@ -494,7 +503,9 @@ do
     StaticFindObject = function(path)
       if path:find("LavaUIFunctionLibrary", 1, true) then
         timer_calls = timer_calls + 1
-        return { IsValid = function() return true end }
+        local function nothing() end
+        return { IsValid = function() return true end, HudTimerShow = nothing, HudTimerHide = nothing,
+          HudTimerUpdateTime = nothing }
       end
       return o_sfo(path)
     end

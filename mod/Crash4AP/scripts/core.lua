@@ -59,6 +59,7 @@ function Diag.save_may_change(AP)
   end
   AP.synced_session = nil
   if Diag.sync then Diag.sync.dry_done = nil end
+  require("map_shuffle").forget_save()
   Diag.save_mgr_path = nil -- another save may be loaded: find the save manager again (Diag.save_manager)
 end
 

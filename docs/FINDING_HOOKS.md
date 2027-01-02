@@ -23,6 +23,9 @@ What works for reading and changing Crash Bandicoot 4 from a UE4SS Lua mod, and 
   a direct lookup by name). The game deletes a level's objects when you leave it; reading a kept one crashed inside
   UE4SS (`UE4SS+87a0d4` in the crash report). Asking a deleted object `IsValid()` can itself crash, while a lookup by
   name simply returns nothing.
+  **One exception:** the shuffle list in `map_shuffle.lua` keeps the map's 43 spots while the map is open, because 43
+  first lookups by name would take seconds. It is dropped, without asking the spots anything, the moment a level or a menu
+  starts (`Diag.forget_map_objects`). `tests/test_searches.py` deletes the map in the scripted visit and checks this.
 - Two copies of one object are never `==`: compare `GetAddress()`. To know later whether the player is still the same
   one, keep his address and name as a text (`Effects.who`): a new object can get a deleted one's address.
 - **The first lookup of a new name is slow**: 140-210 ms for a widget the mod has just made on the map screen, about

@@ -409,8 +409,7 @@ function Diag.cbox_install(AP)
   Box.installed = true
   local function bind(key, fn)
     return pcall(RegisterKeyBind, key, function() ExecuteInGameThread(function()
-      local ok, err = pcall(fn)
-      if not ok then AP.log("[cbox] error: " .. tostring(err)) end
+      U.guard(fn)
     end) end)
   end
   local ok = bind(Key.F1, function()

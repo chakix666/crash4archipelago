@@ -173,6 +173,9 @@ Released only if a bug breaks the game before 1.1 is ready. No new features: wha
       (`compare_visit.py`), what went wrong or was slow in the game (`read_log.py`).
 - [x] Found with them: up to 0.3 s freeze at the finish line for every restart of a level.
 - [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
+- [x] The code review, rounds 1 to 3: a save that fails is tried again (no item twice), the backup cannot be lost, "wrong
+      password" is said, no chat line lost, no old deaths sent again.
+- [ ] The code review, round 4: `effects.lua` and `map_shuffle.lua` split, the last copies out.
 - [ ] In-game test, polish, documents, code review, merge into `1.0.4`, start `1.1` from it.
 
 ## Release 1.1
@@ -205,6 +208,8 @@ The mod talks to the Archipelago server itself, without the separate client prog
 
 ### New Checks
 New things in the game that send a check when you do them.
+- [ ] **First step: one comparison in `sync.lua`** (code review ST-8): `Sync.tick` and `Sync.enforce` both compare the save
+      with what Archipelago wants. New checks would have to be added to both. It writes the save: its own round in the game.
 - [ ] **Skin unlocks** as checks (option, off by default). Read them from the save and never hook
       `SetRewardUnLocked` (it crashes the skins menu). The game's skin list (`SPSkinDataTable_PC`) gives each skin's
       name, character, the level that unlocks it and its portrait.

@@ -370,13 +370,7 @@ Locks.nverted_force = nil -- set to true/false to pretend (testing); nil = use t
 -- The game's own answer: ULavaLevelTableFunctions:IsAnyBZModeUnlocked() ("BZ" = Bizarro = N. Verted). Polled every 2 s.
 function Diag.poll_bz(AP)
   local ok, res = pcall(function()
-    local cdo = Locks.level_fns_cdo
-    if not (cdo and cdo:IsValid()) then
-      cdo = StaticFindObject("/Script/Lava.Default__LavaLevelTableFunctions")
-      if not (cdo and cdo:IsValid()) then error("no CDO") end
-      Locks.level_fns_cdo = cdo
-    end
-    return cdo:IsAnyBZModeUnlocked()
+    return U.find("/Script/Lava.Default__LavaLevelTableFunctions"):IsAnyBZModeUnlocked()
   end)
   local v = nil
   if ok and type(res) == "boolean" then v = res end
@@ -423,12 +417,8 @@ function Diag.apply_nverted_block(AP)
   end
   local wanted = Locks.nverted_wanted_row()
   local ok, err = pcall(function()
-    local gs = Locks.game_settings
-    if not (gs and gs:IsValid()) then
-      gs = StaticFindObject("/Script/Lava.Default__LavaGameSettings")
-      if not (gs and gs:IsValid()) then error("no LavaGameSettings") end
-      Locks.game_settings = gs
-    end
+    local gs = U.find("/Script/Lava.Default__LavaGameSettings")
+    if not gs then error("no LavaGameSettings") end
     local cur = gs.BZUnlockLevel.RowName:ToString()
     if Diag.nverted_orig_row == nil and cur ~= Locks.nverted_block_row then Diag.nverted_orig_row = cur end
     local target = wanted or Diag.nverted_orig_row

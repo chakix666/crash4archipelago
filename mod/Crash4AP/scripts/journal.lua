@@ -586,8 +586,7 @@ function Journal.hook(AP, path)
     pcall(function() journal = self:get() end)
     if not journal then return end
     Journal.path = U.path_of(journal)
-    local ok, err = pcall(Journal.open_at_spot, AP, journal)
-    if not ok then AP.log("[journal] where it opens: error " .. tostring(err)) end
+    U.guard(Journal.open_at_spot, AP, journal)
   end)
   hook(path .. ":Deactivate", function()
     Journal.is_open = false
@@ -599,8 +598,7 @@ function Journal.hook(AP, path)
     pcall(function() index = tonumber(ev:get()._data._dataInt) end)
     pcall(function() journal = self:get() end)
     if not (index and journal) then return end
-    local ok, err = pcall(Journal.highlighted, AP, journal, index)
-    if not ok then AP.log("[journal] highlighted: error " .. tostring(err)) end
+    U.guard(Journal.highlighted, AP, journal, index)
   end)
   -- (the list has been filled by the time this runs)
   hook(path .. ":PopulateLevelList", function(self, world)
@@ -614,8 +612,7 @@ function Journal.hook(AP, path)
       local okp, errp = pcall(function() self:get():GetAllLevelProgression() end)
       if not okp then AP.log("[journal] reading the progress again: FAILED " .. tostring(errp)) end
     end
-    local ok, err = pcall(Journal.list_filled, AP, w)
-    if not ok then AP.log("[journal] list filled: error " .. tostring(err)) end
+    U.guard(Journal.list_filled, AP, w)
   end)
   hook(BUTTON .. ":Send Activated Signal", function(self)
     local b
@@ -689,7 +686,7 @@ function Journal.hook_class(AP, obj, class, what, f)
   local path = U.path_of_class(obj)
   if not path then return end
   ExecuteWithDelay(200, function() ExecuteInGameThread(function()
-    local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) pcall(f, self) end)
+    local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) U.guard(f, self) end)
     AP.log("[menu] hook " .. class .. ": " .. (ok and "ok" or ("FAILED " .. tostring(err))))
   end) end)
 end

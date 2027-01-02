@@ -209,11 +209,10 @@ function Diag.chat_install(AP)
   if not Chat.on or Chat.installed then return end
   Chat.installed = true
   local ok = pcall(RegisterKeyBind, Key.F2, function() ExecuteInGameThread(function()
-    local okc, err = pcall(function()
+    U.guard(function()
       if Diag.cbox then return end -- one box at a time
       if Diag.chat then Chat.close(AP, "F2") else Chat.open(AP) end
     end)
-    if not okc then AP.log("[chat] error: " .. tostring(err)) end
   end) end)
   AP.log("[chat] chat box: F2 on the map " .. (ok and "ready" or "could NOT be bound"))
   -- F3 (a key that works for every player): a bug report, as if "/report" were typed in

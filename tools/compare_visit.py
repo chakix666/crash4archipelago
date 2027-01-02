@@ -29,15 +29,20 @@ def find_lua():
     return shutil.which("texlua") or shutil.which("lua") or shutil.which("lua5.4")
 
 
-def play(lua, scripts, save):
-    """(the steps, {"chapter|what": how many searches}) of one visit."""
+def output(lua, scripts, save):
+    """Everything one visit prints."""
     with tempfile.TemporaryDirectory() as tmp:
         res = subprocess.run([lua, os.path.join(LUA_TESTS, "visit.lua"), scripts, LUA_TESTS, save],
                              capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=tmp)
     if res.returncode != 0:
         raise RuntimeError(f"the visit stopped: {(res.stderr or res.stdout)[-800:]}")
+    return res.stdout
+
+
+def play(lua, scripts, save):
+    """(the steps, {"chapter|what": how many searches}) of one visit."""
     steps, searches = [], {}
-    for line in res.stdout.splitlines():
+    for line in output(lua, scripts, save).splitlines():
         if line.startswith("STEP "):  # (without what changes on every run or with every moved line)
             steps.append(re.sub(r"0x[0-9a-fA-F]+", "0x...", re.sub(r"[^\s'\"]*?(\w+\.lua):\d+", r"\1", line[5:])))
         elif line.startswith("SEARCH "):

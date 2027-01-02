@@ -209,6 +209,8 @@ end
 -- the level panel) crash the game when the next map's start-up checks them with IsValid(), which itself reads the
 -- deleted object (after the main menu and a new save the memory is reused). So the moment a level or menu starts (its
 -- game flow is created), every object kept from the map is dropped WITHOUT touching it.
+-- (The shuffle list is the one place that keeps game objects, the map's spots, while the map is open: finding 43 spots
+-- by name again is 43 first lookups of 0.1 s and more.)
 -- The panel's text of the spot you stood on is forgotten too. Walking off a spot does that as well, but a level can be
 -- started from Level Stats while you stand on a LOCKED spot: back on the map you are put on another spot, whose panel
 -- would still say "Locked: ..." with the name of the old one.
@@ -402,11 +404,10 @@ function Map.hold(AP, path, orig, new, why)
 end
 
 -- The game refuses to load a level whose save entry is still locked (its dimension was never reached): unlock the one
--- about to be shown, in memory, with the game's own setter (spelled "SetLevelUnocked" there). Once per level and game
--- session (~28 ms).
+-- about to be shown, in memory, with the game's own setter (spelled "SetLevelUnocked" there). Once per level and save
+-- loaded (~28 ms).
 function Map.unlock_entry(AP, show)
   local ok, err = pcall(function()
-    Map.unlocked_rows = Map.unlocked_rows or {}
     if show ~= "Locked" and not Map.unlocked_rows[show] then
       Diag.save_manager():SetLevelUnocked(show, true)
       Map.unlocked_rows[show] = true
@@ -664,9 +665,10 @@ end
 -- a shuffled map, and the game refills the level panel after one with the node's REAL level (5-1 showed Off Beat
 -- instead of Jetboard Jetty). With a seed, every node's one is marked as
 -- already seen in the save (SetHasSeenCinematic, the call the F5 test key undoes), so the game never plays it. Each
--- name is done once per game session (no game calls on later map loads).
-Map.skip_arrival_cinematics = true
-Map.arrival_marked = {}
+-- name is done once per save loaded (no game calls on later map loads).
+Map.skip_arrival_cinematics = true -- (forget_save: another save may be loaded, core.lua; it needs all of this too)
+function Map.forget_save() Map.arrival_marked, Map.unlocked_rows = {}, {} end
+Map.forget_save()
 function Map.mark_arrival_cinematics_seen(AP, nodes)
   if not Diag.seed_mode() then return end
   local sm = Diag.save_manager()

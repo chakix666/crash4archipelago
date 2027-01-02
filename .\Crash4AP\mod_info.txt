@@ -1,0 +1,3 @@
+VERSION 1.0.4
+MOD_DIR /home/claude/crash4archipelago/mod/Crash4AP/scripts
+UE4SS_LOG /home/claude/crash4archipelago/UE4SS.log
