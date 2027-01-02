@@ -34,16 +34,6 @@ Chat.hint = "Chat, !hint <item> or /help. Enter to send, Esc to close"
 Chat.help = "Commands: !hint <item>, !help (server) / /report <what happened> (or F3), /show, /hide, " ..
   "/restart (client)"
 
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_Chat_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
-
 -- One line for chat.txt (pure, tested): line breaks taken out, spaces at the ends trimmed; nil when empty.
 function Chat.line(text)
   local line = ((text or ""):gsub("[\r\n]+", " "):gsub("^%s+", ""):gsub("%s+$", ""))

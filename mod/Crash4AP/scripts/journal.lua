@@ -71,11 +71,9 @@ Journal.PICTURES = {
 function Journal.level_open(key)
   if not Diag.level_locked(key) then return true end
   local node = Locks.node_of(key)
-  -- (Diag.lock_message writes the map panel's lock lines: they are put back, the map panel is not touched)
-  local top, name = Diag.cur_lock_top, Diag.cur_lock_name
-  pcall(Diag.lock_message, node, key)
-  local why, title = tostring(Diag.cur_lock_top or "Requires: an item"), tostring(Diag.cur_lock_name or "Locked")
-  Diag.cur_lock_top, Diag.cur_lock_name = top, name
+  local ok, why, title = pcall(Diag.lock_message, node, key)
+  if not ok then why, title = nil, nil end -- (an error: `why` is its text)
+  why, title = why or "Requires: an item", title or "Locked"
   return false, (why:gsub('<img id="(%w+)"/>', "%1")), title, why
 end
 
@@ -565,11 +563,9 @@ end
 -- Blueprint class: only known once it is loaded).
 function Journal.opened(AP, obj)
   if Journal.hooked then return end
-  local cls
-  pcall(function() cls = obj:GetClass():GetFullName() end)
-  if not cls then return end
+  local path = U.path_of_class(obj)
+  if not path then return end
   Journal.hooked = true -- (once per game session: the class stays loaded)
-  local path = tostring(cls):match("^%S+%s+(.+)$") or tostring(cls) -- (drop "WidgetBlueprintGeneratedClass ")
   -- (the hooks are set a moment later, not while the game is still making the widget)
   ExecuteWithDelay(200, function() ExecuteInGameThread(function() Journal.hook(AP, path) end) end)
 end
@@ -690,8 +686,7 @@ Journal.classes_hooked = {}
 function Journal.hook_class(AP, obj, class, what, f)
   if Journal.classes_hooked[class] then return end
   Journal.classes_hooked[class] = true
-  local path
-  pcall(function() path = obj:GetClass():GetFullName():match("^%S+%s+(.+)$") end)
+  local path = U.path_of_class(obj)
   if not path then return end
   ExecuteWithDelay(200, function() ExecuteInGameThread(function()
     local ok, err = pcall(RegisterHook, path .. ":" .. what, function(self) pcall(f, self) end)

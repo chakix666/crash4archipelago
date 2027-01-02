@@ -117,11 +117,10 @@ end
 -- A preview was just made (ui_common.lua's new-widget notice): the first time, hook it by the class's own path.
 function Preview.opened(AP, obj)
   if Preview.hooked then return end
-  local cls
-  pcall(function() cls = obj:GetClass():GetFullName() end)
-  if not cls then return end
+  local path = U.path_of_class(obj)
+  if not path then return end
   Preview.hooked = true -- (once per game session: the class stays loaded)
-  local path, first = tostring(cls):match("^%S+%s+(.+)$") or tostring(cls), U.path_of(obj)
+  local first = U.path_of(obj)
   -- (a moment later, not while the game is still making the screen; it may be open already then: drawn once by hand)
   ExecuteWithDelay(200, function() ExecuteInGameThread(function()
     Preview.hook(AP, path)

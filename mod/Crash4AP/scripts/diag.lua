@@ -42,11 +42,10 @@ function Diag.save_manager()
     local sm = require("util").find(path) -- (one lookup by name for the whole mod)
     if sm then return sm end
   end
-  local sm, ok, full = FindFirstOf("LavaSaveManager"), false, nil
+  local sm, ok = FindFirstOf("LavaSaveManager"), false
   pcall(function() ok = sm ~= nil and sm:IsValid() end)
   if not ok then Diag.save_mgr_path = nil; return nil end
-  pcall(function() full = sm:GetFullName() end)
-  Diag.save_mgr_path = full and full:match("^%S+%s+(.+)$") or nil
+  Diag.save_mgr_path = require("util").path_of(sm)
   if Diag.AP and Diag.AP.log and Diag.save_mgr_path ~= path then
     Diag.AP.log("[save] save manager found by a search: " .. tostring(Diag.save_mgr_path))
   end

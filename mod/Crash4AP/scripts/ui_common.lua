@@ -14,6 +14,29 @@ local Diag = require("diag")
 -- Diag.ui_level_host, Diag.ui_linear, Diag.ui_watch_level_screen, Diag.ui_watching. Tests reach the rest through
 -- require("ui_common").)
 local Common = {}
+local U = require("util")
+
+-- A new widget of the mod (`outer`: the widget tree of the screen it goes into), nil when the game cannot make it.
+-- `part` names it, e.g. Crash4AP_Feed_12: two widgets with one name would be the same object.
+local made = 0
+function Common.new_widget(class_path, outer, part)
+  local cls = StaticFindObject(class_path)
+  if not U.valid(cls) then return nil end
+  made = made + 1
+  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_" .. part .. "_" .. made))
+  return ok and U.valid(w) and w or nil
+end
+
+-- One of the map screen's overlays by the end of its name; returns it and the screen, nil when it is not there.
+function Common.map_overlay(name)
+  local screen = FindFirstOf("UI_SP_Map_Screen_C")
+  if not U.valid(screen) then return nil end
+  local of_screen, last = U.path_of(screen) or "", "." .. name
+  for _, o in ipairs(FindAllOf("Overlay") or {}) do
+    local path = U.path_of(o)
+    if path and path:find(of_screen, 1, true) and path:sub(-#last) == last then return o, screen end
+  end
+end
 
 -- Archipelago's colours (worlds/crash4/feed.py COLOURS), as hex, plus our own (grey for missing items and hints,
 -- amber for "in progress" / "needs you").
@@ -65,12 +88,11 @@ end
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
-  require("util").forget_gone()
+  U.forget_gone()
   Diag.ui_in_level = cls == "LavaSPGameFlow"
   Diag.ui_flow_class = cls
   -- its path: the effects ask the game for the player's controller with it (no search; effects.lua)
-  Diag.ui_flow_path = nil
-  pcall(function() Diag.ui_flow_path = obj:GetFullName():match("^%S+%s+(.+)$") end)
+  Diag.ui_flow_path = U.path_of(obj)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
   -- no level any more (map / menu): forget the old level's finish line and its tapes
   if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} end
@@ -85,7 +107,6 @@ function Common.level_screen_ready(AP, hud, gen)
   end
   local root, tree
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
-  local U = require("util")
   if not (root and U.valid(root)) then return end
   Diag.ui_hud_host = U.host_of_screen(hud, "level", gen) -- (its name only: util.lua)
   Diag.feed_host = Diag.feed_host or Diag.ui_hud_host
@@ -106,10 +127,10 @@ function Diag.ui_watch_level_screen(AP)
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
     Diag.ui_level_forget()
-    local path = require("util").path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
+    local path = U.path_of(obj) -- (its name only: a quick restart can delete it before the second is over)
     ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
       if gen ~= Diag.ui_level_gen then return end
-      local hud = require("util").find(path)
+      local hud = U.find(path)
       if hud then pcall(Common.level_screen_ready, AP, hud, gen)
       else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
     end) end)
@@ -120,7 +141,6 @@ end
 
 -- The level screen (the HUD's root Overlay): the one the game just made, else the feed's, else looked for once.
 function Diag.ui_level_host(AP)
-  local U = require("util")
   if Diag.feed_level_over then return nil end -- a finished level's screen is on its way out: never draw there
   if Diag.ui_hud_host and Diag.ui_hud_host.gen == Diag.ui_level_gen then return Diag.ui_hud_host end
   local host = Diag.feed_host

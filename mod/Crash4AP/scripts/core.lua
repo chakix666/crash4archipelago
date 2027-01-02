@@ -9,13 +9,12 @@ local Diag = require("diag")
 -- (This file's own names live in its own table, Core; only the names other files use stay on the
 -- shared Diag table: Diag.AP, Diag.cam_fix, Diag.cam_invert, Diag.camera_world_trick, Diag.index_map_cinematics,
 -- Diag.keep_islands, Diag.level_end_path, Diag.lock_nodes, Diag.lock_special, Diag.lock_text, Diag.locks_off,
--- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic, Diag.results_reset_ok,
+-- Diag.map_gen, Diag.map_notify_ok, Diag.open_all, Diag.rename_map_cinematic,
 -- Diag.save_may_change, Diag.skip_map_cinematic_soon, Diag.timing_on, Diag.uncull_all,
 -- Diag.unlock_levels. Tests reach the rest through Diag.core. Also shared: Diag.install and
 -- Diag.level_gen (hooks.lua).)
 local Core = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
 -- The game-side features, one file each (split out of this file; see each file's header):
 require("locks")
 require("level_panel")
@@ -185,21 +184,16 @@ Core.rename_map_cinematic_on = true
 function Diag.rename_map_cinematic(AP, key)
   Core.map_cinematic_renamed = nil
   if not Core.rename_map_cinematic_on then return end
-  Core.map_cinematic_found = false
-  for _, e in ipairs(Core.map_cinematics(Core.map_cinematic_names(key))) do
-    local c, name = e.c, e.name
-    Core.map_cinematic_found = true
-    do
-      local new = name .. "_skip"
-      local ok, err = pcall(function() c.FriendlyName = FName(new) end)
-      local now = "?"
-      pcall(function() now = c.FriendlyName:ToString() end)
-      if ok and now == new then Core.map_cinematic_renamed = new end
-      AP.log("[cinematic] renamed " .. name .. " -> " .. tostring(now) .. " so the game does not start it " ..
-        (ok and "ok" or ("FAILED: " .. tostring(err))))
-      return
-    end
-  end
+  local e = Core.map_cinematics(Core.map_cinematic_names(key))[1]
+  Core.map_cinematic_found = e ~= nil
+  if not e then return end
+  local new = e.name .. "_skip"
+  local ok, err = pcall(function() e.c.FriendlyName = FName(new) end)
+  local now = "?"
+  pcall(function() now = e.c.FriendlyName:ToString() end)
+  if ok and now == new then Core.map_cinematic_renamed = new end
+  AP.log("[cinematic] renamed " .. e.name .. " -> " .. tostring(now) .. " so the game does not start it " ..
+    (ok and "ok" or ("FAILED: " .. tostring(err))))
 end
 function Diag.skip_map_cinematic_soon(AP)
   Core.map_cinematic_skipped = false
@@ -401,7 +395,7 @@ function Diag.install(AP)
     -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
     -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
     -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
-    Diag.top_text, Diag.top_last, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil, nil
+    Diag.top_text, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil
     Diag.top_empty = false
     Core.redraw_after_map = 5 -- tries, one per 2 s watcher round
     pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
@@ -512,7 +506,6 @@ function Diag.install(AP)
         Core.came_from_level = true -- the next map load comes back from this level
         -- (no results reset: writing the results values never works (UpdateData fails); the
         --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
-        Diag.results_reset_ok = false
         Diag.tt_reported, Diag.tt_active, Diag.tt_completed, Diag.tt_rules = false, false, false, nil
       end
       pcall(Diag.relic_hooks, AP)
@@ -629,7 +622,7 @@ function Diag.install(AP)
       -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
       -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
       local on_map = Diag.on_map()
-      if on_map and Core.tick % 3 == 0 then Diag.top_last = nil; pcall(Diag.apply_top_text, AP) end -- safety net only
+      if on_map and Core.tick % 3 == 0 then pcall(Diag.apply_top_text, AP) end -- safety net only
       lap("top line")
       -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
       -- Cheap: apply_level_overlay returns at once when nothing changed.

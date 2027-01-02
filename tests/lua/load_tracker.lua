@@ -301,8 +301,7 @@ do
   local asked, locked = {}, { ["10-BOSS"] = true, ["1-1"] = true }
   Diag.is_node_locked = function(node, level) asked[#asked + 1] = node .. ">" .. level; return locked[level] == true end
   Diag.lock_message = function(_, level)
-    Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
-    Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+    return 'Requires: 17/20 <img id="Gem"/> Final Boss Keys', "Locked: " .. Diag.key_to_name[level]
   end
   local said
   Diag.ap_say = function(t) said = t end
@@ -487,7 +486,7 @@ do
       J.refresh(ap)
       check(#steps == 0 and next(drawn) == nil and #logs == 0, "...open, nothing new: nothing is drawn again")
       Diag.lock_message = function(_, level)
-        Diag.cur_lock_top, Diag.cur_lock_name = "Requires: 18/20 Final Boss Keys", "Locked: " .. Diag.key_to_name[level]
+        return "Requires: 18/20 Final Boss Keys", "Locked: " .. Diag.key_to_name[level]
       end
       J.refresh(ap)
       check(#steps == 0 and hint.HintText.now == "Requires: 18/20 Final Boss Keys" and drawn.GemCrate == "off",
@@ -518,8 +517,7 @@ do
       J.refresh(ap)
       check(#steps == 0, "...not while it is closed")
       Diag.lock_message = function(_, level)
-        Diag.cur_lock_top = 'Requires: 17/20 <img id="Gem"/> Final Boss Keys'
-        Diag.cur_lock_name = "Locked: " .. Diag.key_to_name[level]
+        return 'Requires: 17/20 <img id="Gem"/> Final Boss Keys', "Locked: " .. Diag.key_to_name[level]
       end
       while #shown > had do shown[#shown] = nil end
       J.path, drawn = nil, {}
@@ -527,7 +525,7 @@ do
     -- a level of a locked dimension: its picture and details do not tell which one it is
     local o_dim, o_msg2 = Locks.node_dim_locked, Diag.lock_message
     Locks.node_dim_locked = function(node) return node == "1-2" end
-    Diag.lock_message = function() Diag.cur_lock_top = "Requires: 0/2 Dimension Passes"; Diag.cur_lock_name = "Dimension Locked" end
+    Diag.lock_message = function() return "Requires: 0/2 Dimension Passes", "Dimension Locked" end
     clear()
     J.list_filled(ap, widget)
     check(sets(2) == "levelRowName=2-3B label=DIMENSION LOCKED buttonAction=" .. J.DEAD_ACTION .. " levelRowName=RandomLevel"

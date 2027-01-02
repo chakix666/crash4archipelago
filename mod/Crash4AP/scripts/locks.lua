@@ -12,7 +12,7 @@ local Diag = require("diag")
 -- Diag.triple_spin_needed, Diag.use_text_icons, Diag.write_lock_text. Tests reach the rest through require("locks").)
 local Locks = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local norm_name = U.norm_name
 
 local Req = require("requirements")
 -- TEST values, used only in developer mode without a seed (the debug panel can change them). Without developer mode
@@ -178,20 +178,21 @@ for name, key in pairs(GD.game_keys or {}) do Diag.key_to_name[key] = name end
 Diag.use_text_icons = true -- WorldName (top line) wrapper has the image decorator; the plain scramble text is hidden
 Locks.text_icons = { gems = "Gem", nvgems = "GemNverted", relics = "RelicT1", sapphire = "RelicT1", gold = "RelicT2",
   tapes = "VHS", nsane = "Nsane" }
+-- What a locked spot says: returns its "Requires: ..." line (with icons) and its name line.
 function Diag.lock_message(node_key, shown_level)
   local parts = {}
   local d = tonumber(tostring(node_key or ""):match("^(%d+)%-"))
   if Locks.node_dim_locked(node_key) then
     -- A locked dimension hides every other requirement: only the pass is shown.
+    local top
     local rank = Diag.seed_mode() and Locks.dim_rank(d)
     if rank then
       -- e.g. "Requires: 1/3 Dimension Passes" (this dimension opens with the 3rd pass)
-      Diag.cur_lock_top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
+      top = "Requires: " .. (Diag.AP.received.progpass or 0) .. "/" .. rank .. " Dimension Passes"
     else -- (developer mode's test locks, F-keys)
-      Diag.cur_lock_top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
+      top = "Requires: " .. (Diag.dim_names[d] or ("Dimension " .. d)) .. " Pass"
     end
-    Diag.cur_lock_name = "Dimension Locked"
-    return Diag.cur_lock_name
+    return top, "Dimension Locked"
   end
   if shown_level then
     local masks, chars = Locks.level_reqs(shown_level)
@@ -218,12 +219,11 @@ function Diag.lock_message(node_key, shown_level)
         local label
         if kind == "relics" then
           -- any relic: the tiers that are checks in this seed, e.g.  0/5 [Sapphire]/[Gold]
-          local ics, names = {}, {}
+          local ics = {}
           for t = 1, 4 do
             if Diag.relic_enabled[t] then
               local ic = Diag.relic_tiers[t][1]
               ics[#ics + 1] = (Diag.use_text_icons and ic) and ('<img id="' .. ic .. '"/>') or Diag.relic_tiers[t][2]
-              names[#names + 1] = Diag.relic_tiers[t][2]
             end
           end
           label = #ics > 0 and table.concat(ics, "/") or "relics"
@@ -244,9 +244,8 @@ function Diag.lock_message(node_key, shown_level)
     end
   end
   if #parts == 0 then parts[1] = "an item" end
-  Diag.cur_lock_top = "Requires: " .. table.concat(parts, ", ")
-  Diag.cur_lock_name = "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
-  return Diag.cur_lock_name
+  return "Requires: " .. table.concat(parts, ", "),
+    "Locked: " .. tostring(Diag.key_to_name[shown_level or ""] or shown_level or "this level")
 end
 -- The counts used for gem/relic/tape/clear requirements: fake ones from the debug panel, else the real save scan.
 -- What a level lock can count: things you RECEIVE as items (gems, relics, tapes, N. Sane Relics; not level clears,
@@ -275,7 +274,7 @@ end
 -- Prepare and show the lock text for a node (title + "Requires:" line), with quick re-writes in case the
 -- game's own panel code overwrites it. Same code for dimension locks and level locks.
 function Diag.show_lock(AP, orig, shown)
-  Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+  Diag.cur_lock_top, Diag.cur_lock_name = Diag.lock_message(orig, shown)
   Locks.boss_spot = tostring(shown or orig):find("BOSS", 1, true) ~= nil
   Locks.locked_row = not Locks.node_dim_locked(orig) and shown or nil -- (a locked dimension does not tell its levels)
   Locks.locked_filled = Locks.locked_row and require("details").filled(Locks.locked_row)

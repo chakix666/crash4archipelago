@@ -48,6 +48,11 @@ local function path_of(o)
   if p then gone[p] = nil end
   return p
 end
+-- The name of an object's class, e.g. a Blueprint class whose functions are to be hooked
+local function path_of_class(o)
+  local ok, class = pcall(function() return o:GetClass() end)
+  return ok and class and path_of(class) or nil
+end
 -- (A slow lookup is reported to `slow_find` (set by main.lua: logs `[time] slow lookup by name`), so a slow kind of
 -- name shows in the log.)
 local M = {}
@@ -157,8 +162,8 @@ local function drop_named(t)
 end
 
 local exports = { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
-  path_of = path_of, find = find, forget_gone = forget_gone, host = host, host_of_screen = host_of_screen, named = named, keep = keep, drop = drop, drop_all = drop_all,
-  drop_named = drop_named }
+  path_of = path_of, path_of_class = path_of_class, find = find, forget_gone = forget_gone, host = host,
+  host_of_screen = host_of_screen, named = named, keep = keep, drop = drop, drop_all = drop_all, drop_named = drop_named }
 -- (the slow-lookup reporter is set through the module table: U.set_slow_find(fn))
 function exports.set_slow_find(fn) M.slow_find = fn end
 return exports

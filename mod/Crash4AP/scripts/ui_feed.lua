@@ -19,6 +19,7 @@ local Diag = require("diag")
 -- through require("ui_feed").)
 local Feed = {}
 local U = require("util")
+local Common = require("ui_common")
 local valid = U.valid
 
 Feed.on = true
@@ -37,19 +38,9 @@ Diag.feed_lift = 0         -- map: extra room under the lines (the chat box sits
 Diag.ui_slow_ms = 15       -- UI work slower than this is logged as "[time] ..." (to find hitches)
 Diag.feed_host = nil       -- { overlay, tree, kind = "map"/"level", key }
 
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_Feed_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
-
 -- One coloured text block (colour and font written into its own structs: the way that works).
 function Diag.feed_text(tree, text, colour)
-  local tb = new_widget("/Script/UMG.TextBlock", tree)
+  local tb = Common.new_widget("/Script/UMG.TextBlock", tree, "Feed")
   if not tb then return nil end
   pcall(function() tb:SetText(FText(text)) end)
   local c = Diag.ui_linear(Diag.ui_colours[colour] or "FFFFFF")
@@ -134,18 +125,8 @@ end
 -- Where to draw: the map screen's bottom-left prompt overlay, or the level HUD's root overlay.
 function Diag.feed_find_host(AP)
   if Diag.on_map() then
-    local screen = FindFirstOf("UI_SP_Map_Screen_C")
-    if not valid(screen) then return nil end
-    local spath = screen:GetFullName():match("^%S+%s+(.+)$") or ""
-    for _, o in ipairs(FindAllOf("Overlay") or {}) do
-      local found
-      pcall(function()
-        local full = o:GetFullName()
-        if full:find(spath, 1, true) and full:sub(-27) == ".Overlay_Button_Bottom_Left" then found = o end
-      end)
-      if found then return U.host(found, screen.WidgetTree, "map") end -- (names only: util.lua)
-    end
-    return nil
+    local overlay, screen = Common.map_overlay("Overlay_Button_Bottom_Left")
+    return overlay and U.host(overlay, screen.WidgetTree, "map") or nil -- (names only: util.lua)
   end
   -- a finished level (results screen, then loading): its screen is taken down soon, never draw on it (a crash:
   -- lines that arrived after the finish line were drawn on it just as the game freed it)
@@ -189,7 +170,7 @@ function Feed.render(AP)
   local n = #Diag.feed_msgs
   for i, m in ipairs(Diag.feed_msgs) do
     local k = n - i -- 0 = newest (lowest line)
-    local box = new_widget("/Script/UMG.HorizontalBox", host.tree)
+    local box = Common.new_widget("/Script/UMG.HorizontalBox", host.tree, "Feed")
     if box then
       for _, seg in ipairs(m.segs) do
         local tb = Diag.feed_text(host.tree, seg[2], seg[1] ~= "" and seg[1] or "white")

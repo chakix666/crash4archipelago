@@ -71,11 +71,6 @@ end
 -- "Connecting..." which is usually followed by "Connected" a moment later).
 local function server_name(s) return ((s or ""):gsub("^%a+://", "")) end
 
-local function sentence(text)
-  text = text or ""
-  return text:sub(1, 1):upper() .. text:sub(2)
-end
-
 function Status.view(st, now_s, starting)
   local function out(key, colour, word, detail)
     local map = { { "orange", "Archipelago: " }, { colour, word } }

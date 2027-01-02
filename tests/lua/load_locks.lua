@@ -16,8 +16,8 @@ do
     dimension_passes = 0 }
   ap.received = { pass = {}, mask = {}, character = {}, counts = { nsane = 1 } }
   check(Diag.is_node_locked("2-1", "2-1"), "an N. Sane Relic lock: 1 of 2 received = locked")
-  Diag.lock_message("2-1", "2-1")
-  check(Diag.cur_lock_top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
+  local top = Diag.lock_message("2-1", "2-1")
+  check(top:find('1/2 <img id="Nsane"/>', 1, true) ~= nil, "...the panel says 1/2 with the N. Sane icon")
   ap.received.counts.nsane = 2
   check(not Diag.is_node_locked("2-1", "2-1"), "...and 2 of 2 opens it")
   ap.slot, ap.received = o_slot, o_rec
@@ -35,10 +35,10 @@ do
     shuffle_masks = false, shuffle_characters = false }
   ap.received = { pass = {}, mask = {}, character = {}, progpass = 0, bosskeys = 0, counts = {} }
   check(not Diag.dim_locked(1) and Diag.dim_locked(10) and Diag.dim_locked(2), "0 passes: only N. Sanity Island is open")
-  Diag.lock_message("10-1", "10-1")
-  check(Diag.cur_lock_top == "Requires: 0/1 Dimension Passes", "...Cortex Island's node says 0/1 Dimension Passes")
-  Diag.lock_message("2-1", "2-1")
-  check(Diag.cur_lock_top == "Requires: 0/2 Dimension Passes", "...The Hazardous Wastes' node says 0/2 (it is 2nd)")
+  local top = Diag.lock_message("10-1", "10-1")
+  check(top == "Requires: 0/1 Dimension Passes", "...Cortex Island's node says 0/1 Dimension Passes")
+  top = Diag.lock_message("2-1", "2-1")
+  check(top == "Requires: 0/2 Dimension Passes", "...The Hazardous Wastes' node says 0/2 (it is 2nd)")
   ap.received.progpass = 1
   check(not Diag.dim_locked(10) and Diag.dim_locked(2), "1 pass: the seed's 1st dimension opens (Cortex Island), not the 2nd")
   ap.received.progpass = 2
@@ -49,9 +49,9 @@ do
   ap.received.progpass = 0
   -- the final boss: never dimension locked, only keys
   check(Diag.is_node_locked("10-BOSS", "10-BOSS"), "final boss with 0 keys: locked")
-  Diag.lock_message("10-BOSS", "10-BOSS")
-  check(Diag.cur_lock_top == "Requires: 0/4 Final Boss Keys",
-    "...says 0/4 Final Boss Keys (not the dimension pass: " .. tostring(Diag.cur_lock_top) .. ")")
+  top = Diag.lock_message("10-BOSS", "10-BOSS")
+  check(top == "Requires: 0/4 Final Boss Keys",
+    "...says 0/4 Final Boss Keys (not the dimension pass: " .. tostring(top) .. ")")
   ap.received.bosskeys = 4
   check(not Diag.is_node_locked("10-BOSS", "10-BOSS") and Diag.dim_locked(10),
     "4 keys: the final boss opens even with its dimension still locked")
@@ -69,12 +69,12 @@ do
   ap.received.counts = { nvgems = 2, anygems = 1, sapphire = 0, gold = 2 }
   check(Diag.is_node_locked("2-1", "2-1") and Diag.is_node_locked("2-2", "2-2") and Diag.is_node_locked("2-3", "2-3")
     and not Diag.is_node_locked("2-3B", "2-3B"), "N. Verted gem / any gem / Sapphire / Gold locks count their own kind")
-  Diag.lock_message("2-1", "2-1")
-  check(Diag.cur_lock_top:find('2/3 <img id="GemNverted"/>', 1, true) ~= nil, "...N. Verted gems: 2/3 with the N. Verted gem icon")
-  Diag.lock_message("2-2", "2-2")
-  check(Diag.cur_lock_top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
-  Diag.lock_message("2-3", "2-3")
-  check(Diag.cur_lock_top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
+  top = Diag.lock_message("2-1", "2-1")
+  check(top:find('2/3 <img id="GemNverted"/>', 1, true) ~= nil, "...N. Verted gems: 2/3 with the N. Verted gem icon")
+  top = Diag.lock_message("2-2", "2-2")
+  check(top:find('1/2 <img id="Gem"/>/<img id="GemNverted"/>', 1, true) ~= nil, "...any gem: both gem icons")
+  top = Diag.lock_message("2-3", "2-3")
+  check(top:find('0/1 <img id="RelicT1"/>', 1, true) ~= nil, "...Sapphire: the Sapphire relic icon")
   -- the tracker's Passes row keeps STORY order; a portrait is white once its dimension is open
   ap.received.progpass = 2  -- opens the seed's 1st and 2nd: Cortex Island and The Hazardous Wastes
   local rows = Items.current_rows(ap)

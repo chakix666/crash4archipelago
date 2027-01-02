@@ -4,11 +4,11 @@ local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Panel; only the names other files use stay on the
 -- shared Diag table: Diag.apply_level_overlay, Diag.apply_top_text, Diag.char_icons, Diag.clear_top, Diag.hook_panel,
--- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.title_last, Diag.tmark.
+-- Diag.live_panel, Diag.now_ms, Diag.outro_title, Diag.panel_hooked, Diag.tmark.
 -- Tests reach the rest through require("level_panel").)
 local Panel = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local norm_name = U.norm_name
 
 
 -- The game ADDS an outline's colour to what is behind it: pure colours stay themselves the longest, and on the map, where
@@ -20,11 +20,6 @@ Panel.outline_scale = 1.10 -- outline drawn slightly larger so it sits outside t
 -- TOP LINE: the visible top line is drawn twice: plain scramble text plus the rich "WorldName" wrapper at the same spot.
 -- We write our text (with <img id=".."/> icons) into WorldName and hide the plain scramble text.
 Diag.top_text = nil
--- MASK ICON PICTURES (exported from the game, checked by eye): texture file -> mask. Confirmed by the user.
-Panel.mask_textures = {
-  ["Lani-Loli"] = "UI_OptionsMasks_001", ["Kupuna-Wa"] = "UI_OptionsMasks_002",
-  ["Akano"] = "UI_OptionsMasks_003", ["Ika-Ika"] = "UI_OptionsMasks_004",
-}
 -- (Reading DataTable rows from Lua is not possible here, and calling DataTableFunctionLibrary:GetDataTableRowNames
 --  CRASHES the game. Do not call it.)
 Diag.char_icons = { Tawna = "Tawna", Dingodile = "Dingo", Cortex = "Cortex" } -- ids in the game's rich-text icon table
@@ -70,7 +65,7 @@ end
 
 -- Leaving a node: hide our top line and forget our text at once (called straight from the "player left" hook).
 function Diag.clear_top(AP)
-  Diag.top_text = nil; Diag.top_last = nil; Diag.lock_title = nil; Diag.title_last = nil; Diag.top_empty = false
+  Diag.top_text, Diag.lock_title, Diag.top_empty = nil, nil, false
   local live = Diag.live_panel()
   if not live then return end
   pcall(function()
@@ -115,8 +110,6 @@ function Diag.apply_top_text(AP)
       if ln and ln:IsValid() and ln:GetText():ToString() ~= Diag.lock_title then
         ln:SetTextAndRebuild(FText(Diag.lock_title))
         if Diag.timing_on then AP.log("[time] we wrote title '" .. Diag.lock_title .. "' " .. Panel.since_arrive()) end
-        Diag.title_last = Diag.lock_title
-        Panel.title_widget = ln:GetFullName()
         if Diag.title_logged ~= Diag.lock_title then Diag.title_logged = Diag.lock_title; AP.log("[title] " .. Diag.lock_title) end
       end
     end)
@@ -134,8 +127,6 @@ function Diag.apply_top_text(AP)
         wn:SetTextAndRebuild(FText(text))
         if Diag.timing_on then AP.log("[time] we wrote top line '" .. text:sub(1, 40) .. "' " ..
           Panel.since_arrive()) end
-        Diag.top_last = text
-        Panel.top_widget = wn:GetFullName()
         if Diag.top_logged ~= text then Diag.top_logged = text; AP.log("[top] " .. text) end
       end
     end
@@ -291,7 +282,6 @@ function Diag.apply_level_overlay(AP, key, force, all_state, no_gems, locked_row
   Diag.top_text = text
   Diag.top_empty = (text == nil) -- an open level with nothing left: the top line stays empty
   Diag.lock_title = nil -- unlocked level: the game draws the real name
-  Diag.top_last = nil -- force a rewrite
   pcall(Diag.apply_top_text, AP)
   c.text = text
   c.sig = sig
@@ -560,7 +550,6 @@ function Diag.hook_panel(AP)
   -- Right after the game writes its own world/level names, or starts its intro, put our top line back on top.
   local function reassert(self)
     if Panel.outro_active() then pcall(Panel.keep_outro_title, AP); return end
-    Diag.top_last = nil; Diag.title_last = nil
     pcall(Diag.apply_top_text, AP)
   end
   -- (ScrambleToNewTextIfDifferent is NOT hooked: it takes FText params, which spams errors and is slow)

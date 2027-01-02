@@ -25,6 +25,7 @@
 -- Enter does NOT start a level: the box keeps its text and gives up keyboard focus.
 local Diag = require("diag")
 local U = require("util")
+local Common = require("ui_common")
 -- (The connect box's own names live in this file's table, Box; only what other files use stays on
 -- the shared Diag table: Diag.cbox (the open box), Diag.cbox_install, Diag.cbox_auto_open, and the shared helpers
 -- defined here (Diag.ui_input_lib, Diag.ui_text_box). Tests reach the rest through require("ui_connectbox").)
@@ -43,16 +44,6 @@ Box.text_size = 22
 Diag.cbox = nil            -- the open form: { root, fields = {server, slot, password}, button,
                            --   focus (1-3 fields, 4 button), pc, cursor_was, was_pressed, clicked_at, ticks }
 Box.click_gap_ms = 500 -- one click is never counted twice (press and focus both see it)
-
-local made = 0
-local function new_widget(class_path, outer)
-  local cls = StaticFindObject(class_path)
-  if not valid(cls) then return nil end
-  made = made + 1
-  local ok, w = pcall(StaticConstructObject, cls, outer, FName("Crash4AP_ConnectBox_" .. made))
-  if ok and valid(w) then return w end
-  return nil
-end
 
 local function input_lib()
   return StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
@@ -144,7 +135,7 @@ local function label(tree, text, colour, size)
 end
 
 local function text_box(tree, value, password)
-  local box = new_widget("/Script/UMG.EditableTextBox", tree)
+  local box = Common.new_widget("/Script/UMG.EditableTextBox", tree, "ConnectBox")
   if not box then return nil end
   pcall(function()
     local st = box.WidgetStyle
@@ -187,7 +178,7 @@ function Box.is_click(was_pressed, pressed, got_focus, now_ms, clicked_at)
 end
 
 local function make_button(tree, word)
-  local btn = new_widget("/Script/UMG.Button", tree)
+  local btn = Common.new_widget("/Script/UMG.Button", tree, "ConnectBox")
   if not btn then return nil end
   -- our own colours (a plain coloured box), in case the engine's default button look is missing in the game
   pcall(function()
@@ -235,7 +226,7 @@ function Box.open(AP)
   end
   if not (host and valid(host.overlay)) then AP.log("[cbox] F1: no place on the " .. where .. " screen found"); return end
   local tree = host.tree
-  local root = new_widget("/Script/UMG.VerticalBox", tree)
+  local root = Common.new_widget("/Script/UMG.VerticalBox", tree, "ConnectBox")
   if not root then AP.log("[cbox] could not make the form"); return end
   local last = Box.saved(AP)
   local values = { last.server, last.slot, last.password }

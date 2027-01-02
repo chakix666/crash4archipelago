@@ -219,12 +219,6 @@ check(Diag.level_gen == gen + 1, "entering a level counts up the level number")
 for _, fn in ipairs(stale) do guard("delayed callback", fn) end
 check(ran == 1, "delayed work from the level before is skipped once a new level started")
 delayed = {}
-local AP_main = Diag.AP -- main.lua's AP table (core.lua keeps it)
-check(AP_main ~= nil, "AP.on_level_end exists")
-if AP_main then
-  AP_main.on_level_end(); AP_main.on_level_end(); AP_main.on_level_end()
-  check(#delayed == 3, "a level end starts ONE batch of 3 save scans, however often the game calls it (" .. #delayed .. ")")
-end
 run_delayed(2)
 
 -- the save is looked at every 10 s (every fifth 2 s step), and at once when a new clear or item arrives

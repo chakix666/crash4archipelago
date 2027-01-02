@@ -1,7 +1,6 @@
 -- EFFECTS AND DEATHS: death detection (DeathLink out), killing Crash (DeathLink in), received filler and
 -- trap effects (waiting for a level when needed), the lives reset at a seed's first level. Part of the game-side mod;
 -- core.lua loads it.
-local D = require("generated_data")
 local Diag = require("diag")
 -- (This file's own names live in its own table, Effects; only the names other files use stay on the
 -- shared Diag table: Diag.apply_effect, Diag.by_path, Diag.death_count, Diag.death_hooks, Diag.deathlink_kill,
@@ -9,7 +8,7 @@ local Diag = require("diag")
 -- Diag.reset_lives_once, Diag.warm_level_lookups. Tests reach the rest through require("effects").)
 local Effects = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local val, valid = U.val, U.valid
 
 
 -- DEATHS. The game's GameEvent_PlayerDied hook never fires; the death rule's OnPlayerDied does, once per death. The other

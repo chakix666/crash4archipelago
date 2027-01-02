@@ -12,7 +12,7 @@ local Diag = require("diag")
 local Map = {}
 local U = require("util")
 local Locks, Panel = require("locks"), require("level_panel")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local try, valid, node_name = U.try, U.valid, U.node_name
 
 -- F4 (developer mode): shuffle test. Rotates TargetLevel across all normal level nodes (keys like "3-2";
 -- skips bosses, B-levels and flashback nodes) by one position. Press again to undo.
@@ -193,8 +193,8 @@ end
 -- started from Level Stats while you stand on a LOCKED spot: back on the map you are put on another spot, whose panel
 -- would still say "Locked: ..." with the name of the old one.
 function Map.forget_panel_text()
-  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name, Diag.cur_lock_msg = false, nil, nil, nil
-  Diag.lock_title, Diag.title_last, Diag.top_text, Diag.top_last, Diag.top_empty = nil, nil, nil, nil, false
+  Diag.lock_pending, Diag.cur_lock_top, Diag.cur_lock_name = false, nil, nil
+  Diag.lock_title, Diag.top_text, Diag.top_empty = nil, nil, false
   Diag.overlay_key, Diag.overlay_done_key = nil, nil
   Diag.node_gen = (Diag.node_gen or 0) + 1 -- (stops the delayed re-writes of the old text)
   Diag.step_off_key = nil
@@ -323,9 +323,7 @@ function Diag.current_node()
   local gf = Diag.map_flow() or search_map_flow()
   local node
   pcall(function() node = gf:GetCurrentLocation() end)
-  local valid = false
-  if node then pcall(function() valid = node:IsValid() end) end
-  return valid and node or nil
+  return valid(node) and node or nil
 end
 
 -- AFTER A MAP CUTSCENE (e.g. "Forward_6B", class OLMap_CinematicController_C: the camera travels along a route to a
@@ -413,7 +411,7 @@ function Diag.lock_refresh(AP)
   if not (orig and orig:match("^%d+%-")) then return end
   if Diag.is_node_locked(orig, shown) then
     local before = Diag.cur_lock_top
-    Diag.cur_lock_msg = Diag.lock_message(orig, shown)
+    Diag.cur_lock_top, Diag.cur_lock_name = Diag.lock_message(orig, shown)
     local filled = Locks.locked_row and require("details").filled(Locks.locked_row)
     if Diag.cur_lock_top ~= before or filled ~= Locks.locked_filled then
       Locks.locked_filled = filled
@@ -507,7 +505,6 @@ function Diag.hook_camera(AP)
         if Diag.cam_invert then show, rest = e.new, e.orig end -- inverted: shuffled only inside the window
         local locked_here = false
         if Diag.lock_nodes and Diag.is_node_locked(e.orig, e.new) then
-          Map.last_locked_real = e.new
           show = "Locked" -- not a real level row: panel and loader get nothing valid to read
           locked_here = true
           Diag.blank_node(e.node, e.orig) -- stays blank until the player leaves (put back to the real level then)
@@ -542,11 +539,10 @@ function Diag.hook_camera(AP)
               " ok=" .. tostring(okl) .. " now=" .. tostring(try(function() return e.node.bUnlocked end)))
             if locked and Diag.lock_text then
               -- Slim path: no panel/widget scans. The panel hooks do the drawing; we only supply the text.
-              Diag.cur_lock_msg = Diag.lock_message(e.orig, e.new)
+              Diag.cur_lock_top, Diag.cur_lock_name = Diag.lock_message(e.orig, e.new)
               Diag.overlay_key = nil -- a locked node: no "Left:" redraw may overwrite this
               Diag.top_text = Diag.cur_lock_top or "LOCKED"
               Diag.lock_title = Diag.cur_lock_name or "Locked"
-              Diag.top_last = nil; Diag.title_last = nil
               pcall(Diag.apply_top_text, AP)
             end
           end) end)
@@ -556,7 +552,7 @@ function Diag.hook_camera(AP)
     local ok = pcall(RegisterHook, base .. fn, function(self, loc)
       local t = Diag.now_ms()
       if fn == "ArrivedAtLocation" then
-        Diag.t_arrive = t; Diag.t_seen = {}; Diag.outro_title = nil
+        Diag.t_arrive = t; Diag.outro_title = nil
         Map.arrive_key = nil
         pcall(function() Map.arrive_key = node_name(loc:get()) end)
         pcall(Map.restore_blanked, AP) -- safety: a node blanked earlier is never left blank behind us
@@ -623,9 +619,7 @@ function Diag.open_everything(AP, force_draw)
       local touches = false
       pcall(function() touches = opened[p.StartMapLocation:GetFullName()] or opened[p.EndMapLocation:GetFullName()] end)
       if not p.bUnlocked then p.bUnlocked = true; np = np + 1; touches = true end
-      Map.our_map_calls = true
       if (touches or force_draw) and pcall(function() p:OnUnlocked() end) then nv = nv + 1 end
-      Map.our_map_calls = false
     end)
   end
   AP.log(string.format("[mapready] opened %d paths (%d drawn) and %d nodes", np, nv, nn))
@@ -827,7 +821,7 @@ function Diag.open_when_game_ready(AP)
   -- (a new save's first map: only its 10 flashback nodes are closed, the game has opened the rest: not slow)
   local slow = first >= 20
   if slow then Diag.slow_start_gen = gen end
-  local function try(waited)
+  local function try_start(waited)
     if Diag.map_gen ~= gen or Diag.leaving_map or not Diag.on_map() then return end
     local closed = waited == 0 and first or Map.count_closed_nodes()
     -- ready: the game has opened most of the nodes (fewer than 10 closed, or at most half of those closed at first:
@@ -836,7 +830,7 @@ function Diag.open_when_game_ready(AP)
       if waited == 0 then
         AP.log("[mapready] waiting for the game to open the map itself (" .. closed .. " nodes closed)")
       end
-      ExecuteWithDelay(250, function() ExecuteInGameThread(function() try(waited + 250) end) end)
+      ExecuteWithDelay(250, function() ExecuteInGameThread(function() try_start(waited + 250) end) end)
       return
     end
     if waited > 0 then
@@ -851,7 +845,7 @@ function Diag.open_when_game_ready(AP)
       AP.log("[mapready] islands loaded again after a slow start (the game has set the map up)")
     end
   end
-  try(0)
+  try_start(0)
 end
 function Diag.map_ready(AP)
   if Diag.leaving_map then AP.log("[mapready] map set-up skipped: entering a level"); return end
@@ -926,7 +920,7 @@ end
 function Diag.hook_map_events(AP)
   local ok = pcall(RegisterHook, "/Script/Lava.LavaOverlandMapGameFlow:LevelSelect", function(self, ev)
     local t_sel = Diag.now_ms()
-    do local okk, kk = pcall(uievent_key, ev); AP.log("[selkey] LevelSelect event key: " .. tostring(kk)) end
+    do local _, kk = pcall(uievent_key, ev); AP.log("[selkey] LevelSelect event key: " .. tostring(kk)) end
     pcall(function()
       local gf = self:get()
       local cur = gf:GetCurrentLocation()

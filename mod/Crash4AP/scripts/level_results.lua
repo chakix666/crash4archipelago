@@ -10,7 +10,7 @@ local Diag = require("diag")
 -- require("level_results").)
 local Results = {}
 local U = require("util")
-local try, text_of, norm_name, val, valid, node_name = U.try, U.text_of, U.norm_name, U.val, U.valid, U.node_name
+local norm_name, valid = U.norm_name, U.valid
 
 
 -- LEVEL GENERATION: Diag.level_gen goes up by one each time a level is entered
@@ -329,9 +329,9 @@ function Diag.level_results(AP, name, bz, attempt)
     end
     return
   end
-  -- The results are only trusted once they are THIS level's: either the level-start reset worked, or the game's
-  -- end-of-level code ran in this level (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
-  if not Diag.results_reset_ok and not Diag.eol_fresh then
+  -- The results are only trusted once they are THIS level's: the game's end-of-level code ran in this level
+  -- (Diag.eol_fresh, set by the hooks below). Otherwise wait and try again.
+  if not Diag.eol_fresh then
     if attempt < 5 then
       Diag.level_later(AP, 2000, "the results of " .. name,
         function() Diag.level_results(AP, name, bz, attempt + 1) end)

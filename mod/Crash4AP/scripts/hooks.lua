@@ -117,22 +117,6 @@ function Hooks.register(AP)
   end
   AP.scan = scan
 
-  -- Called by core.lua when a level finishes. The save may be written a
-  -- moment later, so scan a few times. The level-end Blueprint calls this once for EACH of its functions that runs
-  -- (several per finish), so only the first call per level visit starts the scans. A second
-  -- finish in the same visit (more than 15 s later) scans again.
-  local last_gen, last_time = nil, -1000
-  function AP.on_level_end()
-    local gen = Hooks.diag and Hooks.diag.level_gen
-    local now = os.time()
-    if gen ~= nil and gen == last_gen and now - last_time < 15 then return end
-    last_gen, last_time = gen, now
-    AP.log("[scan] level end: save scans in 0.5 / 3 / 8 s (once per level end)")
-    for _, delay in ipairs({ 500, 3000, 8000 }) do
-      ExecuteWithDelay(delay, function() ExecuteInGameThread(function() pcall(scan) end) end)
-    end
-  end
-
   -- F8 = scan right now (handy for testing).
   pcall(Diag.test_key, Key.F8, function() ExecuteInGameThread(function() pcall(scan) end) end)
 
@@ -141,14 +125,12 @@ end
 -- Effects for received filler / traps, and DeathLink deaths. Run on the game thread. The work is done in
 -- core.lua (Diag.apply_effect / Diag.deathlink_kill), which knows whether you are in a level.
 function Hooks.apply_effect(item, AP)
-  local Diag = Hooks.diag
-  if Diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
+  if Hooks.diag and Diag.apply_effect then Diag.apply_effect(AP, item.name)
   else AP.log("[effect] " .. tostring(item.name) .. ": core.lua not loaded") end
 end
 
 function Hooks.kill_player(AP)
-  local Diag = Hooks.diag
-  if Diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
+  if Hooks.diag and Diag.deathlink_kill then Diag.deathlink_kill(AP)
   else AP.suppress_death_until = nil; AP.log("[deathlink] core.lua not loaded") end
 end
 

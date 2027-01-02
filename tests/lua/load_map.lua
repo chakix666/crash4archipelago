@@ -114,7 +114,7 @@ do
     Diag.AP = { slot = {} }
     Diag.node_keys = function() return "5-1", "3-2" end
     Diag.is_node_locked = function() return still end
-    Diag.lock_message = function() Diag.cur_lock_top = text end
+    Diag.lock_message = function() return text, "Locked" end
     Diag.write_lock_text = function() wrote = wrote + 1 end
     Diag.journal_showing = function() return over end
     Diag.save_manager = function() return { SetLevelUnocked = function(_, k) unlocked = k end } end
