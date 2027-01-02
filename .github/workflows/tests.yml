@@ -48,7 +48,7 @@ jobs:
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
   # 1b. The same tests on Windows: the client and the bridge only ever run there (file replacing while the game
-  #     holds a file, "\" paths, LOCALAPPDATA). Lua is not installed here, so the Lua tests say "skipped".
+  #     holds a file, "\" paths, LOCALAPPDATA), and so does the mod (os.rename does not replace a file there).
   tests-windows:
     runs-on: windows-latest
     steps:
@@ -58,10 +58,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Lua 5.4 from MSYS2, which GitHub's Windows computers have (a normal Windows lua.exe and luac.exe)
+      - name: Install Lua 5.4
+        shell: bash
+        run: /c/msys64/usr/bin/pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-lua
+
       - name: Run every tests/test_*.py
         shell: bash
+        env:
+          C4_REQUIRE_LUA: "1"
         run: |
           set -e
+          export PATH="$PATH:/c/msys64/ucrt64/bin"
+          lua -v
           for t in tests/test_*.py; do
             echo "::group::$t"
             python -I "$t"
@@ -72,7 +81,8 @@ jobs:
         shell: bash
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
-  # 2. Ruff, a linter: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml)
+  # 2. Linters. Ruff for Python: unused imports, undefined names, lines over 120 characters ... (rules in ruff.toml).
+  #    luacheck for the mod's Lua: unused and shadowed names (rules in .luacheckrc).
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -84,6 +94,10 @@ jobs:
         run: pip install "ruff==0.16.9"
       - name: Ruff
         run: ruff check
+      - name: Install luacheck
+        run: sudo apt-get update && sudo apt-get install -y lua-check
+      - name: luacheck
+        run: luacheck mod
 
   # 3. Against real Archipelago: its own test suite and real Generate.py runs. Two versions: 0.6.7, the oldest the
   #    apworld says it supports (archipelago.json "minimum_ap_version"), and 0.6.8, the latest release (2026-10-04).

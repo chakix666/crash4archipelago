@@ -5,7 +5,8 @@
    must be a Lua built-in or a UE4SS function. In Lua a name that is not a local is silently a global, so a helper
    that was moved to another file, or a typo, does not fail when the file loads: it fails in game, only when that
    line runs. This catches it here instead.
-3. LOAD TEST: tests/lua/test_load.lua loads every module and runs the mod's set-up with stand-ins for UE4SS.
+3. LOAD TESTS: each tests/lua/load_*.lua loads the whole mod with stand-ins for UE4SS (tests/lua/standins.lua), runs its
+   set-up, and tests one part of it. Each file runs in its own Lua, so no test can lean on another file's leftovers.
 
 Exit code 1 on any problem.
 """
@@ -18,6 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "mod", "Crash4AP", "scripts")
+LUA_TESTS = os.path.join(ROOT, "tests", "lua")
 
 LUA_BUILTINS = {
     "assert", "collectgarbage", "dofile", "error", "getmetatable", "ipairs", "load", "loadfile", "next", "pairs",
@@ -86,16 +88,18 @@ def main() -> int:
     if lua:
         # run in a temporary folder: main.lua writes files next to "." when there is no LOCALAPPDATA (Linux), and a
         # file named ".\\Crash4AP\\mod_info.txt" once ended up in the repository that way
-        with tempfile.TemporaryDirectory() as tmp:
-            res = subprocess.run([lua, os.path.join(ROOT, "tests", "lua", "test_load.lua"), SCRIPTS],
-                                 capture_output=True, text=True, cwd=tmp)
-        for line in res.stdout.splitlines():
-            if line.startswith(("ok", "FAIL")):
-                print(line)
-        if res.returncode != 0:
-            print(res.stderr[-3000:])
-            print("FAIL: load test")
-            problems += 1
+        for test in sorted(f for f in os.listdir(LUA_TESTS) if f.startswith("load_") and f.endswith(".lua")):
+            with tempfile.TemporaryDirectory() as tmp:
+                res = subprocess.run([lua, os.path.join(LUA_TESTS, test), SCRIPTS, LUA_TESTS],
+                                     capture_output=True, text=True, cwd=tmp)
+            print(f"-- {test}")
+            for line in res.stdout.splitlines():
+                if line.startswith(("ok", "FAIL")):
+                    print(line)
+            if res.returncode != 0:
+                print(res.stderr[-3000:])
+                print(f"FAIL: {test}")
+                problems += 1
     print("\nall good" if problems == 0 else f"\n{problems} problem(s)")
     return 1 if problems else 0
 
