@@ -207,11 +207,11 @@ function Feed.tick(AP)
   if Feed.read_due <= 0 then
     Feed.read_due = 4 -- read the file once a second
     if Feed.read(AP, now) then changed = true end
-    if Diag.status_tick then pcall(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
-    if Diag.chat_tick then pcall(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
-    if Diag.items_tick then pcall(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
+    if Diag.status_tick then U.guard(Diag.status_tick, AP) end -- the connection status (ui_status.lua)
+    if Diag.chat_tick then U.guard(Diag.chat_tick, AP) end -- the chat box (ui_chat.lua)
+    if Diag.items_tick then U.guard(Diag.items_tick, AP, now) end -- the collected-items panel (ui_items.lua)
   elseif Diag.items_busy and Diag.items_tick then
-    pcall(Diag.items_tick, AP, now) -- the items panel is loading pictures / drawing: a step every 250 ms
+    U.guard(Diag.items_tick, AP, now) -- the items panel is loading pictures / drawing: a step every 250 ms
   end
   -- drop lines that were seen and have faded out (unseen lines wait for a screen)
   if Feed.expire(now) then changed = true end
@@ -242,7 +242,7 @@ function Feed.tick(AP)
   end
   if changed then
     local t0 = Diag.now_ms()
-    pcall(Feed.render, AP)
+    U.guard(Feed.render, AP)
     local ms = Diag.now_ms() - t0
     if ms >= Diag.ui_slow_ms then AP.log(string.format("[time] feed redraw took %.0f ms", ms)) end
   end
@@ -260,7 +260,7 @@ end
 
 -- Called when a map or level appears: the old host is gone with it.
 function Diag.feed_new_screen()
-  if Diag.ui_boxes_forget then pcall(Diag.ui_boxes_forget) end -- an open F1 / F2 box went with the old screen
+  if Diag.ui_boxes_forget then U.guard(Diag.ui_boxes_forget) end -- an open F1 / F2 box went with the old screen
   Diag.feed_host = nil
   Diag.status_level = nil -- the level status marker (ui_status.lua) went with the old screen: forget, never touch
   Diag.feed_widgets = {}

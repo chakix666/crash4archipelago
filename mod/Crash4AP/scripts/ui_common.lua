@@ -103,7 +103,7 @@ end
 function Common.level_screen_ready(AP, hud, gen)
   if gen ~= Diag.ui_level_gen or not Diag.ui_in_level or (Diag.on_map and Diag.on_map()) then return end
   if (Diag.cbox and Diag.cbox.where == "level") or (Diag.chat and Diag.chat.where == "level") then
-    pcall(Diag.ui_boxes_forget) -- a box on the old level screen: let it go (input back to the game)
+    U.guard(Diag.ui_boxes_forget) -- a box on the old level screen: let it go (input back to the game)
   end
   local root, tree
   pcall(function() tree = hud.WidgetTree; root = tree.RootWidget end)
@@ -118,11 +118,18 @@ function Diag.ui_watch_level_screen(AP)
   local ok = pcall(NotifyOnNewObject, "/Script/UMG.UserWidget", function(obj)
     local name
     pcall(function() name = obj:GetClass():GetFName():ToString() end)
-    if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then return pcall(Diag.journal_opened, AP, obj) end
-    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
-      return pcall(Diag.preview_opened, AP, obj)
+    if name == "UI_SP_Journal_Screen_C" and Diag.journal_opened then
+      U.guard(Diag.journal_opened, AP, obj)
+      return
     end
-    if Diag.journal_names and Diag.journal_names[name] then return pcall(Diag.journal_names[name], AP, obj, name) end
+    if name == "UI_SP_LevelEntry_Layout_002_C" and Diag.preview_opened then
+      U.guard(Diag.preview_opened, AP, obj)
+      return
+    end
+    if Diag.journal_names and Diag.journal_names[name] then
+      U.guard(Diag.journal_names[name], AP, obj, name)
+      return
+    end
     if name ~= "UI_SP_HUD_Screen_PC_C" then return end
     Diag.ui_level_gen = Diag.ui_level_gen + 1
     local gen = Diag.ui_level_gen
@@ -131,7 +138,7 @@ function Diag.ui_watch_level_screen(AP)
     ExecuteWithDelay(1000, function() ExecuteInGameThread(function()
       if gen ~= Diag.ui_level_gen then return end
       local hud = U.find(path)
-      if hud then pcall(Common.level_screen_ready, AP, hud, gen)
+      if hud then U.guard(Common.level_screen_ready, AP, hud, gen)
       else AP.log("[ui] level screen #" .. gen .. " is gone before it was taken") end
     end) end)
   end)

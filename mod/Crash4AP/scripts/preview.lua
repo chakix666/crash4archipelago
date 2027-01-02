@@ -93,13 +93,13 @@ function Preview.draw_soon(AP, screen)
   Preview.turn = Preview.turn + 1
   local path, turn = U.path_of(screen), Preview.turn
   Preview.path = path -- (open from now on: Preview.refresh)
-  pcall(Preview.draw, AP, screen)
+  U.guard(Preview.draw, AP, screen)
   -- (the early ones: the game fills its lower row a few frames later; 300 and 400: the N. Sane Relic comes with the row)
   for _, ms in ipairs({ 16, 33, 66, 120, 300, 400, 700, 1300 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
       if Preview.turn ~= turn then return end
       local again = path and U.find(path)
-      if again then pcall(Preview.draw, AP, again) end
+      if again then U.guard(Preview.draw, AP, again) end
     end) end)
   end
 end
@@ -137,7 +137,7 @@ function Preview.hook(AP, path)
   local function redraw(self)
     local screen
     pcall(function() screen = self:get() end)
-    if screen then pcall(Preview.draw_soon, AP, screen) end
+    if screen then U.guard(Preview.draw_soon, AP, screen) end
   end
   hook("Activate", function(self)
     Preview.opened_ms = Diag.now_ms()

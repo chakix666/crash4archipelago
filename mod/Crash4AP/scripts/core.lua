@@ -68,12 +68,12 @@ function Core.cinematic_ended(AP, name)
   AP.log("[cinematic] ended: " .. tostring(name))
   -- a new save's intro movie has ended: the game takes the map request now
   if Core.newsave_request and tostring(name):find("LevelIntroCinematic", 1, true) then
-    pcall(Core.newsave_request, "the intro movie ended")
+    U.guard(Core.newsave_request, "the intro movie ended")
   end
   if tostring(name):find("^Start_") or tostring(name):find("^Enter_") then Core.map_cinematic_skipped = true
   elseif tostring(name):find("OLMap_", 1, true) and Diag.after_map_cinematic then
     -- a map cutscene while travelling (not a level's start): the node keeps its shuffled level (issue #16)
-    pcall(Diag.after_map_cinematic, AP, name)
+    U.guard(Diag.after_map_cinematic, AP, name)
   end
 end
 function Core.cinematic_hooks(AP)
@@ -83,7 +83,7 @@ function Core.cinematic_hooks(AP)
     local name, cls = "?", "?"
     pcall(function() name = self:get().FriendlyName:ToString() end)
     pcall(function() cls = self:get():GetClass():GetFName():ToString() end)
-    pcall(Core.cinematic_ended, AP, name .. " (" .. cls .. ")")
+    U.guard(Core.cinematic_ended, AP, name .. " (" .. cls .. ")")
   end)
   AP.log("[cinematic] end hook: " .. tostring(ok))
 end
@@ -200,7 +200,7 @@ function Diag.skip_map_cinematic_soon(AP)
   -- nothing to skip: this level has no map cinematic here, or the rename worked (the game will not find it)
   if not Core.map_cinematic_found or Core.map_cinematic_renamed then return end
   for _, ms in ipairs(Core.map_cinematic_tries_ms) do
-    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() pcall(Core.skip_map_cinematic, AP) end) end)
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() U.guard(Core.skip_map_cinematic, AP) end) end)
   end
 end
 
@@ -347,7 +347,7 @@ function Diag.save_check(AP, tick, lap)
   local changed = sig ~= nil and sig ~= Core.enforced_sig
   if not AP.scan or not (tick % 5 == 0 or Core.scan_on_map_return or changed) then return end
   Core.scan_on_map_return = false
-  pcall(AP.scan)
+  U.guard(AP.scan)
   lap("save scan")
   if sig and (Core.after_level or changed) then
     -- (back from a level: its hidden tape may be shown again, unless the next one is chosen already)
@@ -366,81 +366,298 @@ function Diag.save_check(AP, tick, lap)
   lap("save items")
 end
 
-function Diag.install(AP)
-  Diag.AP = AP
-  -- a check of a level still locked in the seed is kept until it opens (main.lua), and the player is told once
-  AP.level_locked = Diag.level_locked
-  AP.say_locked = function(name)
-    Diag.ap_say(name .. " is still locked: its checks are sent once it opens", "yellow")
+-- ------------------------------------------------------------------ the map was made (its game flow announces itself)
+function Core.map_created(AP, obj)
+  Diag.leaving_map = nil -- a new map: we are on it again
+  Diag.gameflow_path = U.path_of(obj) -- (by name, the crash rule: Diag.map_flow looks it up)
+  -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
+  -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
+  -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
+  Diag.top_text, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil
+  Diag.top_empty = false
+  Core.redraw_after_map = 5 -- tries, one per 2 s watcher round
+  U.guard(Diag.feed_new_screen) -- the message feed moves to the new map screen
+  U.guard(Diag.items_new_screen) -- and the collected-items panel is drawn again
+  -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
+  -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that holds the node's real level (back from
+  -- Rude Awakening on node 2-3B it would show Truck Stopped's checks, and the relics would look not counted).
+  Core.redraw_key = Core.came_from_level and Diag.entered_level or nil
+  Core.came_from_level = false
+  ExecuteWithDelay(500, function() ExecuteInGameThread(function()
+    U.guard(Diag.hook_camera, AP)
+    if not Diag.panel_hooked then U.guard(Diag.hook_panel, AP) end
+    if Diag.auto_shuffle then U.guard(Diag.hook_auto_shuffle, AP) end
+  end) end)
+  -- once the player has been placed on the map: open everything and load every island
+  ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() U.guard(Diag.map_ready, AP) end) end)
+  local map_gen = (Diag.map_gen or 0) + 1
+  Diag.map_gen = map_gen
+  for _, ms in ipairs({ 4000, 8000 }) do
+    ExecuteWithDelay(ms, function() ExecuteInGameThread(function() U.guard(Core.map_pass, AP, map_gen, ms, 0) end) end)
   end
-  pcall(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
-  pcall(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
-  pcall(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
-  pcall(Diag.chat_install, AP) -- chat box, F2 (ui_chat.lua)
-  -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
-  if AP.on_slot then
-    AP.on_slot[#AP.on_slot + 1] = function(slot)
-      Diag.apply_slot(slot)
-      ExecuteInGameThread(function()
-        pcall(Diag.apply_nverted_block, AP)
-        if Diag.overlay_key then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key, true) end
-      end)
+end
+
+-- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
+-- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
+-- These passes redraw every path with the game's own "path unlocked" event, which also moves the map camera.
+-- Run while you were walking, that made the camera jump (Stage Dive -> Blast to the Past, at map
+-- load and after a level). So each pass waits until you are STANDING on a node (arrived at least 1 s ago),
+-- checking again every 0.5 s.
+function Core.map_pass(AP, map_gen, ms, tries)
+  if Diag.leaving_map then AP.log("[mapready] pass at " .. ms .. " ms skipped: entering a level"); return end
+  if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
+  local now = Diag.now_ms()
+  local walking = Diag.t_left ~= nil and (Diag.t_arrive == nil or Diag.t_left > Diag.t_arrive)
+  local just_arrived = Diag.t_arrive ~= nil and now - Diag.t_arrive < 1000
+  if (walking or just_arrived) and tries < 60 then
+    if tries == 0 then AP.log("[mapready] pass at " .. ms .. " ms waits until you stand still on a node") end
+    ExecuteWithDelay(500, function() ExecuteInGameThread(function() U.guard(Core.map_pass, AP, map_gen, ms, tries + 1) end) end)
+    return
+  end
+  -- (not before the game has opened the map itself: Diag.open_when_game_ready)
+  if Diag.map_game_ready_gen == map_gen then U.guard(Diag.open_everything, AP, true) end
+  -- (no call to every path's own Unlock() here: the game draws the routes itself once it has opened the map, and
+  -- the call moved the camera)
+  if Diag.camera_world_trick and not Diag.auto_shuffle then U.guard(Diag.load_worlds_via_camera, AP) end
+  AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))
+end
+
+-- The tape object of a level was made: remember its state shortly after the level starts (to tell "collected in this
+-- run" from "already collected before").
+function Core.tape_created(AP, obj)
+  local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
+  if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
+  Diag.tapes[path] = {}
+  -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
+  ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
+  ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
+    local tape, known = U.find(path), Diag.tapes[path]
+    if not (tape and known) then return end
+    pcall(function() known.start = tonumber(tape:GetCurrentFlashbackCollectibleState()) end)
+    AP.log("[results] tape at level start: state " .. tostring(known.start) .. " (" .. path:match("[^.]*$") .. ")")
+  end) end)
+end
+
+-- ------------------------------------------------------------------ a game flow was made (one per level / menu / map)
+function Core.flow_created(AP, obj)
+  -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
+  U.guard(Diag.ui_game_flow_created, obj)
+  -- a level or a menu: the map's objects are gone or going; drop them untouched (the crash rule, map_shuffle.lua)
+  if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then U.guard(Diag.forget_map_objects) end
+  -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
+  if Diag.ui_flow_class == "LavaMenuGameFlow" then U.guard(Diag.save_may_change, AP) end
+  local name, flow_path = "?", U.path_of(obj) -- (read now: the flow can be gone when the 300 ms are over)
+  pcall(function() name = obj:GetFullName() end)
+  ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.guard(Core.flow_step, AP, name, flow_path) end) end)
+end
+
+-- 0.3 s later
+function Core.flow_step(AP, name, flow_path)
+  local is_level = name:find("LavaSPGameFlow", 1, true) ~= nil
+  local st = {}
+  pcall(function()
+    local sm = Diag.save_manager()
+    for _, k in ipairs({ "1-1", "1-2", "2-1" }) do
+      local r = sm:GetLevelCompletionData(k)
+      st[#st + 1] = k .. " unlocked=" .. tostring(r.bUnlocked) .. " completed=" .. tostring(r.bCompleted)
+    end
+  end)
+  AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
+  if is_level then Core.level_loaded(flow_path)
+  elseif Diag.level_watch then
+    -- left the level (map / menu): one last look, then stop watching
+    U.guard(Diag.watch_level_poll, AP, "leaving the level")
+    Diag.level_watch = nil
+  end
+  U.guard(Diag.relic_hooks, AP)
+  U.guard(Diag.eol_hooks, AP)
+  U.guard(Core.cinematic_hooks, AP) -- when the map cinematic ends
+  -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
+  AP.before_resync = function() U.guard(Diag.watch_level_poll, AP, "before the save re-sync") end
+  U.guard(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
+  if is_level then Core.level_steps(AP, name) end
+  if Core.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then Core.skip_intro(AP, flow_path) end
+end
+
+-- A level: what is remembered of the one before is over.
+function Core.level_loaded(flow_path)
+  -- (its name is needed a few seconds from now; the first lookup costs 0.2-0.3 s, here behind the loading screen)
+  U.find(flow_path)
+  Diag.leaving_map = nil -- the level has loaded
+  Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
+  -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
+  Diag.level_gen = (Diag.level_gen or 0) + 1
+  U.guard(Diag.feed_new_screen) -- the message feed moves to the level HUD
+  Core.came_from_level = true -- the next map load comes back from this level
+  -- (no results reset: writing the results values never works (UpdateData fails); the
+  --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
+  Diag.tt_reported, Diag.tt_active, Diag.tt_completed, Diag.tt_rules = false, false, false, nil
+end
+
+-- A level: what the mod does in it, now and during its first seconds.
+function Core.level_steps(AP, name)
+  U.guard(Diag.journal_level_loaded, AP, name) -- (started from the Journal? then it is the level played now)
+  U.guard(Diag.watch_level_start, AP)
+  U.guard(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
+  ExecuteWithDelay(4000, function() ExecuteInGameThread(function() U.guard(Diag.reset_lives_once, AP) end) end)
+  -- the effects' lookups, done now so the first extra or trap of the level does not stall play
+  -- (its last step applies the items that arrived during loading; the later timer is a safety net for when
+  -- the warm-up could not run)
+  local warm_ms, safety_ms = 4500, 9000
+  pcall(function() local E = require("effects"); warm_ms, safety_ms = E.warm_start_ms, E.warm_safety_ms end)
+  ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() U.guard(Diag.warm_level_lookups, AP) end) end)
+  ExecuteWithDelay(safety_ms, function() ExecuteInGameThread(function()
+    if #(AP.pending_effects or {}) > 0 and AP.log then
+      AP.log("[rules] level start: safety timer, applying the items that came while loading")
+    end
+    U.guard(Diag.flush_effects, AP)
+  end) end)
+end
+
+-- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
+-- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
+-- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
+-- still loading at first, so the map request is repeated (see below) until the map appears.
+function Core.skip_intro(AP, flow_path)
+  local sm, fresh = Diag.save_manager(), false
+  pcall(function()
+    fresh = not sm:GetLevelCompletionData("1-1").bCompleted or not sm:GetLevelCompletionData("1-2").bCompleted
+  end)
+  if not fresh then return end
+  pcall(function() sm:SetLevelComplete("1-1", true) end)
+  pcall(function() sm:SetLevelComplete("1-2", true) end)
+  Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
+  AP.log("[newsave] intro levels marked completed; going to the world map")
+  -- (1) Every level is unlocked in the save BEFORE the map loads, so the game draws the first map with every
+  -- level open (green); at the map's start-up it would be too late for the first map. (2) The first map
+  -- request goes out right after that (about 1 s in). (3) Another request only if the level is still there 6 s
+  -- after a request that worked, so two loads never overlap. (4) The level's
+  -- game flow is kept by name, not as an object (the crash rule).
+  U.guard(Core.newsave_to_map, AP, flow_path, sm)
+end
+
+-- ------------------------------------------------------------------ every 2 s
+-- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
+-- map, or every 10 s as a fallback. The map notification also triggers them at once.
+-- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
+--  the map notification sets the hooks up as soon as the map exists)
+function Core.retry_hooks(AP)
+  if Diag.on_map() or (not Diag.map_notify_ok and Core.tick % 5 == 0) then
+    if Diag.auto_shuffle then U.guard(Diag.hook_auto_shuffle, AP) end
+    U.guard(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
+    if not Diag.panel_hooked then U.guard(Diag.hook_panel, AP) end
+  end
+end
+
+-- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
+-- Cheap: apply_level_overlay returns at once when nothing changed.
+-- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
+function Core.refresh_panel(AP)
+  -- just back on the map: redraw the panel of the node you stand on once the new panel exists
+  if Core.redraw_after_map and (Core.redraw_key or Diag.overlay_key) and not Diag.lock_pending then
+    Core.redraw_after_map = Core.redraw_after_map > 1 and Core.redraw_after_map - 1 or nil
+    local live = Diag.live_panel(Core.redraw_after_map == nil or Core.redraw_after_map <= 2) -- (search: late tries)
+    if live then
+      Core.redraw_after_map = nil
+      local key = Core.redraw_key or Diag.overlay_key
+      Diag.overlay_key = key
+      U.guard(Diag.apply_level_overlay, AP, key, true)
+      AP.log("[mapready] level panel redrawn after coming back: " .. tostring(key) ..
+        " -> " .. tostring(Diag.top_text))
     end
   end
-  if AP.slot then pcall(Diag.apply_slot, AP.slot) end
+  if Diag.overlay_key and not Diag.lock_pending then
+    if Diag.live_panel() then U.guard(Diag.apply_level_overlay, AP, Diag.overlay_key) end
+  end
+end
+
+function Core.watch(AP)
+  local t0 = Diag.now_ms()
+  Core.tick = (Core.tick or 0) + 1
+  -- where the time goes: each part taking 2 ms or more is named in the "[time] background
+  -- check took" line, e.g. "[save scan 31, panel 74]"
+  local laps, last = {}, t0
+  local function lap(name)
+    local now = Diag.now_ms()
+    if now - last >= 2 then laps[#laps + 1] = string.format("%s %.0f", name, now - last) end
+    last = now
+  end
+  Core.retry_hooks(AP)
+  lap("hooks")
+  if Diag.dev_mode then U.guard(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
+  U.guard(Diag.poll_level_end, AP)
+  lap("level end")
+  -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
+  -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
+  local on_map = Diag.on_map()
+  if on_map and Core.tick % 3 == 0 then U.guard(Diag.apply_top_text, AP) end -- safety net only
+  lap("top line")
+  if on_map then Core.refresh_panel(AP) end
+  lap("panel")
+  U.guard(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
+  U.guard(Diag.apply_triple_spin, AP)   -- once per level and value
+  U.guard(Diag.log_progress, AP)        -- logs passes / keys / open dimensions when they change
+  lap("unlocks")
+  if on_map and Diag.sync then U.guard(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
+  lap("re-sync")
+  U.guard(Diag.poll_bz, AP)
+  lap("N. Verted")
+
+  if on_map then Diag.save_check(AP, Core.tick, lap) end
+  -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
+  if on_map then U.guard(Diag.lock_refresh, AP) end
+  U.guard(Diag.journal_refresh, AP)
+  U.guard(Diag.preview_refresh, AP)
+  lap("locks")
+  if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
+  if not on_map then U.guard(Diag.watch_level_poll, AP, "in the level") end
+  lap("level watch")
+  local dt = Diag.now_ms() - t0
+  if Diag.timing_on and dt >= 4 then
+    AP.log(string.format("[time] background check took %.1f ms (%s)%s", dt, on_map and "on map" or "in a level",
+      #laps > 0 and (" [" .. table.concat(laps, ", ") .. "]") or ""))
+  end
+end
+
+-- ------------------------------------------------------------------ set-up, when the game starts
+-- The test keys, developer mode only (Diag.test_key registers nothing otherwise)
+function Core.bind_test_keys(AP)
+  local ok, err = pcall(Diag.test_key, Key.F9, function()
+    ExecuteInGameThread(function()
+      Diag.dump(AP, "F9")
+    end)
+  end)
+  -- Ctrl+O: object scan (a finished research probe). Not F11: that also leaves fullscreen. Developer mode only, like
+  -- every test key.
+  U.guard(Diag.test_key, Key.O, function() ExecuteInGameThread(function() U.guard(Diag.obj_scan, AP) end) end,
+    { ModifierKey.CONTROL })
+  -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
+  U.guard(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
+    Diag.locks_off = not Diag.locks_off
+    AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
+  end) end)
+  -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
+  U.guard(Diag.test_key, Key.F4, function() ExecuteInGameThread(function()
+    pcall(function()
+      Diag.hook_auto_shuffle(AP)
+      Diag.auto_shuffle = not Diag.auto_shuffle
+      AP.log("[keys] F4: full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
+      if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
+    end)
+  end) end)
+  -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
+  -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
+  U.guard(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() U.guard(Diag.reset_arrival_cutscenes, AP) end) end)
+  U.guard(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() U.guard(Diag.map_open_paths, AP) end) end)
+  -- (only in developer mode: otherwise nothing is bound, and "F9 keybind: true" would mislead)
+  if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
+end
+
+-- What the mod asks the game to tell it: a map, a finish line, a tape, a game flow was made.
+function Core.watch_new_objects(AP)
   -- The map object announces itself when it is created: remember it (no searching) and set up the map hooks.
   local okn, errn = pcall(NotifyOnNewObject, "/Script/Lava.LavaOverlandMapGameFlow", function(obj)
-    Diag.leaving_map = nil -- a new map: we are on it again
-    Diag.gameflow_path = U.path_of(obj) -- (by name, the crash rule: Diag.map_flow looks it up)
-    -- Back on the map (bug: after a Time Trial the panel still listed the relics just earned until you
-    -- walked off the node). The panel text from BEFORE the level was kept and written onto the new map's panel.
-    -- Forget it, and redraw the panel of the node you stand on from the current check state (2 s watcher below).
-    Diag.top_text, Diag.overlay_done_key, Diag.ov_cache = nil, nil, nil
-    Diag.top_empty = false
-    Core.redraw_after_map = 5 -- tries, one per 2 s watcher round
-    pcall(Diag.feed_new_screen) -- the message feed moves to the new map screen
-    pcall(Diag.items_new_screen) -- and the collected-items panel is drawn again
-    -- Which level's panel to redraw: back from a level you stand on the node you entered, so the level you PLAYED
-    -- (Diag.entered_level). Not Diag.overlay_key: after a shuffled level that holds the node's real level (back from
-    -- Rude Awakening on node 2-3B it would show Truck Stopped's checks, and the relics would look not counted).
-    Core.redraw_key = Core.came_from_level and Diag.entered_level or nil
-    Core.came_from_level = false
-    ExecuteWithDelay(500, function() ExecuteInGameThread(function()
-      pcall(Diag.hook_camera, AP)
-      if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
-      if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
-    end) end)
-    -- once the player has been placed on the map: open everything and load every island
-    ExecuteWithDelay(Diag.map_ready_ms or 1500, function() ExecuteInGameThread(function() pcall(Diag.map_ready, AP) end) end)
-    -- When the map is loaded straight from a save (not after a level), the game finishes setting the map up
-    -- later, which undid the island loading and left paths undrawn. Run the camera trick and path drawing again.
-    -- These passes redraw every path with the game's own "path unlocked" event, which also moves the map camera.
-    -- Run while you were walking, that made the camera jump (Stage Dive -> Blast to the Past, at map
-    -- load and after a level). So each pass waits until you are STANDING on a node (arrived at least 1 s ago),
-    -- checking again every 0.5 s.
-    local map_gen = (Diag.map_gen or 0) + 1
-    Diag.map_gen = map_gen
-    local function repeat_pass(ms, tries)
-      if Diag.leaving_map then AP.log("[mapready] pass at " .. ms .. " ms skipped: entering a level"); return end
-      if Diag.map_gen ~= map_gen or not Diag.on_map() then return end -- a newer map load took over
-      local now = Diag.now_ms()
-      local walking = Diag.t_left ~= nil and (Diag.t_arrive == nil or Diag.t_left > Diag.t_arrive)
-      local just_arrived = Diag.t_arrive ~= nil and now - Diag.t_arrive < 1000
-      if (walking or just_arrived) and tries < 60 then
-        if tries == 0 then AP.log("[mapready] pass at " .. ms .. " ms waits until you stand still on a node") end
-        ExecuteWithDelay(500, function() ExecuteInGameThread(function() repeat_pass(ms, tries + 1) end) end)
-        return
-      end
-      -- (not before the game has opened the map itself: Diag.open_when_game_ready)
-      if Diag.map_game_ready_gen == map_gen then pcall(Diag.open_everything, AP, true) end
-      -- (no call to every path's own Unlock() here: the game draws the routes itself once it has opened the map, and
-      -- the call moved the camera)
-      if Diag.camera_world_trick and not Diag.auto_shuffle then pcall(Diag.load_worlds_via_camera, AP) end
-      AP.log("[mapready] repeat pass at " .. ms .. " ms done" .. (tries > 0 and (" (waited " .. tries * 500 .. " ms for you to stand still)") or ""))
-    end
-    for _, ms in ipairs({ 4000, 8000 }) do
-      ExecuteWithDelay(ms, function() ExecuteInGameThread(function() repeat_pass(ms, 0) end) end)
-    end
+    U.guard(Core.map_created, AP, obj)
   end)
   Diag.map_notify_ok = okn
   -- LEVEL END (clear detection that does not rely on the save): every level has one finish-line actor
@@ -454,222 +671,46 @@ function Diag.install(AP)
     Diag.level_end_reported = false
   end)
   AP.log("[diag] level-end notification: " .. tostring(okle))
-  -- the tape object of a level: remember its state shortly after the level starts (to tell "collected in this
-  -- run" from "already collected before")
-  pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj)
-    local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
-    if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
-    Diag.tapes[path] = {}
-    -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
-    ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
-    ExecuteWithDelay(4000, function() ExecuteInGameThread(function()
-      local tape, known = U.find(path), Diag.tapes[path]
-      if not (tape and known) then return end
-      pcall(function() known.start = tonumber(tape:GetCurrentFlashbackCollectibleState()) end)
-      AP.log("[results] tape at level start: state " .. tostring(known.start) .. " (" .. path:match("[^.]*$") .. ")")
-    end) end)
-  end)
-  -- PROBE (new-save skip): log every game-flow object the game creates (one per level / menu / map), with the
-  -- save state of the first levels at that moment. Read-only.
-  pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj)
-    -- at once: the old level screen is gone or going (a restart too): the UI forgets it (ui_common.lua)
-    pcall(Diag.ui_game_flow_created, obj)
-    -- a level or a menu: the map's objects are gone or going; drop them untouched (the crash rule, map_shuffle.lua)
-    if not tostring(Diag.ui_flow_class):find("MapCrash", 1, true) then pcall(Diag.forget_map_objects) end
-    -- the main menu: another save may be loaded from here, so it must be re-synced again (variables only)
-    if Diag.ui_flow_class == "LavaMenuGameFlow" then pcall(Diag.save_may_change, AP) end
-    local name, flow_path = "?", U.path_of(obj) -- (read now: the flow can be gone when the 300 ms are over)
-    pcall(function() name = obj:GetFullName() end)
-    ExecuteWithDelay(300, function() ExecuteInGameThread(function()
-      local st = {}
-      pcall(function()
-        local sm = Diag.save_manager()
-        for _, k in ipairs({ "1-1", "1-2", "2-1" }) do
-          local r = sm:GetLevelCompletionData(k)
-          st[#st + 1] = k .. " unlocked=" .. tostring(r.bUnlocked) .. " completed=" .. tostring(r.bCompleted)
-        end
-      end)
-      AP.log("[newsave] game flow created: " .. name .. " | " .. table.concat(st, "; "))
-      if not name:find("LavaSPGameFlow", 1, true) and Diag.level_watch then
-        -- left the level (map / menu): one last look, then stop watching
-        pcall(Diag.watch_level_poll, AP, "leaving the level")
-        Diag.level_watch = nil
-      end
-      if name:find("LavaSPGameFlow", 1, true) then
-        -- (its name is needed a few seconds from now; the first lookup costs 0.2-0.3 s, here behind the loading screen)
-        U.find(flow_path)
-        Diag.leaving_map = nil -- the level has loaded
-        Diag.eol_fresh, Diag.eol_rules, Diag.eol_called = false, nil, {}
-        -- a new level visit: delayed work started for the level before is now stale (see Diag.level_later)
-        Diag.level_gen = (Diag.level_gen or 0) + 1
-        pcall(Diag.feed_new_screen) -- the message feed moves to the level HUD
-        Core.came_from_level = true -- the next map load comes back from this level
-        -- (no results reset: writing the results values never works (UpdateData fails); the
-        --  end-of-level hooks tell when the results are this level's instead. reset_result_gems is kept, unused.)
-        Diag.tt_reported, Diag.tt_active, Diag.tt_completed, Diag.tt_rules = false, false, false, nil
-      end
-      pcall(Diag.relic_hooks, AP)
-      pcall(Diag.eol_hooks, AP)
-      pcall(Core.cinematic_hooks, AP) -- when the map cinematic ends
-      -- the save re-sync calls this first, so a clear made during the level visit is seen before it is compared
-      AP.before_resync = function() pcall(Diag.watch_level_poll, AP, "before the save re-sync") end
-      pcall(Diag.death_hooks, AP) -- death detection (DeathLink) is always on; its extra logging only with the probe
-      if name:find("LavaSPGameFlow", 1, true) then
-        pcall(Diag.journal_level_loaded, AP, name) -- (started from the Journal? then it is the level played now)
-        pcall(Diag.watch_level_start, AP)
-        pcall(Diag.reset_effect_queue) -- a new level: a stuck or leftover effect run is dropped
-        ExecuteWithDelay(4000, function() ExecuteInGameThread(function() pcall(Diag.reset_lives_once, AP) end) end)
-        -- the effects' lookups, done now so the first extra or trap of the level does not stall play
-        -- (its last step applies the items that arrived during loading; the later timer is a safety net for when
-        -- the warm-up could not run)
-        local warm_ms, safety_ms = 4500, 9000
-        pcall(function() local E = require("effects"); warm_ms, safety_ms = E.warm_start_ms, E.warm_safety_ms end)
-        ExecuteWithDelay(warm_ms, function() ExecuteInGameThread(function() pcall(Diag.warm_level_lookups, AP) end) end)
-        ExecuteWithDelay(safety_ms, function() ExecuteInGameThread(function()
-          if #(AP.pending_effects or {}) > 0 and AP.log then
-            AP.log("[rules] level start: safety timer, applying the items that came while loading")
-          end
-          pcall(Diag.flush_effects, AP)
-        end) end)
-      end
-      -- AUTO SKIP: with an Archipelago seed active, a brand-new save does not play the intro levels. The mod marks
-      -- Rude Awakening and N. Sanity Peak as COMPLETED (that is how the game knows the intro is done, so it does
-      -- not send you back into Rude Awakening next time), then sends the game to the world map. The game is
-      -- still loading at first, so the map request is repeated (see below) until the map appears.
-      if Core.auto_skip_intro and AP.slot and name:find("/L134/", 1, true) then
-        local sm, fresh = Diag.save_manager(), false
-        pcall(function()
-          fresh = not sm:GetLevelCompletionData("1-1").bCompleted or not sm:GetLevelCompletionData("1-2").bCompleted
-        end)
-        if fresh then
-          pcall(function() sm:SetLevelComplete("1-1", true) end)
-          pcall(function() sm:SetLevelComplete("1-2", true) end)
-          Diag.new_save_spawn = true -- first map load: start on node 1-1 (see shuffle_apply)
-          AP.log("[newsave] intro levels marked completed; going to the world map")
-          -- (1) Every level is unlocked in the save BEFORE the map loads, so the game draws the first map with every
-          -- level open (green); at the map's start-up it would be too late for the first map. (2) The first map
-          -- request goes out right after that (about 1 s in). (3) Another request only if the level is still there 6 s
-          -- after a request that worked, so two loads never overlap. (4) The level's
-          -- game flow is kept by name, not as an object (the crash rule).
-          pcall(Core.newsave_to_map, AP, flow_path, sm)
-        end
-      end
-    end) end)
-  end)
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaFlashbackCollectible", function(obj) U.guard(Core.tape_created, AP, obj) end)
+  pcall(NotifyOnNewObject, "/Script/Lava.LavaGameFlow", function(obj) U.guard(Core.flow_created, AP, obj) end)
   AP.log("[diag] map notification: " .. tostring(okn) .. (okn and "" or (" " .. tostring(errn))))
+end
+
+function Core.watch_loop(AP)
+  ExecuteInGameThread(function() U.guard(Core.watch, AP) end)
+  return false -- (keep looping)
+end
+
+function Diag.install(AP)
+  Diag.AP = AP
+  -- a check of a level still locked in the seed is kept until it opens (main.lua), and the player is told once
+  AP.level_locked = Diag.level_locked
+  AP.say_locked = function(name)
+    Diag.ap_say(name .. " is still locked: its checks are sent once it opens", "yellow")
+  end
+  U.guard(Diag.feed_install, AP) -- in-game message feed (ui_feed.lua)
+  U.guard(Diag.ui_watch_level_screen, AP) -- new level screens (restart!): forget the old one's widgets (ui_common.lua)
+  U.guard(Diag.cbox_install, AP) -- connect box, F1 (ui_connectbox.lua)
+  U.guard(Diag.chat_install, AP) -- chat box, F2 (ui_chat.lua)
+  -- Seed settings: apply now if already loaded, and again whenever the client rewrites them.
+  if AP.on_slot then
+    AP.on_slot[#AP.on_slot + 1] = function(slot)
+      Diag.apply_slot(slot)
+      ExecuteInGameThread(function()
+        U.guard(Diag.apply_nverted_block, AP)
+        if Diag.overlay_key then U.guard(Diag.apply_level_overlay, AP, Diag.overlay_key, true) end
+      end)
+    end
+  end
+  if AP.slot then U.guard(Diag.apply_slot, AP.slot) end
+  Core.watch_new_objects(AP)
   local oks, sync = pcall(require, "sync")
   if oks then Diag.sync = sync else AP.log("[sync] module not loaded: " .. tostring(sync)) end
-  local ok, err = pcall(Diag.test_key, Key.F9, function()
-    ExecuteInGameThread(function()
-      Diag.dump(AP, "F9")
-    end)
-  end)
-  -- Ctrl+O: object scan (a finished research probe). Not F11: that also leaves fullscreen. Developer mode only, like
-  -- every test key.
-  pcall(Diag.test_key, Key.O, function() ExecuteInGameThread(function() pcall(Diag.obj_scan, AP) end) end,
-    { ModifierKey.CONTROL })
-  -- Developer mode only (Diag.test_key registers nothing otherwise):
-  -- F7: switch ALL locks off/on (test the shuffle on its own). Takes effect from the next node you walk onto.
-  pcall(Diag.test_key, Key.F7, function() ExecuteInGameThread(function()
-    Diag.locks_off = not Diag.locks_off
-    AP.log("[keys] F7: locks " .. (Diag.locks_off and "OFF (nothing is locked)" or "ON"))
-  end) end)
-  pcall(Diag.hook_map_events, AP)
+  Core.bind_test_keys(AP)
+  U.guard(Diag.hook_map_events, AP)
   -- game update safety: a few seconds in (the feed is ready to say it), once
-  ExecuteWithDelay(3000, function() ExecuteInGameThread(function() pcall(Core.game_check, AP) end) end)
-  -- F4: toggle the FULL node shuffle (all nodes rotated across dimensions, applied at map start-up).
-  pcall(Diag.test_key, Key.F4, function() ExecuteInGameThread(function()
-    pcall(function()
-      Diag.hook_auto_shuffle(AP)
-      Diag.auto_shuffle = not Diag.auto_shuffle
-      AP.log("[keys] F4: full shuffle " .. (Diag.auto_shuffle and "ON" or "OFF"))
-      if Diag.auto_shuffle then Diag.shuffle_apply(AP) else Diag.shuffle_undo(AP) end
-    end)
-  end) end)
-  -- F5: REPLAY the "first arrival" cutscenes (e.g. entering Eggipus / Sn@xx for the first time) for testing.
-  -- Marks every map node's first-arrival cinematic as NOT seen, in the game's memory (saved when the game saves).
-  pcall(Diag.test_key, Key.F5, function() ExecuteInGameThread(function() pcall(Diag.reset_arrival_cutscenes, AP) end) end)
-  pcall(Diag.test_key, Key.F6, function() ExecuteInGameThread(function() pcall(Diag.map_open_paths, AP) end) end)
-  -- (only in developer mode: otherwise nothing is bound, and "F9 keybind: true" would mislead)
-  if Diag.dev_mode then AP.log("[diag] F9 keybind: " .. tostring(ok) .. (ok and "" or (" " .. tostring(err)))) end
-
-  -- Every 2 s: retry the level-end hooks until the class has loaded, and watch deaths.
-  local ok2, err2 = pcall(LoopAsync, 2000, function()
-    ExecuteInGameThread(function()
-      local t0 = Diag.now_ms()
-      Core.tick = (Core.tick or 0) + 1
-      -- where the time goes: each part taking 2 ms or more is named in the "[time] background
-      -- check took" line, e.g. "[save scan 31, panel 74]"
-      local laps, last = {}, t0
-      local function lap(name)
-        local now = Diag.now_ms()
-        if now - last >= 2 then laps[#laps + 1] = string.format("%s %.0f", name, now - last) end
-        last = now
-      end
-      -- Hook set-up retries (each failed try looks the game function up, which costs time): only on the
-      -- map, or every 10 s as a fallback. The map notification also triggers them at once.
-      -- (only on the map: retrying while in a menu or a level cost ~37 ms every 10 s = a stutter in levels;
-      --  the map notification sets the hooks up as soon as the map exists)
-      if Diag.on_map() or (not Diag.map_notify_ok and Core.tick % 5 == 0) then
-        if Diag.auto_shuffle then pcall(Diag.hook_auto_shuffle, AP) end
-        pcall(Diag.hook_camera, AP) -- the map-node hook is needed for the level overlay even with the shuffle off
-        if not Diag.panel_hooked then pcall(Diag.hook_panel, AP) end
-      end
-      lap("hooks")
-      if Diag.dev_mode then pcall(Diag.load_debug_state, AP) end -- the debug panel: developer mode only
-      pcall(Diag.poll_level_end, AP)
-      lap("level end")
-      -- PERFORMANCE: everything below that searches for game objects only runs on the world map.
-      -- Inside a level these searches (FindAllOf / FindFirstOf over every object) cost frame time for nothing.
-      local on_map = Diag.on_map()
-      if on_map and Core.tick % 3 == 0 then pcall(Diag.apply_top_text, AP) end -- safety net only
-      lap("top line")
-      -- Redraw the open level's outlines / "Left:" if its check state changed (save scan, new seed settings).
-      -- Cheap: apply_level_overlay returns at once when nothing changed.
-      -- Only while the cached panel is alive (inside a level there is no panel: no widget search every 2 s).
-      -- just back on the map: redraw the panel of the node you stand on once the new panel exists
-      if on_map and Core.redraw_after_map and (Core.redraw_key or Diag.overlay_key) and not Diag.lock_pending then
-        Core.redraw_after_map = Core.redraw_after_map > 1 and Core.redraw_after_map - 1 or nil
-        local live = Diag.live_panel(Core.redraw_after_map == nil or Core.redraw_after_map <= 2) -- (search: late tries)
-        if live then
-          Core.redraw_after_map = nil
-          local key = Core.redraw_key or Diag.overlay_key
-          Diag.overlay_key = key
-          pcall(Diag.apply_level_overlay, AP, key, true)
-          AP.log("[mapready] level panel redrawn after coming back: " .. tostring(key) ..
-            " -> " .. tostring(Diag.top_text))
-        end
-      end
-      if on_map and Diag.overlay_key and not Diag.lock_pending then
-        if Diag.live_panel() then pcall(Diag.apply_level_overlay, AP, Diag.overlay_key) end
-      end
-      lap("panel")
-      pcall(Diag.apply_nverted_block, AP) -- cheap: only writes when the value is wrong
-      pcall(Diag.apply_triple_spin, AP)   -- once per level and value
-      pcall(Diag.log_progress, AP)        -- logs passes / keys / open dimensions when they change
-      lap("unlocks")
-      if on_map and Diag.sync then pcall(Diag.sync.tick, AP) end -- save re-sync after a (re)connect
-      lap("re-sync")
-      pcall(Diag.poll_bz, AP)
-      lap("N. Verted")
-
-      if on_map then Diag.save_check(AP, Core.tick, lap) end
-      -- an item arrived that opens what is on screen: the spot you stand on, the list of Level Stats
-      if on_map then pcall(Diag.lock_refresh, AP) end
-      pcall(Diag.journal_refresh, AP)
-      pcall(Diag.preview_refresh, AP)
-      lap("locks")
-      if not on_map then Core.scan_on_map_return = true; Core.after_level = true end
-      if not on_map then pcall(Diag.watch_level_poll, AP, "in the level") end
-      lap("level watch")
-      local dt = Diag.now_ms() - t0
-      if Diag.timing_on and dt >= 4 then
-        AP.log(string.format("[time] background check took %.1f ms (%s)%s", dt, on_map and "on map" or "in a level",
-          #laps > 0 and (" [" .. table.concat(laps, ", ") .. "]") or ""))
-      end
-    end)
-    return false
-  end)
+  ExecuteWithDelay(3000, function() ExecuteInGameThread(function() U.guard(Core.game_check, AP) end) end)
+  local ok2, err2 = pcall(LoopAsync, 2000, function() return Core.watch_loop(AP) end)
   AP.log("[diag] watcher loop: " .. tostring(ok2) .. (ok2 and "" or (" " .. tostring(err2))))
 end
 

@@ -280,27 +280,27 @@ function Diag.show_lock(AP, orig, shown)
   Locks.locked_filled = Locks.locked_row and require("details").filled(Locks.locked_row)
   Diag.overlay_key = nil
   Diag.lock_pending = true
-  pcall(Diag.write_lock_text, AP)
+  U.guard(Diag.write_lock_text, AP)
   local gen = Diag.node_gen
   -- The game writes its own level name a frame or two AFTER us (~5-10 ms), so re-check quickly at first.
   -- Each re-check only writes if the text on screen is wrong, so it costs almost nothing.
   for _, ms in ipairs({ 8, 16, 33, 50, 75, 100, 250, 500 }) do
     ExecuteWithDelay(ms, function() ExecuteInGameThread(function()
-      if Diag.lock_pending and Diag.node_gen == gen then pcall(Diag.write_lock_text, AP) end
+      if Diag.lock_pending and Diag.node_gen == gen then U.guard(Diag.write_lock_text, AP) end
     end) end)
   end
 end
 -- Writes the lock message into the live level-info panel (top line + level name).
 function Diag.write_lock_text(AP)
-  pcall(function()
+  U.guard(function()
     if not Diag.live_panel() then return end
     -- top line: "Requires: ..." (rich WorldName, can draw icons); big title: "Locked: <name>" (levelName wrapper)
     Diag.top_text = Diag.cur_lock_top or "LOCKED"
     Diag.lock_title = Diag.cur_lock_name or "Locked"
-    pcall(Diag.apply_top_text, AP)
+    U.guard(Diag.apply_top_text, AP)
     -- gem outlines: purple (not in logic) instead of the colours of the level shown before
     -- (none on a boss's spot: bosses have no gems, and they are never shuffled, so this gives nothing away)
-    pcall(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
+    U.guard(Diag.apply_level_overlay, AP, "Locked", true, "off", Locks.boss_spot, Locks.locked_row)
   end)
 end
 
@@ -332,10 +332,10 @@ function Diag.apply_slot(slot)
   if slot.shuffle then
     Diag.auto_shuffle = true
     ExecuteInGameThread(function()
-      pcall(Diag.hook_auto_shuffle, Diag.AP)
+      U.guard(Diag.hook_auto_shuffle, Diag.AP)
       if Diag.on_map() then
-        pcall(Diag.shuffle_undo, Diag.AP) -- drop a test rotation, if any
-        pcall(Diag.shuffle_apply, Diag.AP)
+        U.guard(Diag.shuffle_undo, Diag.AP) -- drop a test rotation, if any
+        U.guard(Diag.shuffle_apply, Diag.AP)
       end
     end)
   end
@@ -407,7 +407,7 @@ function Locks.item_arrival_say(key, have, text)
   local before = Locks.items_seen[key]
   Locks.items_seen[key] = have
   if before == false and have then
-    if Diag.ap_say then pcall(Diag.ap_say, text, "green") end
+    if Diag.ap_say then U.guard(Diag.ap_say, text, "green") end
     return true
   end
   return false
@@ -440,7 +440,7 @@ function Diag.apply_nverted_block(AP)
         or (target == Locks.nverted_open_row and " (N. Brio's Potion received: N. Verted is open)" or " (restored)")
       AP.log("[nverted] unlock level " .. cur .. " -> " .. now .. why)
       Locks.bz_real = nil -- ask the game again
-      pcall(Diag.poll_bz, AP)
+      U.guard(Diag.poll_bz, AP)
     end
   end)
   if not ok and not Locks.nverted_block_err then

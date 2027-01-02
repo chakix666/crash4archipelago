@@ -32,7 +32,7 @@ function Diag.death_hooks(AP)
         -- must not go to the feed as if the time trial still ran
         Diag.tt_active = false
         -- a running Nitro Countdown stops at once when Crash dies of something else (its own boom ends it first)
-        if Effects.nitro_died then pcall(Effects.nitro_died, AP) end
+        if Effects.nitro_died then U.guard(Effects.nitro_died, AP) end
         if AP.death_is_ours and AP.death_is_ours() then
           AP.log("[death] Crash died (caused by a received DeathLink: not sent back)")
         else
@@ -296,7 +296,7 @@ function Diag.warm_level_lookups(AP)
           AP.log("[rules] level start: warm-up over, applying the items that came while loading")
         end
       end
-      if AP then pcall(Diag.flush_effects, AP) end
+      if AP then U.guard(Diag.flush_effects, AP) end
       return
     end
     local path = Effects.level_cache[key]
@@ -323,7 +323,7 @@ end
 -- A short line in the message feed about an effect (polish: say when an effect ends, does nothing or
 -- waits, so it never looks broken). Plain white: the coloured lines are the received items themselves.
 function Effects.effect_say(text, colour)
-  if Diag.ap_say then pcall(Diag.ap_say, text, colour or "white") end
+  if Diag.ap_say then U.guard(Diag.ap_say, text, colour or "white") end
 end
 -- EXTRAS AND TRAPS (how each one works was found by research, see docs/branches/traps-and-extras.md). Timed ones last
 -- Effects.EFFECT_SECONDS.
@@ -459,7 +459,7 @@ function Effects.crash_defer(AP, name, pawn, why)
   w.tries = w.tries + 1
   AP.pending_effects = AP.pending_effects or {}
   table.insert(AP.pending_effects, name)
-  if AP.save_state then pcall(AP.save_state) end
+  if AP.save_state then U.guard(AP.save_state) end
   if w.tries >= Effects.CRASH_TRIES_PER_LEVEL then
     w.until_ms = math.huge
     AP.log("[effect] " .. name .. ": " .. why .. " after " .. w.tries .. " tries in this level (player: " ..
@@ -474,7 +474,7 @@ function Effects.crash_defer(AP, name, pawn, why)
     Effects.effect_say(Effects.effect_label(name) .. ": not possible right now, trying again")
   end
   ExecuteWithDelay(Effects.CRASH_RETRY_MS + 100, function() ExecuteInGameThread(function()
-    if Diag.ui_level_gen == gen then pcall(Diag.flush_effects, AP) end
+    if Diag.ui_level_gen == gen then U.guard(Diag.flush_effects, AP) end
   end) end)
 end
 function Effects.crash_done(AP, name)
@@ -609,7 +609,7 @@ function Effects.nitro_defer(AP, why, say)
   Effects.nitro_defer_gen = Diag.ui_level_gen
   AP.pending_effects = AP.pending_effects or {}
   table.insert(AP.pending_effects, 1, "Nitro Countdown Trap")
-  if AP.save_state then pcall(AP.save_state) end
+  if AP.save_state then U.guard(AP.save_state) end
   AP.log("[effect] Nitro Countdown Trap: " .. why .. ": waits for the next level with crates")
   Effects.effect_say(say or "Nitro Countdown: no crates here, waits for the next level")
 end
@@ -674,7 +674,7 @@ function Effects.nitro_start(AP, pawn)
       Diag.ap_say("Nitro! Break " .. need .. " crates in " .. n.left .. " seconds", "salmon")
     end
   end
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() pcall(Effects.nitro_tick, AP, n.id) end) end)
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() U.guard(Effects.nitro_tick, AP, n.id) end) end)
 end
 -- the end of a countdown: hide the timer only while the level still runs (never on a screen being taken down)
 local function nitro_end(n, hide)
@@ -762,7 +762,7 @@ function Effects.nitro_tick(AP, id)
     Effects.kill_player(AP, "nitro")
     return
   end
-  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() pcall(Effects.nitro_tick, AP, id) end) end)
+  ExecuteWithDelay(1000, function() ExecuteInGameThread(function() U.guard(Effects.nitro_tick, AP, id) end) end)
 end
 
 function Effects.in_level()
@@ -860,7 +860,7 @@ end
 function Diag.apply_effect(AP, name)
   AP.pending_effects = AP.pending_effects or {}
   AP.pending_effects[#AP.pending_effects + 1] = name
-  if AP.save_state then pcall(AP.save_state) end
+  if AP.save_state then U.guard(AP.save_state) end
   if Effects.in_level() then return Diag.flush_effects(AP) end -- in a level: now (after any still waiting)
   AP.log("[effect] " .. tostring(name) .. ": waiting for the next level (" .. #AP.pending_effects .. " waiting)")
   Effects.effect_say(Effects.effect_label(name) .. " waits for the next level")
@@ -891,7 +891,7 @@ function Diag.reset_lives_once(AP)
     (ok and "" or (" (failed: " .. tostring(err) .. ")")))
   if ok then
     AP.lives_reset = true
-    if AP.save_state then pcall(AP.save_state) end
+    if AP.save_state then U.guard(AP.save_state) end
   end
 end
 
@@ -944,10 +944,10 @@ function Diag.flush_effects(AP)
     Effects.effect_waits = 0
     local t0 = Diag.now_ms and Diag.now_ms()
     local name = table.remove(q2, 1)
-    if AP.save_state then pcall(AP.save_state) end -- removed before running: an effect never runs twice
+    if AP.save_state then U.guard(AP.save_state) end -- removed before running: an effect never runs twice
     local t1 = Diag.now_ms and Diag.now_ms()
     AP.timing_tag = "effect " .. tostring(name) -- (slow lookups during the effect are all logged, see main.lua)
-    pcall(Effects.run_effect, AP, name)
+    U.guard(Effects.run_effect, AP, name)
     AP.timing_tag = nil
     if t0 and t1 then
       local ms = Diag.now_ms() - t0

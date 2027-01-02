@@ -115,9 +115,16 @@ run_delayed(6)
 -- (the hooks above also started and finished a time trial)
 require("diag").tt_active, require("diag").tt_completed = false, false
 
+-- errors the mod's own error handling caught from here on (util.lua, guard): a test fails on them too. The set-up
+-- above calls every hook with an empty stand-in, where errors are normal.
+caught = {}
+require("util").set_report_error(function(text) caught[#caught + 1] = text end)
+
 function finish()
   check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")
   for i = 1, math.min(#errors, 15) do print("      " .. errors[i]) end
+  check(#caught == 0, "no error inside a step of the mod (" .. #caught .. ")")
+  for i = 1, math.min(#caught, 15) do print("      " .. caught[i]) end
   check(#touched == 0, "no deleted game object was touched (" .. #touched .. ")")
   for i = 1, math.min(#touched, 15) do print("      " .. touched[i]) end
   os.exit(fails == 0 and 0 or 1)

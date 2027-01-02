@@ -434,10 +434,10 @@ function Diag.items_tick(AP, now)
   local sig = sig_of(rows)
   if sig ~= Items.sig then
     Items.sig = sig
-    pcall(Items.render, AP, rows)
+    U.guard(Items.render, AP, rows)
     if Items.draw then Diag.items_busy = true end
   elseif sig_of(status_rows) ~= Items.status_sig then
-    pcall(Items.status_render, AP)
+    U.guard(Items.status_render, AP)
   end
 end
 

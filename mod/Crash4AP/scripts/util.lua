@@ -34,6 +34,30 @@ local function valid(o)
   return ok
 end
 
+-- A whole step of the mod, run so that an error in it does not stop the steps after it, and is logged ("[error] ...",
+-- with the file and line). A step can run several times a second, so an error is logged once, and at most three
+-- different ones for one function. Used like pcall, and returns the same.
+-- (A plain pcall is for what may fail in normal play: reading a game object that may be going.)
+local errors_of, report_error = {}, nil
+local function note_error(fn, text)
+  local about = fn and debug.getinfo(fn, "S") -- (by its place in the file: a function written inside another one is a new
+  local key = about and (about.short_src .. ":" .. about.linedefined) or "nil" -- value each time)
+  local seen = errors_of[key] or { n = 0 }
+  errors_of[key] = seen
+  if seen[text] or seen.n >= 3 then return end
+  seen[text], seen.n = true, seen.n + 1
+  if fn == nil then -- (a function that does not exist: say who called it)
+    local at = debug.getinfo(3, "Sl")
+    text = text .. " at " .. tostring(at and at.short_src) .. ":" .. tostring(at and at.currentline)
+  end
+  if report_error then pcall(report_error, text) end
+end
+local function guard(fn, ...)
+  local res = table.pack(pcall(fn, ...))
+  if not res[1] then note_error(fn, tostring(res[2])) end
+  return table.unpack(res, 1, res.n)
+end
+
 -- GAME OBJECTS BY NAME (the crash rule in docs/FINDING_HOOKS.md: never keep a game object between uses, keep its
 -- name and look it up again; StaticFindObject finds nothing once the game has deleted it).
 -- Names that were asked for and not found: a miss costs 35-45 ms EVERY time (only a found name is fast from then on), and
@@ -77,9 +101,9 @@ end
 -- it off the screen itself (U.drop), and all of them when the game flow changes (U.drop_all from
 -- Diag.forget_map_objects).
 local kept = {}
-local function keep(o, guard)
+local function keep(o, guard_path)
   local p = path_of(o)
-  if p and guard then kept[p] = { obj = o, guard = guard } end
+  if p and guard_path then kept[p] = { obj = o, guard = guard_path } end
   return p
 end
 local function drop(path) if path then kept[path] = nil end end
@@ -146,9 +170,9 @@ local NAMED_MT = {
     end
   end,
 }
--- guard (optional): the name of the screen part the widgets live in (see KEPT WIDGETS above)
-local function named(plain, guard)
-  local t = setmetatable({ _names = {}, _guard = guard }, NAMED_MT)
+-- guard_path (optional): the name of the screen part the widgets live in (see KEPT WIDGETS above)
+local function named(plain, guard_path)
+  local t = setmetatable({ _names = {}, _guard = guard_path }, NAMED_MT)
   for k, v in pairs(plain or {}) do t[k] = v end
   return t
 end
@@ -163,7 +187,10 @@ end
 
 local exports = { try = try, text_of = text_of, norm_name = norm_name, val = val, valid = valid, node_name = node_name,
   path_of = path_of, path_of_class = path_of_class, find = find, forget_gone = forget_gone, host = host,
-  host_of_screen = host_of_screen, named = named, keep = keep, drop = drop, drop_all = drop_all, drop_named = drop_named }
+  host_of_screen = host_of_screen, named = named, keep = keep, drop = drop, drop_all = drop_all, drop_named = drop_named,
+  guard = guard }
+-- (where `guard` reports an error: fn(text), set by main.lua)
+function exports.set_report_error(fn) report_error = fn end
 -- (the slow-lookup reporter is set through the module table: U.set_slow_find(fn))
 function exports.set_slow_find(fn) M.slow_find = fn end
 return exports

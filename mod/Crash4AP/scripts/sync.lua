@@ -22,6 +22,7 @@ Sync.max_tries = 5 -- re-sync passes with an unread level or a failed change bef
 
 -- location kind -> how it is stored in the save (FLevelCompletionData field)
 local Kinds = require("kinds")
+local U = require("util")
 local GEM_FIELDS = Kinds.save_gem_field       -- gem kind 1-6 -> "bHasWumpaLowPctGem" ...
 local BZ_GEM_FIELDS = Kinds.save_nv_gem_field -- gem kind 1-6 -> "bHasBZWumpaLowPctGem" ...
 local RELIC_NAMES = Kinds.RELIC_NAMES
@@ -222,7 +223,7 @@ function Sync.tick(AP)
 
   -- a clear made during the level just left (e.g. a boss, which has no finish-line signal) is noticed first, so it
   -- is held as played instead of being taken out of the save as unknown progress
-  if AP.before_resync then pcall(AP.before_resync) end
+  if AP.before_resync then U.guard(AP.before_resync) end
   local want, n_seed = Sync.wanted(AP), 0
   for id in pairs(AP.server.missing) do n_seed = n_seed + 1 end
   for id in pairs(AP.server.checked) do n_seed = n_seed + 1 end
@@ -301,10 +302,10 @@ function Sync.tick(AP)
     end
     -- Read the save again with sending still paused, then switch sending back on. From now on only NEW
     -- progress differs from Archipelago, so only new progress is sent.
-    if AP.scan then pcall(AP.scan) end
+    if AP.scan then U.guard(AP.scan) end
     AP.synced_session = session
     AP.log("[sync] save is in sync with Archipelago; sending checks again")
-    if AP.flush_held then pcall(AP.flush_held) end -- checks made while the re-sync was waiting
+    if AP.flush_held then U.guard(AP.flush_held) end -- checks made while the re-sync was waiting
   else
     AP.log("[sync] dry run only: the save was NOT changed; check sending stays paused for this session")
   end

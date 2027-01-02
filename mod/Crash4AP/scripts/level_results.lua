@@ -141,13 +141,13 @@ function Diag.relic_hooks(AP)
     Diag.tt_reported = false
     Diag.tt_completed = false
     Diag.tt_active = true -- a Time Trial is running in this level
-    if Diag.nitro_to_text then pcall(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
+    if Diag.nitro_to_text then U.guard(Diag.nitro_to_text, AP) end -- a Nitro countdown leaves the timer to the clock
   end)
   local ok2 = pcall(RegisterHook, base .. "CompletedTimeAttack", function(self)
     Diag.tt_completed = true -- this finish is a Time Trial's: not a level clear
     pcall(function() Diag.tt_rules = U.path_of(self:get()) end) -- the finished run's rules object, by NAME
     local run = Diag.tt_attempt
-    ExecuteWithDelay(200, function() ExecuteInGameThread(function() pcall(Results.tt_finish, AP, 1, run) end) end)
+    ExecuteWithDelay(200, function() ExecuteInGameThread(function() U.guard(Results.tt_finish, AP, 1, run) end) end)
   end)
   AP.log("[relic] time trial hooks: start=" .. tostring(ok1) .. " finish=" .. tostring(ok2))
 end
@@ -339,7 +339,7 @@ function Diag.level_results(AP, name, bz, attempt)
     end
     AP.log("[results] warning: no sign that the results screen was worked out for this level; using them anyway")
   end
-  pcall(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
+  U.guard(Results.compare_rule_gems, AP, screen) -- (the results screen's answers: "?" when it was not readable)
   if (Results.boards or 0) > 1 then
     AP.log("[results] note: " .. Results.boards .. " results blackboards found; the last one was read")
   end
@@ -348,7 +348,7 @@ function Diag.level_results(AP, name, bz, attempt)
     if gems[g[2]] then got[#got + 1] = g[2]; if AP.check_gem then AP.check_gem(name, g[2], bz) end end
   end
   AP.log("[results] " .. name .. (bz and " (N. Verted)" or "") .. " gems this run: " .. (#got > 0 and table.concat(got, ", ") or "none"))
-  pcall(Results.level_nsane, AP, name, bz, gems, 1)
+  U.guard(Results.level_nsane, AP, name, bz, gems, 1)
 end
 -- A tape whose ITEM was received shows as collected in the save, so in the level it starts "already collected" and
 -- picking it up changes nothing we can see. On entering a level whose tape check is still to do, hide the received
@@ -484,7 +484,7 @@ function Diag.poll_level_end(AP)
   -- (Time-trial relics: only from the game's "Time Trial completed" hook, never from the level end: picking up the
   -- clock and dying cancels the Time Trial, and the normal run would then look like one.)
   if name then
-    pcall(Results.level_tape, AP, name)
+    U.guard(Results.level_tape, AP, name)
     Diag.level_later(AP, 3000, "the results of " .. name, function() Diag.level_results(AP, name, bz, 1) end)
   end
 end

@@ -201,7 +201,7 @@ function Diag.chat_tick(AP)
   local c = Diag.chat
   if not c then return end
   -- the screen changed under the box: forget it, never touch it (Diag.ui_boxes_forget)
-  if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
+  if (Diag.on_map() and "map" or "level") ~= c.where then U.guard(Diag.ui_boxes_forget); return end
   if not valid(c.widget) then Chat.close(AP, "box gone") end
 end
 
@@ -219,7 +219,7 @@ function Diag.chat_install(AP)
   -- F3 (a key that works for every player): a bug report, as if "/report" were typed in
   -- the chat box. The client makes the zip and answers in the feed. Nothing while the player types in a box.
   local okr = pcall(RegisterKeyBind, Key.F3, function() ExecuteInGameThread(function()
-    pcall(Chat.report_key, AP)
+    U.guard(Chat.report_key, AP)
   end) end)
   AP.log("[report] bug report key: F3 " .. (okr and "ready" or "could NOT be bound"))
 end

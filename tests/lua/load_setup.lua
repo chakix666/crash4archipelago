@@ -292,4 +292,22 @@ do
   Diag.check_state, Panel.level_requires, Panel.items_summary = o_state, o_req, o_items
 end
 
+-- an error inside a step of the mod is logged once, and the steps after it go on
+do
+  local U = require("util")
+  local function broken(x) error("no such widget " .. tostring(x)) end
+  local function step(x) return U.guard(function() broken(x) end) end -- (a new function value each time, as in the mod)
+  check(step(1) == false and #caught == 1 and caught[1]:find("load_setup.lua:%d+: no such widget 1"),
+    "guard: an error is caught and reported with its place")
+  step(1)
+  check(#caught == 1, "...the same one again: not reported again")
+  step(2); step(3); step(4)
+  check(#caught == 3, "...at most three different ones for one function")
+  U.guard(Diag.no_such_function, 1)
+  check(#caught == 4 and caught[4]:find("load_setup.lua", 1, true), "...a function that does not exist: says who called it")
+  local ok, a, b = U.guard(function(x) return x, nil end, "got")
+  check(ok == true and a == "got" and b == nil and #caught == 4, "...no error: returns what the function returns")
+  caught = {}
+end
+
 finish()

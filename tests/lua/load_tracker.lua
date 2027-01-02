@@ -387,7 +387,9 @@ do
     Diag.save_manager = function() return { GetLevelCompletionData = function(_, row)
       return { bHasWumpaLowPctGem = row == "3-2", bHasBZHiddenGem = false } end } end
     Diag.AP.received.collect = { [check_id("3-2", "g4")] = true, [check_id("2-3B", "g4")] = true }
-    Diag.check_state = function(row, ck) return (row == "3-2" and ck[1] == "g1") and "done" or "todo" end
+    Diag.check_state = function(row, ck) -- (N. Sane Relics: not in this seed)
+      return (row == "3-2" and ck[1] == "g1") and "done" or ck[1] == "nsane" and "off" or "todo"
+    end
     local Panel = require("level_panel")
     local o_draw, drawn = Panel.draw_outline, {}
     Panel.draw_outline = function(w, state) drawn[w.name] = state end
@@ -399,7 +401,7 @@ do
     end
     local inv, shown, star = {}, {}, nil
     -- the panel's other parts, and the text line the mod makes
-    inv.UI_SP_Journal_VHS, inv.UI_SP_Journal_Skin_Hint_002 = part("tape"), part("skin")
+    inv.UI_SP_Journal_VHS, inv.UI_SP_Journal_Skin_Hint_002 = gem("tape"), part("skin")
     inv.UI_SP_Journal_TimeTrial_Hint2 = part("time")
     inv.UI_SP_Journal_TimeTrial_Hint2.UI_SP_Journal_Relic = part("relic")
     inv.GetFullName = function() return "Panel /Test/Journal.Inv" end

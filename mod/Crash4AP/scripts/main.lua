@@ -99,6 +99,8 @@ end
 AP.log = log
 -- (developer mode: report slow lookups by name, at most 200 lines per game start; while an item's effect runs
 --  (AP.timing_tag set), always, so the time an effect takes can be split up)
+-- (an error inside a step of the mod that runs under U.guard, util.lua)
+require("util").set_report_error(function(text) log("[error] " .. text) end)
 do
   local reported = 0
   pcall(function()
@@ -603,7 +605,7 @@ local function tick()
   if not ok then log("poll error: " .. tostring(err)) end
   local okh, errh = pcall(AP.flush_held)
   if not okh then log("held checks error: " .. tostring(errh)) end
-  pcall(AP.suppress_expire)
+  require("util").guard(AP.suppress_expire)
   local okd, errd = pcall(AP.flush_deaths)
   if not okd then log("waiting deaths error: " .. tostring(errd)) end
   AP.save_if_dirty()

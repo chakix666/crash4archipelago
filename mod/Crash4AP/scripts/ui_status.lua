@@ -223,7 +223,7 @@ end
 
 -- A line from the mod in the feed, in the same style as the status lines ("Archipelago:" orange, words white).
 function Diag.ap_say(text, colour)
-  if Diag.feed_local then pcall(Diag.feed_local, { { "orange", "Archipelago: " }, { colour or "white", text } }) end
+  if Diag.feed_local then U.guard(Diag.feed_local, { { "orange", "Archipelago: " }, { colour or "white", text } }) end
 end
 
 -- Is a client running now (a fresh status.txt that does not say "closed")? Pure, so it can be tested.
@@ -334,19 +334,19 @@ function Diag.status_tick(AP)
     Diag.client_start_tried = false
     Diag.client_autostart_once(AP, Diag.status, now_s)
   end
-  if Diag.cbox_auto_open then pcall(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
+  if Diag.cbox_auto_open then U.guard(Diag.cbox_auto_open, AP) end -- a new player: the connect box opens by itself
   if Status.started_at and not Status.starting(Diag.status, now_s) then Status.started_at = nil end
   local key, map, feed = Status.view(Diag.status, now_s, Status.started_at ~= nil)
   Diag.status_row = map
   Diag.status_hint_row = Status.hints(map)
-  pcall(Status.level_tick, AP) -- in levels: the marker while not connected
+  U.guard(Status.level_tick, AP) -- in levels: the marker while not connected
   if key ~= Status.key then
     local first = Status.key == nil
     Status.key = key
     local words = {}
     for _, seg in ipairs(feed or map) do words[#words + 1] = seg[2] end
     AP.log("[status] " .. table.concat(words) .. (first and " (at start)" or ""))
-    if feed and Diag.feed_local then pcall(Diag.feed_local, feed) end
+    if feed and Diag.feed_local then U.guard(Diag.feed_local, feed) end
   end
 end
 

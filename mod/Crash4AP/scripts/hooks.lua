@@ -15,6 +15,7 @@
 local D = require("generated_data")
 local Diag = require("diag") -- (Diag.test_key: test keys pause while typing)
 local Kinds = require("kinds")
+local U = require("util")
 local Hooks = {}
 
 -- Hooks proven to crash the game are never registered, whoever asks for them:
@@ -72,7 +73,7 @@ function Hooks.register(AP)
       local key = D.game_keys[lv.name]
       local ok, r = pcall(function() return sm_cache:GetLevelCompletionData(key) end)
       if ok and r then
-        pcall(function()
+        U.guard(function()
           -- Log every change per save key (used to see which key the game marks after a shuffled level).
           local sig = tostring(r.bCompleted) .. "/" .. tostring(r.bBizarroCompleted) .. "/" ..
             tostring(r.bHasHiddenGem) .. "/" .. tostring(r.bHasCratesGem) .. "/" .. tostring(r.bHasLowDeathsGem) ..

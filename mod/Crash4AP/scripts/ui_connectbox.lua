@@ -328,7 +328,7 @@ function Box.submit(AP)
   -- no client running: start one (it takes connect.txt at start)
   if ok and Diag.client_running and not Diag.client_running(Diag.status, os.time()) and Diag.client_autostart_once then
     Diag.client_start_tried = false
-    pcall(Diag.client_autostart_once, AP, Diag.status, os.time())
+    U.guard(Diag.client_autostart_once, AP, Diag.status, os.time())
   end
 end
 
@@ -362,7 +362,7 @@ function Box.tick(AP)
   c.ticks = (c.ticks or 0) + 1
   if c.ticks % 4 == 0 then
     -- the screen changed under the form: forget it, never touch it (Diag.ui_boxes_forget)
-    if (Diag.on_map() and "map" or "level") ~= c.where then pcall(Diag.ui_boxes_forget); return end
+    if (Diag.on_map() and "map" or "level") ~= c.where then U.guard(Diag.ui_boxes_forget); return end
     lap("where")
     if not c.root then Box.close(AP, "form gone"); return end
     lap("form")
@@ -430,7 +430,7 @@ function Diag.cbox_install(AP)
   bind(Key.UP_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "up") end end)
   bind(Key.DOWN_ARROW, function() if Diag.chat and Diag.chat_key then Diag.chat_key(AP, "down") end end)
   pcall(LoopAsync, 50, function()
-    if Diag.cbox then ExecuteInGameThread(function() pcall(Box.tick, AP) end) end
+    if Diag.cbox then ExecuteInGameThread(function() U.guard(Box.tick, AP) end) end
     return false
   end)
   AP.log("[cbox] connect box: F1 on the map " .. (ok and "ready" or "could NOT be bound"))
