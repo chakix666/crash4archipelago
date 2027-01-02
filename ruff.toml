@@ -3,10 +3,11 @@
 # Only high-signal rules, no style rules:
 #   F    Pyflakes: unused imports and variables, undefined names, names used before they exist ...
 #   E9   syntax errors and files Python cannot read
+#   B    flake8-bugbear: code that runs but most likely does not do what was meant
 #   E501 lines over 120 characters (the project's rule, CLAUDE.md)
 line-length = 120
 target-version = "py311"
 extend-exclude = ["dist"]
 
 [lint]
-select = ["F", "E9", "E501"]
+select = ["F", "E9", "B", "E501"]

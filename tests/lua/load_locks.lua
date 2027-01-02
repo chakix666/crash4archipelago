@@ -291,6 +291,16 @@ do
     tape.IsValid = function() error("a deleted tape was asked something") end
     check(pcall(table.remove(delayed)) and pcall(R.level_tape, ap, "Booty Calls") and #sent == 1,
       "...deleted before the 4 s are over: not touched")
+    do -- a restart: the new level's tape may be made just before its game flow
+      local o_now, now = Diag.now_ms, 100000
+      Diag.now_ms = function() return now end
+      Diag.tapes = { ["/Old.Tape"] = { made = 40000 }, ["/New.Tape"] = { made = 99000 } }
+      Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return
+        { ToString = function() return "LavaSPGameFlow" end } end } end })
+      check(Diag.tapes["/New.Tape"] and not Diag.tapes["/Old.Tape"],
+        "...a restart forgets the tape of the try before (looking for it at the finish line took 0.3 s)")
+      Diag.now_ms = o_now
+    end
     Diag.ui_game_flow_created({ GetClass = function() return { GetFName = function() return
       { ToString = function() return "BP_GameFlow_MapCrash_C" end } end } end })
     check(next(Diag.tapes) == nil, "...the map forgets the old level's tapes")

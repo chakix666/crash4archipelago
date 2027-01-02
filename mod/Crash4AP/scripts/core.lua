@@ -427,7 +427,7 @@ end
 function Core.tape_created(AP, obj)
   local path = U.path_of(obj) -- (its name only: the level can be over before the 4 s are)
   if not path or path:find("Default__", 1, true) then return end -- (the class's own template, not a tape)
-  Diag.tapes[path] = {}
+  Diag.tapes[path] = { made = Diag.now_ms() }
   -- (looked up once behind the loading screen: the first time costs up to 0.3 s, which was felt at the 4 s)
   ExecuteWithDelay(300, function() ExecuteInGameThread(function() U.find(path) end) end)
   ExecuteWithDelay(4000, function() ExecuteInGameThread(function()

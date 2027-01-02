@@ -77,6 +77,8 @@ tools/
   package_release.py      builds the release files (see "Making a release")
   gen_lua_data.py         writes generated_data.lua from data.py and the version
   lua_check.py            the mod's Lua: syntax, undefined names, the load tests (tests/lua/load_*.lua)
+  compare_visit.py        what does the mod do differently from an older version? (a scripted visit)
+  read_log.py             errors and slow steps of a game session
   check_apworld.py        checks a built apworld's manifest against a real Archipelago
   real_generate.py        generates real seeds with a real Archipelago
   multiworld_check.py     compares versions of the world over many real multiworlds
@@ -137,6 +139,8 @@ python -I tests/test_package.py         the release files: what each holds, and 
 ruff check                              the linter (ruff.toml): real mistakes and lines over 120 characters
 luacheck mod                            the linter for Lua (.luacheckrc): unused and shadowed names (Debian / Ubuntu:
                                         apt install lua-check)
+python -I tests/test_searches.py        performance: how often the mod searches the whole game, in the scripted visit
+python -I tests/test_read_log.py        the log reader
 python -I tests/test_house_rules.py     the house rules (below)
 python tools/lua_check.py               the mod's Lua: syntax, undefined names, the load tests
 ```
@@ -144,6 +148,17 @@ python tools/lua_check.py               the mod's Lua: syntax, undefined names, 
 An error inside a step of the mod is caught so the other steps go on, and written to the log as `[error] file:line: what`
 (`U.guard` in `util.lua`). A plain `pcall` is for what may fail in normal play, such as reading a game object that is
 going away.
+
+Two tools go with every round in the game:
+
+- **Before it, `python tools/compare_visit.py [version]`.** The mod plays a fixed story twice on stand-ins for the game,
+  once as it was in `version` (`main` when you give none) and once as it is now, and the tool shows every step that is not
+  the same: log lines, game functions called, values written. The story (`tests/lua/visit.lua`): the map opens, walking
+  over open and locked spots, items that open them, Enter, a level, a quick restart, back to the map, a new save. The tool
+  does not know what is right: you read the differences, and each must be one you meant to make. It only sees what is in
+  the story: the Tracker, the finish line and the effects are not, they have their own tests.
+- **After it, `python tools/read_log.py [log or bug report zip]`.** Shows every error, and the steps that took longest,
+  those felt in play first.
 
 The stand-ins in `tests/ap_stubs.py` count and sweep like Archipelago (only progression items change the logic),
 but they are stand-ins. So when the apworld changes, also test against a real Archipelago (a copy of its source):
@@ -178,6 +193,8 @@ The checked rules:
 | Rule | Why |
 |---|---|
 | A file has at most 1,000 lines, a function 100 | beyond that it is usually more than one thing |
+| A function takes at most 30 decisions (if, loop, and, or) | each one is another way through it to keep in your head |
+| No search of the whole game while playing or standing on the map (`tests/test_searches.py`) | one takes 35-95 ms: a stutter |
 | The mod runs a whole step with `U.guard`, not `pcall` | an error must be seen in the log |
 | No dates, review numbers or rounds in the code | a comment says what the code does now; the story is in the branch file |
 | No link to a chat anywhere | the repository is public |

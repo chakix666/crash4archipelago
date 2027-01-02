@@ -11,6 +11,9 @@ Legend: `[x]` done, `[ ]` to do.
 1. **Brainstorm** the scope with the owner (what is in, what is out) and write it into the branch file.
 2. **Build and test** one piece at a time. Anything in `mod/` is tested in the game by the owner, one risky change per
    round, with a log line that proves it worked.
+   - **Before** each round in the game: `python tools/compare_visit.py` shows what the mod does differently from `main`.
+     Every difference must be one the round was meant to make.
+   - **After** it: `python tools/read_log.py` on the game's log shows every error and the slowest steps.
 3. **Polish**: anything that came up on the way.
 4. **Update the documents**: check every one (README, HOW_IT_WORKS, the game page, the setup guide, DESIGN, DEVELOPMENT,
    FINDING_HOOKS, GAME_DATA, CLAUDE, this roadmap) against what the branch changed.
@@ -153,6 +156,9 @@ No new features: what the code reviews of the patches before left for later.
 - [x] The Lua tests split by feature, a test for the crash rule, a linter for Lua.
 - [x] Errors inside the mod are written to the log; the mod and the client compare their versions.
 - [x] Dead code and copies out, the longest functions in named parts.
+- [x] House rules with a test, a limit on searches of the whole game, and two tools: what does the mod do differently
+      (`compare_visit.py`), what went wrong or was slow in the game (`read_log.py`).
+- [x] Found with them: up to 0.3 s freeze at the finish line for every restart of a level.
 - [x] The client: no new `tasklist` program every 2 seconds, no waiting for a file the game holds.
 - [ ] In-game test, polish, documents, code review, merge, release.
 

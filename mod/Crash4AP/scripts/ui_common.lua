@@ -85,6 +85,13 @@ function Diag.ui_level_forget()
 end
 
 -- Called by core.lua the moment the game makes a new game flow.
+-- A level started again makes new tapes: the ones of the try before are gone, and looking for something that is gone is
+-- the slowest lookup there is (up to 0.3 s each, at the finish line). One made in the last seconds is the new level's own.
+function Common.forget_old_tapes()
+  for path, tape in pairs(Diag.tapes) do
+    if Diag.now_ms() - (tape.made or 0) > 5000 then Diag.tapes[path] = nil end
+  end
+end
 function Diag.ui_game_flow_created(obj)
   local cls
   pcall(function() cls = obj:GetClass():GetFName():ToString() end)
@@ -95,7 +102,7 @@ function Diag.ui_game_flow_created(obj)
   Diag.ui_flow_path = U.path_of(obj)
   Diag.feed_level_over = false -- a new level / map / menu: the finished level's results screen is gone (ui_feed.lua)
   -- no level any more (map / menu): forget the old level's finish line and its tapes
-  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} end
+  if cls ~= "LavaSPGameFlow" then Diag.level_end_path, Diag.tapes = nil, {} else Common.forget_old_tapes() end
   Diag.ui_level_gen = Diag.ui_level_gen + 1
   Diag.ui_level_forget()
 end

@@ -30,6 +30,12 @@ It comes from the points the code reviews of 1.0.2 and 1.0.3 left for later (S-,
 - [x] `tests/test_house_rules.py`: sizes, hidden errors, the story of a change in comments, chat links, the roadmap's links.
 - [x] "House rules" in `DEVELOPMENT.md`, with where the line is between length and quality.
 - [x] A list on every pull request for what a computer cannot judge.
+- [x] A limit of 30 decisions per function (eight older ones are over it and may not grow), ruff's rules for likely bugs.
+- [x] `tests/test_searches.py`: how often the mod searches the whole game.
+- [x] `tools/compare_visit.py`, the scripted visit as a tool, and `tools/read_log.py`, the log reader; both are steps of
+      every round in the game (ROADMAP, "How every branch works").
+- [x] Found by the log reader: a restarted level's old tape was looked up at the finish line, which took 319 ms in the
+      owner's session of 1 Jan, once more for every restart. Forgotten at the restart now.
 
 Left out: S-06 (switches that are always on: they are useful for testing) and `start_inventory_from_pool` (a new
 feature, 1.1).
@@ -41,10 +47,9 @@ feature, 1.1).
   set-up now uses a fixed order and leaves no Time Trial.
 - The 599 checks of the old file are all still there.
 - The deleted-object test was tried on a copy of the mod that keeps the tape object on purpose: it fails there.
-- **A scripted visit as proof** that the tidying changes nothing: stand-ins for the map (43 spots, paths, the level
-  panel), a seed, walking, locked spots, Enter, two level starts, back to the map, the main menu and a new save. Every log
-  line, every write to a game object and every game call was recorded with the mod before this branch and after it: 1,510
-  lines, all the same.
+- **A scripted visit as proof** that the tidying changes nothing: every log line, every write to a game object and every
+  game call, recorded with the mod of 1.0.3 and with the new one: the same. The first version of the visit (1,510 steps)
+  had no real locks in its seed, so it never stood on a locked spot; with them (2,830 steps) it is still the same.
 - The version is in `generated_data.lua`, not read from `VERSION.txt`: it is then always the version of the scripts that
   run, also when only the scripts were copied.
 - A mod older than 1.0.4 cannot tell its version, so the client tells the player in that case; in every other case the

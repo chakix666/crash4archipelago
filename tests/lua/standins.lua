@@ -118,7 +118,8 @@ require("diag").tt_active, require("diag").tt_completed = false, false
 -- errors the mod's own error handling caught from here on (util.lua, guard): a test fails on them too. The set-up
 -- above calls every hook with an empty stand-in, where errors are normal.
 caught = {}
-require("util").set_report_error(function(text) caught[#caught + 1] = text end)
+local set_report = require("util").set_report_error -- (nil in a mod before 1.0.4: tools/compare_visit.py runs those too)
+if set_report then set_report(function(text) caught[#caught + 1] = text end) end
 
 function finish()
   check(#errors == 0, "no errors outside the mod's own error handling (" .. #errors .. ")")

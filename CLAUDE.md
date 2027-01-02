@@ -34,6 +34,9 @@ with the findings and dead ends; `docs/branches/` holds each branch's full story
 - Agents cannot run the game or UE4SS. Anything in `mod/` is tested by the owner in game: make one risky change per
   round, add a log line that proves it worked, and say exactly what to do in game and what to look for. Check Lua
   syntax with `texluac -p` (`python tools/lua_check.py` checks syntax, undefined names and loads the whole mod).
+- Before each round in the game run `python tools/compare_visit.py` (what the mod does differently from `main`) and explain
+  every difference; after it, run `python tools/read_log.py` on the owner's log (errors, slow steps). Both are described
+  in `docs/DEVELOPMENT.md`.
 - The crash rule: the mod never keeps a game object between uses. Keep its name (path) and look it up again each
   time (`util.lua`: `find`, `named`, `keep`); asking a deleted object anything, even `IsValid()`, can crash
   the game (`docs/FINDING_HOOKS.md`).

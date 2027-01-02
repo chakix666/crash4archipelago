@@ -312,7 +312,7 @@ def run_window(scripts_dir):
                          "(blank = still to do, done = already sent, off = not in the seed)", padding=6)
     chk.pack(fill="x", padx=8, pady=(0, 4))
     chk_vars = {}
-    for i, (ck, label) in enumerate(zip(CHECK_KEYS, CHECK_LABELS)):
+    for i, (ck, label) in enumerate(zip(CHECK_KEYS, CHECK_LABELS, strict=True)):
         v = tk.StringVar(value="")
         chk_vars[ck] = v
         r, c = divmod(i, 8)

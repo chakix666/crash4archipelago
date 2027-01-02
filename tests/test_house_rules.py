@@ -4,7 +4,6 @@ The project's own rules about the code, as far as a computer can check them. Wha
 "House rules". A size limit is a question, not a verdict: "is this still one thing?". If it is, and splitting it would
 make it harder to read, it goes into ALLOWED with the reason.
 """
-import ast
 import glob
 import os
 import re
@@ -13,16 +12,26 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from checks import check, done  # noqa: E402  (records failures, lists them at the end)
+from measure import lua_functions, python_functions  # noqa: E402  (lines and decisions of every function)
 
-FILE_LINES, FUNCTION_LINES = 1000, 100
+FILE_LINES, FUNCTION_LINES, FUNCTION_DECISIONS = 1000, 100, 30
 CLOSE = 0.9  # from this part of a limit on, a note says so (it does not fail)
 
-# What may be longer: "file" or "file: function" -> (lines it may have, why). Not more lines without a new decision.
+# What may be over a limit: what it is -> (how much it may have, why). Not more of it without asking the owner.
+OLD = "older than this rule; simplify it when it has to change next"
 ALLOWED = {
+    "mod/Crash4AP/scripts/effects.lua: Effects.nitro_tick, decisions": (52, OLD),
+    "mod/Crash4AP/scripts/level_panel.lua: Panel.level_line, decisions": (34, OLD),
+    "mod/Crash4AP/scripts/locks.lua: Diag.check_state, decisions": (49, OLD),
+    "mod/Crash4AP/scripts/locks.lua: Diag.lock_message, decisions": (48, OLD),
+    "mod/Crash4AP/scripts/sync.lua: Sync.enforce, decisions": (39, OLD),
+    "mod/Crash4AP/scripts/sync.lua: Sync.tick, decisions": (41, OLD),
+    "mod/Crash4AP/scripts/ui_feed.lua: Feed.tick, decisions": (36, OLD),
+    "mod/Crash4AP/scripts/ui_status.lua: Status.view, decisions": (34, OLD),
     "worlds/crash4/client.py": (1039, "older than this rule; split before the next feature goes into it"),
     "mod/Crash4AP/scripts/map_shuffle.lua": (1007, "older than this rule; split before the next feature goes into it"),
 }
-ALLOWED["mod/Crash4AP/debug_panel.py: run_window"] = (
+ALLOWED["mod/Crash4AP/debug_panel.py: run_window, lines"] = (
     194, "one window, laid out from top to bottom; every part shares the same widgets, and only developers see it")
 GENERATED = ("mod/Crash4AP/scripts/generated_data.lua",)  # (written by a tool, nobody reads it from top to bottom)
 
@@ -48,27 +57,9 @@ def read(name):
         return f.read()
 
 
-def lua_functions(text):
-    """(name, lines) of every function at the left edge of a Lua file, up to its "end"."""
-    start = None
-    for number, line in enumerate(text.splitlines()):
-        head = re.match(r"(?:local )?function ([\w.:]+)|([\w.]+) = function\(", line)
-        if head and not re.search(r"\bend\s*(--.*)?$", line):
-            start = (head.group(1) or head.group(2), number)
-        elif start and re.match(r"end\b", line):
-            yield start[0], number - start[1] + 1
-            start = None
-
-
-def python_functions(text):
-    for node in ast.walk(ast.parse(text)):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            yield node.name, node.end_lineno - node.lineno + 1
-
-
 def too_long(sizes, allowed):
-    """sizes: [(name, lines, limit)]. Returns (too long, close to the limit, entries of `allowed` not needed)."""
-    bad = [f"{name}: {lines} lines" for name, lines, limit in sizes if lines > allowed.get(name, (limit,))[0]]
+    """sizes: [(name, how much, limit)]. Returns (too much, close to the limit, entries of `allowed` not needed)."""
+    bad = [f"{name}: {lines}" for name, lines, limit in sizes if lines > allowed.get(name, (limit,))[0]]
     close = [f"{name}: {lines} of {limit}" for name, lines, limit in sizes if limit * CLOSE < lines <= limit]
     needed = {name for name, lines, limit in sizes if lines > limit}
     return bad, close, sorted(set(allowed) - needed)
@@ -86,10 +77,18 @@ def none(found, msg):
 
 
 # ---- the checks themselves catch what they are for
-sample = "local function a()\n  if x then\n  end\nend\nfunction B.c(x) return x end\nD.e = function()\n  f()\nend\n"
-check(list(lua_functions(sample)) == [("a", 4), ("D.e", 3)], "the length of Lua functions is counted")
+sample = """local function a(x)
+  for i = 1, 2 do if x and i then return "if" end end -- if
+  return function() while x do x = x or 1 end end
+end
+function B.c(x) return x end
+"""
+check(sorted(lua_functions(sample)) == [("(a function inside a)", 1, 3), ("B.c", 1, 1), ("a", 4, 4)],
+      "the lines and the decisions of Lua functions are counted")
+check(list(python_functions("def f(x):\n    if x and 1:\n        return [y for y in x]\n")) == [("f", 3, 4)],
+      "...and of Python ones")
 check(too_long([("f", 11, 10), ("g", 12, 10), ("h", 10, 10), ("i", 5, 10)], {"g": (12, ""), "i": (20, "")})
-      == (["f: 11 lines"], ["h: 10 of 10"], ["i"]), "...too long, allowed, close to it, and an exception not needed")
+      == (["f: 11"], ["h: 10 of 10"], ["i"]), "...too long, allowed, close to it, and an exception not needed")
 check(all(HIDDEN.search(s) for s in
           ("  pcall(Diag.draw, AP)", "if x then pcall(AP.scan) end", "f(function() pcall(scan) end)"))
       and not any(HIDDEN.search(s) for s in
@@ -107,9 +106,11 @@ code = files(CODE)
 sizes = [(name, len(read(name).splitlines()), FILE_LINES) for name in code]
 for name in code:
     functions = lua_functions if name.endswith(".lua") else python_functions
-    sizes += [(f"{name}: {function}", lines, FUNCTION_LINES) for function, lines in functions(read(name))]
+    for function in functions(read(name)):
+        sizes += [(f"{name}: {function.name}, lines", function.lines, FUNCTION_LINES),
+                  (f"{name}: {function.name}, decisions", function.decisions, FUNCTION_DECISIONS)]
 bad, close, unneeded = too_long(sizes, ALLOWED)
-none(bad, f"no file over {FILE_LINES} lines, no function over {FUNCTION_LINES} ({len(sizes)} looked at)")
+none(bad, f"no file over {FILE_LINES} lines, no function over {FUNCTION_LINES} lines or {FUNCTION_DECISIONS} decisions")
 none(unneeded, "every exception in ALLOWED is still needed")
 for line in close:
     print("note: close to the limit:", line)
